@@ -1,0 +1,8 @@
+# Runtime dependencies for EL (Easy Language)
+# The core package has no third-party runtime requirements.
+
+# Optional: colorized disassembly on Windows terminals without ANSI support
+# colorama>=0.4.6 ; platform_system == "Windows"
+
+# Development/test dependencies
+pytest>=7.0

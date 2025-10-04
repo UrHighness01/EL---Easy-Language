@@ -191,6 +191,7 @@ An initial Intermediate Representation (IR) and stack‑based Virtual Machine (V
 - Minimal builtins available in VM mode: len, print, range
  - Developer tooling: IR disassembler via `--disasm` (add `--disasm-consts` to include constants); simple execution tracing via `--trace`
   - Profiling: minimal opcode frequency profiler via `--profile-vm` (use `--profile-vm-json` for JSON output)
+    - Tracing extras: sampling with `--trace-every`, label hints with `--trace-labels`, and source locations with `--trace-src`
 
 Try it on supported snippets:
 
@@ -207,6 +208,7 @@ el run --engine vm --trace examples\arith.el           # show a minimal VM trace
 el run --engine vm --trace --trace-verbose examples\arith.el  # include a stack snapshot per step
 el run --engine vm --trace --trace-verbose --trace-locals examples\arith.el  # include locals snapshot per step
 el run --engine vm --trace --trace-verbose --trace-upvalues examples\arith.el  # include upvalues snapshot per step (if available)
+el run --engine vm --trace --trace-src examples\arith.el  # append source locations to trace lines when available
 el run --engine vm --ir-opt examples\arith.el          # run simple peephole optimizer before executing
 el run --engine vm --profile-vm examples\arith.el      # print opcode execution counts at exit
 el run --engine vm --profile-vm --profile-vm-json examples\arith.el  # JSON output
@@ -263,4 +265,15 @@ Enable it per run with `--ir-opt` or by default via `el.toml`:
 ```toml
 [opt]
 ir = true
+ 
+[trace]
+enable = false      # set true to enable --trace by default
+verbose = false     # default for --trace-verbose
+locals = false      # default for --trace-locals
+upvalues = false    # default for --trace-upvalues
+upvalues_names = false
+repr_limit = 120    # default cap for verbose repr truncation
+every = 0           # print every Nth instruction; omit or 0/None for every instruction
+labels = false      # include label hints in trace
+src = false         # include source location (line:col) if available
 ```

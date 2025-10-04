@@ -268,6 +268,44 @@ def main(argv: list[str] | None = None):
                     else:
                         out = disassemble_colored(chunk) if use_color else disassemble(chunk)
                     print(out)
+                # Configure default tracing options from el.toml unless overridden by CLI
+                try:
+                    tr_cfg = cfg.get('trace', {}) if isinstance(cfg.get('trace', {}), dict) else {}
+                except Exception:
+                    tr_cfg = {}
+                # Helper to check if a flag was explicitly provided on CLI
+                def _cli_has(flag: str) -> bool:
+                    return flag in provided_args
+                # Enable trace by default when configured, unless user explicitly disabled it (no explicit-off notion),
+                # so we only turn it on if user didn't pass --trace and config says enable=true
+                if (not _cli_has('--trace')) and bool(tr_cfg.get('enable', False)):
+                    ns.trace = True
+                # Apply sub-option defaults only if not specified on CLI
+                if ns.trace:
+                    if (not _cli_has('--trace-verbose')) and (not getattr(ns, 'trace_verbose', False)):
+                        ns.trace_verbose = bool(tr_cfg.get('verbose', False))
+                    if (not _cli_has('--trace-locals')) and (not getattr(ns, 'trace_locals', False)):
+                        ns.trace_locals = bool(tr_cfg.get('locals', False))
+                    if (not _cli_has('--trace-upvalues')) and (not getattr(ns, 'trace_upvalues', False)):
+                        ns.trace_upvalues = bool(tr_cfg.get('upvalues', False))
+                    if (not _cli_has('--trace-upvalues-names')) and (not getattr(ns, 'trace_upvalues_names', False)):
+                        ns.trace_upvalues_names = bool(tr_cfg.get('upvalues_names', False))
+                    if (not _cli_has('--trace-repr-limit')) and (getattr(ns, 'trace_repr_limit', None) is None):
+                        rl = tr_cfg.get('repr_limit', None)
+                        try:
+                            ns.trace_repr_limit = int(rl) if rl is not None else None
+                        except Exception:
+                            ns.trace_repr_limit = None
+                    if (not _cli_has('--trace-every')) and (getattr(ns, 'trace_every', None) is None):
+                        ev = tr_cfg.get('every', None)
+                        try:
+                            ns.trace_every = int(ev) if ev is not None else None
+                        except Exception:
+                            ns.trace_every = None
+                    if (not _cli_has('--trace-labels')) and (not getattr(ns, 'trace_labels', False)):
+                        ns.trace_labels = bool(tr_cfg.get('labels', False))
+                    if (not _cli_has('--trace-src')) and (not getattr(ns, 'trace_src', False)):
+                        ns.trace_src = bool(tr_cfg.get('src', False))
                 VM(
                     trace=bool(ns.trace),
                     trace_verbose=bool(getattr(ns, 'trace_verbose', False)),
