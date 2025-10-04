@@ -6,19 +6,10 @@
 
 <p>
   <a href="https://github.com/UrHighness01/EL---Easy-Language/actions/workflows/ci.yml">
-    <img alt="CI" src="https://github.com/UrHighness01/EL---Easy-Language/actions/workflows/ci.yml/badge.svg" />
   </a>
   <img alt="Python" src="https://img.shields.io/badge/Python-3.9%2B-blue?style=flat-square" />
   <img alt="License" src="https://img.shields.io/badge/License-MIT-green?style=flat-square" />
   <img alt="OS" src="https://img.shields.io/badge/OS-Windows%20%7C%20Linux-blueviolet?style=flat-square" />
-  <img alt="Top language" src="https://img.shields.io/github/languages/top/UrHighness01/EL---Easy-Language?style=flat-square" />
-  <img alt="Code size" src="https://img.shields.io/github/languages/code-size/UrHighness01/EL---Easy-Language?style=flat-square" />
-  <img alt="Stars" src="https://img.shields.io/github/stars/UrHighness01/EL---Easy-Language?style=flat-square" />
-  <img alt="Issues" src="https://img.shields.io/github/issues/UrHighness01/EL---Easy-Language?style=flat-square" />
-  
-  <img alt="Last commit" src="https://img.shields.io/github/last-commit/UrHighness01/EL---Easy-Language?style=flat-square" />
-  
-  <img alt="Repo size" src="https://img.shields.io/github/repo-size/UrHighness01/EL---Easy-Language?style=flat-square" />
 </p>
 
 <p>
