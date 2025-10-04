@@ -16,7 +16,6 @@
   <img alt="Stars" src="https://img.shields.io/github/stars/UrHighness01/EL---Easy-Language?style=flat-square" />
   <img alt="Issues" src="https://img.shields.io/github/issues/UrHighness01/EL---Easy-Language?style=flat-square" />
   
-  <img alt="Commit activity" src="https://img.shields.io/commit-activity/m/UrHighness01/EL---Easy-Language?style=flat-square" />
   <img alt="Last commit" src="https://img.shields.io/github/last-commit/UrHighness01/EL---Easy-Language?style=flat-square" />
   
   <img alt="Repo size" src="https://img.shields.io/github/repo-size/UrHighness01/EL---Easy-Language?style=flat-square" />
