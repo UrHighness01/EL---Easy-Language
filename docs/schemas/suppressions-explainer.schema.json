@@ -1,0 +1,48 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "$id": "https://example.com/el/schemas/suppressions-explainer.schema.json",
+  "title": "EL Suppressions Explainer Output",
+  "description": "Schema for 'el lint --explain-suppressions' JSON output.",
+  "type": "object",
+  "additionalProperties": {
+    "type": "object",
+    "properties": {
+      "file_disable": {
+        "type": "array",
+        "items": { "type": "string", "pattern": "^L\\d{4}$" }
+      },
+      "disable": {
+        "type": "object",
+        "patternProperties": {
+          "^\\d+$": {
+            "type": "array",
+            "items": { "type": "string", "pattern": "^L\\d{4}$" }
+          }
+        },
+        "additionalProperties": false
+      },
+      "disable_next": {
+        "type": "object",
+        "patternProperties": {
+          "^\\d+$": {
+            "type": "array",
+            "items": { "type": "string", "pattern": "^L\\d{4}$" }
+          }
+        },
+        "additionalProperties": false
+      },
+      "disable_next_effective": {
+        "type": "object",
+        "patternProperties": {
+          "^\\d+$": {
+            "type": "array",
+            "items": { "type": "string", "pattern": "^L\\d{4}$" }
+          }
+        },
+        "additionalProperties": false
+      }
+    },
+    "required": ["file_disable", "disable", "disable_next"],
+    "additionalProperties": false
+  }
+}

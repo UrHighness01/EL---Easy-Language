@@ -1,2 +1,276 @@
-# EL
-EL - Easy Language Repository
+<div align="center">
+
+<h1>EL — Easy Language</h1>
+
+<p><b>Modern, Python‑inspired language with a practical toolchain (interpreter, REPL, linter with auto‑fixes, formatter, optimizer) and a roadmap toward Python‑level sophistication.</b></p>
+
+<p>
+  <a href="https://github.com/UrHighness01/EL---Easy-Language/actions/workflows/ci.yml">
+    <img alt="CI" src="https://github.com/UrHighness01/EL---Easy-Language/actions/workflows/ci.yml/badge.svg" />
+  </a>
+  <img alt="Python" src="https://img.shields.io/badge/Python-3.9%2B-blue?style=flat-square" />
+  <img alt="License" src="https://img.shields.io/badge/License-MIT-green?style=flat-square" />
+  <img alt="OS" src="https://img.shields.io/badge/OS-Windows%20%7C%20Linux-blueviolet?style=flat-square" />
+  <img alt="Top language" src="https://img.shields.io/github/languages/top/UrHighness01/EL---Easy-Language?style=flat-square" />
+  <img alt="Code size" src="https://img.shields.io/github/languages/code-size/UrHighness01/EL---Easy-Language?style=flat-square" />
+  <img alt="Stars" src="https://img.shields.io/github/stars/UrHighness01/EL---Easy-Language?style=flat-square" />
+  <img alt="Issues" src="https://img.shields.io/github/issues/UrHighness01/EL---Easy-Language?style=flat-square" />
+  
+  <img alt="Commit activity" src="https://img.shields.io/commit-activity/m/UrHighness01/EL---Easy-Language?style=flat-square" />
+  <img alt="Last commit" src="https://img.shields.io/github/last-commit/UrHighness01/EL---Easy-Language?style=flat-square" />
+  
+  <img alt="Repo size" src="https://img.shields.io/github/repo-size/UrHighness01/EL---Easy-Language?style=flat-square" />
+</p>
+
+<p>
+  <span title="Interpreter">⚙️</span>&nbsp;Interpreter&nbsp;&nbsp;
+  <span title="REPL">💬</span>&nbsp;REPL&nbsp;&nbsp;
+  <span title="Formatter">🧹</span>&nbsp;Formatter&nbsp;&nbsp;
+  <span title="Linter">🔍</span>&nbsp;Linter&nbsp;&nbsp;
+  <span title="Optimizer">⚡</span>&nbsp;Optimizer
+</p>
+
+</div>
+
+<p>
+  <a href="#installation">📦 Install</a> •
+  <a href="#quick-start">🚀 Quick start</a> •
+  <a href="#linter-overview">🔍 Linter</a> •
+  <a href="#documentation">📚 Docs</a> •
+  <a href="#roadmap-high-level">🗺️ Roadmap</a>
+  • <a href="#experimental-vm">🧪 VM (experimental)</a>
+</p>
+
+---
+
+EL combines a compact, readable syntax with practical tooling to help you write clear, correct code. It supports functions, classes (single inheritance, implicit self, super()), exceptions, with‑statements, comprehensions, and pattern matching.
+
+> Project state: EL has grown beyond a teaching toy. It’s a maturing language with real tooling, CI, and ~350 tests. While not yet at Python’s breadth or performance, its goal is to approach Python‑level ergonomics with a simpler surface and conservative semantics. APIs may evolve before 1.0.
+
+## ✨ Features at a glance
+
+- 🧭 Clean, indentation‑based syntax (if/elif/else, while, for‑in)
+- 🧩 Rich data model: lists, dicts, tuples, sets; slicing and destructuring with a single rest pattern
+- 🧪 Functions: defaults (evaluated at call time), keyword args, *varargs, **kwargs; call‑site * / ** unpacking
+- 🏷️ Classes and objects: single inheritance, implicit self, __init__, attribute access, and super()
+- 🧯 Exceptions: try/except[/else][/finally], typed exceptions, and raise/re‑raise
+- 🧰 Pattern matching: match/case with literals, tuples, dicts, OR‑patterns, tuple rest, and basic class patterns
+- 🔌 Imports: dotted and relative, packages with __init__.el, star‑import, configurable search path (EL_PATH, -I)
+- 🔧 Tooling: formatter (whitespace normalization), rule‑rich linter with auto‑fixes, and an optional optimizer
+
+Full documentation lives in <code>docs/README.md</code> (usage guide) and <code>docs/language.md</code> (language spec).
+
+## 🚀 Installation
+
+```powershell
+pip install -e .
+```
+
+- Requires Python 3.9+
+- Installs the `el` command
+
+## 🧑‍💻 Quick start
+
+```powershell
+# REPL
+el
+
+# Run a file
+el run examples\hello.el
+
+# Format files
+el fmt --write examples\*.el
+
+# Lint and summarize
+el lint --summary src
+
+# Show version
+el --version
+```
+
+Add additional module paths (alongside EL_PATH):
+
+```powershell
+el run -I extras\lib myprog.el
+```
+
+## 🔍 Linter overview
+
+- Names: undefined, unused locals/imports, shadowing (incl. builtin shadowing)
+- Control flow: constant conditions, unreachable branches/code, inconsistent returns, duplicate/covered match literals
+- Calls: positional‑after‑keyword, duplicate/conflicting kwargs (incl. ** mappings), signature checks for functions and methods, unknown method on known class/instance
+- Style/quality: redundant boolean comparison, unnecessary else, dead store, literal‑only expression statements, redundant pass, redundant parentheses
+
+List and explain rules:
+
+```powershell
+el lint --list-rules
+el lint --format=json --explain=L3009
+```
+
+Auto‑fixes (conservative) are available for common issues such as unused imports, redundant comparisons/parentheses, unnecessary else, dead stores, literal‑only expressions, boolean‑return simplifications, and double negation. See docs/README.md for examples and macros like <code>@empty-branches</code> and <code>@redundant-parens</code>.
+
+Inspect suppression directives present in files:
+
+```powershell
+el lint --explain-suppressions src
+el lint --format=json --explain-suppressions src > suppressions.json
+el lint --format=json --explain-suppressions --effective-mode=code src  # control disable-next-effective mapping
+```
+
+### Suppressions (quick)
+
+- Inline: add `# ellint: disable=CODE1[,CODE2...]` on the same line.
+- Next line: place `# ellint: disable-next=CODE1[,CODE2...]` on the previous line.
+- Whole file: `# ellint: file-disable=CODE1[,CODE2...]` near the top.
+
+Semantics: disable-next applies to the next code-bearing line (intervening comment-only and blank lines are skipped). You can restore legacy behavior by setting this in `el.toml`:
+
+```toml
+[lint]
+disable_next_mode = "physical"  # or "code" (default)
+```
+
+For details, examples, and precedence, see `docs/README.md`.
+The explainer also emits a `disable_next_effective` map in JSON (and a matching section in text mode) so you can see which line actually gets suppressed; use `--effective-mode=code|physical` to switch behavior per run.
+
+For integrators, JSON schemas for CLI outputs live under `docs/schemas/`.
+See also `docs/json-fields.md` for a concise field guide to these JSON outputs.
+
+## ⚡ Optional optimizer
+
+Enable conservative constant folding and helpers for strings, collections, range, math, and more—guarded by strict size limits and feature toggles in <code>el.toml</code>.
+
+```powershell
+el run --opt path\to\program.el
+```
+
+## 📚 Documentation
+
+- User guide: docs/README.md
+- Language specification: docs/language.md
+- Linter rule reference: docs/rules.md
+ - Tracing the VM: docs/trace.md
+ - RFCs: docs/rfcs/
+
+## 🗺️ Roadmap (high‑level)
+
+Milestone 1 — Runtime and performance
+- Bytecode/IR VM with a simple stack machine (see docs/rfcs/0001-ir-and-vm.md) and/or threaded interpreter
+- Import caching and compiled bytecode caches
+- Optimizer passes (constant folding, peepholes) migrated to IR; inliner for small functions
+- Basic profiler hooks; timing and flamegraph sampling
+
+Milestone 2 — Ecosystem and tooling depth
+- Debugger hooks (breakpoints/step/stack), code excerpts and improved tracebacks
+- Language Server Protocol (LSP) for editor features (hover, go‑to, diagnostics)
+- Type story (optional annotations + static checks) and hints in tooling
+- Packaging: build/publish workflow, module bundling, dependency metadata
+
+Milestone 3 — Language and interop
+- Async I/O model and/or threads; timers and basic networking APIs
+- FFI/interop with Python for gradual ecosystem access
+- Richer pattern matching (class patterns, guards), iterators/generators
+
+Milestone 4 — Standard library growth
+- Filesystem, subprocess, JSON/YAML, http client, datetime/tz, random, hashing
+- Data structures (deque, heap, OrderedMap), text utilities, math/stats helpers
+
+Design principles
+- Simplicity first: fewer foot‑guns; predictable behavior
+- Conservative transformations: formatter/linter/fixers avoid risky rewrites
+- Observability: JSON outputs with schemas; CLI flags and docs for automation
+
+<!-- Contributing section removed per project policy: this is a personal project. -->
+
+## 📄 License
+
+MIT
+
+## 🧪 Experimental VM
+
+An initial Intermediate Representation (IR) and stack‑based Virtual Machine (VM) are available for experiments and future performance work. A growing subset of EL compiles to this IR today:
+
+- Expressions: literals, variables, arithmetic (+, -, *, /, %, //, **), comparisons (<, <=, >, >=, ==, !=), unary -, not
+- Collections: list/tuple/dict/set literals; indexing a[i] and slicing a[i:j:k]
+- Membership: in / not in
+- Control flow: if/elif/else, while with break/continue, for‑in loops (via iterators, e.g. range)
+- Functions: definition and calls including positional, keyword args, and call‑site *args/**kwargs; vararg/kwvar capture in function headers; default arguments evaluated at call time; basic closures (capturing outer locals) supported
+- Return statements
+- Exceptions and with: try/except[/else][/finally], typed except matching, re‑raise; with‑statements call __enter__/__exit__ with Python‑like semantics
+- Minimal builtins available in VM mode: len, print, range
+ - Developer tooling: IR disassembler via `--disasm` (add `--disasm-consts` to include constants); simple execution tracing via `--trace`
+  - Profiling: minimal opcode frequency profiler via `--profile-vm` (use `--profile-vm-json` for JSON output)
+
+Try it on supported snippets:
+
+```powershell
+el run --engine vm examples\arith.el
+el run --engine vm --disasm examples\arith.el          # print IR before executing
+el run --engine vm --disasm --disasm-consts examples\arith.el  # include constants table in disassembly
+el run --engine vm --disasm --disasm-color examples\arith.el   # colorize disassembly (ANSI)
+# Configure disassembler output via el.toml (can be overridden by CLI):
+#   [disasm]\n#   legend = true        # append a label legend at the end
+#   repr_limit = 120     # truncate large constant reprs to N chars (omit to disable)
+el run --engine vm --disasm --disasm-legend --disasm-repr-limit=120 examples\arith.el  # CLI overrides
+el run --engine vm --trace examples\arith.el           # show a minimal VM trace while running
+el run --engine vm --trace --trace-verbose examples\arith.el  # include a stack snapshot per step
+el run --engine vm --trace --trace-verbose --trace-locals examples\arith.el  # include locals snapshot per step
+el run --engine vm --trace --trace-verbose --trace-upvalues examples\arith.el  # include upvalues snapshot per step (if available)
+el run --engine vm --ir-opt examples\arith.el          # run simple peephole optimizer before executing
+el run --engine vm --profile-vm examples\arith.el      # print opcode execution counts at exit
+el run --engine vm --profile-vm --profile-vm-json examples\arith.el  # JSON output
+
+Notes
+- The VM path is opt‑in via --engine vm. Interpreter remains the default and feature‑complete.
+- This is evolving; expect opcode set and compiler coverage to expand. See docs/rfcs/0001-ir-and-vm.md for design details.
+- Closures capture outer locals by reference via upvalue cells. Nonlocal assignment is supported (writeable upvalues), including transitive captures.
+
+Example (VM mode) — writeable upvalues:
+
+```el
+def outer():
+  x = 0
+  def inc():
+    x = x + 1   # nonlocal write
+  inc(); inc()
+  return x
+return outer()
+```
+```
+
+Configure IR optimization in `el.toml`:
+
+```toml
+[opt]
+ir = true   # run peephole optimizer in VM mode by default
+```
+
+This flag is experimental and will expand over time as the IR compiler grows to cover more of the language. See docs/rfcs/0001-ir-and-vm.md for design details and the roadmap.
+
+### Optimizer notes (VM mode)
+
+The peephole optimizer is conservative and size-aware:
+
+- Constant folding on adjacent constants for arithmetic and unary ops (with small-size guards for strings/collections)
+- Identity folds like `x + 0 -> x`, `0 + x -> x`, `x * 1 -> x`, `1 * x -> x` when patterns are unambiguous
+- Stack-shuffle cleanups: `DUP; POP`, `SWAP; SWAP`, and `ROT3; ROT3; ROT3` are removed
+ - Numeric identities: `x * 0 -> 0`, `0 * x -> 0`, `x / 1 -> x`, `x // 1 -> x`, `x % 1 -> 0` under strict pattern guards
+ - Pure-producer cleanup: any pure push immediately followed by `POP` is removed, including chains (e.g., `LOAD a; LOAD b; POP; POP`)
+ - Unary fold on constants: `NOT True -> False`, `NOT 0 -> True`, etc., guarded for safety
+ - Constant comparisons: `CONST a; CONST b; CMP(<, <=, >, >=, ==, !=)` fold to a boolean when both operands are constants
+
+### Tracing tips
+
+- Use `--trace` for a light per-op trace; add `--trace-verbose` to include a snapshot of the stack and try-depth.
+- Add `--trace-locals` to include locals in the verbose snapshot.
+- Add `--trace-upvalues` to include captured upvalues when available (functions/closures that define `upvalue_names`).
+ - Add `--trace-upvalues-names` to render upvalues as `name=value` pairs when available.
+ - Use `--profile-vm` to see which opcodes are hottest; add `--profile-vm-json` for machine-readable output.
+
+Enable it per run with `--ir-opt` or by default via `el.toml`:
+
+```toml
+[opt]
+ir = true
+```

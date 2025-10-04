@@ -1,0 +1,17 @@
+{
+  "diagnostics": [
+    {
+      "filename": "src/example.el",
+      "line": 3,
+      "level": "warning",
+      "code": "L3026",
+      "message": "Redundant parentheses in trivial if condition"
+    }
+  ],
+  "summary": {
+    "by_level": { "error": 0, "warning": 1 },
+    "by_code": { "L3026": 1 },
+    "by_file": { "src/example.el": { "error": 0, "warning": 1, "total": 1 } },
+    "total": 1
+  }
+}

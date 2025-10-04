@@ -1,0 +1,47 @@
+# Changelog
+
+All notable changes to this project will be documented in this file.
+
+## 0.2.0.dev0 - 2025-10-04
+
+- Breaking-ish default: `disable-next` now targets the next code-bearing line (skips intervening blank/comment-only lines). You can restore legacy behavior with:
+	- `[lint] disable_next_mode = "physical"` (default remains `code`).
+- CLI: `lint --explain-suppressions` reports a `disable-next-effective` map in text and JSON; `--effective-mode=code|physical` overrides per run.
+- Formatter: `--format=json` report mode with `--write`, `--diff`, and `--check` support.
+- Performance: small optimization to avoid recomputing suppressions during fix+lint sequential runs.
+- Schemas: JSON Schemas for CLI outputs at `docs/schemas/` plus a field guide at `docs/json-fields.md`.
+- Tests: Added coverage for merged disable-next effective mapping, config modes, CRLF handling, `disable-next=all` protection, and precedence edge cases.
+- Docs: Updated README(s) and docs to reflect new semantics and schemas.
+
+## 0.1.0
+
+- Initial public release.
+# Changelog
+
+## 0.2.0 (Unreleased)
+- Added `pass` statement.
+- Added slicing syntax for lists: `a[start:end:step]`.
+- Added built-ins: `abs`, `enumerate`, `zip`.
+- Added list/sequence slice evaluation in interpreter.
+- Added AST node `SliceExpr`.
+- Added dictionary literals and runtime support.
+- Added `assert` statement.
+- Added function default parameter values (evaluated at call time).
+- Added membership operator `in` for lists, strings, dict keys.
+- Added `type()` builtin.
+- Added keyword arguments in function calls.
+- Added varargs (`*rest`) in function definitions.
+- Added tuple literals and destructuring assignment.
+ - Added keyword varargs capture (`**kw`) in function definitions.
+ - Added call-site argument unpacking (`*seq`, `**mapping`).
+ - Added basic runtime traceback display for errors.
+ - Added nested tuple destructuring patterns.
+ - Added typed exceptions (`BaseException`, `ValueError`, `RuntimeError`) with typed `except` and bare `raise` re-raise.
+ - Implemented import system: `import`, `import as`, `from ... import ... [as ...]`, with module attribute access.
+ - Added list comprehension with optional `if` filter.
+	- Added dict comprehension with optional `if` filter.
+	- Added support for multiple `for`/`if` clauses in list and dict comprehensions.
+ - Added rest star pattern in tuple destructuring `(a, *rest, b)` with single `*` constraint.
+
+## 0.1.0
+- Initial release with expressions, functions, if/elif/else, while, for, break/continue, augmented assignments, basic built-ins, and tests.

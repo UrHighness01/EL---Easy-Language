@@ -1,0 +1,131 @@
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+*.pyo
+*.pyd
+*.so
+*.c
+*.cpp
+*.h
+
+# Virtual environments
+.venv/
+.env/
+.venv*/
+.python-version
+.conda/
+.direnv/
+.ruff_cache/
+.pytest_cache/
+
+# Test/coverage
+.pytest_cache/
+.coverage
+.coverage.*
+htmlcov/
+.tox/
+.nox/
+nosetests.xml
+junit.xml
+coverage.xml
+coverage.json
+.hypothesis/
+
+# Build artifacts
+build/
+dist/
+*.egg-info/
+.eggs/
+*.manifest
+*.spec
+*.whl
+site/
+_build/
+doc/_build/
+docs/_build/
+wheelhouse/
+sdist/
+*.tar.gz
+*.zip
+*.7z
+*.tgz
+
+# Editors/OS
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
+*.orig
+*.rej
+.history/
+.fleet/
+*.iml
+*.sublime-project
+*.sublime-workspace
+*.code-workspace
+.classpath
+.project
+.settings/
+
+# Logs
+*.log
+logs/
+*.pid
+*.seed
+
+# Local data
+*.local.json
+*.secrets.json
+local.settings.json
+*.cache
+*.db
+*.sqlite
+*.sqlite3
+tmp/
+temp/
+tmp_*/
+
+# Notebook checkpoints
+.ipynb_checkpoints/
+
+# Packaging lockfiles (optional for libs; keep VCS clean)
+poetry.lock
+Pipfile.lock
+poetry.toml
+pnpm-lock.yaml
+package-lock.json
+yarn.lock
+
+# Cached lint/typecheck
+.mypy_cache/
+.pyre/
+.pytype/
+ruff_cache/
+.pytest_cache/
+.hypothesis/
+/.scannerwork/
+.coverage.*
+
+# Coverage XML
+coverage.xml
+coverage.json
+
+# Misc
+*.tmp
+*.swp
+*.swo
+*.bak
+*.old
+~$*
+*.stackdump
+
+
+# Project-specific: allow docs examples and schemas
+!docs/examples/*.json
+!docs/schemas/*.json
+
+# Project-specific: ignore generated examples or reports
+examples/**/out/
+reports/
+artifacts/

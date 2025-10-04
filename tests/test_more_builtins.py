@@ -1,0 +1,56 @@
+from el.lexer import Lexer
+from el.parser import Parser
+from el.interpreter import Interpreter
+
+
+def run(code: str):
+    interp = Interpreter()
+    interp.current_file_name = "<test>"
+    toks = Lexer(code).lex()
+    prog = Parser(toks).parse()
+    interp.exec(prog)
+    return interp
+
+
+def test_string_casing_and_checks():
+    code = """
+a = upper("hi")
+b = lower("HI")
+c = title("hello world")
+d = splitlines("a\\nb\\n")
+e = isdigit("123")
+f = isalpha("abc")
+g = isspace("   ")
+"""
+    interp = run(code)
+    assert interp.env.get("a") == "HI"
+    assert interp.env.get("b") == "hi"
+    assert interp.env.get("c") == "Hello World"
+    assert interp.env.get("d") == ["a", "b"]
+    assert interp.env.get("e") is True
+    assert interp.env.get("f") is True
+    assert interp.env.get("g") is True
+
+
+def test_dict_keys_values_items_and_set_ops():
+    code = """
+d = {"x": 1, "y": 2}
+ks = keys(d)
+vs = values(d)
+its = items(d)
+A = {1,2}
+B = {2,3}
+U = union(A,B)
+I = intersection(A,B)
+D = difference(A,B)
+"""
+    interp = run(code)
+    ks = sorted(interp.env.get("ks"))
+    vs = sorted(interp.env.get("vs"))
+    its = sorted(interp.env.get("its"))
+    assert ks == ["x", "y"]
+    assert vs == [1, 2]
+    assert its == [("x", 1), ("y", 2)]
+    assert interp.env.get("U") == {1,2,3}
+    assert interp.env.get("I") == {2}
+    assert interp.env.get("D") == {1}

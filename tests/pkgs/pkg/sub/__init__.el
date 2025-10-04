@@ -1,0 +1,2 @@
+# subpackage init
+NAME = 'sub'

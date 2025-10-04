@@ -1,0 +1,76 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "$id": "https://example.com/el/schemas/lint-output.schema.json",
+  "title": "EL Lint Output",
+  "description": "Schema for 'el lint' JSON output.",
+  "type": "object",
+  "oneOf": [
+    { "$ref": "#/definitions/diagnosticsWithSummary" },
+    { "$ref": "#/definitions/summaryOnly" }
+  ],
+  "definitions": {
+    "diagnostic": {
+      "type": "object",
+      "properties": {
+        "filename": { "type": "string" },
+        "line": { "type": "integer", "minimum": 1 },
+        "level": { "type": "string", "enum": ["error", "warning"] },
+        "code": { "type": "string", "pattern": "^L\\d{4}$" },
+        "message": { "type": "string" }
+      },
+      "required": ["filename", "line", "level", "code", "message"],
+      "additionalProperties": false
+    },
+    "diagnosticsArray": {
+      "type": "array",
+      "items": { "$ref": "#/definitions/diagnostic" }
+    },
+    "summary": {
+      "type": "object",
+      "properties": {
+        "by_level": {
+          "type": "object",
+          "properties": {
+            "error": { "type": "integer", "minimum": 0 },
+            "warning": { "type": "integer", "minimum": 0 }
+          },
+          "additionalProperties": false,
+          "required": ["error", "warning"]
+        },
+        "by_code": {
+          "type": "object",
+          "patternProperties": {
+            "^L\\d{4}$": { "type": "integer", "minimum": 0 }
+          },
+          "additionalProperties": false
+        },
+        "by_file": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "object",
+            "properties": {
+              "error": { "type": "integer", "minimum": 0 },
+              "warning": { "type": "integer", "minimum": 0 },
+              "total": { "type": "integer", "minimum": 0 }
+            },
+            "required": ["error", "warning", "total"],
+            "additionalProperties": false
+          }
+        },
+        "total": { "type": "integer", "minimum": 0 }
+      },
+      "required": ["by_level", "by_code", "by_file", "total"],
+      "additionalProperties": false
+    },
+    "diagnosticsWithSummary": {
+      "type": "object",
+      "properties": {
+        "diagnostics": { "$ref": "#/definitions/diagnosticsArray" },
+        "summary": { "$ref": "#/definitions/summary" }
+      },
+      "required": ["diagnostics", "summary"],
+      "additionalProperties": false
+    },
+    "summaryOnly": { "$ref": "#/definitions/summary" }
+  }
+}

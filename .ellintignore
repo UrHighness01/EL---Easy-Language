@@ -1,0 +1,3 @@
+# Example ignore patterns for the linter
+# build/**
+# vendor/**

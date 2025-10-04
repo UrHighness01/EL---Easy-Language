@@ -1,0 +1,8 @@
+{
+  "src/example.el": {
+    "file_disable": ["L3031"],
+    "disable": { "3": ["L3026"] },
+    "disable_next": { "6": ["L3032"] },
+    "disable_next_effective": { "7": ["L3032"] }
+  }
+}

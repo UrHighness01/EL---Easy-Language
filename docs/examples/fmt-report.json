@@ -1,0 +1,7 @@
+{
+  "files": [
+    { "file": "examples/hello.el", "changed": true, "written": false, "diff": "--- a\n+++ b\n@@\n-foo\n+foo\n" },
+    { "file": "src/mod.el", "changed": false, "written": false }
+  ],
+  "summary": { "scanned": 2, "changed": 1, "written": 0 }
+}

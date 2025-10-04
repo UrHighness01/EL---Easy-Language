@@ -1,0 +1,375 @@
+from __future__ import annotations
+
+from typing import Any, List, cast
+import json
+import time
+import os
+
+
+def install_builtins(env):
+    import math
+    # Late import here to avoid circular import issues during module load
+    try:
+        from .interpreter import BuiltinFunction as _BuiltinFunction
+    except Exception:
+        _BuiltinFunction = None  # type: ignore
+
+    def builtin_print(*args: Any) -> None:
+        print(*args)
+
+    def builtin_len(x: Any) -> int:
+        return len(x)
+
+    def builtin_range(*args: Any) -> List[int]:
+        return list(range(*[int(a) for a in args]))
+
+    def builtin_int(x: Any) -> int:
+        return int(x)
+
+    def builtin_float(x: Any) -> float:
+        return float(x)
+
+    def builtin_str(x: Any) -> str:
+        return str(x)
+
+    def builtin_input(prompt: Any = "") -> str:
+        return input(str(prompt))
+
+    # Simple utilities
+    def builtin_sum(x: Any) -> Any:
+        return sum(x)
+
+    def builtin_min(*args: Any) -> Any:
+        return min(*args) if len(args) != 1 else min(args[0])
+
+    def builtin_max(*args: Any) -> Any:
+        return max(*args) if len(args) != 1 else max(args[0])
+
+    # List helpers (functional style to keep syntax simple)
+    def builtin_append(lst: Any, item: Any) -> Any:
+        lst.append(item)
+        return lst
+
+    def builtin_pop(lst: Any, idx: Any = None) -> Any:
+        return lst.pop() if idx is None else lst.pop(int(idx))
+
+    # String helpers
+    def builtin_join(sep: Any, items: Any) -> str:
+        return str(sep).join(str(i) for i in items)
+
+    def builtin_split(s: Any, sep: Any = None) -> Any:
+        return str(s).split(None if sep is None else str(sep))
+
+    # Additional string utilities
+    def builtin_replace(s: Any, old: Any, new: Any) -> str:
+        return str(s).replace(str(old), str(new))
+
+    def builtin_strip(s: Any) -> str:
+        return str(s).strip()
+
+    def builtin_lstrip(s: Any) -> str:
+        return str(s).lstrip()
+
+    def builtin_rstrip(s: Any) -> str:
+        return str(s).rstrip()
+
+    def builtin_find(s: Any, sub: Any) -> int:
+        return str(s).find(str(sub))
+
+    def builtin_count(s: Any, sub: Any) -> int:
+        return str(s).count(str(sub))
+
+    def builtin_upper(s: Any) -> str:
+        return str(s).upper()
+
+    def builtin_lower(s: Any) -> str:
+        return str(s).lower()
+
+    def builtin_title(s: Any) -> str:
+        return str(s).title()
+
+    def builtin_splitlines(s: Any) -> Any:
+        return str(s).splitlines()
+
+    def builtin_isdigit(s: Any) -> bool:
+        return str(s).isdigit()
+
+    def builtin_isalpha(s: Any) -> bool:
+        return str(s).isalpha()
+
+    def builtin_isspace(s: Any) -> bool:
+        return str(s).isspace()
+
+    # Dict helpers
+    def dict_keys(d: Any) -> Any:
+        return list(d.keys())
+
+    def dict_values(d: Any) -> Any:
+        return list(d.values())
+
+    def dict_items(d: Any) -> Any:
+        return list(d.items())
+
+    def dict_get(d: Any, key: Any, default: Any = None) -> Any:
+        try:
+            # Prefer mapping semantics if available
+            if hasattr(d, 'get'):
+                return cast(Any, d).get(key, default)
+        except Exception:
+            pass
+        # Fallbacks
+        try:
+            return d[key]  # type: ignore[index]
+        except Exception:
+            return default
+
+    # Set operations
+    def set_union(a: Any, b: Any) -> Any:
+        return set(a) | set(b)
+
+    def set_intersection(a: Any, b: Any) -> Any:
+        return set(a) & set(b)
+
+    def set_difference(a: Any, b: Any) -> Any:
+        return set(a) - set(b)
+
+    def builtin_abs(x: Any) -> Any:
+        return abs(x)
+
+    def builtin_enumerate(seq: Any) -> Any:
+        return list(enumerate(seq))
+
+    def builtin_zip(a: Any, b: Any) -> Any:
+        return list(zip(a, b))
+
+    def builtin_type(x: Any) -> str:
+        return type(x).__name__
+
+    def builtin_set(x: Any = None) -> Any:
+        return set() if x is None else set(x)
+    
+    def builtin_bool(x: Any) -> bool:
+        return bool(x)
+
+    def builtin_reversed(x: Any) -> Any:
+        try:
+            return list(reversed(list(x)))
+        except Exception:
+            # Fallback: try to coerce to list directly then reverse
+            try:
+                lst = list(x)
+                lst.reverse()
+                return lst
+            except Exception:
+                raise RuntimeError("Object is not reversible")
+
+    # Higher-level utilities
+    def _call1(interp, fn, arg):
+        try:
+            # Late import to avoid cycles
+            from .interpreter import Function as _ELF, BuiltinFunction as _EBF
+        except Exception:
+            _ELF = _EBF = None  # type: ignore
+        if _ELF is not None and isinstance(fn, _ELF):
+            return fn(interp, [arg])
+        if _EBF is not None and isinstance(fn, _EBF):
+            return fn(interp, [arg])
+        if callable(fn):
+            return fn(arg)
+        raise RuntimeError("Value is not callable")
+
+    def el_sorted(interp, seq: Any, key=None, reverse: Any = False):
+        lst = list(seq)
+        if key is None:
+            return sorted(lst, reverse=bool(reverse))
+        # Prefer breaking ties by the original item value if comparable
+        try:
+            key_func = cast(Any, (lambda x: (_call1(interp, key, x), x)))
+            return sorted(lst, key=key_func, reverse=bool(reverse))
+        except Exception:
+            # Fallback to key-only when items aren't directly comparable
+            key_func2 = cast(Any, (lambda x: _call1(interp, key, x)))
+            return sorted(lst, key=key_func2, reverse=bool(reverse))
+
+    def el_map(interp, fn, seq: Any):
+        return [_call1(interp, fn, x) for x in seq]
+
+    def el_filter(interp, fn, seq: Any):
+        return [x for x in seq if bool(_call1(interp, fn, x))]
+
+    # any/all
+    def builtin_any(seq: Any) -> bool:
+        return any(bool(x) for x in seq)
+
+    def builtin_all(seq: Any) -> bool:
+        return all(bool(x) for x in seq)
+
+    # reduce: reduce(fn, seq[, initial])
+    def _call2(interp, fn, a, b):
+        try:
+            from .interpreter import Function as _ELF, BuiltinFunction as _EBF
+        except Exception:
+            _ELF = _EBF = None  # type: ignore
+        if _ELF is not None and isinstance(fn, _ELF):
+            return fn(interp, [a, b])
+        if _EBF is not None and isinstance(fn, _EBF):
+            return fn(interp, [a, b])
+        if callable(fn):
+            return fn(a, b)
+        raise RuntimeError("Value is not callable")
+
+    def el_reduce(interp, fn, seq: Any, *rest: Any):
+        it = iter(seq)
+        if rest:
+            acc = rest[0]
+        else:
+            try:
+                acc = next(it)
+            except StopIteration:
+                raise RuntimeError("reduce() of empty sequence with no initial value")
+        for x in it:
+            acc = _call2(interp, fn, acc, x)
+        return acc
+
+    # String predicates
+    def startswith(s: Any, prefix: Any) -> bool:
+        return str(s).startswith(str(prefix))
+
+    def endswith(s: Any, suffix: Any) -> bool:
+        return str(s).endswith(str(suffix))
+
+    # File I/O (simple)
+    def read_text(path: Any, encoding: Any = 'utf-8') -> str:
+        with open(str(path), 'r', encoding=str(encoding)) as f:
+            return f.read()
+
+    def write_text(path: Any, data: Any, encoding: Any = 'utf-8') -> None:
+        with open(str(path), 'w', encoding=str(encoding)) as f:
+            f.write(str(data))
+
+    # JSON helpers
+    def json_loads(s: Any) -> Any:
+        return json.loads(str(s))
+
+    def json_dumps(obj: Any) -> str:
+        return json.dumps(obj)
+
+    def read_json(path: Any, encoding: Any = 'utf-8') -> Any:
+        with open(str(path), 'r', encoding=str(encoding)) as f:
+            return json.load(f)
+
+    def write_json(path: Any, obj: Any, encoding: Any = 'utf-8') -> None:
+        with open(str(path), 'w', encoding=str(encoding)) as f:
+            json.dump(obj, f)
+
+    # Time helpers
+    def sleep(seconds: Any) -> None:
+        time.sleep(float(seconds))
+
+    def time_now() -> float:
+        return time.time()
+
+    # OS helpers
+    def getenv(name: Any, default: Any = None) -> Any:
+        return os.getenv(str(name), default)
+
+    env.define("print", builtin_print)
+    env.define("len", builtin_len)
+    env.define("range", builtin_range)
+    env.define("int", builtin_int)
+    env.define("float", builtin_float)
+    env.define("str", builtin_str)
+    env.define("input", builtin_input)
+    env.define("math_pi", math.pi)
+    env.define("sum", builtin_sum)
+    env.define("min", builtin_min)
+    env.define("max", builtin_max)
+    env.define("append", builtin_append)
+    env.define("pop", builtin_pop)
+    env.define("join", builtin_join)
+    env.define("split", builtin_split)
+    env.define("replace", builtin_replace)
+    env.define("strip", builtin_strip)
+    env.define("lstrip", builtin_lstrip)
+    env.define("rstrip", builtin_rstrip)
+    env.define("find", builtin_find)
+    env.define("count", builtin_count)
+    env.define("upper", builtin_upper)
+    env.define("lower", builtin_lower)
+    env.define("title", builtin_title)
+    env.define("splitlines", builtin_splitlines)
+    env.define("isdigit", builtin_isdigit)
+    env.define("isalpha", builtin_isalpha)
+    env.define("isspace", builtin_isspace)
+    env.define("keys", dict_keys)
+    env.define("values", dict_values)
+    env.define("items", dict_items)
+    env.define("get", dict_get)
+    env.define("union", set_union)
+    env.define("intersection", set_intersection)
+    env.define("difference", set_difference)
+    env.define("abs", builtin_abs)
+    env.define("enumerate", builtin_enumerate)
+    env.define("zip", builtin_zip)
+    env.define("type", builtin_type)
+    env.define("set", builtin_set)
+    env.define("bool", builtin_bool)
+    env.define("reversed", builtin_reversed)
+    env.define("any", builtin_any)
+    env.define("all", builtin_all)
+    # Utilities registered as real builtins to have access to Interpreter
+    if _BuiltinFunction is not None:
+        def _sorted_impl(interp, args, kwargs):
+            # sorted(seq, key=None, reverse=False)
+            if not args:
+                raise RuntimeError("sorted() missing required argument: seq")
+            seq = args[0]
+            key = kwargs.get('key', args[1] if len(args) > 1 else None)
+            reverse = kwargs.get('reverse', args[2] if len(args) > 2 else False)
+            return el_sorted(interp, seq, key, reverse)
+
+        def _map_impl(interp, args, kwargs):
+            if len(args) < 2:
+                raise RuntimeError("map(fn, seq) expects 2 arguments")
+            fn, seq = args[0], args[1]
+            return el_map(interp, fn, seq)
+
+        def _filter_impl(interp, args, kwargs):
+            if len(args) < 2:
+                raise RuntimeError("filter(fn, seq) expects 2 arguments")
+            fn, seq = args[0], args[1]
+            return el_filter(interp, fn, seq)
+
+        env.define("sorted", _BuiltinFunction('sorted', _sorted_impl))
+        env.define("map", _BuiltinFunction('map', _map_impl))
+        env.define("filter", _BuiltinFunction('filter', _filter_impl))
+        def _reduce_impl(interp, args, kwargs):
+            if len(args) < 2:
+                raise RuntimeError("reduce(fn, seq[, initial]) expects at least 2 arguments")
+            fn, seq = args[0], args[1]
+            initial = args[2] if len(args) > 2 else None
+            if len(args) > 2:
+                return el_reduce(interp, fn, seq, initial)
+            return el_reduce(interp, fn, seq)
+        env.define("reduce", _BuiltinFunction('reduce', _reduce_impl))
+    else:
+        # Fallback (should not happen in normal interpreter usage)
+        env.define("sorted", lambda seq, key=None, reverse=False: el_sorted(None, seq, key, reverse))
+        env.define("map", lambda fn, seq: el_map(None, fn, seq))
+        env.define("filter", lambda fn, seq: el_filter(None, fn, seq))
+        env.define("reduce", lambda fn, seq, *rest: el_reduce(None, fn, seq, *rest))
+    env.define("read_text", read_text)
+    env.define("write_text", write_text)
+    env.define("json_loads", json_loads)
+    env.define("json_dumps", json_dumps)
+    env.define("read_json", read_json)
+    env.define("write_json", write_json)
+    env.define("sleep", sleep)
+    env.define("time_now", time_now)
+    env.define("getenv", getenv)
+    env.define("startswith", startswith)
+    env.define("endswith", endswith)
+    # Math conveniences
+    env.define("sqrt", math.sqrt)
+    env.define("sin", math.sin)
+    env.define("cos", math.cos)
