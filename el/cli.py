@@ -123,7 +123,7 @@ def main(argv: list[str] | None = None):
             "  - See docs: docs/README.md (Auto-fixes and Imports & search paths)."
         ),
     )
-    parser.add_argument("command", nargs="?", choices=["run", "fmt", "lint"], help="Command to run. Empty for REPL.")
+    parser.add_argument("command", nargs="?", choices=["run", "fmt", "lint", "cache"], help="Command to run. Empty for REPL.")
     parser.add_argument("file", nargs="?", help="Source file to run")
     parser.add_argument("--version", action="version", version=VERSION)
     parser.add_argument("--config", help="Path to el.toml configuration file to use (default: ./el.toml)")
@@ -135,7 +135,7 @@ def main(argv: list[str] | None = None):
     parser.add_argument("--check", action="store_true", help="Exit non-zero if files would be reformatted")
     parser.add_argument("--diff", action="store_true", help="Show unified diff for changes instead of printing formatted content (no effect with --write or stdin mode)")
     parser.add_argument("--stdin", action="store_true", help="Read from stdin and write to stdout (same as passing '-' as path)")
-    parser.add_argument("paths", nargs="*", help="Files to format or lint (for 'fmt'/'lint')")
+    parser.add_argument("paths", nargs="*", help="Files to format or lint (for 'fmt'/'lint') or targets for 'cache' subcommands")
     parser.add_argument("--fix", action="store_true", help="Apply conservative auto-fixes before linting")
     parser.add_argument("--fix-diff", action="store_true", help="Show unified diff for auto-fixes instead of writing changes")
     parser.add_argument("--dry-run", action="store_true", help="Alias for --fix-diff (preview auto-fixes without writing)")
@@ -1460,6 +1460,92 @@ def main(argv: list[str] | None = None):
                     )
                 print(summary_line)
         if had_error or (had_warning and ns.fail_on == 'warning'):
+            sys.exit(1)
+    elif ns.command == "cache":
+        # Currently only supports: el cache [paths...]  -> clean cache directories
+        # If no paths are provided, operate from current working directory.
+        import shutil
+        from typing import Iterable
+
+        targets: list[Path] = []
+        # Compat: if user provided a single positional after 'cache', argparse captured it as 'file'
+        if (not ns.paths) and getattr(ns, 'file', None):
+            ns.paths = [ns.file]
+        if ns.paths:
+            for spec in ns.paths:
+                p = Path(spec)
+                targets.append(p)
+        else:
+            targets.append(Path.cwd())
+
+        def _find_cache_dirs(base: Path) -> Iterable[Path]:
+            try:
+                if base.is_file():
+                    # Remove cache for the file's directory if present
+                    d = base.parent / "__elcache__"
+                    if d.exists() and d.is_dir():
+                        yield d
+                    return
+                # base is a directory: search recursively for __elcache__
+                # Include base/__elcache__ if directly under base
+                d0 = base / "__elcache__"
+                if d0.exists() and d0.is_dir():
+                    yield d0
+                # Now find any nested ones
+                for d in base.rglob("__elcache__"):
+                    try:
+                        if d.exists() and d.is_dir():
+                            yield d
+                    except Exception:
+                        continue
+            except Exception:
+                return
+
+        removed_dirs: list[str] = []
+        removed_files = 0
+        failed: list[str] = []
+        seen: set[str] = set()
+        for t in targets:
+            for d in _find_cache_dirs(t):
+                key = str(d.resolve()) if d.exists() else str(d)
+                if key in seen:
+                    continue
+                seen.add(key)
+                try:
+                    # Count files before removal (best-effort)
+                    try:
+                        removed_files += sum(1 for _ in d.rglob('*'))
+                    except Exception:
+                        pass
+                    shutil.rmtree(d, ignore_errors=False)
+                    removed_dirs.append(key)
+                except Exception:
+                    failed.append(key)
+                    # Best-effort: continue cleaning other directories
+                    continue
+
+        if ns.format == 'json':
+            import json as _json
+            print(_json.dumps({
+                "action": "cache.clean",
+                "targets": [str(x) for x in targets],
+                "removed_dirs": removed_dirs,
+                "removed_files": removed_files,
+                "failed": failed,
+            }, ensure_ascii=False))
+        else:
+            if removed_dirs:
+                print(f"Removed {len(removed_dirs)} cache directorie(s), ~{removed_files} file(s)")
+                for p in removed_dirs:
+                    print(f" - {p}")
+            else:
+                print("No __elcache__ directories found")
+            if failed:
+                print(f"Failed to remove {len(failed)} directorie(s):")
+                for p in failed:
+                    print(f" ! {p}")
+        # Exit code: 0 when nothing failed; 1 when some removals failed
+        if failed:
             sys.exit(1)
     else:
         repl()

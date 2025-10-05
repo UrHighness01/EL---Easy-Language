@@ -129,3 +129,8 @@ coverage.json
 examples/**/out/
 reports/
 artifacts/
+
+# EL language caches
+__elcache__/
+*.elc
+*.elbc

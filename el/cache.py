@@ -28,6 +28,20 @@ import os
 import pickle
 import sys
 from typing import Any, Optional, Tuple
+import sys as _sys
+
+
+def _cache_debug_enabled() -> bool:
+    v = (os.getenv('EL_CACHE_DEBUG') or '').strip().lower()
+    return v in ('1', 'true', 'yes', 'on')
+
+
+def _cache_debug(msg: str) -> None:
+    if _cache_debug_enabled():
+        try:
+            print(f"EL cache: {msg}", file=_sys.stderr)
+        except Exception:
+            pass
 
 
 def _pyver_tag() -> str:
@@ -86,7 +100,9 @@ def load_ast_from_cache(src: Path, el_version: str) -> Any | None:
             return None
         if int(hdr.get("src_size", -1)) != int(st.st_size):
             return None
-        return pickle.loads(payload)
+        obj = pickle.loads(payload)
+        _cache_debug(f"AST hit {p}")
+        return obj
     except Exception:
         return None
 
@@ -106,6 +122,7 @@ def write_ast_cache(src: Path, el_version: str, ast_obj: Any) -> None:
         d.mkdir(parents=True, exist_ok=True)
         p = cache_path_for(src, el_version)
         p.write_bytes(data)
+        _cache_debug(f"AST write {p}")
     except Exception:
         # Best effort; ignore cache write failures
         pass
@@ -133,7 +150,9 @@ def load_chunk_from_cache(src: Path, el_version: str) -> Any | None:
             return None
         if int(hdr.get("src_size", -1)) != int(st.st_size):
             return None
-        return pickle.loads(payload)
+        obj = pickle.loads(payload)
+        _cache_debug(f"BC hit {p}")
+        return obj
     except Exception:
         return None
 
@@ -157,5 +176,6 @@ def write_chunk_cache(src: Path, el_version: str, chunk_obj: Any) -> None:
         d.mkdir(parents=True, exist_ok=True)
         p = cache_bc_path_for(src, el_version)
         p.write_bytes(data)
+        _cache_debug(f"BC write {p}")
     except Exception:
         pass

@@ -413,6 +413,12 @@ Troubleshooting:
 - Cache keys include the source file size and mtime, Python minor version, and EL version to avoid stale reuse.
 - On load, if the cache matches, the parsed AST is loaded directly; otherwise the module is re-lexed/parsed and the cache is refreshed.
 - The cache is best-effort; failures to read/write are ignored.
+
+Cache maintenance:
+- You can clean caches with the CLI:
+	- Remove under current directory: `el cache`
+	- Remove under specific paths: `el cache path/to/project another/dir file.el`
+	- JSON summary: add `--format=json` to get a machine-readable report of removed directories/files.
 ```
 
 

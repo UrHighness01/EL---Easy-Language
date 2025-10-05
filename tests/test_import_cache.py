@@ -135,3 +135,17 @@ def test_enable_bc_cache_via_cli_over_config(tmp_path: Path):
     code, out, err = _run_cli(['--config', str(tmp_path/'el.toml'), 'run', '--engine', 'vm', '--bc-cache', str(mod)])
     assert code == 0, err
     assert (tmp_path / '__elcache__').exists()
+
+
+def test_cache_clean_command_removes_cache(tmp_path: Path):
+    # Create a cache by running VM, then clean it
+    mod = tmp_path / 'main.el'
+    mod.write_text('x = 1\n', encoding='utf-8')
+    code, out, err = _run_cli(['run', '--engine', 'vm', str(mod)])
+    assert code == 0, err
+    cache_dir = tmp_path / '__elcache__'
+    assert cache_dir.exists()
+    # Clean via CLI with the target tmp_path
+    code, out, err = _run_cli(['cache', str(tmp_path)])
+    assert code == 0, err
+    assert not cache_dir.exists()
