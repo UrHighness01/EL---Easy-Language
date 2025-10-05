@@ -10,6 +10,8 @@ SHOW_LEGEND: bool = False
 # When set to an int, truncate repr() of constants/decoded args to at most this many
 # characters and append "...". None disables truncation.
 REPR_LIMIT: Optional[int] = None
+# When False, suppress printing source locations ("@(...)") in the disassembly
+SHOW_LOC: bool = True
 
 
 def _maybe_trunc(s: str) -> str:
@@ -66,7 +68,7 @@ def _disassemble_core(chunk: Chunk, color: bool = False) -> str:
             cmp_map = {0: '<', 1: '<=', 2: '>', 3: '>=', 4: '==', 5: '!='}
             s = f" ; {cmp_map.get(int(arg), '?')}"
             extra = (C_COMMENT + s + C_RESET) if color else s
-        loc = f" @{ins.loc}" if ins.loc else ""
+        loc = f" @{ins.loc}" if (SHOW_LOC and ins.loc) else ""
         lab = (f" [L{i}]") if i in targets else ""
         if color and lab:
             lab = f" {(C_LABEL + '[L' + str(i) + ']' + C_RESET)}"

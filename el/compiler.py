@@ -534,16 +534,22 @@ class Compiler:
             raise CompileError(f"Unsupported expression node: {type(node).__name__}")
 
         def emit_stmt(stmt: Stmt):
+            # Tag statements with their own source location before emitting
+            _set_loc_from(stmt)
             if isinstance(stmt, Return):
                 if stmt.value is not None:
                     emit_expr(stmt.value)
-                c.emit(Op.RETURN)
+                # Ensure the RETURN itself carries the statement's location
+                _set_loc_from(stmt)
+                E(Op.RETURN)
                 return
             if isinstance(stmt, Assign):
                 emit_expr(stmt.value)
                 if self.is_module:
                     name_idx = c.add_const(stmt.name)
-                    c.emit(Op.STORE_GLOBAL, name_idx)
+                    # Statement-level location on the store
+                    _set_loc_from(stmt)
+                    E(Op.STORE_GLOBAL, name_idx)
                 else:
                     # If assigning to a name from the parent scope, write to upvalue slot
                     if stmt.name in self._parent_locals and stmt.name not in self.locals:
@@ -554,10 +560,12 @@ class Compiler:
                             self._upvalue_names.append(stmt.name)
                             self._upvalue_map[stmt.name] = up_idx
                         # Write into the effective upvalue slot
-                        c.emit(Op.STORE_UPVALUE, self._upvalue_base + up_idx)
+                        _set_loc_from(stmt)
+                        E(Op.STORE_UPVALUE, self._upvalue_base + up_idx)
                     else:
                         idx = self._local_index(stmt.name)
-                        c.emit(Op.STORE, idx)
+                        _set_loc_from(stmt)
+                        E(Op.STORE, idx)
                 return
             # Attribute assignment
             from .ast_nodes import AttrAssign as _AttrAssign
@@ -566,19 +574,23 @@ class Compiler:
                 emit_expr(stmt.obj)
                 emit_expr(stmt.value)
                 name_idx = c.add_const(stmt.attr)
-                c.emit(Op.STORE_ATTR, name_idx)
+                _set_loc_from(stmt)
+                E(Op.STORE_ATTR, name_idx)
                 return
             if isinstance(stmt, ExprStmt):
                 emit_expr(stmt.expr)
-                c.emit(Op.POP)
+                _set_loc_from(stmt)
+                E(Op.POP)
                 return
             if isinstance(stmt, RaiseStmt):
                 if stmt.expr is not None:
                     emit_expr(stmt.expr)
-                    c.emit(Op.RAISE)
+                    _set_loc_from(stmt)
+                    E(Op.RAISE)
                 else:
                     # re-raise current
-                    c.emit(Op.RERAISE)
+                    _set_loc_from(stmt)
+                    E(Op.RERAISE)
                 return
             if isinstance(stmt, FuncDef):
                 # Attach signature metadata and build function chunk with closure context
@@ -590,6 +602,11 @@ class Compiler:
                 # even if we don't reference the name ourselves).
                 child_parent_names: Set[str] = set(self.locals.keys()) | set(self._upvalue_names) | set(self._parent_locals)
                 fn_val = Compiler.for_function(stmt.params, stmt.body, vararg=stmt.vararg, kwvar=stmt.kwvar, defaults=defaults, parent_local_names=child_parent_names)
+                # Preserve source name for observability (disasm/trace metadata)
+                try:
+                    fn_val.name = stmt.name  # type: ignore[attr-defined]
+                except Exception:
+                    pass
                 const_idx = c.add_const(fn_val)
                 c.emit(Op.CONST, const_idx)
                 # If nested (not module), capture upvalues and wrap in closure
@@ -623,10 +640,12 @@ class Compiler:
                     c.emit(Op.CLOSURE, len(fn_val.upvalue_names))
                 if self.is_module:
                     name_idx = c.add_const(stmt.name)
-                    c.emit(Op.STORE_GLOBAL, name_idx)
+                    _set_loc_from(stmt)
+                    E(Op.STORE_GLOBAL, name_idx)
                 else:
                     idx = self._local_index(stmt.name)
-                    c.emit(Op.STORE, idx)
+                    _set_loc_from(stmt)
+                    E(Op.STORE, idx)
                 return
             if isinstance(stmt, If):
                 # Initial condition and then-branch
@@ -818,20 +837,22 @@ class Compiler:
                 # for var in iterable: body
                 # Compile: eval(iterable), GET_ITER, loop_start: FOR_ITER end, STORE var, body..., JUMP loop_start, end:
                 emit_expr(stmt.iterable)
-                c.emit(Op.GET_ITER)
+                E(Op.GET_ITER)
                 loop_start = len(c.code)
                 jend_pos = len(c.code)
-                c.emit(Op.FOR_ITER, 0)
+                E(Op.FOR_ITER, 0)
                 # On successful iteration, top of stack is next item
                 if self.is_module:
                     name_idx = c.add_const(stmt.var)
-                    c.emit(Op.STORE_GLOBAL, name_idx)
+                    _set_loc_from(stmt)
+                    E(Op.STORE_GLOBAL, name_idx)
                 else:
                     idx = self._local_index(stmt.var)
-                    c.emit(Op.STORE, idx)
+                    _set_loc_from(stmt)
+                    E(Op.STORE, idx)
                 for s in stmt.body.statements:
                     emit_stmt(s)
-                c.emit(Op.JUMP, loop_start)
+                E(Op.JUMP, loop_start)
                 end = len(c.code)
                 c.code[jend_pos].arg = end
                 return
@@ -843,13 +864,13 @@ class Compiler:
                     raise CompileError("'break' used outside of a loop")
                 # placeholder JUMP to be patched to loop out
                 pos = len(c.code)
-                c.emit(Op.JUMP, 0)
+                E(Op.JUMP, 0)
                 self._loop_stack[-1]['breaks'].append(pos)
                 return
             if isinstance(stmt, Continue):
                 if not self._loop_stack:
                     raise CompileError("'continue' used outside of a loop")
-                c.emit(Op.JUMP, self._loop_stack[-1]['start'])
+                E(Op.JUMP, self._loop_stack[-1]['start'])
                 return
             raise CompileError(f"Unsupported statement node: {type(stmt).__name__}")
 

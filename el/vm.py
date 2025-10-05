@@ -2,6 +2,10 @@ from __future__ import annotations
 
 from typing import Any, List
 import json
+import sys
+import time
+import uuid
+import shlex
 
 from .ir import Chunk, Op, Instr, FunctionValue
 
@@ -20,13 +24,20 @@ class VM:
         trace_upvalues_names: bool = False,
         trace_repr_limit: int | None = None,
         trace_every: int | None = None,
+        trace_every_ms: int | None = None,
         trace_labels: bool = False,
         trace_src: bool = False,
+        trace_json: bool = False,
+        trace_out: str | None = None,
+        trace_filter: str | None = None,
+        trace_tag: str | None = None,
         profile: bool = False,
         profile_json: bool = False,
         profile_topn: int | None = None,
         profile_out: str | None = None,
         profile_categories: bool = False,
+        profile_export: str | None = None,
+        profile_export_out: str | None = None,
     ) -> None:
         self.stack: List[Any] = []
         self.globals: dict[str, Any] = {}
@@ -41,10 +52,181 @@ class VM:
         self.trace_repr_limit: int | None = trace_repr_limit
         # Print every Nth instruction in trace (None means every instruction)
         self.trace_every: int | None = trace_every
+        # Time-based sampling interval in milliseconds (None disables)
+        self.trace_every_ms: int | None = trace_every_ms
+        # Convert to nanoseconds for perf_counter_ns comparisons
+        self._trace_every_ns: int | None = (int(trace_every_ms) * 1_000_000 if isinstance(trace_every_ms, int) and trace_every_ms >= 0 else None)
         # Include current label (if instruction address is a jump target)
         self.trace_labels: bool = trace_labels
         # Include source location (line, col) from Instr.loc when available
         self.trace_src: bool = trace_src
+        # Optional JSONL trace and output-to-file
+        self.trace_json: bool = trace_json
+        self.trace_out: str | None = trace_out
+        self._trace_fp = None  # lazy-opened in run
+        # Optional user-provided tag for trace correlation
+        self.trace_tag: str | None = (str(trace_tag) if isinstance(trace_tag, str) and trace_tag.strip() else None)
+        # Trace filter compiled constraints
+        self._tf_ops: set[str] | None = None
+        self._tf_op_prefixes: set[str] | None = None
+        self._tf_ops_exclude: set[str] | None = None
+        self._tf_op_prefixes_exclude: set[str] | None = None
+        self._tf_ip_min: int | None = None
+        self._tf_ip_max: int | None = None
+        self._tf_ip_gt: int | None = None
+        self._tf_ip_lt: int | None = None
+        # Function/file name filters (case-insensitive), support exact and prefix wildcard ("*")
+        self._tf_fn: set[str] | None = None
+        self._tf_fn_prefixes: set[str] | None = None
+        self._tf_fn_exclude: set[str] | None = None
+        self._tf_fn_prefixes_exclude: set[str] | None = None
+        self._tf_file: set[str] | None = None
+        self._tf_file_prefixes: set[str] | None = None
+        self._tf_file_exclude: set[str] | None = None
+        self._tf_file_prefixes_exclude: set[str] | None = None
+        self._tf_label_only: bool = False
+        if isinstance(trace_filter, str) and trace_filter.strip():
+            # Parse tokens with shlex to support quoted values containing spaces
+            try:
+                toks = shlex.split(trace_filter)
+            except Exception:
+                toks = trace_filter.strip().split()
+            for tok in toks:
+                # special token to include only label target instructions
+                if tok.strip().lower() == 'label':
+                    self._tf_label_only = True
+                    continue
+                if '=' not in tok and not tok.startswith('ip>') and not tok.startswith('ip<'):
+                    continue
+                if tok.startswith('op='):
+                    val = tok[3:]
+                    ops_raw = [s.strip() for s in val.split(',') if s.strip()]
+                    if ops_raw:
+                        exact: set[str] = set()
+                        prefixes: set[str] = set()
+                        for ov in ops_raw:
+                            u = ov.upper()
+                            if '*' in u:
+                                # support simple prefix wildcard like LOAD*
+                                pfx = u.split('*', 1)[0]
+                                if pfx:
+                                    prefixes.add(pfx)
+                            else:
+                                exact.add(u)
+                        if exact:
+                            self._tf_ops = exact
+                        if prefixes:
+                            self._tf_op_prefixes = prefixes
+                elif tok.startswith('op!='):
+                    val = tok[4:]
+                    ops_raw = [s.strip() for s in val.split(',') if s.strip()]
+                    if ops_raw:
+                        exact_ex: set[str] = set()
+                        prefixes_ex: set[str] = set()
+                        for ov in ops_raw:
+                            u = ov.upper()
+                            if '*' in u:
+                                pfx = u.split('*', 1)[0]
+                                if pfx:
+                                    prefixes_ex.add(pfx)
+                            else:
+                                exact_ex.add(u)
+                        if exact_ex:
+                            self._tf_ops_exclude = exact_ex if self._tf_ops_exclude is None else (self._tf_ops_exclude.union(exact_ex))
+                        if prefixes_ex:
+                            self._tf_op_prefixes_exclude = prefixes_ex if self._tf_op_prefixes_exclude is None else (self._tf_op_prefixes_exclude.union(prefixes_ex))
+                elif tok.startswith('ip>='):
+                    try:
+                        self._tf_ip_min = int(tok[4:])
+                    except Exception:
+                        pass
+                elif tok.startswith('ip<='):
+                    try:
+                        self._tf_ip_max = int(tok[4:])
+                    except Exception:
+                        pass
+                elif tok.startswith('ip>') and not tok.startswith('ip>='):
+                    try:
+                        self._tf_ip_gt = int(tok[3:])
+                    except Exception:
+                        pass
+                elif tok.startswith('ip<') and not tok.startswith('ip<='):
+                    try:
+                        self._tf_ip_lt = int(tok[3:])
+                    except Exception:
+                        pass
+                elif tok.startswith('fn='):
+                    val = tok[3:]
+                    vals = [s.strip() for s in val.split(',') if s.strip()]
+                    if vals:
+                        exact: set[str] = set()
+                        prefixes: set[str] = set()
+                        for v in vals:
+                            u = v.upper()
+                            if '*' in u:
+                                pfx = u.split('*', 1)[0]
+                                if pfx:
+                                    prefixes.add(pfx)
+                            else:
+                                exact.add(u)
+                        if exact:
+                            self._tf_fn = exact if self._tf_fn is None else (self._tf_fn.union(exact))
+                        if prefixes:
+                            self._tf_fn_prefixes = prefixes if self._tf_fn_prefixes is None else (self._tf_fn_prefixes.union(prefixes))
+                elif tok.startswith('fn!='):
+                    val = tok[4:]
+                    vals = [s.strip() for s in val.split(',') if s.strip()]
+                    if vals:
+                        exact: set[str] = set()
+                        prefixes: set[str] = set()
+                        for v in vals:
+                            u = v.upper()
+                            if '*' in u:
+                                pfx = u.split('*', 1)[0]
+                                if pfx:
+                                    prefixes.add(pfx)
+                            else:
+                                exact.add(u)
+                        if exact:
+                            self._tf_fn_exclude = exact if self._tf_fn_exclude is None else (self._tf_fn_exclude.union(exact))
+                        if prefixes:
+                            self._tf_fn_prefixes_exclude = prefixes if self._tf_fn_prefixes_exclude is None else (self._tf_fn_prefixes_exclude.union(prefixes))
+                elif tok.startswith('file='):
+                    val = tok[5:]
+                    vals = [s.strip() for s in val.split(',') if s.strip()]
+                    if vals:
+                        exact: set[str] = set()
+                        prefixes: set[str] = set()
+                        for v in vals:
+                            u = v.upper()
+                            if '*' in u:
+                                pfx = u.split('*', 1)[0]
+                                if pfx:
+                                    prefixes.add(pfx)
+                            else:
+                                exact.add(u)
+                        if exact:
+                            self._tf_file = exact if self._tf_file is None else (self._tf_file.union(exact))
+                        if prefixes:
+                            self._tf_file_prefixes = prefixes if self._tf_file_prefixes is None else (self._tf_file_prefixes.union(prefixes))
+                elif tok.startswith('file!='):
+                    val = tok[6:]
+                    vals = [s.strip() for s in val.split(',') if s.strip()]
+                    if vals:
+                        exact: set[str] = set()
+                        prefixes: set[str] = set()
+                        for v in vals:
+                            u = v.upper()
+                            if '*' in u:
+                                pfx = u.split('*', 1)[0]
+                                if pfx:
+                                    prefixes.add(pfx)
+                            else:
+                                exact.add(u)
+                        if exact:
+                            self._tf_file_exclude = exact if self._tf_file_exclude is None else (self._tf_file_exclude.union(exact))
+                        if prefixes:
+                            self._tf_file_prefixes_exclude = prefixes if self._tf_file_prefixes_exclude is None else (self._tf_file_prefixes_exclude.union(prefixes))
         # Minimal opcode profiler (counts per opcode)
         self.profile: bool = profile
         self.profile_counts: dict[str, int] = {}
@@ -52,12 +234,20 @@ class VM:
         self.profile_topn: int | None = profile_topn
         self.profile_out: str | None = profile_out
         self.profile_categories: bool = profile_categories
+        self.profile_export: str | None = profile_export
+        self.profile_export_out: str | None = profile_export_out
         # Minimal builtins registry
         self.builtins: dict[str, Any] = {
             'len': lambda x: len(x),
             'print': print,
             'range': range,
         }
+        # Trace session metadata
+        self.trace_schema_version: int = 1
+        self.trace_run_id: str = uuid.uuid4().hex
+        self._trace_start_perf_ns: int = time.perf_counter_ns()
+        # Timestamp of last emitted trace record (ns since start); None => never emitted
+        self._trace_last_emit_ns: int | None = None
 
     def run(self, chunk: Chunk) -> Any:
         stack = self.stack
@@ -92,6 +282,12 @@ class VM:
                 self.label_targets = t
 
         frames: List[Frame] = [Frame(chunk)]
+        # Ensure a 'name' attribute exists on chunk for trace metadata (optional)
+        try:
+            if not hasattr(chunk, 'name'):
+                setattr(chunk, 'name', None)
+        except Exception:
+            pass
 
         class Cell:
             """A heap cell to support writeable upvalues shared across frames."""
@@ -116,6 +312,17 @@ class VM:
             if isinstance(uvb, int):
                 return uvb
             return fn.nparams + (1 if fn.vararg else 0) + (1 if fn.kwvar else 0)
+
+        # Open trace output if requested
+        if self.trace and self.trace_out:
+            # Special-case '-' to mean stdout
+            if self.trace_out == '-':
+                self._trace_fp = None
+            else:
+                try:
+                    self._trace_fp = open(self.trace_out, 'w', encoding='utf-8')
+                except Exception:
+                    self._trace_fp = None
 
         try:
             steps = 0  # total executed instruction count for trace sampling
@@ -142,14 +349,156 @@ class VM:
 
                 steps += 1
 
-                do_trace = self.trace and (
-                    (self.trace_every is None) or (self.trace_every <= 1) or (steps % int(self.trace_every) == 0)
-                )
+                # Step-based sampling
+                if self._trace_every_ns is not None and self.trace_every is None:
+                    # When only time-based sampling is configured, disable step sampling
+                    step_ok = False
+                else:
+                    step_ok = (self.trace_every is None) or (self.trace_every <= 1) or (steps % int(self.trace_every) == 0)
+                # Time-based sampling (emit first record unconditionally)
+                time_ok = True
+                if self._trace_every_ns is not None:
+                    now_ns = time.perf_counter_ns()
+                    rel_ns = max(0, now_ns - getattr(self, '_trace_start_perf_ns', 0))
+                    last = getattr(self, '_trace_last_emit_ns', None)
+                    time_ok = (last is None) or (rel_ns - int(last) >= int(self._trace_every_ns))
+                do_trace = self.trace and (step_ok or time_ok)
+                # Apply trace filter early (before building heavy snapshots)
+                if do_trace and (
+                    self._tf_ops is not None or self._tf_op_prefixes is not None or
+                    self._tf_ops_exclude is not None or self._tf_op_prefixes_exclude is not None or
+                    self._tf_ip_min is not None or self._tf_ip_max is not None or
+                    self._tf_ip_gt is not None or self._tf_ip_lt is not None or
+                    self._tf_fn is not None or self._tf_fn_prefixes is not None or
+                    self._tf_fn_exclude is not None or self._tf_fn_prefixes_exclude is not None or
+                    self._tf_file is not None or self._tf_file_prefixes is not None or
+                    self._tf_file_exclude is not None or self._tf_file_prefixes_exclude is not None or
+                    getattr(self, '_tf_label_only', False)
+                ):
+                    opname = op.name
+                    ip_now = fr.ip - 1
+                    upper = opname.upper()
+                    # Positive allowlist: if specified, must match
+                    if self._tf_ops is not None or self._tf_op_prefixes is not None:
+                        ok = False
+                        if self._tf_ops is not None and upper in self._tf_ops:
+                            ok = True
+                        if (not ok) and (self._tf_op_prefixes is not None) and any(upper.startswith(p) for p in self._tf_op_prefixes):
+                            ok = True
+                        if not ok:
+                            do_trace = False
+                    # Negative denylist: if specified and matches, exclude
+                    if do_trace and (self._tf_ops_exclude is not None or self._tf_op_prefixes_exclude is not None):
+                        deny = False
+                        if self._tf_ops_exclude is not None and upper in self._tf_ops_exclude:
+                            deny = True
+                        if (not deny) and (self._tf_op_prefixes_exclude is not None) and any(upper.startswith(p) for p in self._tf_op_prefixes_exclude):
+                            deny = True
+                        if deny:
+                            do_trace = False
+                    # Function name filters
+                    if do_trace and (self._tf_fn is not None or self._tf_fn_prefixes is not None or self._tf_fn_exclude is not None or self._tf_fn_prefixes_exclude is not None):
+                        # Determine current function name (if in a function frame)
+                        cur_fn = None
+                        try:
+                            if fr.fn is not None:
+                                nm = getattr(fr.fn, 'name', None)
+                                if isinstance(nm, str) and nm:
+                                    cur_fn = nm
+                        except Exception:
+                            cur_fn = None
+                        cur_fn_u = cur_fn.upper() if isinstance(cur_fn, str) else None
+                        # Allowlist: if present, require a match; None names do not match
+                        if self._tf_fn is not None or self._tf_fn_prefixes is not None:
+                            ok = False
+                            if cur_fn_u is not None and self._tf_fn is not None and cur_fn_u in self._tf_fn:
+                                ok = True
+                            if (not ok) and (cur_fn_u is not None) and (self._tf_fn_prefixes is not None) and any(cur_fn_u.startswith(p) for p in self._tf_fn_prefixes):
+                                ok = True
+                            if not ok:
+                                do_trace = False
+                        # Denylist
+                        if do_trace and (self._tf_fn_exclude is not None or self._tf_fn_prefixes_exclude is not None) and (cur_fn_u is not None):
+                            deny = False
+                            if self._tf_fn_exclude is not None and cur_fn_u in self._tf_fn_exclude:
+                                deny = True
+                            if (not deny) and (self._tf_fn_prefixes_exclude is not None) and any(cur_fn_u.startswith(p) for p in self._tf_fn_prefixes_exclude):
+                                deny = True
+                            if deny:
+                                do_trace = False
+                    # File name filters
+                    if do_trace and (self._tf_file is not None or self._tf_file_prefixes is not None or self._tf_file_exclude is not None or self._tf_file_prefixes_exclude is not None):
+                        # Determine current file name from function's chunk or frame's chunk
+                        cur_file = None
+                        try:
+                            if fr.fn is not None:
+                                cur_file = getattr(fr.fn.chunk, 'name', None)
+                        except Exception:
+                            cur_file = None
+                        if cur_file is None:
+                            try:
+                                cur_file = getattr(fr.chunk, 'name', None)
+                            except Exception:
+                                cur_file = None
+                        cur_file_u = cur_file.upper() if isinstance(cur_file, str) else None
+                        # Allowlist
+                        if self._tf_file is not None or self._tf_file_prefixes is not None:
+                            ok = False
+                            if cur_file_u is not None and self._tf_file is not None and cur_file_u in self._tf_file:
+                                ok = True
+                            if (not ok) and (cur_file_u is not None) and (self._tf_file_prefixes is not None) and any(cur_file_u.startswith(p) for p in self._tf_file_prefixes):
+                                ok = True
+                            if not ok:
+                                do_trace = False
+                        # Denylist
+                        if do_trace and (self._tf_file_exclude is not None or self._tf_file_prefixes_exclude is not None) and (cur_file_u is not None):
+                            deny = False
+                            if self._tf_file_exclude is not None and cur_file_u in self._tf_file_exclude:
+                                deny = True
+                            if (not deny) and (self._tf_file_prefixes_exclude is not None) and any(cur_file_u.startswith(p) for p in self._tf_file_prefixes_exclude):
+                                deny = True
+                            if deny:
+                                do_trace = False
+                    if do_trace and self._tf_ip_min is not None and ip_now < int(self._tf_ip_min):
+                        do_trace = False
+                    if do_trace and self._tf_ip_max is not None and ip_now > int(self._tf_ip_max):
+                        do_trace = False
+                    if do_trace and self._tf_ip_gt is not None and not (ip_now > int(self._tf_ip_gt)):
+                        do_trace = False
+                    if do_trace and self._tf_ip_lt is not None and not (ip_now < int(self._tf_ip_lt)):
+                        do_trace = False
+                    if do_trace and getattr(self, '_tf_label_only', False) and (ip_now not in fr.label_targets):
+                        do_trace = False
 
                 if do_trace:
                     # Lightweight trace line: ip/op/arg and current stack size
                     ip_str = f"{fr.ip - 1:04d}"
                     arg_str = (str(int(arg)) if arg is not None else "")
+                    # Update last emit timestamp if using time-based sampling
+                    if self._trace_every_ns is not None:
+                        try:
+                            now_ns2 = time.perf_counter_ns()
+                            rel_ns2 = max(0, now_ns2 - getattr(self, '_trace_start_perf_ns', 0))
+                            self._trace_last_emit_ns = rel_ns2
+                        except Exception:
+                            # If clock fails, leave last_emit unchanged
+                            pass
+                    # Helper to write either text or JSON record
+                    def _write_trace_line(text: str | None = None, obj: dict | None = None) -> None:
+                        fp = self._trace_fp
+                        if self.trace_json and obj is not None:
+                            line = json.dumps(obj, ensure_ascii=False)
+                            if fp:
+                                fp.write(line + "\n")
+                                fp.flush()
+                            else:
+                                sys.stdout.write(line + "\n")
+                        elif text is not None:
+                            if fp:
+                                fp.write(text + "\n")
+                                fp.flush()
+                            else:
+                                print(text)
                     if self.trace_verbose:
                         def _lim(txt: str) -> str:
                             lim = getattr(self, 'trace_repr_limit', None)
@@ -172,6 +521,7 @@ class VM:
                             # Print locals snapshot as well
                             msg += f" | locals={_lim(repr(fr.locals))}"
                         # Optional upvalues snapshot if we have function metadata
+                        ups_render: List[str] = []
                         if getattr(self, 'trace_upvalues', False) and fr.fn is not None and fr.fn.upvalue_names:
                             def _uv_base(f: FunctionValue) -> int:
                                 uvb = getattr(f, 'upvalue_base', None)
@@ -180,7 +530,6 @@ class VM:
                                 return f.nparams + (1 if f.vararg else 0) + (1 if f.kwvar else 0)
                             base = _uv_base(fr.fn)
                             nup = len(fr.fn.upvalue_names or [])
-                            ups_render: List[str] = []
                             for i in range(nup):
                                 idx = base + i
                                 if 0 <= idx < len(fr.locals):
@@ -194,20 +543,118 @@ class VM:
                                 msg += f" | upvalues={{" + _lim(", ".join(ups_render)) + "}}"
                             else:
                                 msg += f" | upvalues=[" + _lim(", ".join(ups_render)) + "]"
+                        loc = None
                         if getattr(self, 'trace_src', False):
                             loc = ins.loc if 'ins' in locals() else None
                             if loc is not None:
                                 msg += f" | loc=@{loc}"
-                        print(msg)
+                        if self.trace_json:
+                            rec: dict = {
+                                "schema_version": getattr(self, 'trace_schema_version', 1),
+                                "run_id": getattr(self, 'trace_run_id', ""),
+                                "ts_ns": max(0, time.perf_counter_ns() - getattr(self, '_trace_start_perf_ns', 0)),
+                                "ip": fr.ip - 1,
+                                "op": op.name,
+                                "arg": (int(arg) if arg is not None else None),
+                                "stack_size": len(stack),
+                                "stack": snap,
+                                "try_depth": try_depth,
+                            }
+                            if getattr(self, 'trace_tag', None):
+                                rec["tag"] = self.trace_tag
+                            # Optional metadata: function and file/chunk name
+                            if fr.fn is not None:
+                                try:
+                                    fn_name = getattr(fr.fn, 'name', None)
+                                    if fn_name:
+                                        rec["fn"] = fn_name
+                                except Exception:
+                                    pass
+                                try:
+                                    file_name = getattr(fr.fn.chunk, 'name', None)
+                                    if file_name is not None:
+                                        rec["file"] = file_name
+                                except Exception:
+                                    pass
+                            else:
+                                try:
+                                    file_name2 = getattr(fr.chunk, 'name', None)
+                                    if file_name2 is not None:
+                                        rec["file"] = file_name2
+                                except Exception:
+                                    pass
+                            if getattr(self, 'trace_labels', False) and (fr.ip - 1) in fr.label_targets:
+                                rec["label"] = fr.ip - 1
+                            if self.trace_locals:
+                                rec["locals"] = _lim(repr(fr.locals))
+                            if getattr(self, 'trace_upvalues', False) and fr.fn is not None and fr.fn.upvalue_names:
+                                rec["upvalues"] = ups_render
+                            if getattr(self, 'trace_src', False):
+                                rec["loc"] = list(loc) if loc is not None else None
+                            _write_trace_line(None, rec)
+                        else:
+                            _write_trace_line(msg, None)
                     else:
                         base = f"TRACE {ip_str}: {op.name} {arg_str} | stack_size={len(stack)}"
                         if getattr(self, 'trace_labels', False) and (fr.ip - 1) in fr.label_targets:
                             base += f" | label=L{fr.ip - 1}"
+                        loc = None
                         if getattr(self, 'trace_src', False):
                             loc = ins.loc if 'ins' in locals() else None
                             if loc is not None:
                                 base += f" | loc=@{loc}"
-                        print(base)
+                        if self.trace_json:
+                            rec2: dict = {
+                                "schema_version": getattr(self, 'trace_schema_version', 1),
+                                "run_id": getattr(self, 'trace_run_id', ""),
+                                "ts_ns": max(0, time.perf_counter_ns() - getattr(self, '_trace_start_perf_ns', 0)),
+                                "ip": fr.ip - 1,
+                                "op": op.name,
+                                "arg": (int(arg) if arg is not None else None),
+                                "stack_size": len(stack),
+                            }
+                            if getattr(self, 'trace_tag', None):
+                                rec2["tag"] = self.trace_tag
+                            # Provide light-weight counts when not verbose
+                            try:
+                                rec2["locals_n"] = len(fr.locals)
+                            except Exception:
+                                pass
+                            try:
+                                if fr.fn is not None:
+                                    _names = getattr(fr.fn, 'upvalue_names', None)
+                                    if isinstance(_names, list):
+                                        rec2["upvalues_n"] = len(_names)
+                            except Exception:
+                                pass
+                            # Optional metadata: function and file/chunk name
+                            if fr.fn is not None:
+                                try:
+                                    fn_name = getattr(fr.fn, 'name', None)
+                                    if fn_name:
+                                        rec2["fn"] = fn_name
+                                except Exception:
+                                    pass
+                                try:
+                                    file_name = getattr(fr.fn.chunk, 'name', None)
+                                    if file_name is not None:
+                                        rec2["file"] = file_name
+                                except Exception:
+                                    pass
+                            else:
+                                try:
+                                    file_name2 = getattr(fr.chunk, 'name', None)
+                                    if file_name2 is not None:
+                                        rec2["file"] = file_name2
+                                except Exception:
+                                    pass
+                            if getattr(self, 'trace_labels', False) and (fr.ip - 1) in fr.label_targets:
+                                rec2["label"] = fr.ip - 1
+                            if getattr(self, 'trace_src', False):
+                                rec2["loc"] = list(loc) if loc is not None else None
+                            _write_trace_line(None, rec2)
+                        else:
+                            _write_trace_line(base, None)
 
                 if op is Op.CONST:
                     stack.append(fr.chunk.constants[int(arg)])  # type: ignore[arg-type]
@@ -616,6 +1063,12 @@ class VM:
                 else:  # pragma: no cover - defensive
                     raise VMError(f"Unknown opcode: {op}")
         finally:
+            # Close trace output if opened
+            if self._trace_fp is not None:
+                try:
+                    self._trace_fp.close()
+                except Exception:
+                    pass
             if self.profile and self.profile_counts:
                 total = sum(self.profile_counts.values())
                 sorted_items = sorted(self.profile_counts.items(), key=lambda x: (-x[1], x[0]))
@@ -681,7 +1134,7 @@ class VM:
                             lines.append(f";  {k:12s} {v:8d}  {pct:5.1f}%")
                     out_text = "\n".join(lines)
                 # Emit to stdout or file
-                if self.profile_out:
+                if self.profile_out and self.profile_out != '-':
                     try:
                         with open(self.profile_out, 'w', encoding='utf-8') as f:
                             f.write(out_text)
@@ -692,5 +1145,72 @@ class VM:
                         print(out_text)
                 else:
                     print(out_text)
+
+                # Optional export to external formats (e.g., speedscope, chrome trace)
+                try:
+                    exp = (self.profile_export or '').lower() if isinstance(self.profile_export, str) else ''
+                    if exp == 'speedscope':
+                        ss_frames = [{"name": name} for name, _ in sorted_items]
+                        # One sample per opcode frame; weights reflect counts
+                        ss_samples = [[i] for i in range(len(ss_frames))]
+                        ss_weights = [cnt for _, cnt in sorted_items]
+                        speedscope_payload = {
+                            "$schema": "https://www.speedscope.app/file-format-schema.json",
+                            "shared": {"frames": ss_frames},
+                            "profiles": [
+                                {
+                                    "type": "sampled",
+                                    "name": "EL VM opcodes",
+                                    "unit": "samples",
+                                    "startValue": 0,
+                                    "endValue": int(total),
+                                    "samples": ss_samples,
+                                    "weights": ss_weights,
+                                }
+                            ],
+                        }
+                        export_text = json.dumps(speedscope_payload, ensure_ascii=False)
+                        target = self.profile_export_out
+                        if target and target != '-':
+                            try:
+                                with open(target, 'w', encoding='utf-8') as f:
+                                    f.write(export_text)
+                            except Exception:
+                                # Fallback to stdout on any file I/O error
+                                print(export_text)
+                        else:
+                            print(export_text)
+                    elif exp == 'chrome':
+                        # Produce a minimal Chrome Trace Events JSON. We serialize each opcode as
+                        # a complete event (ph='X') laid out back-to-back on a fake timeline where
+                        # duration equals the opcode count. Units are microseconds for compatibility.
+                        # This is not a time profile but allows visual inspection of op distribution.
+                        events = []
+                        ts_us = 0
+                        for name, cnt in sorted_items:
+                            dur = int(cnt)
+                            events.append({
+                                "name": name,
+                                "ph": "X",
+                                "ts": ts_us,
+                                "dur": dur,
+                                "pid": 1,
+                                "tid": 1,
+                                "args": {"count": cnt},
+                            })
+                            ts_us += dur
+                        chrome_payload = {"traceEvents": events}
+                        export_text = json.dumps(chrome_payload, ensure_ascii=False)
+                        target = self.profile_export_out
+                        if target and target != '-':
+                            try:
+                                with open(target, 'w', encoding='utf-8') as f:
+                                    f.write(export_text)
+                            except Exception:
+                                print(export_text)
+                        else:
+                            print(export_text)
+                except Exception:
+                    pass
 
         return None

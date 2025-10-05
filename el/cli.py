@@ -159,8 +159,11 @@ def main(argv: list[str] | None = None):
     parser.add_argument("--disasm", action="store_true", help="When using --engine vm, print IR disassembly before execution")
     parser.add_argument("--disasm-consts", action="store_true", help="When using --engine vm with --disasm, include constants table")
     parser.add_argument("--disasm-color", action="store_true", help="When using --engine vm with --disasm, colorize output (ANSI)")
+    parser.add_argument("--disasm-no-color", action="store_true", help="When using --engine vm with --disasm, force-disable color even if --disasm-color is provided")
     parser.add_argument("--disasm-legend", action="store_true", help="When using --engine vm with --disasm, append a legend of jump labels")
+    parser.add_argument("--disasm-loc", dest="disasm_loc", choices=["show","hide"], help="When using --engine vm with --disasm, show or hide source locations (@line:col) in output")
     parser.add_argument("--disasm-repr-limit", type=int, help="When using --engine vm with --disasm, truncate long constant reprs to N chars (omit to disable)")
+    parser.add_argument("--disasm-out", help="When using --engine vm with --disasm, write disassembly to this file instead of stdout")
     parser.add_argument("--trace", action="store_true", help="When using --engine vm, print a simple execution trace")
     parser.add_argument("--trace-verbose", action="store_true", help="When using --engine vm, include stack snapshot in the trace")
     parser.add_argument("--trace-locals", action="store_true", help="When using --engine vm with --trace-verbose, include locals snapshot")
@@ -168,13 +171,22 @@ def main(argv: list[str] | None = None):
     parser.add_argument("--trace-upvalues-names", action="store_true", help="When using --engine vm with --trace-upvalues, include upvalue names (name=value)")
     parser.add_argument("--trace-repr-limit", type=int, help="When using --engine vm with --trace-verbose, truncate long reprs to N chars in snapshots")
     parser.add_argument("--trace-every", type=int, help="When using --engine vm with --trace, print only every Nth instruction")
+    parser.add_argument("--trace-every-ms", type=int, help="When using --engine vm with --trace, emit at most one record per N milliseconds (time-based sampling)")
     parser.add_argument("--trace-labels", action="store_true", help="When using --engine vm with --trace, include label name when ip is a jump target")
     parser.add_argument("--trace-src", action="store_true", help="When using --engine vm with --trace, include source location if available")
+    parser.add_argument("--trace-json", action="store_true", help="When using --engine vm with --trace, emit one JSON object per instruction")
+    parser.add_argument("--trace-out", help="When using --engine vm with --trace, write trace output to this file instead of stdout")
+    parser.add_argument("--trace-filter", help="When using --engine vm with --trace, filter records. Example: 'op=ADD,JUMP ip>=10 ip<=100'")
+    parser.add_argument("--trace-tag", help="When using --engine vm with --trace, attach a user-provided tag to each JSON record (field 'tag')")
+    parser.add_argument("--no-trace", action="store_true", help="Disable tracing even if enabled by config")
     parser.add_argument("--profile-vm", action="store_true", help="When using --engine vm, print a simple opcode execution profile at exit")
+    parser.add_argument("--no-profile-vm", action="store_true", help="Disable VM profiling even if enabled by config")
     parser.add_argument("--profile-vm-json", action="store_true", help="When using --engine vm with --profile-vm, emit JSON instead of text")
     parser.add_argument("--profile-vm-top", type=int, help="When using --engine vm with --profile-vm, show only top N opcodes")
     parser.add_argument("--profile-vm-out", help="When using --engine vm with --profile-vm, write output to this file instead of stdout")
     parser.add_argument("--profile-vm-categories", action="store_true", help="When using --engine vm with --profile-vm, include a grouped category summary")
+    parser.add_argument("--profile-vm-export", choices=["speedscope", "chrome"], help="When using --engine vm with --profile-vm, export profile to a format (e.g. speedscope, chrome)")
+    parser.add_argument("--profile-vm-export-out", help="When using --engine vm with --profile-vm-export, write the exported profile to this file")
 
     ns = parser.parse_args(argv)
     # --dry-run is an alias for --fix-diff
@@ -237,7 +249,7 @@ def main(argv: list[str] | None = None):
                 # Experimental VM: compile a small subset (literals, + - * /, vars, assigns, if/else, return)
                 from .compiler import compile_to_chunk
                 from .vm import VM
-                from .disasm import disassemble, disassemble_with_constants, disassemble_colored, disassemble_with_constants_colored, SHOW_LEGEND as _SHOW_LEGEND, REPR_LIMIT as _REPR_LIMIT
+                from .disasm import disassemble, disassemble_with_constants, disassemble_colored, disassemble_with_constants_colored, SHOW_LEGEND as _SHOW_LEGEND, REPR_LIMIT as _REPR_LIMIT, SHOW_LOC as _SHOW_LOC
                 from .ir_opt import peephole
                 chunk = compile_to_chunk(program)
                 # IR optimizer toggle via flag or config [opt.ir] boolean
@@ -252,6 +264,15 @@ def main(argv: list[str] | None = None):
                         _dis.SHOW_LEGEND = bool(cfg.get('disasm', {}).get('legend', False))
                         rl = cfg.get('disasm', {}).get('repr_limit', None)
                         _dis.REPR_LIMIT = (int(rl) if rl is not None else None)
+                        # Control showing source locations in disassembly
+                        loc_cfg = cfg.get('disasm', {}).get('loc', None)
+                        if isinstance(loc_cfg, bool):
+                            _dis.SHOW_LOC = bool(loc_cfg)
+                        elif isinstance(loc_cfg, str):
+                            if loc_cfg.lower() in ('show', 'true', 'yes', 'on'):
+                                _dis.SHOW_LOC = True
+                            elif loc_cfg.lower() in ('hide', 'false', 'no', 'off'):
+                                _dis.SHOW_LOC = False
                         # CLI overrides when provided
                         if getattr(ns, 'disasm_legend', False):
                             _dis.SHOW_LEGEND = True
@@ -260,14 +281,59 @@ def main(argv: list[str] | None = None):
                                 _dis.REPR_LIMIT = int(ns.disasm_repr_limit)
                             except Exception:
                                 _dis.REPR_LIMIT = None
+                        if getattr(ns, 'disasm_loc', None) is not None:
+                            _dis.SHOW_LOC = (ns.disasm_loc == 'show')
                     except Exception:
                         pass
-                    use_color = bool(getattr(ns, 'disasm_color', False))
-                    if getattr(ns, 'disasm_consts', False):
-                        out = disassemble_with_constants_colored(chunk) if use_color else disassemble_with_constants(chunk)
+                    # TTY-aware color default with optional config override
+                    has_color_flag = ('--disasm-color' in provided_args) or ('--disasm-no-color' in provided_args)
+                    if has_color_flag:
+                        use_color = bool(getattr(ns, 'disasm_color', False)) and (not getattr(ns, 'disasm_no_color', False))
                     else:
-                        out = disassemble_colored(chunk) if use_color else disassemble(chunk)
-                    print(out)
+                        # Check el.toml [disasm].color = auto|always|never
+                        dcolor = None
+                        try:
+                            dcolor = cfg.get('disasm', {}).get('color')
+                        except Exception:
+                            dcolor = None
+                        if dcolor in ('always', 'never', 'auto'):
+                            if dcolor == 'always':
+                                use_color = True
+                            elif dcolor == 'never':
+                                use_color = False
+                            else:
+                                try:
+                                    use_color = sys.stdout.isatty()
+                                except Exception:
+                                    use_color = False
+                        else:
+                            try:
+                                use_color = sys.stdout.isatty()
+                            except Exception:
+                                use_color = False
+                    if getattr(ns, 'disasm_no_color', False):
+                        use_color = False
+                    if getattr(ns, 'disasm_consts', False):
+                        out_text = disassemble_with_constants_colored(chunk) if use_color else disassemble_with_constants(chunk)
+                    else:
+                        out_text = disassemble_colored(chunk) if use_color else disassemble(chunk)
+                    # Support writing disassembly to a file via CLI or config
+                    dis_out = getattr(ns, 'disasm_out', None)
+                    if not dis_out:
+                        try:
+                            cfg_out = cfg.get('disasm', {}).get('out')
+                            if isinstance(cfg_out, str) and cfg_out:
+                                dis_out = cfg_out
+                        except Exception:
+                            dis_out = None
+                    if dis_out:
+                        try:
+                            Path(dis_out).write_text(out_text, encoding='utf-8')
+                        except Exception:
+                            # Fallback to stdout if writing fails
+                            print(out_text)
+                    else:
+                        print(out_text)
                 # Configure default tracing options from el.toml unless overridden by CLI
                 try:
                     tr_cfg = cfg.get('trace', {}) if isinstance(cfg.get('trace', {}), dict) else {}
@@ -278,7 +344,7 @@ def main(argv: list[str] | None = None):
                     return flag in provided_args
                 # Enable trace by default when configured, unless user explicitly disabled it (no explicit-off notion),
                 # so we only turn it on if user didn't pass --trace and config says enable=true
-                if (not _cli_has('--trace')) and bool(tr_cfg.get('enable', False)):
+                if (not _cli_has('--trace')) and (not getattr(ns, 'no_trace', False)) and bool(tr_cfg.get('enable', False)):
                     ns.trace = True
                 # Apply sub-option defaults only if not specified on CLI
                 if ns.trace:
@@ -302,10 +368,59 @@ def main(argv: list[str] | None = None):
                             ns.trace_every = int(ev) if ev is not None else None
                         except Exception:
                             ns.trace_every = None
+                    if (not _cli_has('--trace-every-ms')) and (getattr(ns, 'trace_every_ms', None) is None):
+                        evms = tr_cfg.get('every_ms', None)
+                        try:
+                            ns.trace_every_ms = int(evms) if evms is not None else None
+                        except Exception:
+                            ns.trace_every_ms = None
                     if (not _cli_has('--trace-labels')) and (not getattr(ns, 'trace_labels', False)):
                         ns.trace_labels = bool(tr_cfg.get('labels', False))
                     if (not _cli_has('--trace-src')) and (not getattr(ns, 'trace_src', False)):
                         ns.trace_src = bool(tr_cfg.get('src', False))
+                    if (not _cli_has('--trace-json')) and (not getattr(ns, 'trace_json', False)):
+                        ns.trace_json = bool(tr_cfg.get('json', False))
+                    if (not _cli_has('--trace-out')) and (getattr(ns, 'trace_out', None) is None):
+                        to = tr_cfg.get('out', None)
+                        ns.trace_out = str(to) if isinstance(to, str) and to else None
+                    if (not _cli_has('--trace-filter')) and (getattr(ns, 'trace_filter', None) is None):
+                        tf = tr_cfg.get('filter', None)
+                        ns.trace_filter = str(tf) if isinstance(tf, str) and tf else None
+                    if (not _cli_has('--trace-tag')) and (getattr(ns, 'trace_tag', None) is None):
+                        tg = tr_cfg.get('tag', None)
+                        ns.trace_tag = str(tg) if isinstance(tg, str) and tg else None
+                # Configure default profiling options from el.toml unless overridden by CLI
+                try:
+                    prof_cfg = cfg.get('profile', {}) if isinstance(cfg.get('profile', {}), dict) else {}
+                except Exception:
+                    prof_cfg = {}
+                # Helper to tell if a flag was given on CLI with or without a value
+                def _cli_has_val(flag: str) -> bool:
+                    return any(a == flag or a.startswith(flag + '=') for a in provided_args)
+                # Enable profiling by default when configured and not explicitly requested via CLI
+                if (not _cli_has_val('--profile-vm')) and (not getattr(ns, 'no_profile_vm', False)) and bool(prof_cfg.get('enable', False)):
+                    ns.profile_vm = True
+                if getattr(ns, 'profile_vm', False):
+                    if (not _cli_has_val('--profile-vm-json')) and (not getattr(ns, 'profile_vm_json', False)):
+                        ns.profile_vm_json = bool(prof_cfg.get('json', False))
+                    if (not _cli_has_val('--profile-vm-top')) and (getattr(ns, 'profile_vm_top', None) is None):
+                        tv = prof_cfg.get('top', None)
+                        try:
+                            ns.profile_vm_top = int(tv) if tv is not None else None
+                        except Exception:
+                            ns.profile_vm_top = None
+                    if (not _cli_has_val('--profile-vm-out')) and (getattr(ns, 'profile_vm_out', None) is None):
+                        pout = prof_cfg.get('out', None)
+                        ns.profile_vm_out = str(pout) if isinstance(pout, str) and pout else None
+                    if (not _cli_has_val('--profile-vm-categories')) and (not getattr(ns, 'profile_vm_categories', False)):
+                        ns.profile_vm_categories = bool(prof_cfg.get('categories', False))
+                    if (not _cli_has_val('--profile-vm-export')) and (getattr(ns, 'profile_vm_export', None) is None):
+                        pexp = prof_cfg.get('export', None)
+                        ns.profile_vm_export = str(pexp) if isinstance(pexp, str) and pexp else None
+                    if (not _cli_has_val('--profile-vm-export-out')) and (getattr(ns, 'profile_vm_export_out', None) is None):
+                        pexout = prof_cfg.get('export_out', None)
+                        ns.profile_vm_export_out = str(pexout) if isinstance(pexout, str) and pexout else None
+
                 VM(
                     trace=bool(ns.trace),
                     trace_verbose=bool(getattr(ns, 'trace_verbose', False)),
@@ -314,13 +429,20 @@ def main(argv: list[str] | None = None):
                     trace_upvalues_names=bool(getattr(ns, 'trace_upvalues_names', False)),
                     trace_repr_limit=int(getattr(ns, 'trace_repr_limit', 0)) if getattr(ns, 'trace_repr_limit', None) is not None else None,
                     trace_every=int(getattr(ns, 'trace_every', 0)) if getattr(ns, 'trace_every', None) is not None else None,
+                    trace_every_ms=int(getattr(ns, 'trace_every_ms', 0)) if getattr(ns, 'trace_every_ms', None) is not None else None,
                     trace_labels=bool(getattr(ns, 'trace_labels', False)),
                     trace_src=bool(getattr(ns, 'trace_src', False)),
+                    trace_json=bool(getattr(ns, 'trace_json', False)),
+                    trace_out=getattr(ns, 'trace_out', None),
+                    trace_filter=getattr(ns, 'trace_filter', None),
+                    trace_tag=getattr(ns, 'trace_tag', None),
                     profile=bool(getattr(ns, 'profile_vm', False)),
                     profile_json=bool(getattr(ns, 'profile_vm_json', False)),
                     profile_topn=int(getattr(ns, 'profile_vm_top', 0)) if getattr(ns, 'profile_vm_top', None) is not None else None,
                     profile_out=getattr(ns, 'profile_vm_out', None),
                     profile_categories=bool(getattr(ns, 'profile_vm_categories', False)),
+                    profile_export=getattr(ns, 'profile_vm_export', None),
+                    profile_export_out=getattr(ns, 'profile_vm_export_out', None),
                 ).run(chunk)
         except (LexError, ParseError, RuntimeErrorEL) as e:
             print(f"Error: {e}", file=sys.stderr)

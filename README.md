@@ -190,8 +190,8 @@ An initial Intermediate Representation (IR) and stack‑based Virtual Machine (V
 - Exceptions and with: try/except[/else][/finally], typed except matching, re‑raise; with‑statements call __enter__/__exit__ with Python‑like semantics
 - Minimal builtins available in VM mode: len, print, range
  - Developer tooling: IR disassembler via `--disasm` (add `--disasm-consts` to include constants); simple execution tracing via `--trace`
-  - Profiling: minimal opcode frequency profiler via `--profile-vm` (use `--profile-vm-json` for JSON output)
-    - Tracing extras: sampling with `--trace-every`, label hints with `--trace-labels`, and source locations with `--trace-src`
+  - Profiling: minimal opcode frequency profiler via `--profile-vm` (use `--profile-vm-json` for JSON output); export to Speedscope or Chrome trace via `--profile-vm-export`
+  - Tracing extras: sampling with `--trace-every`, label hints with `--trace-labels`, source locations with `--trace-src`, JSON traces with `--trace-json`, and file output via `--trace-out`
 
 Try it on supported snippets:
 
@@ -200,18 +200,23 @@ el run --engine vm examples\arith.el
 el run --engine vm --disasm examples\arith.el          # print IR before executing
 el run --engine vm --disasm --disasm-consts examples\arith.el  # include constants table in disassembly
 el run --engine vm --disasm --disasm-color examples\arith.el   # colorize disassembly (ANSI)
+# Note: when neither --disasm-color nor --disasm-no-color are set, color is auto-enabled on TTYs
 # Configure disassembler output via el.toml (can be overridden by CLI):
 #   [disasm]\n#   legend = true        # append a label legend at the end
 #   repr_limit = 120     # truncate large constant reprs to N chars (omit to disable)
 el run --engine vm --disasm --disasm-legend --disasm-repr-limit=120 examples\arith.el  # CLI overrides
+el run --engine vm --disasm --disasm-loc=hide examples\arith.el   # hide @loc in disassembly
 el run --engine vm --trace examples\arith.el           # show a minimal VM trace while running
 el run --engine vm --trace --trace-verbose examples\arith.el  # include a stack snapshot per step
 el run --engine vm --trace --trace-verbose --trace-locals examples\arith.el  # include locals snapshot per step
 el run --engine vm --trace --trace-verbose --trace-upvalues examples\arith.el  # include upvalues snapshot per step (if available)
 el run --engine vm --trace --trace-src examples\arith.el  # append source locations to trace lines when available
+el run --engine vm --trace --trace-json --trace-out=trace.jsonl examples\arith.el  # write JSONL traces to a file
 el run --engine vm --ir-opt examples\arith.el          # run simple peephole optimizer before executing
 el run --engine vm --profile-vm examples\arith.el      # print opcode execution counts at exit
 el run --engine vm --profile-vm --profile-vm-json examples\arith.el  # JSON output
+el run --engine vm --profile-vm --profile-vm-export speedscope --profile-vm-export-out profile.speedscope.json  # export profile
+el run --engine vm --profile-vm --profile-vm-export chrome --profile-vm-export-out trace.chrome.json  # export Chrome trace
 
 Notes
 - The VM path is opt‑in via --engine vm. Interpreter remains the default and feature‑complete.
@@ -260,6 +265,8 @@ The peephole optimizer is conservative and size-aware:
  - Add `--trace-upvalues-names` to render upvalues as `name=value` pairs when available.
  - Use `--profile-vm` to see which opcodes are hottest; add `--profile-vm-json` for machine-readable output.
 
+JSON trace fields now include schema_version (currently 1), a per-run run_id, and ts_ns (monotonic nanoseconds since the trace session started) to help downstream tooling correlate and order events. See docs/trace_json.md for the full schema.
+
 Enable it per run with `--ir-opt` or by default via `el.toml`:
 
 ```toml
@@ -276,4 +283,12 @@ repr_limit = 120    # default cap for verbose repr truncation
 every = 0           # print every Nth instruction; omit or 0/None for every instruction
 labels = false      # include label hints in trace
 src = false         # include source location (line:col) if available
+json = false        # when true, emit JSONL traces by default
+out = "trace.jsonl" # write traces to this file by default
+
+# Disassembler defaults (optional)
+[disasm]
+legend = false     # append a label legend
+repr_limit = 120   # truncate constant repr()
+loc = true         # show @loc; set false to hide
 ```
