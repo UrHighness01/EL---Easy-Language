@@ -24,6 +24,7 @@ Highlights (0.2.0.dev0):
 - Pattern matching: `match`/`case` with wildcard `_`, literals, variable bindings, tuple and dict patterns, OR-patterns (`p1 | p2`), tuple rest binding `(a, *mid, b)`, basic class patterns, and optional `if` guards.
 - Better tracebacks: file/line aware error messages with call frames and code excerpts.
 - Pure-Python implementation today; an experimental IR/VM exists for performance work.
+ - Import performance: on-disk AST cache speeds up repeated imports by avoiding re-parsing unchanged modules (see Import caching below).
 
 This is a maturing project with a focus on clarity and tooling. Stability is not guaranteed before 1.0.
 
@@ -386,6 +387,32 @@ There’s also a generated reference in docs/rules.md (kept in sync via a small 
 python -m el.scripts.generate_rules_md > docs/rules.md
 
 Note: This repo intentionally avoids CI. Run tests locally with `pytest -q`.
+
+### Import caching (AST cache) and VM bytecode cache
+
+- The interpreter writes a small per-module cache next to source files under `__elcache__/`.
+		- You can disable this cache when needed.
+			- Environment variable: set `EL_DISABLE_AST_CACHE=1` (or `true/yes/on`) to disable reads/writes for the current process.
+			- CLI flags (run): `--no-ast-cache` to disable, `--ast-cache` to enable for the current run (interp engine).
+			- Config file: in `el.toml`, set under `[cache]` either `disable = true` or `enable = false` to set the default.
+		- Precedence: CLI flag overrides config; environment variable always wins to disable even if the CLI tries to enable.
+	- By default, the cache is enabled.
+
+- When running with the VM engine, EL can also cache compiled bytecode (IR `Chunk`) next to source files under `__elcache__/` using the `.elbc` extension.
+	- Controls:
+		- Environment variable: set `EL_DISABLE_BC_CACHE=1` (or `true/yes/on`) to disable for the current process.
+		- CLI flags (run): `--no-bc-cache` to disable, `--bc-cache` to enable for the current run (vm engine).
+		- Config file: in `el.toml`, under `[cache]` set `bc_disable = true` or `bc_enable = false` to disable by default; `bc_enable = true` to enable.
+		- Precedence: Environment disable > CLI flag > config.
+	- By default, the bytecode cache is enabled.
+	- Invalidation is conservative and based on EL version, Python minor version, and source mtime/size; stale or corrupted cache files are ignored automatically.
+
+Troubleshooting:
+- If you suspect a bad cache, delete the `__elcache__` folders or run once with `EL_DISABLE_AST_CACHE=1` (AST) or `EL_DISABLE_BC_CACHE=1` (VM) to bypass it.
+- Permissions or read-only folders may prevent cache writes; operation still succeeds since caching is best-effort.
+- Cache keys include the source file size and mtime, Python minor version, and EL version to avoid stale reuse.
+- On load, if the cache matches, the parsed AST is loaded directly; otherwise the module is re-lexed/parsed and the cache is refreshed.
+- The cache is best-effort; failures to read/write are ignored.
 ```
 
 

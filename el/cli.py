@@ -204,6 +204,15 @@ def main(argv: list[str] | None = None):
     parser.add_argument("--profile-vm-order", choices=["asc","desc"], help="When using --engine vm with --profile-vm, sort order asc or desc (default: desc for count, asc for name)")
     parser.add_argument("--profile-vm-quiet-summary", action="store_true", help="When exporting, suppress the human-readable summary in stdout (export still prints or writes)")
 
+    # Caching toggles
+    _cache_group = parser.add_mutually_exclusive_group()
+    _cache_group.add_argument("--no-ast-cache", action="store_true", help="Disable on-disk AST import cache for this run (interp engine)")
+    _cache_group.add_argument("--ast-cache", action="store_true", help="Enable on-disk AST import cache for this run (interp engine)")
+    # VM bytecode cache toggles
+    _vm_cache_group = parser.add_mutually_exclusive_group()
+    _vm_cache_group.add_argument("--no-bc-cache", action="store_true", help="Disable on-disk bytecode cache for this run (vm engine)")
+    _vm_cache_group.add_argument("--bc-cache", action="store_true", help="Enable on-disk bytecode cache for this run (vm engine)")
+
     ns = parser.parse_args(argv)
     # --dry-run is an alias for --fix-diff
     if getattr(ns, 'dry_run', False):
@@ -251,6 +260,29 @@ def main(argv: list[str] | None = None):
                     program = optimize_block(program)
             if ns.engine == "interp":
                 interp = Interpreter()
+                # Configure AST cache toggle from env/config
+                # Env takes precedence to disable; config can enable/disable by default
+                try:
+                    cache_cfg = cfg.get('cache', {}) if isinstance(cfg.get('cache', {}), dict) else {}
+                except Exception:
+                    cache_cfg = {}
+                # Default is enabled unless config explicitly disables
+                if 'enable' in cache_cfg:
+                    interp.enable_ast_cache = bool(cache_cfg.get('enable'))
+                if 'disable' in cache_cfg:
+                    # allow either key; 'disable' wins if set true
+                    if bool(cache_cfg.get('disable')):
+                        interp.enable_ast_cache = False
+                _disable_env = (os.getenv('EL_DISABLE_AST_CACHE') or '').strip().lower()
+                _env_disabled = _disable_env in ('1', 'true', 'yes', 'on')
+                if _env_disabled:
+                    interp.enable_ast_cache = False
+                # CLI flags override config, but cannot re-enable if env disabled
+                if not _env_disabled:
+                    if getattr(ns, 'no_ast_cache', False):
+                        interp.enable_ast_cache = False
+                    elif getattr(ns, 'ast_cache', False):
+                        interp.enable_ast_cache = True
                 # Allow EL_PATH to extend module search path (os-pathsep separated)
                 el_path = os.getenv('EL_PATH')
                 if el_path:
@@ -267,7 +299,52 @@ def main(argv: list[str] | None = None):
                 from .vm import VM
                 from .disasm import disassemble, disassemble_with_constants, disassemble_colored, disassemble_with_constants_colored, SHOW_LEGEND as _SHOW_LEGEND, REPR_LIMIT as _REPR_LIMIT, SHOW_LOC as _SHOW_LOC
                 from .ir_opt import peephole
-                chunk = compile_to_chunk(program)
+                # Determine VM bytecode cache policy: env > CLI > config
+                bc_enabled_default = True
+                try:
+                    bc_cfg = cfg.get('cache', {}) if isinstance(cfg.get('cache', {}), dict) else {}
+                except Exception:
+                    bc_cfg = {}
+                if 'bc_enable' in bc_cfg:
+                    bc_enabled_default = bool(bc_cfg.get('bc_enable'))
+                if 'bc_disable' in bc_cfg and bool(bc_cfg.get('bc_disable')):
+                    bc_enabled_default = False
+                _bc_disable_env = (os.getenv('EL_DISABLE_BC_CACHE') or '').strip().lower()
+                _bc_env_disabled = _bc_disable_env in ('1','true','yes','on')
+                use_bc_cache = (not _bc_env_disabled) and bc_enabled_default
+                # CLI overrides when env did not disable
+                if not _bc_env_disabled:
+                    if getattr(ns, 'no_bc_cache', False):
+                        use_bc_cache = False
+                    elif getattr(ns, 'bc_cache', False):
+                        use_bc_cache = True
+                # If we are only disassembling, we still benefit from cache since we need the chunk
+                # Try load from cache, else compile and optionally write
+                chunk = None
+                if use_bc_cache:
+                    try:
+                        from .cli import VERSION as _EL_VER
+                    except Exception:
+                        _EL_VER = "0"
+                    try:
+                        from .cache import load_chunk_from_cache, write_chunk_cache
+                    except Exception:
+                        load_chunk_from_cache = None  # type: ignore
+                        write_chunk_cache = None  # type: ignore
+                    if load_chunk_from_cache is not None:
+                        chunk = load_chunk_from_cache(path, _EL_VER)
+                if chunk is None:
+                    chunk = compile_to_chunk(program)
+                    # IR optimizer toggle via flag or config [opt.ir] boolean happens after potential cache load as well
+                    if use_bc_cache and 'write_chunk_cache' in locals() and write_chunk_cache is not None:
+                        try:
+                            from .cli import VERSION as _EL_VER2
+                        except Exception:
+                            _EL_VER2 = "0"
+                        try:
+                            write_chunk_cache(path, _EL_VER2, chunk)
+                        except Exception:
+                            pass
                 # IR optimizer toggle via flag or config [opt.ir] boolean
                 ir_cfg = cfg.get('opt', {}).get('ir', None)
                 if (ns.ir_opt or (isinstance(ir_cfg, bool) and ir_cfg)) and not ns.disasm:

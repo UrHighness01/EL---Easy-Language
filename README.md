@@ -148,7 +148,8 @@ Status keys: [x] done, [~] partial/in progress, [ ] planned
 
 Milestone 1 — Runtime and performance
 - [x] Bytecode/IR VM with a simple stack machine (see docs/rfcs/0001-ir-and-vm.md)
-- [ ] Import caching and compiled bytecode caches
+- [x] AST import cache (on-disk) and invalidation
+- [x] Compiled bytecode caches for VM
 - [~] Optimizer passes (constant folding, peepholes) migrated to IR; inliner for small functions (peepholes/identities exist; inliner TBD)
 - [x] Basic profiler hooks; timing and flamegraph sampling (opcode profiler + exports to Speedscope/Chrome)
 

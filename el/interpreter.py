@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
+from pathlib import Path
 from typing import Any, Dict, Iterable, List, Optional, cast, Callable
 
 from .ast_nodes import (
@@ -317,6 +318,9 @@ class Interpreter:
         self.current_file_name: str = "<script>"
         self.last_stmt_line: int = 0
         self._source_line_cache: dict[str, list[str]] = {}
+        # Controls whether the on-disk AST cache is used for imports. Defaults to True.
+        # Can be overridden by environment variable EL_DISABLE_AST_CACHE (truthy -> disable).
+        self.enable_ast_cache: bool = True
 
     def _install_exception_classes(self):
         base = ExceptionClass('BaseException')
@@ -1311,8 +1315,36 @@ class Interpreter:
             source = f.read()
         from .lexer import Lexer
         from .parser import Parser
-        toks = Lexer(source).lex()
-        prog = Parser(toks).parse()
+        # Attempt AST cache first (unless disabled)
+        try:
+            from .cli import VERSION as _EL_VER  # reuse CLI version string
+        except Exception:
+            _EL_VER = "0"
+        try:
+            from .cache import load_ast_from_cache, write_ast_cache
+        except Exception:
+            load_ast_from_cache = None  # type: ignore
+            write_ast_cache = None  # type: ignore
+        src_path = Path(path_found)
+        prog = None
+        # Check runtime toggle and environment override
+        import os as _os
+        _disable_env = (_os.getenv('EL_DISABLE_AST_CACHE') or '').strip().lower()
+        _env_disabled = _disable_env in ('1', 'true', 'yes', 'on')
+        _cache_allowed = (self.enable_ast_cache and not _env_disabled)
+        if _cache_allowed and load_ast_from_cache is not None:
+            cached = load_ast_from_cache(src_path, _EL_VER)
+            if cached is not None:
+                prog = cached
+        if prog is None:
+            toks = Lexer(source).lex()
+            prog = Parser(toks).parse()
+            # Only write cache when allowed
+            if _cache_allowed and write_ast_cache is not None:
+                try:
+                    write_ast_cache(src_path, _EL_VER, prog)
+                except Exception:
+                    pass
         # New interpreter instance for module to isolate globals but share cache
         mod_interp = Interpreter()
         mod_interp.module_cache = self.module_cache
