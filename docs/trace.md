@@ -15,6 +15,9 @@ The VM provides lightweight execution tracing to help debug programs and the opt
  - `--trace-labels`: Include a label hint when the current instruction pointer is a jump/handler target.
  - `--trace-src`: Include source location information (if available) for each instruction.
  - `--trace-json`: Emit one JSON object per instruction (JSONL). Fields vary by verbosity.
+	- `--trace-json-filter`: Filter JSON trace records by fields using a tiny predicate language, e.g. `stack_size>=5 and op==ADD` or `fn~/^Foo/`.
+	 Helpers: `has(field)`, `contains(field, "sub")`, `startswith(field, "pre")`, `endswith(field, "suf")`, and case-insensitive variants `icontains`, `istartswith`, `iendswith`.
+	 Numeric helpers: `int(field)`, `float(field)` casts for comparisons and range checks; `between(field, lo, hi)` for inclusive ranges; `len(field)`/`length(field)` for string/collection lengths.
  - `--trace-out=FILE`: Write trace output to a file instead of stdout.
 - `--trace-filter`: Filter emitted records. Example: `op=ADD,JUMP ip>=10 ip<=100`. Values can be quoted when they contain spaces, e.g. `file="Examples Folder/*"`.
  - `--trace-tag=NAME`: Attach a user-provided tag to each JSON trace record (field `tag`) to correlate sessions.
@@ -43,6 +46,11 @@ el run --engine vm --trace --trace-filter "op!=LOAD*" examples\vars.el
 # Function and file filters (case-insensitive, allow/deny, wildcard prefixes)
 el run --engine vm --trace --trace-json --trace-filter "fn=Foo*" examples\calls.el
 el run --engine vm --trace --trace-json --trace-filter "file=examples/* fn!=Helper" examples\calls.el
+
+# Regex filters (PCRE-like syntax via Python re). Use /pattern/flags with optional i for case-insensitive.
+el run --engine vm --trace --trace-json --trace-filter "op=/^LOAD.*/i" examples\vars.el
+el run --engine vm --trace --trace-json --trace-filter "fn=/^Foo/ fn!=FooBar" examples\calls.el
+el run --engine vm --trace --trace-json --trace-filter "file=/^examples\\/subdir\\/.*/" examples\calls.el
 ```
 
 Examples:
@@ -76,6 +84,7 @@ labels = false
 src = false
 json = false   # enable JSONL output by default
 out = "trace.jsonl"  # write traces to this file by default
+json_filter = "stack_size>=5 op==ADD"  # optional JSON field filter (when using --trace-json)
 ```
 
 See `docs/trace_json.md` for a brief schema of JSON trace records.
@@ -88,7 +97,15 @@ The disassembler has helpful options:
 - Color output: `--disasm --disasm-color`
 - Append label legend: `--disasm --disasm-legend`
 - Truncate long reprs: `--disasm --disasm-repr-limit=120`
+- Column alignment: `--disasm --disasm-columns`
+- Blocks view: `--disasm --disasm-blocks`
+- Style presets: `--disasm --disasm-style columns` (compact|columns|blocks|columns+legend|blocks+columns)
 - Write to file: `--disasm --disasm-out=FILE`
+ - Disable modes explicitly (override config): `--disasm-no-columns`, `--disasm-no-blocks`
+ - Column-aligned view and block grouping can be enabled from el.toml:
+	 [disasm]
+	 columns = true   # align opcode/arg columns
+	 blocks = true    # group by label blocks with headers
 
 You can also configure defaults in `el.toml`:
 
@@ -100,4 +117,10 @@ repr_limit = 120    # truncate constant repr() to N chars (omit to disable)
 color = "auto"
 # Show/hide source locations; accept boolean or string values
 loc = "show"  # or "hide"
+# Formatting presets (optional)
+style = "compact" # or "columns" or "blocks"
+columns = true     # fine-grained toggles still supported
+blocks = false
+
+Note: CLI flags override config. For example, if `columns=true` in el.toml, you can disable it for a run with `--disasm-no-columns`.
 ```

@@ -10,6 +10,9 @@ el run --engine vm --profile-vm examples\arith.el
 
 # JSON summary (machine-readable)
 el run --engine vm --profile-vm --profile-vm-json examples\arith.el
+
+# Sort controls
+el run --engine vm --profile-vm --profile-vm-sort name --profile-vm-order asc examples\arith.el
 ```
 
 Example text output:
@@ -50,6 +53,35 @@ el run --engine vm --profile-vm --profile-vm-export speedscope --profile-vm-expo
 
 # Chrome Trace Events JSON (load in chrome://tracing or Perfetto)
 el run --engine vm --profile-vm --profile-vm-export chrome --profile-vm-export-out trace.chrome.json examples\arith.el
+
+# Collapsed stacks (one line per opcode; for tools like flamegraph.pl)
+el run --engine vm --profile-vm --profile-vm-export collapsed --profile-vm-export-out ops.collapsed examples\arith.el
+
+# CSV export
+el run --engine vm --profile-vm --profile-vm-export csv --profile-vm-export-out ops.csv examples\arith.el
+
+# Suppress the human-readable summary when exporting (quiet)
+el run --engine vm --profile-vm --profile-vm-export speedscope --profile-vm-export-out profile.speedscope.json --profile-vm-quiet-summary examples\arith.el
+```
+
+## Filtering and thresholds
+
+Trim low-signal entries using thresholds:
+
+```powershell
+# Hide opcodes contributing less than 1% of total
+el run --engine vm --profile-vm --profile-vm-min-pct 1.0 examples\arith.el
+
+# Hide opcodes with counts below 5
+el run --engine vm --profile-vm --profile-vm-min-count 5 examples\arith.el
+```
+
+You can set defaults in el.toml:
+
+```toml
+[profile]
+min_pct = 1.0
+min_count = 5
 ```
 
 These exports represent opcode distribution, not wall-clock time. The Chrome export lays out one completed event per opcode with duration proportional to its count.
@@ -67,4 +99,7 @@ categories = false # include category breakdown
 out = "profile.txt"   # write summary to a file
 export = "speedscope" # or "chrome"
 export_out = "profile.speedscope.json"
+sort = "count"    # or "name"
+order = "desc"    # or "asc"
+quiet_summary = true  # when exporting, suppress text summary on stdout
 ```

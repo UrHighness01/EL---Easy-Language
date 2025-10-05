@@ -163,6 +163,11 @@ def main(argv: list[str] | None = None):
     parser.add_argument("--disasm-legend", action="store_true", help="When using --engine vm with --disasm, append a legend of jump labels")
     parser.add_argument("--disasm-loc", dest="disasm_loc", choices=["show","hide"], help="When using --engine vm with --disasm, show or hide source locations (@line:col) in output")
     parser.add_argument("--disasm-repr-limit", type=int, help="When using --engine vm with --disasm, truncate long constant reprs to N chars (omit to disable)")
+    parser.add_argument("--disasm-columns", action="store_true", help="When using --engine vm with --disasm, align opcode/arg columns")
+    parser.add_argument("--disasm-blocks", action="store_true", help="When using --engine vm with --disasm, group instructions into labeled blocks")
+    parser.add_argument("--disasm-style", choices=["compact", "columns", "blocks", "columns+legend", "blocks+columns"], help="Preset disassembly formatting: compact, columns, blocks, columns+legend, or blocks+columns")
+    parser.add_argument("--disasm-no-columns", action="store_true", help="Disable column-aligned disassembly even if enabled in config")
+    parser.add_argument("--disasm-no-blocks", action="store_true", help="Disable blocks view disassembly even if enabled in config")
     parser.add_argument("--disasm-out", help="When using --engine vm with --disasm, write disassembly to this file instead of stdout")
     parser.add_argument("--trace", action="store_true", help="When using --engine vm, print a simple execution trace")
     parser.add_argument("--trace-verbose", action="store_true", help="When using --engine vm, include stack snapshot in the trace")
@@ -178,6 +183,7 @@ def main(argv: list[str] | None = None):
     parser.add_argument("--trace-out", help="When using --engine vm with --trace, write trace output to this file instead of stdout")
     parser.add_argument("--trace-filter", help="When using --engine vm with --trace, filter records. Example: 'op=ADD,JUMP ip>=10 ip<=100'")
     parser.add_argument("--trace-tag", help="When using --engine vm with --trace, attach a user-provided tag to each JSON record (field 'tag')")
+    parser.add_argument("--trace-json-filter", help="When using --engine vm with --trace-json, filter by JSON fields (e.g., 'stack_size>=5 op=ADD fn~/^Foo/'). Use /regex/flags with optional i for case-insensitive.")
     parser.add_argument("--no-trace", action="store_true", help="Disable tracing even if enabled by config")
     parser.add_argument("--profile-vm", action="store_true", help="When using --engine vm, print a simple opcode execution profile at exit")
     parser.add_argument("--no-profile-vm", action="store_true", help="Disable VM profiling even if enabled by config")
@@ -185,8 +191,13 @@ def main(argv: list[str] | None = None):
     parser.add_argument("--profile-vm-top", type=int, help="When using --engine vm with --profile-vm, show only top N opcodes")
     parser.add_argument("--profile-vm-out", help="When using --engine vm with --profile-vm, write output to this file instead of stdout")
     parser.add_argument("--profile-vm-categories", action="store_true", help="When using --engine vm with --profile-vm, include a grouped category summary")
-    parser.add_argument("--profile-vm-export", choices=["speedscope", "chrome"], help="When using --engine vm with --profile-vm, export profile to a format (e.g. speedscope, chrome)")
+    parser.add_argument("--profile-vm-export", choices=["speedscope", "chrome", "collapsed", "csv"], help="When using --engine vm with --profile-vm, export profile to a format (e.g. speedscope, chrome, collapsed, csv)")
     parser.add_argument("--profile-vm-export-out", help="When using --engine vm with --profile-vm-export, write the exported profile to this file")
+    parser.add_argument("--profile-vm-min-pct", type=float, help="When using --engine vm with --profile-vm, hide ops below this percent of total (e.g., 1.0)")
+    parser.add_argument("--profile-vm-min-count", type=int, help="When using --engine vm with --profile-vm, hide ops with counts below this minimum")
+    parser.add_argument("--profile-vm-sort", choices=["name","count"], help="When using --engine vm with --profile-vm, sort by name or count (default: count)")
+    parser.add_argument("--profile-vm-order", choices=["asc","desc"], help="When using --engine vm with --profile-vm, sort order asc or desc (default: desc for count, asc for name)")
+    parser.add_argument("--profile-vm-quiet-summary", action="store_true", help="When exporting, suppress the human-readable summary in stdout (export still prints or writes)")
 
     ns = parser.parse_args(argv)
     # --dry-run is an alias for --fix-diff
@@ -273,6 +284,23 @@ def main(argv: list[str] | None = None):
                                 _dis.SHOW_LOC = True
                             elif loc_cfg.lower() in ('hide', 'false', 'no', 'off'):
                                 _dis.SHOW_LOC = False
+                        # Apply style preset from config first (if any)
+                        try:
+                            style_cfg = cfg.get('disasm', {}).get('style')
+                            if isinstance(style_cfg, str) and style_cfg:
+                                _dis.set_style(style_cfg)
+                        except Exception:
+                            pass
+                        # Formatting controls (columns/blocks) via config, then CLI overrides
+                        try:
+                            cols = cfg.get('disasm', {}).get('columns')
+                            if isinstance(cols, bool):
+                                _dis.COLUMNS_MODE = cols
+                            blocks = cfg.get('disasm', {}).get('blocks')
+                            if isinstance(blocks, bool):
+                                _dis.BLOCKS_VIEW = blocks
+                        except Exception:
+                            pass
                         # CLI overrides when provided
                         if getattr(ns, 'disasm_legend', False):
                             _dis.SHOW_LEGEND = True
@@ -283,6 +311,20 @@ def main(argv: list[str] | None = None):
                                 _dis.REPR_LIMIT = None
                         if getattr(ns, 'disasm_loc', None) is not None:
                             _dis.SHOW_LOC = (ns.disasm_loc == 'show')
+                        # Style preset first, then fine-grained toggles
+                        if getattr(ns, 'disasm_style', None):
+                            try:
+                                _dis.set_style(ns.disasm_style)
+                            except Exception:
+                                pass
+                        if getattr(ns, 'disasm_columns', False):
+                            _dis.COLUMNS_MODE = True
+                        if getattr(ns, 'disasm_blocks', False):
+                            _dis.BLOCKS_VIEW = True
+                        if getattr(ns, 'disasm_no_columns', False):
+                            _dis.COLUMNS_MODE = False
+                        if getattr(ns, 'disasm_no_blocks', False):
+                            _dis.BLOCKS_VIEW = False
                     except Exception:
                         pass
                     # TTY-aware color default with optional config override
@@ -389,6 +431,9 @@ def main(argv: list[str] | None = None):
                     if (not _cli_has('--trace-tag')) and (getattr(ns, 'trace_tag', None) is None):
                         tg = tr_cfg.get('tag', None)
                         ns.trace_tag = str(tg) if isinstance(tg, str) and tg else None
+                    if (not _cli_has('--trace-json-filter')) and (getattr(ns, 'trace_json_filter', None) is None):
+                        tjf = tr_cfg.get('json_filter', None)
+                        ns.trace_json_filter = str(tjf) if isinstance(tjf, str) and tjf else None
                 # Configure default profiling options from el.toml unless overridden by CLI
                 try:
                     prof_cfg = cfg.get('profile', {}) if isinstance(cfg.get('profile', {}), dict) else {}
@@ -420,6 +465,26 @@ def main(argv: list[str] | None = None):
                     if (not _cli_has_val('--profile-vm-export-out')) and (getattr(ns, 'profile_vm_export_out', None) is None):
                         pexout = prof_cfg.get('export_out', None)
                         ns.profile_vm_export_out = str(pexout) if isinstance(pexout, str) and pexout else None
+                    if (not _cli_has_val('--profile-vm-min-pct')) and (getattr(ns, 'profile_vm_min_pct', None) is None):
+                        mp = prof_cfg.get('min_pct', None)
+                        try:
+                            ns.profile_vm_min_pct = float(mp) if mp is not None else None
+                        except Exception:
+                            ns.profile_vm_min_pct = None
+                    if (not _cli_has_val('--profile-vm-min-count')) and (getattr(ns, 'profile_vm_min_count', None) is None):
+                        mc = prof_cfg.get('min_count', None)
+                        try:
+                            ns.profile_vm_min_count = int(mc) if mc is not None else None
+                        except Exception:
+                            ns.profile_vm_min_count = None
+                    if (not _cli_has_val('--profile-vm-quiet-summary')) and (not getattr(ns, 'profile_vm_quiet_summary', False)):
+                        ns.profile_vm_quiet_summary = bool(prof_cfg.get('quiet_summary', False))
+                    if (not _cli_has_val('--profile-vm-sort')) and (getattr(ns, 'profile_vm_sort', None) is None):
+                        ps = prof_cfg.get('sort', None)
+                        ns.profile_vm_sort = str(ps) if isinstance(ps, str) and ps else None
+                    if (not _cli_has_val('--profile-vm-order')) and (getattr(ns, 'profile_vm_order', None) is None):
+                        po = prof_cfg.get('order', None)
+                        ns.profile_vm_order = str(po) if isinstance(po, str) and po else None
 
                 VM(
                     trace=bool(ns.trace),
@@ -436,6 +501,7 @@ def main(argv: list[str] | None = None):
                     trace_out=getattr(ns, 'trace_out', None),
                     trace_filter=getattr(ns, 'trace_filter', None),
                     trace_tag=getattr(ns, 'trace_tag', None),
+                    trace_json_filter=getattr(ns, 'trace_json_filter', None),
                     profile=bool(getattr(ns, 'profile_vm', False)),
                     profile_json=bool(getattr(ns, 'profile_vm_json', False)),
                     profile_topn=int(getattr(ns, 'profile_vm_top', 0)) if getattr(ns, 'profile_vm_top', None) is not None else None,
@@ -443,6 +509,11 @@ def main(argv: list[str] | None = None):
                     profile_categories=bool(getattr(ns, 'profile_vm_categories', False)),
                     profile_export=getattr(ns, 'profile_vm_export', None),
                     profile_export_out=getattr(ns, 'profile_vm_export_out', None),
+                    profile_min_pct=(float(getattr(ns, 'profile_vm_min_pct', 0.0)) if getattr(ns, 'profile_vm_min_pct', None) is not None else None),
+                    profile_min_count=(int(getattr(ns, 'profile_vm_min_count', 0)) if getattr(ns, 'profile_vm_min_count', None) is not None else None),
+                    profile_sort=getattr(ns, 'profile_vm_sort', None),
+                    profile_order=getattr(ns, 'profile_vm_order', None),
+                    profile_quiet_summary=bool(getattr(ns, 'profile_vm_quiet_summary', False)),
                 ).run(chunk)
         except (LexError, ParseError, RuntimeErrorEL) as e:
             print(f"Error: {e}", file=sys.stderr)

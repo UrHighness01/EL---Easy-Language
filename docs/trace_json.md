@@ -14,6 +14,9 @@ Common fields (both modes):
 - loc: optional, present when `--trace-src` and available; value is `[line, col]` or `[line]`
  - fn: optional, function name if executing inside a function
  - file: optional, file or chunk name when available
+ - tag: optional, when `--trace-tag` is provided (free-form string for correlation)
+ - locals_n: optional (non-verbose), number of locals in the active frame
+ - upvalues_n: optional (non-verbose, when available), number of captured upvalues
 
 Additional fields (verbose mode):
 - stack: repr() snapshot of the value stack (string, possibly truncated by `--trace-repr-limit`)

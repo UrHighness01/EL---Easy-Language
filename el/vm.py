@@ -6,6 +6,7 @@ import sys
 import time
 import uuid
 import shlex
+import re
 
 from .ir import Chunk, Op, Instr, FunctionValue
 
@@ -30,7 +31,8 @@ class VM:
         trace_json: bool = False,
         trace_out: str | None = None,
         trace_filter: str | None = None,
-        trace_tag: str | None = None,
+    trace_tag: str | None = None,
+    trace_json_filter: str | None = None,
         profile: bool = False,
         profile_json: bool = False,
         profile_topn: int | None = None,
@@ -38,6 +40,11 @@ class VM:
         profile_categories: bool = False,
         profile_export: str | None = None,
         profile_export_out: str | None = None,
+        profile_min_pct: float | None = None,
+    profile_min_count: int | None = None,
+    profile_quiet_summary: bool = False,
+        profile_sort: str | None = None,
+        profile_order: str | None = None,
     ) -> None:
         self.stack: List[Any] = []
         self.globals: dict[str, Any] = {}
@@ -66,11 +73,309 @@ class VM:
         self._trace_fp = None  # lazy-opened in run
         # Optional user-provided tag for trace correlation
         self.trace_tag: str | None = (str(trace_tag) if isinstance(trace_tag, str) and trace_tag.strip() else None)
+        # Optional JSON field filter expression (applies only when emitting JSON)
+        self._trace_json_filter_raw: str | None = (str(trace_json_filter).strip() if isinstance(trace_json_filter, str) and str(trace_json_filter).strip() else None)
+        self._trace_json_filter_pred = None
+        if self._trace_json_filter_raw:
+            # Build a tiny safe evaluator that supports:
+            #  - field comparisons: ==, !=, >, >=, <, <= on numbers or strings (strings compare lexicographically)
+            #  - regex: key~/pattern/flags (i flag supported)
+            #  - logical: and, or, not; parentheses
+            #  - existence: has(field)
+            #  - string helpers: contains(field, "sub"), startswith(field, "pre"), endswith(field, "suf")
+            #    and case-insensitive variants: icontains, istartswith, iendswith
+            # Grammar: terms separated by spaces; quotes allowed around string literals; regex must be /.../flags
+            def _compile(expr: str):
+                # Tokenize with shlex; then parse as a flat sequence supporting 'and'/'or' precedence (left-to-right), 'not' unary
+                try:
+                    toks = shlex.split(expr)
+                except Exception:
+                    toks = expr.split()
+                # Support parentheses by keeping them as tokens
+                # Simple recursive descent for (expr) and unary not
+                it = iter(toks)
+
+                def parse_value(tok: str):
+                    # numbers
+                    try:
+                        if tok.startswith('0') and tok != '0' and not tok.startswith('0.'):
+                            raise ValueError
+                        return int(tok)
+                    except Exception:
+                        try:
+                            return float(tok)
+                        except Exception:
+                            # booleans/null-like
+                            if tok.lower() in ('true','false'):
+                                return tok.lower() == 'true'
+                            if tok.lower() in ('null','none'):
+                                return None
+                            # string
+                            return tok
+
+                def parse_primary(tokens):
+                    tok = next(tokens, None)
+                    if tok is None:
+                        return lambda rec: True
+                    if tok == '(':
+                        fn = parse_or(tokens)
+                        # consume ')'
+                        _ = next(tokens, None)
+                        return fn
+                    if tok.lower() == 'not':
+                        fn_inner = parse_primary(tokens)
+                        return lambda rec: not fn_inner(rec)
+                    # Normalize function-like tokens that may contain spaces: collect until closing ')'
+                    def _collect_until_close(first_tok: str, tokens_iter):
+                        s = first_tok
+                        if first_tok.endswith(')'):
+                            return s
+                        while True:
+                            nxt = next(tokens_iter, None)
+                            if nxt is None:
+                                break
+                            s += ' ' + nxt
+                            if nxt.endswith(')'):
+                                break
+                        return s
+                    # between(field, lo, hi) inclusive; supports int(field)/float(field)
+                    if tok.startswith('between('):
+                        tok = _collect_until_close(tok, tokens)
+                    if tok.startswith('between(') and tok.endswith(')'):
+                        inner = tok[len('between('):-1]
+                        parts = [p.strip() for p in inner.split(',')]
+                        if len(parts) == 3:
+                            key_raw, lo_s, hi_s = parts
+                            key = key_raw
+                            cast_type = None
+                            if key.startswith('int(') and key.endswith(')'):
+                                cast_type = 'int'
+                                key = key[4:-1]
+                            elif key.startswith('float(') and key.endswith(')'):
+                                cast_type = 'float'
+                                key = key[6:-1]
+                            lo_v = parse_value(lo_s)
+                            hi_v = parse_value(hi_s)
+                            # Coerce values to numeric types for safe comparisons
+                            def _to_number(v, ct: str | None) -> float | int | None:
+                                # Pass through numbers
+                                if isinstance(v, (int, float)):
+                                    return v
+                                if ct == 'int':
+                                    try:
+                                        return int(v)
+                                    except Exception:
+                                        return None
+                                if ct == 'float':
+                                    try:
+                                        return float(v)
+                                    except Exception:
+                                        return None
+                                # Best-effort when no explicit cast was requested
+                                try:
+                                    return int(v)
+                                except Exception:
+                                    try:
+                                        return float(v)
+                                    except Exception:
+                                        return None
+                            def _between_numeric(val: float | int | None, lo: float | int | None, hi: float | int | None) -> bool:
+                                return (val is not None and lo is not None and hi is not None and val >= lo and val <= hi)
+                            lo_n = _to_number(lo_v, cast_type)
+                            hi_n = _to_number(hi_v, cast_type)
+                            return lambda rec, k=key, lo=lo_n, hi=hi_n, ct=cast_type: _between_numeric(_to_number(rec.get(k), ct), lo, hi)
+                        return lambda rec: False
+                    # has(field)
+                    if tok.startswith('has('):
+                        tok = _collect_until_close(tok, tokens)
+                    if tok.startswith('has(') and tok.endswith(')'):
+                        field = tok[4:-1]
+                        return lambda rec: field in rec
+                    # contains(field, "sub")
+                    if tok.startswith('contains('):
+                        tok = _collect_until_close(tok, tokens)
+                    if tok.startswith('contains(') and tok.endswith(')'):
+                        inner = tok[len('contains('):-1]
+                        if ',' in inner:
+                            fld, sub = inner.split(',', 1)
+                            fld = fld.strip()
+                            sub = sub.strip().strip('"').strip("'")
+                            return lambda rec, f=fld, s=sub: (s in str(rec.get(f, '')))
+                        return lambda rec: False
+                    # icontains(field, "sub") - case-insensitive
+                    if tok.startswith('icontains('):
+                        tok = _collect_until_close(tok, tokens)
+                    if tok.startswith('icontains(') and tok.endswith(')'):
+                        inner = tok[len('icontains('):-1]
+                        if ',' in inner:
+                            fld, sub = inner.split(',', 1)
+                            fld = fld.strip()
+                            sub = sub.strip().strip('"').strip("'")
+                            return lambda rec, f=fld, s=sub: (s.lower() in str(rec.get(f, '')).lower())
+                        return lambda rec: False
+                    # startswith(field, "pre")
+                    if tok.startswith('startswith('):
+                        tok = _collect_until_close(tok, tokens)
+                    if tok.startswith('startswith(') and tok.endswith(')'):
+                        inner = tok[len('startswith('):-1]
+                        if ',' in inner:
+                            fld, pre = inner.split(',', 1)
+                            fld = fld.strip()
+                            pre = pre.strip().strip('"').strip("'")
+                            return lambda rec, f=fld, p=pre: str(rec.get(f, '')).startswith(p)
+                        return lambda rec: False
+                    # istartswith(field, "pre") - case-insensitive
+                    if tok.startswith('istartswith('):
+                        tok = _collect_until_close(tok, tokens)
+                    if tok.startswith('istartswith(') and tok.endswith(')'):
+                        inner = tok[len('istartswith('):-1]
+                        if ',' in inner:
+                            fld, pre = inner.split(',', 1)
+                            fld = fld.strip()
+                            pre = pre.strip().strip('"').strip("'")
+                            return lambda rec, f=fld, p=pre: str(rec.get(f, '')).lower().startswith(p.lower())
+                        return lambda rec: False
+                    # endswith(field, "suf")
+                    if tok.startswith('endswith('):
+                        tok = _collect_until_close(tok, tokens)
+                    if tok.startswith('endswith(') and tok.endswith(')'):
+                        inner = tok[len('endswith('):-1]
+                        if ',' in inner:
+                            fld, suf = inner.split(',', 1)
+                            fld = fld.strip()
+                            suf = suf.strip().strip('"').strip("'")
+                            return lambda rec, f=fld, s=suf: str(rec.get(f, '')).endswith(s)
+                        return lambda rec: False
+                    # iendswith(field, "suf") - case-insensitive
+                    if tok.startswith('iendswith('):
+                        tok = _collect_until_close(tok, tokens)
+                    if tok.startswith('iendswith(') and tok.endswith(')'):
+                        inner = tok[len('iendswith('):-1]
+                        if ',' in inner:
+                            fld, suf = inner.split(',', 1)
+                            fld = fld.strip()
+                            suf = suf.strip().strip('"').strip("'")
+                            return lambda rec, f=fld, s=suf: str(rec.get(f, '')).lower().endswith(s.lower())
+                        return lambda rec: False
+                    # Try comparison forms: key==val, key!=val, key>val, etc or key~/regex/
+                    ops = ['==','!=','>=','<=','>','<']
+                    for op_str in ops:
+                        if op_str in tok:
+                            k, v = tok.split(op_str, 1)
+                            key = k
+                            val = parse_value(v)
+                            # Optional casts on key: int(field), float(field), len(field)/length(field)
+                            cast_type = None
+                            if key.startswith('int(') and key.endswith(')'):
+                                cast_type = 'int'
+                                key = key[4:-1]
+                            elif key.startswith('float(') and key.endswith(')'):
+                                cast_type = 'float'
+                                key = key[6:-1]
+                            elif (key.startswith('len(') and key.endswith(')')) or (key.startswith('length(') and key.endswith(')')):
+                                cast_type = 'len'
+                                key = key[key.find('(')+1:-1]
+                            def mk(op_s):
+                                if op_s == '==':
+                                    return lambda a,b: a == b
+                                if op_s == '!=':
+                                    return lambda a,b: a != b
+                                if op_s == '>=':
+                                    return lambda a,b: (a is not None and b is not None and a >= b)
+                                if op_s == '<=':
+                                    return lambda a,b: (a is not None and b is not None and a <= b)
+                                if op_s == '>':
+                                    return lambda a,b: (a is not None and b is not None and a > b)
+                                if op_s == '<':
+                                    return lambda a,b: (a is not None and b is not None and a < b)
+                                return lambda a,b: False
+                            cmp = mk(op_str)
+                            def _coerce(val_in, ct):
+                                if ct == 'int':
+                                    try:
+                                        return int(val_in)
+                                    except Exception:
+                                        return None
+                                if ct == 'float':
+                                    try:
+                                        return float(val_in)
+                                    except Exception:
+                                        return None
+                                if ct == 'len':
+                                    try:
+                                        return len(val_in)  # type: ignore[arg-type]
+                                    except Exception:
+                                        try:
+                                            return len(str(val_in))
+                                        except Exception:
+                                            return None
+                                return val_in
+                            return lambda rec, key=key, val=val, cmp=cmp, ct=cast_type: cmp(_coerce(rec.get(key), ct), val)
+                    # Regex form key~/pattern/flags
+                    if '~/' in tok:
+                        k, rest = tok.split('~/', 1)
+                        if '/' in rest:
+                            pat, flags = rest.rsplit('/', 1)
+                        else:
+                            pat, flags = rest, ''
+                        fl = 0
+                        if 'i' in flags:
+                            fl |= re.IGNORECASE
+                        try:
+                            rgx = re.compile(pat, fl)
+                        except Exception:
+                            rgx = re.compile('')
+                        return lambda rec, key=k, rgx=rgx: bool(rgx.search(str(rec.get(key, ''))))
+                    # Fallback literal truthiness
+                    lit = parse_value(tok)
+                    return lambda rec, lit=lit: bool(lit)
+
+                def parse_and(tokens):
+                    left = parse_primary(tokens)
+                    while True:
+                        # peek next
+                        state = tokens.__copy__() if hasattr(tokens, '__copy__') else None
+                        tok = next(tokens, None)
+                        if tok is None or tok.lower() != 'and':
+                            # push back if not 'and'
+                            if tok is not None:
+                                # no simple pushback; rebuild iterator
+                                rest = [tok] + list(tokens)
+                                tokens = iter(rest)
+                            return left
+                        right = parse_primary(tokens)
+                        prev_left = left
+                        left = (lambda rec, a=prev_left, b=right: (a(rec) and b(rec)))
+
+                def parse_or(tokens):
+                    left = parse_and(tokens)
+                    while True:
+                        tok = next(tokens, None)
+                        if tok is None or tok.lower() != 'or':
+                            if tok is not None:
+                                rest = [tok] + list(tokens)
+                                tokens = iter(rest)
+                            return left
+                        right = parse_and(tokens)
+                        prev_left = left
+                        left = (lambda rec, a=prev_left, b=right: (a(rec) or b(rec)))
+
+                # Convert list to iterator we can rebuild
+                tokens = iter(toks)
+                pred = parse_or(tokens)
+                return pred
+
+            try:
+                self._trace_json_filter_pred = _compile(self._trace_json_filter_raw)
+            except Exception:
+                self._trace_json_filter_pred = None
         # Trace filter compiled constraints
         self._tf_ops: set[str] | None = None
         self._tf_op_prefixes: set[str] | None = None
         self._tf_ops_exclude: set[str] | None = None
         self._tf_op_prefixes_exclude: set[str] | None = None
+        self._tf_op_regex: list[re.Pattern] | None = None
+        self._tf_op_regex_exclude: list[re.Pattern] | None = None
         self._tf_ip_min: int | None = None
         self._tf_ip_max: int | None = None
         self._tf_ip_gt: int | None = None
@@ -80,10 +385,14 @@ class VM:
         self._tf_fn_prefixes: set[str] | None = None
         self._tf_fn_exclude: set[str] | None = None
         self._tf_fn_prefixes_exclude: set[str] | None = None
+        self._tf_fn_regex: list[re.Pattern] | None = None
+        self._tf_fn_regex_exclude: list[re.Pattern] | None = None
         self._tf_file: set[str] | None = None
         self._tf_file_prefixes: set[str] | None = None
         self._tf_file_exclude: set[str] | None = None
         self._tf_file_prefixes_exclude: set[str] | None = None
+        self._tf_file_regex: list[re.Pattern] | None = None
+        self._tf_file_regex_exclude: list[re.Pattern] | None = None
         self._tf_label_only: bool = False
         if isinstance(trace_filter, str) and trace_filter.strip():
             # Parse tokens with shlex to support quoted values containing spaces
@@ -98,13 +407,34 @@ class VM:
                     continue
                 if '=' not in tok and not tok.startswith('ip>') and not tok.startswith('ip<'):
                     continue
+                # Helper: compile regex token of the form key~/pattern/flags or key!~/pattern/flags
+                def _compile_regex(val: str) -> re.Pattern | None:
+                    # Expect /pattern/flags with optional flags (e.g., i)
+                    if not (val.startswith('/') and val.rfind('/') > 0):
+                        return None
+                    last = val.rfind('/')
+                    pat = val[1:last]
+                    flags_str = val[last+1:]
+                    flags = 0
+                    if 'i' in flags_str:
+                        flags |= re.IGNORECASE
+                    try:
+                        return re.compile(pat, flags)
+                    except Exception:
+                        return None
                 if tok.startswith('op='):
                     val = tok[3:]
                     ops_raw = [s.strip() for s in val.split(',') if s.strip()]
                     if ops_raw:
                         exact: set[str] = set()
                         prefixes: set[str] = set()
+                        regexes: list[re.Pattern] = []
                         for ov in ops_raw:
+                            if ov.startswith('/'):
+                                pr = _compile_regex(ov)
+                                if pr is not None:
+                                    regexes.append(pr)
+                                continue
                             u = ov.upper()
                             if '*' in u:
                                 # support simple prefix wildcard like LOAD*
@@ -117,13 +447,21 @@ class VM:
                             self._tf_ops = exact
                         if prefixes:
                             self._tf_op_prefixes = prefixes
+                        if regexes:
+                            self._tf_op_regex = (self._tf_op_regex or []) + regexes
                 elif tok.startswith('op!='):
                     val = tok[4:]
                     ops_raw = [s.strip() for s in val.split(',') if s.strip()]
                     if ops_raw:
                         exact_ex: set[str] = set()
                         prefixes_ex: set[str] = set()
+                        regexes_ex: list[re.Pattern] = []
                         for ov in ops_raw:
+                            if ov.startswith('/'):
+                                pr = _compile_regex(ov)
+                                if pr is not None:
+                                    regexes_ex.append(pr)
+                                continue
                             u = ov.upper()
                             if '*' in u:
                                 pfx = u.split('*', 1)[0]
@@ -135,6 +473,8 @@ class VM:
                             self._tf_ops_exclude = exact_ex if self._tf_ops_exclude is None else (self._tf_ops_exclude.union(exact_ex))
                         if prefixes_ex:
                             self._tf_op_prefixes_exclude = prefixes_ex if self._tf_op_prefixes_exclude is None else (self._tf_op_prefixes_exclude.union(prefixes_ex))
+                        if regexes_ex:
+                            self._tf_op_regex_exclude = (self._tf_op_regex_exclude or []) + regexes_ex
                 elif tok.startswith('ip>='):
                     try:
                         self._tf_ip_min = int(tok[4:])
@@ -161,7 +501,13 @@ class VM:
                     if vals:
                         exact: set[str] = set()
                         prefixes: set[str] = set()
+                        regexes: list[re.Pattern] = []
                         for v in vals:
+                            if v.startswith('/'):
+                                pr = _compile_regex(v)
+                                if pr is not None:
+                                    regexes.append(pr)
+                                continue
                             u = v.upper()
                             if '*' in u:
                                 pfx = u.split('*', 1)[0]
@@ -173,13 +519,21 @@ class VM:
                             self._tf_fn = exact if self._tf_fn is None else (self._tf_fn.union(exact))
                         if prefixes:
                             self._tf_fn_prefixes = prefixes if self._tf_fn_prefixes is None else (self._tf_fn_prefixes.union(prefixes))
+                        if regexes:
+                            self._tf_fn_regex = (self._tf_fn_regex or []) + regexes
                 elif tok.startswith('fn!='):
                     val = tok[4:]
                     vals = [s.strip() for s in val.split(',') if s.strip()]
                     if vals:
                         exact: set[str] = set()
                         prefixes: set[str] = set()
+                        regexes: list[re.Pattern] = []
                         for v in vals:
+                            if v.startswith('/'):
+                                pr = _compile_regex(v)
+                                if pr is not None:
+                                    regexes.append(pr)
+                                continue
                             u = v.upper()
                             if '*' in u:
                                 pfx = u.split('*', 1)[0]
@@ -191,13 +545,21 @@ class VM:
                             self._tf_fn_exclude = exact if self._tf_fn_exclude is None else (self._tf_fn_exclude.union(exact))
                         if prefixes:
                             self._tf_fn_prefixes_exclude = prefixes if self._tf_fn_prefixes_exclude is None else (self._tf_fn_prefixes_exclude.union(prefixes))
+                        if regexes:
+                            self._tf_fn_regex_exclude = (self._tf_fn_regex_exclude or []) + regexes
                 elif tok.startswith('file='):
                     val = tok[5:]
                     vals = [s.strip() for s in val.split(',') if s.strip()]
                     if vals:
                         exact: set[str] = set()
                         prefixes: set[str] = set()
+                        regexes: list[re.Pattern] = []
                         for v in vals:
+                            if v.startswith('/'):
+                                pr = _compile_regex(v)
+                                if pr is not None:
+                                    regexes.append(pr)
+                                continue
                             u = v.upper()
                             if '*' in u:
                                 pfx = u.split('*', 1)[0]
@@ -209,13 +571,21 @@ class VM:
                             self._tf_file = exact if self._tf_file is None else (self._tf_file.union(exact))
                         if prefixes:
                             self._tf_file_prefixes = prefixes if self._tf_file_prefixes is None else (self._tf_file_prefixes.union(prefixes))
+                        if regexes:
+                            self._tf_file_regex = (self._tf_file_regex or []) + regexes
                 elif tok.startswith('file!='):
                     val = tok[6:]
                     vals = [s.strip() for s in val.split(',') if s.strip()]
                     if vals:
                         exact: set[str] = set()
                         prefixes: set[str] = set()
+                        regexes: list[re.Pattern] = []
                         for v in vals:
+                            if v.startswith('/'):
+                                pr = _compile_regex(v)
+                                if pr is not None:
+                                    regexes.append(pr)
+                                continue
                             u = v.upper()
                             if '*' in u:
                                 pfx = u.split('*', 1)[0]
@@ -227,6 +597,8 @@ class VM:
                             self._tf_file_exclude = exact if self._tf_file_exclude is None else (self._tf_file_exclude.union(exact))
                         if prefixes:
                             self._tf_file_prefixes_exclude = prefixes if self._tf_file_prefixes_exclude is None else (self._tf_file_prefixes_exclude.union(prefixes))
+                        if regexes:
+                            self._tf_file_regex_exclude = (self._tf_file_regex_exclude or []) + regexes
         # Minimal opcode profiler (counts per opcode)
         self.profile: bool = profile
         self.profile_counts: dict[str, int] = {}
@@ -236,6 +608,12 @@ class VM:
         self.profile_categories: bool = profile_categories
         self.profile_export: str | None = profile_export
         self.profile_export_out: str | None = profile_export_out
+        self.profile_min_pct: float | None = (float(profile_min_pct) if profile_min_pct is not None else None)
+        self.profile_min_count: int | None = (int(profile_min_count) if profile_min_count is not None else None)
+        self.profile_quiet_summary: bool = bool(profile_quiet_summary)
+        # Sorting controls for profile output
+        self.profile_sort: str | None = (str(profile_sort).lower() if isinstance(profile_sort, str) and profile_sort else None)
+        self.profile_order: str | None = (str(profile_order).lower() if isinstance(profile_order, str) and profile_order else None)
         # Minimal builtins registry
         self.builtins: dict[str, Any] = {
             'len': lambda x: len(x),
@@ -379,25 +757,29 @@ class VM:
                     ip_now = fr.ip - 1
                     upper = opname.upper()
                     # Positive allowlist: if specified, must match
-                    if self._tf_ops is not None or self._tf_op_prefixes is not None:
+                    if self._tf_ops is not None or self._tf_op_prefixes is not None or self._tf_op_regex is not None:
                         ok = False
                         if self._tf_ops is not None and upper in self._tf_ops:
                             ok = True
                         if (not ok) and (self._tf_op_prefixes is not None) and any(upper.startswith(p) for p in self._tf_op_prefixes):
                             ok = True
+                        if (not ok) and (self._tf_op_regex is not None) and any(r.search(opname) for r in self._tf_op_regex):
+                            ok = True
                         if not ok:
                             do_trace = False
                     # Negative denylist: if specified and matches, exclude
-                    if do_trace and (self._tf_ops_exclude is not None or self._tf_op_prefixes_exclude is not None):
+                    if do_trace and (self._tf_ops_exclude is not None or self._tf_op_prefixes_exclude is not None or self._tf_op_regex_exclude is not None):
                         deny = False
                         if self._tf_ops_exclude is not None and upper in self._tf_ops_exclude:
                             deny = True
                         if (not deny) and (self._tf_op_prefixes_exclude is not None) and any(upper.startswith(p) for p in self._tf_op_prefixes_exclude):
                             deny = True
+                        if (not deny) and (self._tf_op_regex_exclude is not None) and any(r.search(opname) for r in self._tf_op_regex_exclude):
+                            deny = True
                         if deny:
                             do_trace = False
                     # Function name filters
-                    if do_trace and (self._tf_fn is not None or self._tf_fn_prefixes is not None or self._tf_fn_exclude is not None or self._tf_fn_prefixes_exclude is not None):
+                    if do_trace and (self._tf_fn is not None or self._tf_fn_prefixes is not None or self._tf_fn_exclude is not None or self._tf_fn_prefixes_exclude is not None or self._tf_fn_regex is not None or self._tf_fn_regex_exclude is not None):
                         # Determine current function name (if in a function frame)
                         cur_fn = None
                         try:
@@ -409,25 +791,29 @@ class VM:
                             cur_fn = None
                         cur_fn_u = cur_fn.upper() if isinstance(cur_fn, str) else None
                         # Allowlist: if present, require a match; None names do not match
-                        if self._tf_fn is not None or self._tf_fn_prefixes is not None:
+                        if self._tf_fn is not None or self._tf_fn_prefixes is not None or self._tf_fn_regex is not None:
                             ok = False
                             if cur_fn_u is not None and self._tf_fn is not None and cur_fn_u in self._tf_fn:
                                 ok = True
                             if (not ok) and (cur_fn_u is not None) and (self._tf_fn_prefixes is not None) and any(cur_fn_u.startswith(p) for p in self._tf_fn_prefixes):
                                 ok = True
+                            if (not ok) and (isinstance(cur_fn, str)) and (self._tf_fn_regex is not None) and any(r.search(cur_fn) for r in self._tf_fn_regex):
+                                ok = True
                             if not ok:
                                 do_trace = False
                         # Denylist
-                        if do_trace and (self._tf_fn_exclude is not None or self._tf_fn_prefixes_exclude is not None) and (cur_fn_u is not None):
+                        if do_trace and (self._tf_fn_exclude is not None or self._tf_fn_prefixes_exclude is not None or self._tf_fn_regex_exclude is not None) and (cur_fn_u is not None or isinstance(cur_fn, str)):
                             deny = False
                             if self._tf_fn_exclude is not None and cur_fn_u in self._tf_fn_exclude:
                                 deny = True
-                            if (not deny) and (self._tf_fn_prefixes_exclude is not None) and any(cur_fn_u.startswith(p) for p in self._tf_fn_prefixes_exclude):
+                            if (not deny) and (self._tf_fn_prefixes_exclude is not None) and (cur_fn_u is not None) and any(cur_fn_u.startswith(p) for p in self._tf_fn_prefixes_exclude):
+                                deny = True
+                            if (not deny) and (isinstance(cur_fn, str)) and (self._tf_fn_regex_exclude is not None) and any(r.search(cur_fn) for r in self._tf_fn_regex_exclude):
                                 deny = True
                             if deny:
                                 do_trace = False
                     # File name filters
-                    if do_trace and (self._tf_file is not None or self._tf_file_prefixes is not None or self._tf_file_exclude is not None or self._tf_file_prefixes_exclude is not None):
+                    if do_trace and (self._tf_file is not None or self._tf_file_prefixes is not None or self._tf_file_exclude is not None or self._tf_file_prefixes_exclude is not None or self._tf_file_regex is not None or self._tf_file_regex_exclude is not None):
                         # Determine current file name from function's chunk or frame's chunk
                         cur_file = None
                         try:
@@ -442,20 +828,24 @@ class VM:
                                 cur_file = None
                         cur_file_u = cur_file.upper() if isinstance(cur_file, str) else None
                         # Allowlist
-                        if self._tf_file is not None or self._tf_file_prefixes is not None:
+                        if self._tf_file is not None or self._tf_file_prefixes is not None or self._tf_file_regex is not None:
                             ok = False
                             if cur_file_u is not None and self._tf_file is not None and cur_file_u in self._tf_file:
                                 ok = True
                             if (not ok) and (cur_file_u is not None) and (self._tf_file_prefixes is not None) and any(cur_file_u.startswith(p) for p in self._tf_file_prefixes):
                                 ok = True
+                            if (not ok) and (isinstance(cur_file, str)) and (self._tf_file_regex is not None) and any(r.search(cur_file) for r in self._tf_file_regex):
+                                ok = True
                             if not ok:
                                 do_trace = False
                         # Denylist
-                        if do_trace and (self._tf_file_exclude is not None or self._tf_file_prefixes_exclude is not None) and (cur_file_u is not None):
+                        if do_trace and (self._tf_file_exclude is not None or self._tf_file_prefixes_exclude is not None or self._tf_file_regex_exclude is not None) and (cur_file_u is not None or isinstance(cur_file, str)):
                             deny = False
                             if self._tf_file_exclude is not None and cur_file_u in self._tf_file_exclude:
                                 deny = True
-                            if (not deny) and (self._tf_file_prefixes_exclude is not None) and any(cur_file_u.startswith(p) for p in self._tf_file_prefixes_exclude):
+                            if (not deny) and (self._tf_file_prefixes_exclude is not None) and (cur_file_u is not None) and any(cur_file_u.startswith(p) for p in self._tf_file_prefixes_exclude):
+                                deny = True
+                            if (not deny) and (isinstance(cur_file, str)) and (self._tf_file_regex_exclude is not None) and any(r.search(cur_file) for r in self._tf_file_regex_exclude):
                                 deny = True
                             if deny:
                                 do_trace = False
@@ -591,7 +981,12 @@ class VM:
                                 rec["upvalues"] = ups_render
                             if getattr(self, 'trace_src', False):
                                 rec["loc"] = list(loc) if loc is not None else None
-                            _write_trace_line(None, rec)
+                            # Apply JSON predicate, if any
+                            pred = getattr(self, '_trace_json_filter_pred', None)
+                            if (pred is not None) and (not pred(rec)):
+                                pass
+                            else:
+                                _write_trace_line(None, rec)
                         else:
                             _write_trace_line(msg, None)
                     else:
@@ -652,7 +1047,11 @@ class VM:
                                 rec2["label"] = fr.ip - 1
                             if getattr(self, 'trace_src', False):
                                 rec2["loc"] = list(loc) if loc is not None else None
-                            _write_trace_line(None, rec2)
+                            pred = getattr(self, '_trace_json_filter_pred', None)
+                            if (pred is not None) and (not pred(rec2)):
+                                pass
+                            else:
+                                _write_trace_line(None, rec2)
                         else:
                             _write_trace_line(base, None)
 
@@ -1071,9 +1470,36 @@ class VM:
                     pass
             if self.profile and self.profile_counts:
                 total = sum(self.profile_counts.values())
-                sorted_items = sorted(self.profile_counts.items(), key=lambda x: (-x[1], x[0]))
+                # Sorting
+                sort_by = (self.profile_sort or 'count')
+                order = (self.profile_order or ('asc' if sort_by == 'name' else 'desc'))
+                if sort_by == 'name':
+                    # Simple lexicographic sort by opcode name
+                    reverse = (order == 'desc')
+                    sorted_items = sorted(self.profile_counts.items(), key=lambda x: x[0], reverse=reverse)
+                else:
+                    # Sort by count, tie-break by name (stable). Implement explicit ascending/descending.
+                    if order == 'asc':
+                        sorted_items = sorted(self.profile_counts.items(), key=lambda x: (x[1], x[0]))
+                    else:
+                        sorted_items = sorted(self.profile_counts.items(), key=lambda x: (-x[1], x[0]))
                 if isinstance(self.profile_topn, int) and self.profile_topn > 0:
                     sorted_items = sorted_items[: self.profile_topn]
+                # Apply thresholds (min percentage and/or min count)
+                if sorted_items:
+                    total = sum(self.profile_counts.values())
+                    if self.profile_min_pct is not None:
+                        try:
+                            thr = float(self.profile_min_pct)
+                            sorted_items = [it for it in sorted_items if (100.0 * it[1] / total) >= thr]
+                        except Exception:
+                            pass
+                    if self.profile_min_count is not None:
+                        try:
+                            thr_c = int(self.profile_min_count)
+                            sorted_items = [it for it in sorted_items if it[1] >= thr_c]
+                        except Exception:
+                            pass
                 # Build outputs
                 # Optionally compute category groupings
                 cat_data = None
@@ -1144,7 +1570,9 @@ class VM:
                         # Fallback to stdout on any file I/O error
                         print(out_text)
                 else:
-                    print(out_text)
+                    # Only print the human-readable summary if not exporting with quiet flag
+                    if not (self.profile_export and self.profile_quiet_summary):
+                        print(out_text)
 
                 # Optional export to external formats (e.g., speedscope, chrome trace)
                 try:
@@ -1201,6 +1629,38 @@ class VM:
                             ts_us += dur
                         chrome_payload = {"traceEvents": events}
                         export_text = json.dumps(chrome_payload, ensure_ascii=False)
+                        target = self.profile_export_out
+                        if target and target != '-':
+                            try:
+                                with open(target, 'w', encoding='utf-8') as f:
+                                    f.write(export_text)
+                            except Exception:
+                                print(export_text)
+                        else:
+                            print(export_text)
+                    elif exp == 'collapsed':
+                        # Emit 'collapsed stacks' format: each line is a semicolon-separated stack
+                        # followed by a space and a count. We don't have call stacks here, so we
+                        # model each opcode as a single-frame stack: "OPCODE count".
+                        # This can be consumed by flamegraph tools to visualize distribution.
+                        lines = [f"{name} {cnt}" for name, cnt in sorted_items]
+                        export_text = "\n".join(lines) + ("\n" if lines else "")
+                        target = self.profile_export_out
+                        if target and target != '-':
+                            try:
+                                with open(target, 'w', encoding='utf-8') as f:
+                                    f.write(export_text)
+                            except Exception:
+                                print(export_text)
+                        else:
+                            print(export_text)
+                    elif exp == 'csv':
+                        # Simple CSV with headers: op,count,pct
+                        rows = ["op,count,pct"]
+                        for name, cnt in sorted_items:
+                            pct = (100.0 * cnt / total) if total else 0.0
+                            rows.append(f"{name},{cnt},{pct:.4f}")
+                        export_text = "\n".join(rows) + "\n"
                         target = self.profile_export_out
                         if target and target != '-':
                             try:
