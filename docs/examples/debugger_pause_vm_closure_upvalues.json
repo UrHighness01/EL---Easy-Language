@@ -1,0 +1,1 @@
+{"event":"pause","seq":0,"file":"C:/path/prog.el","line":6,"function":"inner","reason":"breakpoint","engine":"vm","schema_version":1,"frames":[{"function":"<module>","line":0,"file":"C:/path/prog.el"},{"function":"inner","line":0,"file":"C:/path/prog.el"}],"locals":{"x":5,"y":10},"locals_meta":{"names":true,"includes_upvalues":true,"scope":"function"}}

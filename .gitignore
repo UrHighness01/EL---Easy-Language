@@ -130,6 +130,10 @@ examples/**/out/
 reports/
 artifacts/
 
+# Project-specific: ignore local JSONL logs (debugger and traces)
+*.jsonl
+*.jsonl.*
+
 # EL language caches
 __elcache__/
 *.elc

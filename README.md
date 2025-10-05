@@ -89,6 +89,8 @@ el help cache # or: el cache --help
 # Debugger (MVP+): breakpoints, stepping, conditional BP, print, watches
 el run --debug --break examples\hello.el:2 examples\hello.el
 el run --debug --break :2 --debug-commands "n; n; c" examples\hello.el  # non-interactive scriptable session
+# Load scripted debugger commands from a file (semicolon/comma separated)
+el run --debug --debug-commands-file scripts\session.cmds --debug-commands "c" examples\loop.el
 # Add a conditional breakpoint and print a value once, then continue
 el run --debug --debug-commands "b :10?i>3; p i; c" examples\loop.el
 
@@ -97,7 +99,9 @@ el run --engine vm --debug --break :2 --debug-commands "n; bl; c" examples\loop.
 el run --engine vm --debug --break :2 --debug-json --debug-commands "c" examples\loop.el       # JSON mode
 el run --engine vm --debug --break :10 --debug-json --debug-json-verbose --debug-commands "b :12?i>3; c" examples\hello.el
 
-# Tip: add --debug-json-names with --debug-json-verbose to include named locals/upvalues (VM only)
+# Tips
+# - Add --debug-json-names with --debug-json-verbose to include named locals/upvalues (VM only)
+# - See docs/debugger-json.md for a quick examples gallery and schema notes
 
 # Note on CLI strictness
 # Subcommands are strict about their flags by default (e.g., `fmt` won't accept `lint`-only flags).
@@ -206,11 +210,14 @@ Milestone 2 — Ecosystem and tooling depth
 - [x] Debugger hooks (breakpoints/step/stack), code excerpts and improved tracebacks
   - Interpreter debugger: breakpoints (incl. conditional with ?COND), step/next/continue, stack listing, source excerpts, print (p <expr>), watches (w/wl/wd/wc), dynamic breakpoint management (b/bl/bd/bc), JSON pause events (`--debug-json`, `--debug-json-verbose`).
   - VM debugger: supports interactive text mode and non‑interactive JSON mode. Breakpoints (with preserved/evaluated conditions), step/next, JSON pause events (basic/verbose), dynamic `b` adds, `bd`/`bc`, evaluated watches, and `bl` listing are available. Conditional breakpoint expressions are evaluated at pause time; failures are reported via `condition_error`.
+  - VM debugger JSON enrichment: add `--debug-json-names` with `--debug-json-verbose` to emit named locals and upvalues in verbose pause events.
+   - [x] Debugger JSON path normalization: stable `file` fields across OSes via `--debug-json-paths posix` (applies to interpreter and VM)
 - [ ] Language Server Protocol (LSP) for editor features (hover, go‑to, diagnostics)
 - [ ] Type story (optional annotations + static checks) and hints in tooling
 - [~] Packaging: build/publish workflow, module bundling, dependency metadata (packaging via pyproject + console scripts; bundling TBD)
  - [x] Trace tooling suite: `el-trace-grep`/`el-trace-cat`/`el-trace-tail`/`el-trace-stats` with rotation, gzip, time filters, pretty stats, tagging, and `el.toml` defaults
  - [x] VM JSON tracing: `--trace-json-lite` mode to reduce trace size by omitting heavy fields in verbose traces
+ - [x] Debugger JSON enrichment (VM): optional named locals/upvalues via `--debug-json-names`
  - [x] Trace analytics and schemas: grep/stats percent and sum-percent, sort-by for aggregated outputs, provenance metadata (generated_by), wrapper with totals via `--stats-tag` or `--wrap`, and published JSON Schemas for grep/stats/tail/VM outputs
 
 Milestone 3 — Language and interop
@@ -289,7 +296,7 @@ Notes
 - This project intentionally avoids CI; please run tests locally before committing.
 - Console scripts are installed as entry points: `el`, `el-trace-grep`, `el-trace-cat`, `el-trace-tail`, `el-trace-stats`.
 - Windows PowerShell is fully supported; examples use backslashes for paths.
-- Debugger JSON: `--debug-json` emits pause events to stderr; add `--debug-json-verbose` to include frames and locals. See `docs/debugger-json.md`.
+- Debugger JSON: `--debug-json` emits pause events to stderr; add `--debug-json-verbose` to include frames and locals. Use `--debug-json-out file.jsonl` to tee events to a file. Add `--debug-json-paths posix` to normalize file paths in JSON. See `docs/debugger-json.md`.
 
 ## 🚢 Releasing (manual)
 

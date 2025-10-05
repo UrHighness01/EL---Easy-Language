@@ -37,6 +37,26 @@ def handle_run(ns, cfg: Dict[str, Any], provided_args: list[str], version: str) 
                 program = optimize_block(program, **lims)
             except TypeError:
                 program = optimize_block(program)
+        # Combine debugger scripted commands from inline flag and file, if provided
+        dbg_cmds_combined: str | None = None
+        try:
+            cmds_inline = getattr(ns, 'debug_commands', None)
+        except Exception:
+            cmds_inline = None
+        try:
+            cmds_file = getattr(ns, 'debug_commands_file', None)
+        except Exception:
+            cmds_file = None
+        if cmds_file:
+            try:
+                file_text = Path(cmds_file).read_text(encoding='utf-8').strip()
+            except Exception:
+                file_text = ""
+            if file_text:
+                dbg_cmds_combined = file_text
+        if cmds_inline and str(cmds_inline).strip():
+            dbg_cmds_combined = (dbg_cmds_combined + ';' if dbg_cmds_combined else '') + str(cmds_inline).strip()
+
         if ns.engine == "interp":
             interp = Interpreter()
             # Configure debugger from CLI flags
@@ -44,10 +64,10 @@ def handle_run(ns, cfg: Dict[str, Any], provided_args: list[str], version: str) 
                 dbg_enabled = bool(getattr(ns, 'debug', False))
             except Exception:
                 dbg_enabled = False
-            if dbg_enabled or getattr(ns, 'breakpoints', None) or getattr(ns, 'debug_commands', None):
+            if dbg_enabled or getattr(ns, 'breakpoints', None) or dbg_cmds_combined:
                 try:
                     # If commands are provided or explicit breakpoints are set, avoid pausing at start by default
-                    pause_at_start = not (getattr(ns, 'debug_commands', None) or getattr(ns, 'breakpoints', None))
+                    pause_at_start = not (dbg_cmds_combined or getattr(ns, 'breakpoints', None))
                     interp.debug_enable(pause_at_start=pause_at_start)
                 except Exception:
                     pass
@@ -59,6 +79,20 @@ def handle_run(ns, cfg: Dict[str, Any], provided_args: list[str], version: str) 
                         # Optional verbose JSON: include frames/locals
                         if getattr(ns, 'debug_json_verbose', False):
                             setattr(interp, '_dbg_json_verbose', True)
+                        # Optional JSON path normalization
+                        try:
+                            _paths_mode = getattr(ns, 'debug_json_paths', None)
+                        except Exception:
+                            _paths_mode = None
+                        if isinstance(_paths_mode, str) and _paths_mode in ("native","posix"):
+                            setattr(interp, '_dbg_json_paths', _paths_mode)
+                        # Optional tee to file for JSON pause events
+                        try:
+                            dbg_out = getattr(ns, 'debug_json_out', None)
+                        except Exception:
+                            dbg_out = None
+                        if isinstance(dbg_out, str) and dbg_out.strip():
+                            setattr(interp, '_dbg_json_out', str(dbg_out))
                 except Exception:
                     pass
                 # Parse breakpoints: allow multiple --break and comma/semicolon separated entries
@@ -71,10 +105,10 @@ def handle_run(ns, cfg: Dict[str, Any], provided_args: list[str], version: str) 
                         parts = [x.strip() for x in _re.split(r'[;,]+', str(spec)) if x and x.strip()]
                         bp_specs.extend(parts)
                 # Also pre-extract any 'b <spec>' from --debug-commands so breakpoints exist before run
-                if getattr(ns, 'debug_commands', None):
+                if dbg_cmds_combined:
                     import re as _re
                     # split into tokens by ; or , and scan for leading 'b '
-                    toks = [x.strip() for x in _re.split(r'[;,]+', str(ns.debug_commands)) if x and x.strip()]
+                    toks = [x.strip() for x in _re.split(r'[;,]+', str(dbg_cmds_combined)) if x and x.strip()]
                     for t in toks:
                         tl = t.lower()
                         if tl.startswith('b '):
@@ -83,9 +117,9 @@ def handle_run(ns, cfg: Dict[str, Any], provided_args: list[str], version: str) 
                     cur_file = str(path)
                     interp.debug_set_breakpoints(_parse_breakpoints(bp_specs, cur_file))
                 # Parse debug commands (non-interactive)
-                if getattr(ns, 'debug_commands', None):
+                if dbg_cmds_combined:
                     try:
-                        interp.debug_feed_commands(ns.debug_commands)
+                        interp.debug_feed_commands(dbg_cmds_combined)
                     except Exception:
                         pass
             # Configure AST cache toggle from env/config
@@ -386,9 +420,9 @@ def handle_run(ns, cfg: Dict[str, Any], provided_args: list[str], version: str) 
                         dbg_enabled = bool(getattr(ns, 'debug', False))
                     except Exception:
                         dbg_enabled = False
-                    if dbg_enabled or getattr(ns, 'breakpoints', None) or getattr(ns, 'debug_commands', None):
+                    if dbg_enabled or getattr(ns, 'breakpoints', None) or dbg_cmds_combined:
                         try:
-                            pause_at_start = not (getattr(ns, 'debug_commands', None) or getattr(ns, 'breakpoints', None))
+                            pause_at_start = not (dbg_cmds_combined or getattr(ns, 'breakpoints', None))
                             vm.debug_enable(pause_at_start=pause_at_start)
                         except Exception:
                             pass
@@ -402,6 +436,20 @@ def handle_run(ns, cfg: Dict[str, Any], provided_args: list[str], version: str) 
                                 # Optional: include named locals/upvalues in VM verbose JSON
                                 if getattr(ns, 'debug_json_names', False):
                                     setattr(vm, '_dbg_json_names', True)
+                                # Optional JSON path normalization
+                                try:
+                                    _paths_mode2 = getattr(ns, 'debug_json_paths', None)
+                                except Exception:
+                                    _paths_mode2 = None
+                                if isinstance(_paths_mode2, str) and _paths_mode2 in ("native","posix"):
+                                    setattr(vm, '_dbg_json_paths', _paths_mode2)
+                                # Optional tee to file for JSON pause events
+                                try:
+                                    dbg_out2 = getattr(ns, 'debug_json_out', None)
+                                except Exception:
+                                    dbg_out2 = None
+                                if isinstance(dbg_out2, str) and dbg_out2.strip():
+                                    setattr(vm, '_dbg_json_out', str(dbg_out2))
                         except Exception:
                             pass
                         # Parse breakpoints (same rules as interpreter)
@@ -413,9 +461,9 @@ def handle_run(ns, cfg: Dict[str, Any], provided_args: list[str], version: str) 
                                     continue
                                 parts = [x.strip() for x in _re.split(r'[;,]+', str(spec)) if x and x.strip()]
                                 bp_specs.extend(parts)
-                        if getattr(ns, 'debug_commands', None):
+                        if dbg_cmds_combined:
                             import re as _re
-                            toks = [x.strip() for x in _re.split(r'[;,]+', str(ns.debug_commands)) if x and x.strip()]
+                            toks = [x.strip() for x in _re.split(r'[;,]+', str(dbg_cmds_combined)) if x and x.strip()]
                             for t in toks:
                                 tl = t.lower()
                                 if tl.startswith('b '):
@@ -423,9 +471,9 @@ def handle_run(ns, cfg: Dict[str, Any], provided_args: list[str], version: str) 
                         if bp_specs:
                             cur_file = str(path.resolve())
                             vm.debug_set_breakpoints(_parse_breakpoints(bp_specs, cur_file))
-                        if getattr(ns, 'debug_commands', None):
+                        if dbg_cmds_combined:
                             try:
-                                vm.debug_feed_commands(ns.debug_commands)
+                                vm.debug_feed_commands(dbg_cmds_combined)
                             except Exception:
                                 pass
                     vm.run(chunk)

@@ -40,6 +40,7 @@
       }
     },
     "locals": {"type": "object"},
+    "locals_meta": {"$ref": "#/$defs/locals_meta"},
     "breakpoints": {
       "type": "array",
       "items": {
@@ -53,6 +54,17 @@
         },
         "additionalProperties": true
       }
+    }
+  },
+  "$defs": {
+    "locals_meta": {
+      "type": "object",
+      "properties": {
+        "names": {"type": "boolean"},
+        "includes_upvalues": {"type": "boolean"},
+        "scope": {"type": "string", "enum": ["function", "module"]}
+      },
+      "additionalProperties": true
     }
   },
   "additionalProperties": true

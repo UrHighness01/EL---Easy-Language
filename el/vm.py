@@ -414,9 +414,21 @@ class VM:
     # Path normalizer used by debugger for file:line breakpoints
     def _dbg_norm_path(self, p: str) -> str:
         try:
-            return str(os.path.abspath(p))
+            pn = str(os.path.abspath(p))
         except Exception:
-            return str(p)
+            pn = str(p)
+        # Optional normalization for JSON outputs
+        try:
+            mode = getattr(self, '_dbg_json_paths', None)
+        except Exception:
+            mode = None
+        if mode == 'posix':
+            try:
+                # Convert backslashes to forward slashes for stable JSON across OSes
+                return pn.replace('\\', '/')
+            except Exception:
+                return pn
+        return pn
 
     # Debugger: enable and configure initial pause behavior
     def debug_enable(self, pause_at_start: bool = False) -> None:
@@ -841,10 +853,16 @@ class VM:
                                         next_cmd = str(self._dbg_cmd_queue[0]).strip().lower()
                                 except Exception:
                                     next_cmd = None
+                                # Normalize current file path for JSON based on mode
+                                _cur_file_out = str(cur_file) if cur_file is not None else ''
+                                try:
+                                    _cur_file_out = self._dbg_norm_path(_cur_file_out)
+                                except Exception:
+                                    pass
                                 dbg_rec: dict[str, Any] = {
                                     'event': 'pause',
                                     'seq': int(self._dbg_event_seq),
-                                    'file': str(cur_file) if cur_file is not None else '',
+                                    'file': _cur_file_out,
                                     'line': int(cur_line) if cur_line is not None else 0,
                                     'function': (getattr(fr.fn, 'name', None) if fr.fn is not None else '<module>') or '<module>',
                                     'reason': reason,
@@ -948,9 +966,26 @@ class VM:
                                             except Exception:
                                                 pass
                                             dbg_rec['locals'] = locs
+                                            # Provide a small hint to integrators about locals naming and scope
+                                            try:
+                                                dbg_rec['locals_meta'] = {
+                                                    'names': True,
+                                                    'includes_upvalues': bool(fr.fn.upvalue_names),
+                                                    'scope': 'function',
+                                                }
+                                            except Exception:
+                                                pass
                                         else:
                                             # Fallback compact representation
                                             dbg_rec['locals'] = {'slots': repr(fr.locals)}
+                                            try:
+                                                dbg_rec['locals_meta'] = {
+                                                    'names': False,
+                                                    'includes_upvalues': False,
+                                                    'scope': 'module' if fr.fn is None else 'function',
+                                                }
+                                            except Exception:
+                                                pass
                                     except Exception:
                                         dbg_rec['locals'] = {}
                                 # Include condition string when pausing on a breakpoint
@@ -972,7 +1007,22 @@ class VM:
                                         if I2 is not None and env2 is not None:
                                             try:
                                                 valw = I2._eval_in_env(wexpr, env2)  # type: ignore[attr-defined]
-                                                entry['value'] = valw
+                                                # Reuse _json_safe from above by redefining a lightweight local if needed
+                                                def _json_safe_w(v: Any) -> Any:
+                                                    try:
+                                                        if v is None or isinstance(v, (bool, int, float, str)):
+                                                            return v
+                                                        if isinstance(v, (list, tuple)):
+                                                            return [ _json_safe_w(x) for x in v ]
+                                                        if isinstance(v, dict):
+                                                            return { str(_json_safe_w(k)): _json_safe_w(val) for k, val in v.items() }
+                                                    except Exception:
+                                                        pass
+                                                    try:
+                                                        return repr(v)
+                                                    except Exception:
+                                                        return '<unrepr>'
+                                                entry['value'] = _json_safe_w(valw)
                                             except Exception as _we:
                                                 entry['error'] = str(_we)
                                         watches_json.append(entry)
@@ -982,17 +1032,116 @@ class VM:
                                     try:
                                         bp_json: list[dict[str, Any]] = []
                                         for i, (bf, bln, bcond) in enumerate(self._dbg_bp_list, start=1):
+                                            try:
+                                                bf_out = self._dbg_norm_path(bf)
+                                            except Exception:
+                                                bf_out = bf
                                             bp_json.append({
                                                 'index': i,
-                                                'file': bf,
+                                                'file': bf_out,
                                                 'line': bln,
                                                 'condition': bcond,
                                             })
                                         dbg_rec['breakpoints'] = bp_json
                                     except Exception:
                                         pass
-                                sys.stderr.write(json.dumps(dbg_rec, ensure_ascii=False) + "\n")
+                                _line = json.dumps(dbg_rec, ensure_ascii=False)
+                                sys.stderr.write(_line + "\n")
+                                # Optional tee to file if configured
+                                try:
+                                    _out_path = getattr(self, '_dbg_json_out', None)
+                                except Exception:
+                                    _out_path = None
+                                if isinstance(_out_path, str) and _out_path:
+                                    try:
+                                        with open(_out_path, 'a', encoding='utf-8') as _fp:
+                                            _fp.write(_line + "\n")
+                                    except Exception:
+                                        pass
                                 self._dbg_event_seq += 1
+                                # In JSON mode, process queued 'b ' commands (add breakpoints) so they take effect before resuming
+                                try:
+                                    if self._dbg_json and self._dbg_cmd_queue:
+                                        # Determine current file context for relative breakpoint specs
+                                        cur_file_ctx = None
+                                        try:
+                                            if fr.fn is not None:
+                                                cur_file_ctx = getattr(fr.fn.chunk, 'name', None)
+                                        except Exception:
+                                            cur_file_ctx = None
+                                        if cur_file_ctx is None:
+                                            try:
+                                                cur_file_ctx = getattr(fr.chunk, 'name', None)
+                                            except Exception:
+                                                cur_file_ctx = None
+                                        if (not cur_file_ctx) and frames:
+                                            try:
+                                                mod_name = getattr(frames[0].chunk, 'name', None)
+                                            except Exception:
+                                                mod_name = None
+                                            if isinstance(mod_name, str) and mod_name:
+                                                cur_file_ctx = mod_name
+                                        # Normalize once we have a path
+                                        if isinstance(cur_file_ctx, str) and cur_file_ctx:
+                                            cur_file_ctx = self._dbg_norm_path(cur_file_ctx) if hasattr(self, '_dbg_norm_path') else cur_file_ctx
+                                        # Apply any queued 'b ' commands now
+                                        remaining: list[str] = []
+                                        for _cmd in self._dbg_cmd_queue:
+                                            lowc = str(_cmd).strip().lower()
+                                            if lowc.startswith('b '):
+                                                try:
+                                                    spec = str(_cmd)[2:].strip()
+                                                    cond_str = None
+                                                    if '?' in spec:
+                                                        spec, cond_str = spec.split('?', 1)
+                                                        cond_str = cond_str.strip() or None
+                                                    if ':' in spec:
+                                                        fpart, ln = spec.rsplit(':', 1)
+                                                        fpart = fpart.strip()
+                                                        line_val = int(ln.strip())
+                                                        if not fpart:
+                                                            fpart = str(cur_file_ctx or '')
+                                                    else:
+                                                        line_val = int(spec.strip())
+                                                        fpart = str(cur_file_ctx or '')
+                                                    if fpart:
+                                                        nf = self._dbg_norm_path(fpart)
+                                                        m = self._dbg_breaks.get(nf)
+                                                        if m is None:
+                                                            m = {}
+                                                            self._dbg_breaks[nf] = m
+                                                        m[line_val] = cond_str
+                                                        # Sync list view for numbering
+                                                        if (nf, line_val, cond_str) not in self._dbg_bp_list:
+                                                            replaced = False
+                                                            for i, (bf, bln, _c) in enumerate(self._dbg_bp_list):
+                                                                if bf == nf and bln == line_val:
+                                                                    self._dbg_bp_list[i] = (nf, line_val, cond_str)
+                                                                    replaced = True
+                                                                    break
+                                                            if not replaced:
+                                                                self._dbg_bp_list.append((nf, line_val, cond_str))
+                                                except Exception:
+                                                    # ignore invalid specs in JSON mode
+                                                    pass
+                                            else:
+                                                remaining.append(_cmd)
+                                        self._dbg_cmd_queue = remaining
+                                        # Apply at most one control command ('s','n','c','bl', etc.) so remaining ones are used on subsequent pauses
+                                        if self._dbg_cmd_queue:
+                                            head = str(self._dbg_cmd_queue.pop(0)).strip().lower()
+                                            if head in ('s', 'step'):
+                                                self._dbg_mode = 'step'
+                                            elif head in ('n', 'next'):
+                                                self._dbg_mode = 'next'
+                                                self._dbg_next_depth = len(frames)
+                                            elif head in ('c', 'cont', 'continue'):
+                                                self._dbg_mode = None
+                                            else:
+                                                # Non-control commands (bl, wl, p, unknown) are ignored here in JSON mode
+                                                pass
+                                except Exception:
+                                    pass
                             except Exception:
                                 pass
                         processed_interactive = False

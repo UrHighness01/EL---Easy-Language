@@ -22,15 +22,26 @@ When running with `el run --debug --debug-json` the interpreter emits one JSON o
 - file: string
 - line: integer (1-based)
 - function: string
-- reason: "breakpoint" | "step" | "next"
+- reason: "breakpoint" | "step" | "next" | "pause"
+- engine?: "interp" | "vm"
+- schema_version?: integer (>= 1)
 - condition: string|null (the conditional expression for a breakpoint, when present)
+- condition_error?: string (present when evaluating a conditional expression fails at pause time)
 - watches: array of { expr: string, value: any }
 
 Verbose mode (add `--debug-json-verbose`) includes extra fields:
 - frames: array of { function: string, line: int, file: string }
 - locals: object mapping variable names to JSON-serializable values
+- locals_meta?: { names: boolean, includes_upvalues: boolean, scope: "function"|"module" } (VM only when `--debug-json-names`)
+- breakpoints?: array of { index: int, file: string, line: int, condition: string|null } when `bl` is requested via `--debug-commands`
 
 Schema: docs/schemas/debugger_pause_event.schema.json
+
+Examples:
+- docs/examples/debugger_pause_basic.json
+- docs/examples/debugger_pause_vm_named.json
+- docs/examples/debugger_pause_vm_closure_upvalues.json
+- docs/examples/debugger_pause_with_breakpoints.json
 
 ## Lint (diagnostics array)
 
@@ -93,6 +104,9 @@ You can validate the CLI outputs with any Draft-07 validator. Example with `ajv`
 ajv validate -s docs/schemas/lint-output.schema.json -d lint.json
 ajv validate -s docs/schemas/formatter-report.schema.json -d fmt-report.json
 ajv validate -s docs/schemas/suppressions-explainer.schema.json -d suppressions.json
+ajv validate -s docs/schemas/debugger_pause_event.schema.json -d docs/examples/debugger_pause_basic.json
+ajv validate -s docs/schemas/debugger_pause_event.schema.json -d docs/examples/debugger_pause_vm_named.json
+ajv validate -s docs/schemas/debugger_pause_event.schema.json -d docs/examples/debugger_pause_with_breakpoints.json
 ```
 
 ## Trace grep (aggregated)

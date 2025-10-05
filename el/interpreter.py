@@ -435,26 +435,58 @@ class Interpreter:
 
     def _debug_loop(self, file: str, line: int):
         import sys as _sys
+        import os as _os
         # Determine function name and condition/reason
         fn_name = self.call_stack[-1][0] if self.call_stack else '<module>'
         has_bp = isinstance(getattr(self, '_dbg_breaks', None), dict) and ((file, line) in self._dbg_breaks)
         br_cond = self._dbg_breaks.get((file, line)) if has_bp else None
         reason = 'breakpoint' if has_bp else ('step' if self._dbg_mode == 'step' else ('next' if self._dbg_mode == 'next' else 'pause'))
         if getattr(self, '_dbg_json', False):
+            # Optional path normalization for JSON consumers
+            try:
+                _paths_mode = getattr(self, '_dbg_json_paths', None)
+            except Exception:
+                _paths_mode = None
+            def _norm_path(p: str) -> str:
+                try:
+                    pn = str(_os.path.abspath(p))
+                except Exception:
+                    pn = str(p)
+                if _paths_mode == 'posix':
+                    try:
+                        return pn.replace('\\', '/')
+                    except Exception:
+                        return pn
+                return pn
             # Build watches snapshot
             watches_list: list[dict[str, Any]] = []
+            # Ensure values are JSON-serializable; fallback to repr for complex objects
+            def _json_safe(v: Any) -> Any:
+                try:
+                    if v is None or isinstance(v, (bool, int, float, str)):
+                        return v
+                    if isinstance(v, (list, tuple)):
+                        return [ _json_safe(x) for x in v ]
+                    if isinstance(v, dict):
+                        return { str(_json_safe(k)): _json_safe(val) for k, val in v.items() }
+                except Exception:
+                    pass
+                try:
+                    return repr(v)
+                except Exception:
+                    return '<unrepr>'
             for w in getattr(self, '_dbg_watches', []) or []:
                 entry: dict[str, Any] = {'expr': w}
                 try:
                     val = self._eval_in_env(w, self.env)
-                    entry['value'] = val
+                    entry['value'] = _json_safe(val)
                 except Exception as _e:
                     entry['error'] = str(_e)
                 watches_list.append(entry)
             evt: dict[str, Any] = {
                 'event': 'pause',
                 'seq': int(getattr(self, '_dbg_event_seq', 0)),
-                'file': file,
+                'file': _norm_path(file),
                 'line': int(line),
                 'function': fn_name,
                 'reason': reason,
@@ -468,14 +500,15 @@ class Interpreter:
                 try:
                     frames: list[dict[str, Any]] = []
                     for name, ln, f in self.call_stack:
-                        frames.append({'function': name, 'line': int(ln), 'file': f})
+                        frames.append({'function': name, 'line': int(ln), 'file': _norm_path(f)})
                     evt['frames'] = frames
                 except Exception:
                     pass
                 try:
                     # Snapshot locals in current scope (shallow copy, non-serializable values will be best-effort JSON encoded by Python)
                     if hasattr(self, 'env') and hasattr(self.env, 'values'):
-                        evt['locals'] = dict(self.env.values)
+                        # Sanitize locals for JSON consumers
+                        evt['locals'] = { str(k): _json_safe(v) for k, v in dict(self.env.values).items() }
                 except Exception:
                     pass
             # Optionally include a breakpoint listing when 'bl' is the next queued command
@@ -492,7 +525,7 @@ class Interpreter:
                         for i, (bf, bln, bcond) in enumerate(self._dbg_bp_list, start=1):
                             bp_json.append({
                                 'index': i,
-                                'file': bf,
+                                'file': _norm_path(bf),
                                 'line': bln,
                                 'condition': bcond,
                             })
@@ -503,7 +536,19 @@ class Interpreter:
                 pass
             try:
                 import json as _json
-                print(_json.dumps(evt, ensure_ascii=False), file=_sys.stderr)
+                _line = _json.dumps(evt, ensure_ascii=False)
+                print(_line, file=_sys.stderr)
+                # Optional tee to a file if configured by CLI
+                try:
+                    _out_path = getattr(self, '_dbg_json_out', None)
+                except Exception:
+                    _out_path = None
+                if isinstance(_out_path, str) and _out_path:
+                    try:
+                        with open(_out_path, 'a', encoding='utf-8') as _fp:
+                            _fp.write(_line + "\n")
+                    except Exception:
+                        pass
             except Exception:
                 # Fallback to a compact text when JSON fails
                 print(f"[DBG/JSONFAIL] {Path(file).name}:{line} in {fn_name}", file=_sys.stderr)

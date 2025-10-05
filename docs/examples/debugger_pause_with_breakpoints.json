@@ -1,0 +1,1 @@
+{"event":"pause","seq":2,"file":"C:/path/prog.el","line":10,"function":"<module>","reason":"breakpoint","engine":"vm","schema_version":1,"breakpoints":[{"index":1,"file":"C:/path/prog.el","line":10,"condition":null},{"index":2,"file":"C:/path/prog.el","line":12,"condition":"i>3"}]}

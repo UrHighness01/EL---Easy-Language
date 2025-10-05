@@ -6,6 +6,9 @@ All notable changes to this project will be documented in this file.
 
 - Debugger: VM now has an interactive text-mode debugger with command parity to the interpreter (c/n/s, bt, l, p, watches, b/bl/bd/bc). Non-interactive JSON mode supports evaluated watches and conditional breakpoints with `condition_error` on failures. Pause events include `engine` and `schema_version` metadata. Docs updated (docs/debugger.md, docs/debugger-json.md) and tests added; full suite remains green.
  - VM JSON debugger: added `--debug-json-names` to include named locals and upvalues in verbose pause events (when available).
+ - Debugger ergonomics: `--debug-commands-file` to source scripted sessions from a file; `--debug-json-out` to tee JSON pause events to a file while preserving stderr.
+ - Schema: factored `locals_meta` into `$defs` in `docs/schemas/debugger_pause_event.schema.json` (no breaking changes; still Draft-07).
+ - Debugger JSON paths: `--debug-json-paths posix|native` to normalize `file` fields in pause events (and frames/breakpoints) for cross‑OS consistency (default: native).
 
 ## 0.2.0.dev0 - 2025-10-04
 
