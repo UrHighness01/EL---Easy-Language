@@ -1,0 +1,13 @@
+{
+  "counts": [
+    { "value": "ADD", "count": 120, "percent": 60.0 },
+    { "value": "SUB", "count": 80, "percent": 40.0 }
+  ],
+  "tag": "dev",
+  "trace": "trace.jsonl",
+  "generated_by": {
+    "tool": "trace_grep",
+    "version": "0.2.0.dev0"
+  },
+  "total_count": 200
+}

@@ -4,7 +4,7 @@ EL is a modern, Python‑inspired language with a practical toolchain (interpret
 
 Status
 - Maturing project, beyond teaching-only scope.
-- Actively developed: v0.2.0.dev0 with ~350 tests across lexer/parser/interpreter/stdlib/CLI.
+- Actively developed: v0.2.0.dev0 with 500+ tests across lexer/parser/interpreter/VM/tools/CLI.
 - Pre‑1.0: semantics and APIs may still evolve; runtime and stdlib breadth are growing.
 
 Highlights (0.2.0.dev0):
@@ -23,7 +23,7 @@ Highlights (0.2.0.dev0):
 - With statement: context managers with `__enter__`/`__exit__(exc)` and exception suppression.
 - Pattern matching: `match`/`case` with wildcard `_`, literals, variable bindings, tuple and dict patterns, OR-patterns (`p1 | p2`), tuple rest binding `(a, *mid, b)`, basic class patterns, and optional `if` guards.
 - Better tracebacks: file/line aware error messages with call frames and code excerpts.
-- Pure-Python implementation today; VM/IR is on the roadmap for performance.
+- Pure-Python implementation today; an experimental IR/VM exists for performance work.
 
 This is a maturing project with a focus on clarity and tooling. Stability is not guaranteed before 1.0.
 
@@ -36,7 +36,7 @@ This is a maturing project with a focus on clarity and tooling. Stability is not
 pip install -e .
 ```
 
-This installs the `el` command.
+This installs the `el` command and companion tools.
 
 ## Try it
 
@@ -112,6 +112,21 @@ type x.el | el lint --fix-diff -   # stdin -> unified diff to stdout
 #   el lint --fix --fix-rules=@safe-default-fixes src
 
 Unknown fix rules or macros emit a warning and are ignored.
+
+### Tracing and post-run tools
+
+The VM supports tracing and there are helper tools to analyze JSONL traces:
+
+- Filter/aggregate: `python -m el.scripts.trace_grep`
+- Concatenate rotated/gzipped traces: `python -m el.scripts.trace_cat`
+- Tail with periodic stats: `python -m el.scripts.trace_tail`
+- Summarize totals and grouped counts/sums: `python -m el.scripts.trace_stats`
+
+See:
+- docs/trace.md for flags, examples, and a jq cookbook
+- docs/trace_predicates.md for the filter predicate language
+- docs/json-fields.md for a quick reference of JSON/CSV shapes
+- docs/schemas/ for JSON Schemas: grep aggregated, stats summary, tail snapshot, VM traces
 ```
 
 To ignore files during linting, add a `.ellintignore` file with glob patterns.
@@ -370,9 +385,7 @@ There’s also a generated reference in docs/rules.md (kept in sync via a small 
 ```powershell
 python -m el.scripts.generate_rules_md > docs/rules.md
 
-CI notes:
-- The GitHub Actions workflow runs tests on Windows and Linux for Python 3.10–3.12.
-- Coverage is collected with pytest-cov and summarized in the workflow summary.
+Note: This repo intentionally avoids CI. Run tests locally with `pytest -q`.
 ```
 
 

@@ -263,3 +263,38 @@ def test_trace_grep_wrap_without_tag_includes_wrapper_and_provenance(tmp_path: P
     assert abs(float(obj.get("total_sum", 0.0)) - 6.0) < 1e-6
     # Trace filename present because a single file was given
     assert obj.get("trace") == p.name
+
+def test_trace_grep_format_ndjson_and_csv(tmp_path: Path):
+    p = tmp_path / 'fmt.jsonl'
+    p.write_text('\n'.join([
+        '{"ts_ns":1,"g":"A","v":2}',
+        '{"ts_ns":2,"g":"A","v":3}',
+        '{"ts_ns":3,"g":"B","v":5}',
+    ]) + '\n', encoding='utf-8')
+    # ndjson output: one JSON object per line
+    out_nd = tmp_path / 'out_nd.jsonl'
+    code = tg.main(['--count-by', 'g', '--sum', 'v', '--percent', '--format', 'ndjson', str(p), '--out', str(out_nd)])
+    assert code == 0
+    lines = [ln for ln in out_nd.read_text(encoding='utf-8').splitlines() if ln.strip()]
+    assert len(lines) == 2
+    rows = [json.loads(ln) for ln in lines]
+    assert all(isinstance(r, dict) and 'value' in r and 'count' in r for r in rows)
+    # csv output: header + rows; multi-field values are serialized as JSON strings
+    out_csv = tmp_path / 'out.csv'
+    code = tg.main(['--count-by', 'g', '--sum', 'v', '--percent', '--format', 'csv', str(p), '--out', str(out_csv)])
+    assert code == 0
+    data = [ln for ln in out_csv.read_text(encoding='utf-8').splitlines() if ln.strip()]
+    # header + 2 rows
+    assert data[0].startswith('value,count') and len(data) == 3
+    # csv with wrapper requested should force json
+    out_forced = tmp_path / 'forced.jsonl'
+    code = tg.main(['--count-by', 'g', '--format', 'csv', '--wrap', str(p), '--out', str(out_forced)])
+    assert code == 0
+    obj = json.loads(out_forced.read_text(encoding='utf-8').splitlines()[0])
+    assert isinstance(obj, dict) and 'counts' in obj
+    # csv no header
+    out_csv2 = tmp_path / 'out_noh.csv'
+    code = tg.main(['--count-by', 'g', '--format', 'csv', '--no-header', str(p), '--out', str(out_csv2)])
+    assert code == 0
+    data2 = [ln for ln in out_csv2.read_text(encoding='utf-8').splitlines() if ln.strip()]
+    assert not data2[0].startswith('value,count')

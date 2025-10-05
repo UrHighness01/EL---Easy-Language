@@ -46,6 +46,33 @@ def test_trace_stats_count_by_and_since(tmp_path: Path):
     assert isinstance(counts, list)
     assert any(c.get("value") == "B" and c.get("count") == 2 for c in counts)
 
+    def test_trace_stats_format_ndjson_and_csv_counts_only(tmp_path: Path):
+        base = tmp_path / 'fmt_stats.jsonl'
+        base.write_text('\n'.join([
+            '{"ts_ns":1,"op":"A","v":2}',
+            '{"ts_ns":2,"op":"A","v":3}',
+            '{"ts_ns":3,"op":"B","v":5}',
+        ]) + '\n', encoding='utf-8')
+        # ndjson counts only
+        out_nd = tmp_path / 's_nd.jsonl'
+        code = ts.main([str(base), '--count-by', 'op', '--percent', '--sum', 'v', '--format', 'ndjson', '--out', str(out_nd)])
+        assert code == 0
+        lines = [ln for ln in out_nd.read_text(encoding='utf-8').splitlines() if ln.strip()]
+        assert len(lines) == 2
+        rows = [json.loads(ln) for ln in lines]
+        assert all(isinstance(r, dict) and 'value' in r and 'count' in r for r in rows)
+        # csv counts only
+        out_csv = tmp_path / 's.csv'
+        code = ts.main([str(base), '--count-by', 'op', '--sum', 'v', '--percent', '--format', 'csv', '--out', str(out_csv)])
+        assert code == 0
+        csv_lines = [ln for ln in out_csv.read_text(encoding='utf-8').splitlines() if ln.strip()]
+        assert csv_lines[0].startswith('value,count') and len(csv_lines) == 3
+        # csv without header
+        out_csv2 = tmp_path / 's2.csv'
+        code = ts.main([str(base), '--count-by', 'op', '--sum', 'v', '--format', 'csv', '--no-header', '--out', str(out_csv2)])
+        assert code == 0
+        csv_lines2 = [ln for ln in out_csv2.read_text(encoding='utf-8').splitlines() if ln.strip()]
+        assert not csv_lines2[0].startswith('value,count')
 
 def test_trace_stats_tag_from_config(tmp_path: Path, monkeypatch):
     p = tmp_path / "stats_cfg.jsonl"

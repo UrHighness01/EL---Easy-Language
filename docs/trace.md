@@ -127,6 +127,12 @@ Helper: filter traces post-run
 		 - `--percent` to include a percentage per group when using `--count-by`
 	- `--stats-tag TAG` to wrap aggregated outputs with metadata (`tag`, and `trace` when a single file is provided). Defaults can come from `el.toml` `[trace_tools].tag`.
 	- `--wrap` to force the metadata wrapper even without `--stats-tag` (includes `trace` when a single file is provided). When wrapped, aggregated outputs also include `generated_by` (tool/version) and totals: `total_count` and, when using `--sum`, `total_sum`.
+	- `--format json|ndjson|csv` for aggregated outputs. Default is `json`.
+	  - `ndjson` emits one JSON object per line for each aggregated row.
+	  - `csv` writes a header and rows with columns: value,count[,sum][,percent][,sum_percent]; multi-field values are serialized as JSON strings in the value column.
+	  - When a metadata wrapper is requested via `--stats-tag` or `--wrap`, JSON is forced.
+	  - `--no-header` omits the CSV header row.
+	  - `--quiet-notes` suppresses informational notes written to stderr in special cases (e.g., wrapper forcing JSON).
 	 - `--min-ts-ns N` to keep records with `ts_ns >= N`
 	 - `--since DUR` to keep records from the last duration relative to the maximum `ts_ns` across inputs (e.g., `10s`, `5m`, `2h`, `1d`)
 
@@ -141,6 +147,11 @@ Helper: filter traces post-run
 		- Optional counts via `--count-by FIELD` or `--count-by f1,f2` with `--top N` and `--sort asc|desc`; add `--percent` to include a percentage per group; add `--sum FIELD` to include sums per group; add `--sum-percent` to include each group's share of the total sum; use `--sort-by count|sum` to choose ordering metric
 		- Filters: `--predicate`, `--min-ts-ns N`, `--since DUR` (like grep; stdin supports `--min-ts-ns` only)
 		- Metadata: `--stats-tag TAG` to include a custom `tag` (can default from `[trace_tools].tag`); summary also includes `trace` when a single file is provided; provenance `generated_by` with tool name and version is added
+		- Formats: `--format json|ndjson|csv` affects counts output when present.
+			- Default `json`: counts included inside the summary object as `counts`.
+			- `ndjson`: emits only counts rows, one JSON object per line (summary omitted).
+			- `csv`: emits only counts rows with header: value,count[,sum][,percent][,sum_percent] (summary omitted).
+			- `--no-header` omits the CSV header row; `--quiet-notes` suppresses informational notes on stderr about counts-only mode.
 	- Output is a single JSON object; write to a file with `--out OUT.json`.
 
 	Helper: tail traces live
@@ -158,6 +169,8 @@ Helper: filter traces post-run
 	- `--stats-pretty` to emit a human-readable one-line snapshot to stderr when not using `--stats-to`.
 	- `--no-stats-pretty` to disable auto-pretty on TTYs (falls back to JSON on stderr when not using `--stats-to`).
 	- `--stats-tag TAG` to annotate snapshots with a custom tag. Snapshots also include the trace filename in `trace`.
+	- `--window-ms N` to include a sliding-window rate and count over the last N milliseconds based on ts_ns. Adds `window_count` and `rate_window_per_sec` to snapshots.
+	- `--ema-alpha A` to compute an exponential moving average of instantaneous event rate with smoothing factor A in (0,1]. Adds `rate_ema_per_sec` to snapshots.
 
 	Config defaults (optional) in `el.toml` under `[trace_tools]`:
 
@@ -202,7 +215,71 @@ Helper: filter traces post-run
 
 Snapshot fields include: `total`, `min_ts_ns`, `max_ts_ns`, `duration_ns`, `rate_per_sec`, emission metadata `emitted_ns` (monotonic) and `emitted_at` (UTC ISO), provenance `generated_by` (tool and version), and optional static metadata like `trace` (filename) and `tag` (from `--stats-tag`).
 
+When `--window-ms` is used, snapshots additionally include `window_count` and `rate_window_per_sec` computed over the last N milliseconds ending at the most recent ts_ns seen. When `--ema-alpha` is used, snapshots also include `rate_ema_per_sec`.
+
 	Tip: if installed via package, console scripts may be available: `el-trace-grep`, `el-trace-cat`, `el-trace-tail`.
+
+	### Convenience wrapper: trace-toolbox
+
+	A small helper lives at `scripts/trace_toolbox.py` to streamline common flows:
+
+	- Top N opcodes by count with percents:
+
+		`python scripts/trace_toolbox.py top-ops --top 10 --format csv --no-header trace.jsonl`
+
+	- Sum a numeric field by group and sort by sum:
+
+		`python scripts/trace_toolbox.py sum-by --group-by fn --sum-field dur_ns --sum-percent --format ndjson trace.jsonl`
+
+	- Tail with periodic stats and a 30s sliding window rate:
+
+		`python scripts/trace_toolbox.py tail-window --stats-pretty --window-ms 30000 trace.jsonl`
+
+	- Compose filter → summarize in one go (dry run to preview):
+
+		`python scripts/trace_toolbox.py --dry-run compose --predicate "op==ADD" --count-by fn --top 5 trace.jsonl`
+
+	- Compose with time window and CSV output without header:
+
+		`python scripts/trace_toolbox.py --dry-run compose --since 10s --sum-field dur_ns --sum-percent --sort-by sum --format csv --no-header trace.jsonl`
+
+### Choosing a rate metric
+
+- rate_per_sec: Global average over the full observed duration (from min_ts_ns to max_ts_ns). Stable but slow to reflect changes.
+- rate_window_per_sec: Recent activity over the last N ms (`--window-ms`). Good for bursty workloads; choose window to balance noise vs responsiveness.
+- rate_ema_per_sec: Exponential moving average of instantaneous rates (`--ema-alpha` in (0,1]). More responsive than global, smoother than a short window. Larger alpha reacts faster.
+
+### jq cookbook (quick filters)
+
+- Top 5 groups from NDJSON counts (grep/stats in ndjson mode):
+
+	`jq -c '.[0:5]' counts.ndjson`
+
+- Filter groups with sum > 1e6 from NDJSON rows:
+
+	`jq -c 'select(.sum != null and .sum > 1e6)' counts.ndjson`
+
+- Extract rate fields from tail snapshots stream:
+
+	`jq -c '{t: .emitted_at, rate: .rate_per_sec, win: .rate_window_per_sec, ema: .rate_ema_per_sec}' stats.jsonl`
+
+Additional quick recipes:
+
+- CSV for spreadsheets without header row:
+
+	`python -m el.scripts.trace_grep --count-by op --format csv --no-header trace.jsonl > ops.csv`
+
+- NDJSON rows for streaming post-processing (no wrapper):
+
+	`python -m el.scripts.trace_grep --count-by fn --sum dur_ns --format ndjson trace.jsonl | jq -c 'select(.sum>1e6)'`
+
+- Suppress informational notes on stderr (quiet notes):
+
+	`python -m el.scripts.trace_stats --count-by op --format csv --quiet-notes trace.jsonl > counts.csv`
+
+- Windowed rates over last 30s while following:
+
+	`python -m el.scripts.trace_tail --stats --window-ms 30000 trace.jsonl`
 
 ## Disassembly helpers
 

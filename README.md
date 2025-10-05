@@ -159,7 +159,7 @@ Milestone 2 — Ecosystem and tooling depth
 - [~] Packaging: build/publish workflow, module bundling, dependency metadata (packaging via pyproject + console scripts; bundling TBD)
  - [x] Trace tooling suite: `el-trace-grep`/`el-trace-cat`/`el-trace-tail`/`el-trace-stats` with rotation, gzip, time filters, pretty stats, tagging, and `el.toml` defaults
  - [x] VM JSON tracing: `--trace-json-lite` mode to reduce trace size by omitting heavy fields in verbose traces
-  - [x] Trace analytics and schemas: grep/stats percent and sum-percent, sort-by for aggregated outputs, provenance metadata (generated_by), wrapper with totals via `--stats-tag` or `--wrap`, and published JSON Schemas for grep/stats/tail/VM outputs
+ - [x] Trace analytics and schemas: grep/stats percent and sum-percent, sort-by for aggregated outputs, provenance metadata (generated_by), wrapper with totals via `--stats-tag` or `--wrap`, and published JSON Schemas for grep/stats/tail/VM outputs
 
 Milestone 3 — Language and interop
 - [ ] Async I/O model and/or threads; timers and basic networking APIs
@@ -242,7 +242,6 @@ def outer():
   return x
 return outer()
 ```
-```
 
 Configure IR optimization in `el.toml`:
 
@@ -304,3 +303,80 @@ legend = false     # append a label legend
 repr_limit = 120   # truncate constant repr()
 loc = true         # show @loc; set false to hide
 ```
+
+## 🧰 Developing locally
+
+Requirements:
+
+- Python 3.9+
+- Windows or Linux (PowerShell examples below)
+
+Setup and tests:
+
+```powershell
+# Create and activate a virtual environment (PowerShell)
+python -m venv .venv
+. .\.venv\Scripts\Activate.ps1
+
+# Install the package in editable mode
+pip install -e .
+
+# (Optional) Install dev/test deps (pytest, jsonschema)
+pip install -r requirements.txt
+
+# Run the test suite
+pytest -q
+```
+
+Notes
+
+- jsonschema is optional; schema validation tests will be skipped if it isn’t installed.
+- No CI is used in this repo by design; please run tests locally before committing.
+- Console scripts are installed as entry points: `el`, `el-trace-grep`, `el-trace-cat`, `el-trace-tail`, `el-trace-stats`.
+- On Windows, PowerShell is fully supported; examples in docs use backslashes for paths.
+
+## 🚢 Releasing (manual)
+
+This project intentionally avoids CI/CD. To cut a release:
+
+1) Version bump
+
+- Update `pyproject.toml` `[project].version`.
+- Ensure `el/cli.py` fallback string (used when package metadata is unavailable) reflects the new version if needed.
+- Update `CHANGELOG.md` with the new version and highlights.
+
+2) Sanity checks
+
+- Run the full test suite: `pytest -q`.
+- Skim docs for accuracy (notably `docs/trace.md`, `docs/json-fields.md`, and schema references under `docs/schemas/`).
+
+3) Build and verify artifacts
+
+```powershell
+# Install build tooling
+python -m pip install --upgrade build twine
+
+# Build sdist and wheel
+python -m build
+
+# Verify metadata
+twine check dist/*
+```
+
+4) Publish to PyPI (maintainers)
+
+```powershell
+twine upload dist/*
+```
+
+5) Tag the release in git
+
+```powershell
+git tag v<NEW_VERSION>
+git push --tags
+```
+
+Post-release
+
+- Verify `pip install el-lang` installs and the `el --version` matches.
+- Optionally update README badges or docs links if anything changed.

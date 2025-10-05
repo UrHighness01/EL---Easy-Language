@@ -7,7 +7,7 @@ Usage:
   python -m el.scripts.trace_stats TRACE.jsonl[.gz] [more files...] [--with-rotated]
     [--predicate EXPR] [--min-ts-ns N | --since DUR] [--count-by f1,f2,...]
     [--top N] [--sort asc|desc] [--percent] [--stats-tag TAG] [--out OUT.json]
-        [--sum FIELD] [--sum-percent]
+            [--sum FIELD] [--sum-percent] [--format FMT] [--no-header] [--quiet-notes]
 
 Notes:
   - --since uses the maximum ts_ns across inputs to compute a cutoff; use --min-ts-ns with stdin.
@@ -21,6 +21,7 @@ import gzip
 from typing import Iterable, Iterator, Tuple, Dict, List, Optional
 from collections import Counter
 from el.cli import VERSION as _CLI_VERSION  # tool version for provenance
+import csv
 try:
     import tomllib  # Python 3.11+
 except Exception:
@@ -101,6 +102,9 @@ def main(argv: list[str] | None = None) -> int:
     include_percent: bool = False
     sum_field: Optional[str] = None
     include_sum_percent: bool = False
+    out_format: Optional[str] = 'json'  # json|ndjson|csv; only affects counts output when present
+    csv_no_header: bool = False
+    quiet_notes: bool = False
     i = 0
     while i < len(args):
         a = args[i]
@@ -202,6 +206,25 @@ def main(argv: list[str] | None = None) -> int:
             stats_tag = args[i + 1]
             i += 2
             continue
+        if a == '--format':
+            if i + 1 >= len(args):
+                print('Missing value for --format', file=sys.stderr)
+                return 2
+            v = args[i + 1].lower()
+            if v not in ('json', 'ndjson', 'csv'):
+                print("Invalid --format; use 'json', 'ndjson', or 'csv'", file=sys.stderr)
+                return 2
+            out_format = v
+            i += 2
+            continue
+        if a == '--no-header':
+            csv_no_header = True
+            i += 1
+            continue
+        if a == '--quiet-notes':
+            quiet_notes = True
+            i += 1
+            continue
         if a.startswith('--'):
             print(f'Unknown option: {a}', file=sys.stderr)
             return 2
@@ -247,7 +270,7 @@ def main(argv: list[str] | None = None) -> int:
         if max_ts is not None:
             min_ts_ns = max(0, max_ts - dur_ns)
 
-    out = sys.stdout if out_path is None else out_path.open('w', encoding='utf-8')
+    out = sys.stdout if out_path is None else out_path.open('w', encoding='utf-8', newline='')
     total = 0
     min_seen: Optional[int] = None
     max_seen: Optional[int] = None
@@ -390,7 +413,6 @@ def main(argv: list[str] | None = None) -> int:
         if stats_tag:
             summary['tag'] = stats_tag
         try:
-            # If one file (excluding stdin and rotation expansion), include its filename; otherwise omit
             if not using_stdin and len(files) == 1:
                 summary['trace'] = Path(files[0]).name
         except Exception:
@@ -404,7 +426,7 @@ def main(argv: list[str] | None = None) -> int:
             summary['duration_ns'] = dur
             if dur > 0:
                 summary['rate_per_sec'] = total * 1e9 / dur
-        # Attach counts if requested
+        # Attach counts if requested; when --format is ndjson/csv, emit counts-only instead of full JSON summary
         if single_counter is not None:
             items = list(single_counter.items())
             if sort_by == 'sum' and sum_field and sum_by_single is not None:
@@ -430,7 +452,47 @@ def main(argv: list[str] | None = None) -> int:
                     if include_sum_percent and total_sum:
                         row['sum_percent'] = 100.0 * float(sum_by_single.get(k, 0.0)) / (total_sum if total_sum != 0 else 1.0)
                 res.append(row)
-            summary['counts'] = res
+            if out_format == 'json':
+                summary['counts'] = res
+            elif out_format == 'ndjson':
+                if not quiet_notes:
+                    try:
+                        print('--format=ndjson: emitting counts rows only (summary omitted)', file=sys.stderr)
+                    except Exception:
+                        pass
+                for row in res:
+                    out.write(json.dumps(row, ensure_ascii=False) + '\n')
+                # Skip writing summary
+                out = out  # no-op
+                return 0
+            elif out_format == 'csv':
+                if not quiet_notes:
+                    try:
+                        print('--format=csv: emitting counts rows only (summary omitted)', file=sys.stderr)
+                    except Exception:
+                        pass
+                writer = csv.writer(out)
+                headers = ['value', 'count']
+                if sum_field:
+                    headers.append('sum')
+                if include_percent:
+                    headers.append('percent')
+                if include_sum_percent and sum_field:
+                    headers.append('sum_percent')
+                if not csv_no_header:
+                    writer.writerow(headers)
+                for row in res:
+                    vals = [row.get('value'), row.get('count')]
+                    if sum_field:
+                        vals.append(row.get('sum'))
+                    if include_percent:
+                        vals.append(row.get('percent'))
+                    if include_sum_percent and sum_field:
+                        vals.append(row.get('sum_percent'))
+                    if isinstance(vals[0], list):
+                        vals[0] = json.dumps(vals[0], ensure_ascii=False)
+                    writer.writerow(vals)
+                return 0
         elif multi_counter is not None:
             items = list(multi_counter.items())
             if sort_by == 'sum' and sum_field and sum_by_multi is not None:
@@ -456,7 +518,46 @@ def main(argv: list[str] | None = None) -> int:
                     if include_sum_percent and total_sum:
                         row['sum_percent'] = 100.0 * float(sum_by_multi.get(k, 0.0)) / (total_sum if total_sum != 0 else 1.0)
                 res2.append(row)
-            summary['counts'] = res2
+            if out_format == 'json':
+                summary['counts'] = res2
+            elif out_format == 'ndjson':
+                if not quiet_notes:
+                    try:
+                        print('--format=ndjson: emitting counts rows only (summary omitted)', file=sys.stderr)
+                    except Exception:
+                        pass
+                for row in res2:
+                    out.write(json.dumps(row, ensure_ascii=False) + '\n')
+                return 0
+            elif out_format == 'csv':
+                if not quiet_notes:
+                    try:
+                        print('--format=csv: emitting counts rows only (summary omitted)', file=sys.stderr)
+                    except Exception:
+                        pass
+                writer = csv.writer(out)
+                headers = ['value', 'count']
+                if sum_field:
+                    headers.append('sum')
+                if include_percent:
+                    headers.append('percent')
+                if include_sum_percent and sum_field:
+                    headers.append('sum_percent')
+                if not csv_no_header:
+                    writer.writerow(headers)
+                for row in res2:
+                    vals = [row.get('value'), row.get('count')]
+                    if sum_field:
+                        vals.append(row.get('sum'))
+                    if include_percent:
+                        vals.append(row.get('percent'))
+                    if include_sum_percent and sum_field:
+                        vals.append(row.get('sum_percent'))
+                    if isinstance(vals[0], list):
+                        vals[0] = json.dumps(vals[0], ensure_ascii=False)
+                    writer.writerow(vals)
+                return 0
+        # Default JSON summary when no counts or --format=json
         out.write(json.dumps(summary, ensure_ascii=False) + '\n')
     finally:
         if out is not sys.stdout:

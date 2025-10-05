@@ -157,3 +157,42 @@ def test_trace_tail_stats_tag_and_trace_metadata(tmp_path: Path):
     snap = json.loads([ln for ln in stats_out.read_text(encoding="utf-8").splitlines() if ln.strip()][-1])
     assert snap.get("tag") == "sessionA"
     assert snap.get("trace") == base.name
+
+def test_trace_tail_window_ms_counts_and_rate(tmp_path: Path):
+    base = tmp_path / 'tail_win.jsonl'
+    # Create 5 records 1s apart in ts_ns: 0s..4s
+    recs = []
+    for i in range(5):
+        recs.append({"ts_ns": i * 1_000_000_000, "x": i})
+    base.write_text('\n'.join(json.dumps(r) for r in recs) + '\n', encoding='utf-8')
+    stats_out = tmp_path / 'win_stats.jsonl'
+    # Batch mode with --no-follow, window=2000ms should count last ~2s relative to max ts (4s)
+    # Window covers ts in [2s,4s] => 3 records: 2s,3s,4s
+    code = tt.main(['--no-follow', '--since', '10s', '--stats', '--stats-to', str(stats_out), '--window-ms', '2000', str(base)])
+    assert code == 0
+    lines = [ln for ln in stats_out.read_text(encoding='utf-8').splitlines() if ln.strip()]
+    assert lines
+    snap = json.loads(lines[-1])
+    assert snap.get('window_count') == 3
+    # rate_window_per_sec ~= 3 records over 2s -> 1.5/s
+    r = float(snap.get('rate_window_per_sec', 0.0))
+    assert 1.4 < r < 1.6
+
+
+def test_trace_tail_ema_rate_snapshot(tmp_path: Path):
+    base = tmp_path / 'tail_ema.jsonl'
+    # Create 5 records 1s apart in ts_ns: 0s..4s
+    recs = []
+    for i in range(5):
+        recs.append({"ts_ns": i * 1_000_000_000, "x": i})
+    base.write_text('\n'.join(json.dumps(r) for r in recs) + '\n', encoding='utf-8')
+    stats_out = tmp_path / 'ema_stats.jsonl'
+    # Batch mode, compute EMA of instantaneous rates with alpha=0.5
+    code = tt.main(['--no-follow', '--since', '10s', '--stats', '--stats-to', str(stats_out), '--ema-alpha', '0.5', str(base)])
+    assert code == 0
+    lines = [ln for ln in stats_out.read_text(encoding='utf-8').splitlines() if ln.strip()]
+    assert lines
+    snap = json.loads(lines[-1])
+    # EMA field should be present and positive
+    rv = float(snap.get('rate_ema_per_sec', 0.0))
+    assert rv > 0.0

@@ -1,0 +1,18 @@
+{
+  "total": 42,
+  "min_ts_ns": 1000,
+  "max_ts_ns": 2000000,
+  "duration_ns": 1999000,
+  "rate_per_sec": 21.0,
+  "rate_window_per_sec": 1.5,
+  "window_count": 3,
+  "rate_ema_per_sec": 18.7,
+  "tag": "dev",
+  "trace": "trace.jsonl",
+  "emitted_ns": 1234567890,
+  "emitted_at": "2025-10-05T12:00:00Z",
+  "generated_by": {
+    "tool": "trace_tail",
+    "version": "0.2.0.dev0"
+  }
+}

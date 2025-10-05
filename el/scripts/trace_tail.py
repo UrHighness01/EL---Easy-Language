@@ -29,6 +29,7 @@ try:
     import tomllib  # Python 3.11+
 except Exception:
     tomllib = None  # type: ignore
+from collections import deque
 
 from el.trace_predicate import compile_trace_predicate
 from el.scripts.timeutil import parse_duration_to_ns
@@ -37,6 +38,11 @@ from el.scripts.timeutil import parse_duration_to_ns
 # Module-level stats state for tail snapshots
 _stats: Optional[Dict[str, int]] = None
 _stats_meta: Optional[Dict[str, str]] = None
+_recent_ts: Optional[deque] = None
+_window_ns: Optional[int] = None
+_ema_rate: Optional[float] = None
+_ema_alpha: Optional[float] = None
+_last_ts_for_ema: Optional[int] = None
 
 def _make_snapshot() -> Optional[Dict[str, object]]:
     global _stats
@@ -55,6 +61,34 @@ def _make_snapshot() -> Optional[Dict[str, object]]:
         snap['duration_ns'] = dur
         if dur > 0:
             snap['rate_per_sec'] = total * 1e9 / dur
+    # EMA-based rate (optional)
+    global _ema_rate
+    try:
+        if isinstance(_ema_rate, (int, float)):
+            snap['rate_ema_per_sec'] = float(_ema_rate)
+    except Exception:
+        pass
+    # Sliding-window rate based on ts_ns values
+    global _recent_ts, _window_ns
+    if _window_ns and _window_ns > 0 and _recent_ts is not None:
+        try:
+            # compute cutoff using current max ts if available, otherwise latest in deque
+            ref = mx
+            if ref is None and len(_recent_ts) > 0:
+                ref = int(_recent_ts[-1])
+            if isinstance(ref, int):
+                cutoff = max(0, ref - int(_window_ns))
+                # Count entries >= cutoff (deque kept pruned)
+                wcount = 0
+                for t in _recent_ts:
+                    if isinstance(t, int) and t >= cutoff:
+                        wcount += 1
+                snap['window_count'] = wcount
+                win_dur = _window_ns
+                if win_dur > 0:
+                    snap['rate_window_per_sec'] = wcount * 1e9 / float(win_dur)
+        except Exception:
+            pass
     return snap
 
 def _emit_stats_snapshot(sink) -> None:
@@ -196,6 +230,26 @@ def _read_once(path: Path, pred, fields, pretty: bool, drop_non_json: bool, out,
                             _stats['min_ts_ns'] = t
                         if mx is None or t > int(mx):
                             _stats['max_ts_ns'] = t
+                        # Maintain recent ts deque for window stats
+                        if _recent_ts is not None:
+                            _recent_ts.append(t)
+                            # prune older than cutoff relative to latest
+                            if _window_ns and _window_ns > 0:
+                                cutoff = t - int(_window_ns)
+                                while _recent_ts and isinstance(_recent_ts[0], int) and _recent_ts[0] < cutoff:
+                                    _recent_ts.popleft()
+                        # EMA update
+                        global _ema_alpha, _ema_rate, _last_ts_for_ema
+                        if _ema_alpha and _ema_alpha > 0:
+                            if _last_ts_for_ema is not None and t > _last_ts_for_ema:
+                                dt = t - _last_ts_for_ema
+                                if dt > 0:
+                                    inst_rate = 1e9 / float(dt)
+                                    if _ema_rate is None:
+                                        _ema_rate = inst_rate
+                                    else:
+                                        _ema_rate = float(_ema_alpha) * inst_rate + (1.0 - float(_ema_alpha)) * float(_ema_rate)
+                            _last_ts_for_ema = t
                 if not quiet and fields is not None:
                     obj = {k: obj.get(k) for k in fields}
                 if not quiet and pretty:
@@ -280,6 +334,25 @@ def _tail_follow(path: Path, pred, fields, pretty: bool, drop_non_json: bool, ou
                                         _stats['min_ts_ns'] = t
                                     if mx is None or t > int(mx):
                                         _stats['max_ts_ns'] = t
+                                    # Maintain recent ts deque for window stats
+                                    if _recent_ts is not None:
+                                        _recent_ts.append(t)
+                                        if _window_ns and _window_ns > 0:
+                                            cutoff = t - int(_window_ns)
+                                            while _recent_ts and isinstance(_recent_ts[0], int) and _recent_ts[0] < cutoff:
+                                                _recent_ts.popleft()
+                                    # EMA update
+                                    global _ema_alpha, _ema_rate, _last_ts_for_ema
+                                    if _ema_alpha and _ema_alpha > 0:
+                                        if _last_ts_for_ema is not None and t > _last_ts_for_ema:
+                                            dt = t - _last_ts_for_ema
+                                            if dt > 0:
+                                                inst_rate = 1e9 / float(dt)
+                                                if _ema_rate is None:
+                                                    _ema_rate = inst_rate
+                                                else:
+                                                    _ema_rate = float(_ema_alpha) * inst_rate + (1.0 - float(_ema_alpha)) * float(_ema_rate)
+                                        _last_ts_for_ema = t
                             if not quiet and fields is not None:
                                 obj = {k: obj.get(k) for k in fields}
                             if not quiet and pretty:
@@ -337,6 +410,8 @@ def main(argv: list[str] | None = None) -> int:
     no_stats_pretty = False
     quiet = False
     stats_tag: Optional[str] = None
+    window_ms: Optional[int] = None
+    ema_alpha: Optional[float] = None
     while i < len(args):
         a = args[i]
         if a == '--no-follow':
@@ -466,6 +541,31 @@ def main(argv: list[str] | None = None) -> int:
             stats_tag = args[i + 1]
             i += 2
             continue
+        if a == '--window-ms':
+            if i + 1 >= len(args):
+                print('Missing value for --window-ms', file=sys.stderr)
+                return 2
+            try:
+                window_ms = int(args[i + 1])
+            except ValueError:
+                print('Invalid --window-ms value', file=sys.stderr)
+                return 2
+            i += 2
+            continue
+        if a == '--ema-alpha':
+            if i + 1 >= len(args):
+                print('Missing value for --ema-alpha', file=sys.stderr)
+                return 2
+            try:
+                ema_alpha = float(args[i + 1])
+            except ValueError:
+                print('Invalid --ema-alpha value', file=sys.stderr)
+                return 2
+            if not (ema_alpha > 0.0 and ema_alpha <= 1.0):
+                print('--ema-alpha must be in the range (0,1]', file=sys.stderr)
+                return 2
+            i += 2
+            continue
         if a.startswith('--'):
             print(f'Unknown option: {a}', file=sys.stderr)
             return 2
@@ -556,6 +656,15 @@ def main(argv: list[str] | None = None) -> int:
     global _stats, _stats_meta
     _stats = {} if stats or stats_to is not None else None
     _stats_meta = None
+    global _recent_ts, _window_ns
+    _recent_ts = (deque() if _stats is not None else None)
+    _window_ns = (int(window_ms) * 1_000_000 if (window_ms is not None and window_ms > 0) else None)
+    # Initialize EMA state if stats mode is active
+    global _ema_alpha, _ema_rate, _last_ts_for_ema
+    if _stats is not None:
+        _ema_alpha = float(ema_alpha) if (ema_alpha is not None and ema_alpha > 0.0) else None
+        _ema_rate = None
+        _last_ts_for_ema = None
     stats_json_sink = None
     emit_pretty_to_stderr = False
     emit_json_to_stderr = False

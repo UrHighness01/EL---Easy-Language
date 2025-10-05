@@ -20,6 +20,9 @@ Options:
     --sort-by WHAT       When aggregating, choose primary metric: 'count' or 'sum' (default behavior prefers sum when --sum is used)
         --percent            When used with --count-by, include percentage of each group's count relative to total matched records
     --sum-percent        When used with --count-by and --sum, include percentage of each group's sum relative to total sum
+    --format FMT         Output format for aggregated results: json|ndjson|csv (default: json). Streaming mode only supports json/ndjson. When metadata wrapper is requested, json is forced.
+    --no-header          When using --format=csv, omit the header row.
+    --quiet-notes        Suppress informational notes on stderr (e.g., wrapper forcing JSON output).
         --min-ts-ns N        Keep only records with ts_ns >= N (skips records without ts_ns)
         --since DUR          Keep only records from the last duration relative to max ts_ns across inputs.
                                                  DUR examples: 10s, 5m, 2h, 1d (case-insensitive). Uses ts_ns field.
@@ -31,6 +34,7 @@ import json
 import gzip
 from typing import Iterable, Iterator, Tuple, Dict, List
 from collections import Counter
+import csv
 from el.cli import VERSION as _CLI_VERSION  # provenance version
 try:
     import tomllib  # Python 3.11+
@@ -116,6 +120,9 @@ def main(argv: list[str] | None = None) -> int:
     force_wrap: bool = False
     include_percent: bool = False
     include_sum_percent: bool = False
+    out_format: str = 'json'  # json | ndjson | csv (csv limited to aggregated without wrapper)
+    csv_no_header: bool = False
+    quiet_notes: bool = False
     while i < len(args):
         a = args[i]
         if a == '--predicate':
@@ -222,6 +229,24 @@ def main(argv: list[str] | None = None) -> int:
             force_wrap = True
             i += 1
             continue
+        if a == '--format':
+            if i + 1 >= len(args):
+                print('Missing value for --format', file=sys.stderr)
+                return 2
+            out_format = args[i + 1].lower()
+            if out_format not in ('json', 'ndjson', 'csv'):
+                print("Invalid --format; use 'json', 'ndjson', or 'csv'", file=sys.stderr)
+                return 2
+            i += 2
+            continue
+        if a == '--no-header':
+            csv_no_header = True
+            i += 1
+            continue
+        if a == '--quiet-notes':
+            quiet_notes = True
+            i += 1
+            continue
         if a == '--min-ts-ns':
             if i + 1 >= len(args):
                 print('Missing value for --min-ts-ns', file=sys.stderr)
@@ -290,7 +315,7 @@ def main(argv: list[str] | None = None) -> int:
         else:
             # No ts found; nothing to output
             min_ts_ns = None
-    out = sys.stdout if out_path is None else out_path.open('w', encoding='utf-8')
+    out = sys.stdout if out_path is None else out_path.open('w', encoding='utf-8', newline='')
     # Aggregation structures
     counter: Counter[str] | None = None
     counter_multi: Counter[Tuple[str, ...]] | None = None
@@ -516,6 +541,13 @@ def main(argv: list[str] | None = None) -> int:
                         row["sum_percent"] = 0.0
                 result.append(row)
             if meta is not None:
+                if out_format != 'json':
+                    # Wrapper is JSON-only; optionally note and force JSON
+                    if not quiet_notes:
+                        try:
+                            print('--format ignored: wrapper forces JSON output', file=sys.stderr)
+                        except Exception:
+                            pass
                 # Explicitly annotate to keep value type broad for update()
                 out_obj: Dict[str, object] = {"counts": result}
                 # Provenance and totals
@@ -529,7 +561,34 @@ def main(argv: list[str] | None = None) -> int:
                 out_obj.update(meta)
                 out.write(json.dumps(out_obj, ensure_ascii=False) + '\n')
             else:
-                out.write(json.dumps(result, ensure_ascii=False) + '\n')
+                if out_format == 'json':
+                    out.write(json.dumps(result, ensure_ascii=False) + '\n')
+                elif out_format == 'ndjson':
+                    for row in result:
+                        out.write(json.dumps(row, ensure_ascii=False) + '\n')
+                elif out_format == 'csv':
+                    writer = csv.writer(out)
+                    headers = ['value', 'count']
+                    if sum_field is not None:
+                        headers.append('sum')
+                    if include_percent:
+                        headers.append('percent')
+                    if include_sum_percent and sum_field is not None:
+                        headers.append('sum_percent')
+                    if not csv_no_header:
+                        writer.writerow(headers)
+                    for row in result:
+                        vals = [row.get('value'), row.get('count')]
+                        if sum_field is not None:
+                            vals.append(row.get('sum'))
+                        if include_percent:
+                            vals.append(row.get('percent'))
+                        if include_sum_percent and sum_field is not None:
+                            vals.append(row.get('sum_percent'))
+                        # For multi-field values, serialize as JSON to keep structure readable in CSV
+                        if isinstance(vals[0], list):
+                            vals[0] = json.dumps(vals[0], ensure_ascii=False)
+                        writer.writerow(vals)
         elif counter_multi is not None:
             items = list(counter_multi.items())
             # Sorting: honor --sort-by when provided; otherwise, prefer sum when available, else count
@@ -570,6 +629,12 @@ def main(argv: list[str] | None = None) -> int:
                         row["sum_percent"] = 0.0
                 result.append(row)
             if meta is not None:
+                if out_format != 'json':
+                    if not quiet_notes:
+                        try:
+                            print('--format ignored: wrapper forces JSON output', file=sys.stderr)
+                        except Exception:
+                            pass
                 # Explicitly annotate to keep value type broad for update()
                 out_obj: Dict[str, object] = {"counts": result}
                 # Provenance and totals
@@ -583,7 +648,33 @@ def main(argv: list[str] | None = None) -> int:
                 out_obj.update(meta)
                 out.write(json.dumps(out_obj, ensure_ascii=False) + '\n')
             else:
-                out.write(json.dumps(result, ensure_ascii=False) + '\n')
+                if out_format == 'json':
+                    out.write(json.dumps(result, ensure_ascii=False) + '\n')
+                elif out_format == 'ndjson':
+                    for row in result:
+                        out.write(json.dumps(row, ensure_ascii=False) + '\n')
+                elif out_format == 'csv':
+                    writer = csv.writer(out)
+                    headers = ['value', 'count']
+                    if sum_field is not None:
+                        headers.append('sum')
+                    if include_percent:
+                        headers.append('percent')
+                    if include_sum_percent and sum_field is not None:
+                        headers.append('sum_percent')
+                    if not csv_no_header:
+                        writer.writerow(headers)
+                    for row in result:
+                        vals = [row.get('value'), row.get('count')]
+                        if sum_field is not None:
+                            vals.append(row.get('sum'))
+                        if include_percent:
+                            vals.append(row.get('percent'))
+                        if include_sum_percent and sum_field is not None:
+                            vals.append(row.get('sum_percent'))
+                        if isinstance(vals[0], list):
+                            vals[0] = json.dumps(vals[0], ensure_ascii=False)
+                        writer.writerow(vals)
         elif sum_total is not None and sum_field is not None:
             # No grouping, emit total sum across all matched records
             if meta is not None:
@@ -594,7 +685,12 @@ def main(argv: list[str] | None = None) -> int:
                 out_obj.update(meta)
                 out.write(json.dumps(out_obj, ensure_ascii=False) + '\n')
             else:
-                out.write(json.dumps({"sum": sum_total}, ensure_ascii=False) + '\n')
+                if out_format == 'json' or out_format == 'ndjson':
+                    out.write(json.dumps({"sum": sum_total}, ensure_ascii=False) + '\n')
+                elif out_format == 'csv':
+                    writer = csv.writer(out)
+                    writer.writerow(['sum'])
+                    writer.writerow([sum_total])
     finally:
         if out is not sys.stdout:
             try:

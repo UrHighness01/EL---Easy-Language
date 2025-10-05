@@ -1,0 +1,20 @@
+{
+  "schema_version": 1,
+  "run_id": "run-abc123",
+  "ts_ns": 1000000,
+  "ip": 10,
+  "op": "LOAD",
+  "arg": 0,
+  "stack_size": 1,
+  "label": false,
+  "loc": [12, 4],
+  "fn": "main",
+  "file": "examples/arith.el",
+  "tag": "dev",
+  "locals_n": 0,
+  "upvalues_n": 0,
+  "stack": "[1]",
+  "try_depth": 0,
+  "locals": "{}",
+  "upvalues": null
+}

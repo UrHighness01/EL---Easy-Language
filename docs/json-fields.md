@@ -6,6 +6,10 @@ Schemas (Draft-07) live under `docs/schemas/`:
 - Lint diagnostics: docs/schemas/lint-output.schema.json
 - Formatter report: docs/schemas/formatter-report.schema.json
 - Suppressions explainer: docs/schemas/suppressions-explainer.schema.json
+ - Trace grep aggregated: docs/schemas/trace-grep-aggregated.schema.json
+ - Trace stats summary: docs/schemas/trace-stats.schema.json
+ - Trace tail snapshot: docs/schemas/trace-tail-snapshot.schema.json
+ - VM trace record: docs/schemas/trace-vm.schema.json
 
 ## Lint (diagnostics array)
 
@@ -68,4 +72,143 @@ You can validate the CLI outputs with any Draft-07 validator. Example with `ajv`
 ajv validate -s docs/schemas/lint-output.schema.json -d lint.json
 ajv validate -s docs/schemas/formatter-report.schema.json -d fmt-report.json
 ajv validate -s docs/schemas/suppressions-explainer.schema.json -d suppressions.json
+```
+
+## Trace grep (aggregated)
+
+When running `el-trace-grep` with aggregations (e.g., `--count-by`, optional `--sum`), JSON outputs have two shapes:
+
+- Unwrapped: an array of rows
+  - Each row:
+    - value: any (string, number, array for multi-key)
+    - count: integer
+    - percent?: number
+    - sum?: number
+    - sum_percent?: number
+
+- Wrapped (when `--stats-tag` or `--wrap`): an object with
+  - counts: array of rows (shape above)
+  - tag?: string
+  - trace?: string (when a single input file)
+  - total_count: integer
+  - total_sum?: number (when `--sum` is used)
+  - generated_by: { tool: "trace_grep", version: string }
+
+CSV/NDJSON: When `--format csv|ndjson` is used, output is not JSON-wrapped; CSV can omit headers with `--no-header`. When a wrapper is requested, JSON is forced regardless of `--format`.
+
+Schema: docs/schemas/trace-grep-aggregated.schema.json
+
+Example: docs/examples/trace_grep_aggregated.json
+
+## Trace stats (summary)
+
+`el-trace-stats` emits a JSON summary by default:
+
+- total: integer
+- min_ts_ns?: integer
+- max_ts_ns?: integer
+- duration_ns?: integer
+- rate_per_sec?: number
+- tag?: string
+- trace?: string
+- generated_by: { tool: "trace_stats", version: string }
+- counts?: array of rows (same row shape as grep)
+
+CSV/NDJSON: With `--format csv|ndjson`, only the counts rows are emitted (counts-only mode). Use `--no-header` to drop CSV header; `--quiet-notes` suppresses informational notes.
+
+Schema: docs/schemas/trace-stats.schema.json
+
+Example: docs/examples/trace_stats_summary.json
+
+### Quick integration examples
+
+Python (read wrapped counts):
+
+```python
+import json
+
+with open("docs/examples/trace_grep_aggregated.json", "r", encoding="utf-8") as f:
+  data = json.load(f)
+counts = data["counts"] if isinstance(data, dict) else data
+top = counts[:5]
+print([(row["value"], row["count"]) for row in top])
+```
+
+Node (read NDJSON counts rows):
+
+```js
+import fs from 'node:fs';
+
+const lines = fs.readFileSync('counts.ndjson', 'utf8').trim().split(/\r?\n/);
+const rows = lines.map(l => JSON.parse(l));
+console.log(rows.slice(0, 5).map(r => [r.value, r.count]));
+```
+
+## Trace tail (snapshot)
+
+`el-trace-tail` can emit periodic stats snapshots (stderr or file):
+
+- total: integer
+- min_ts_ns?: integer
+- max_ts_ns?: integer
+- duration_ns?: integer
+- rate_per_sec?: number
+- tag?: string
+- trace?: string
+- emitted_ns: integer (monotonic now in ns)
+- emitted_at: string (UTC ISO timestamp)
+- generated_by: { tool: "trace_tail", version: string }
+- window_count?: integer (when `--window-ms` is set)
+- rate_window_per_sec?: number (when `--window-ms` is set)
+ - rate_ema_per_sec?: number (when `--ema-alpha` is set)
+
+Schema: docs/schemas/trace-tail-snapshot.schema.json
+
+Example: docs/examples/trace_tail_snapshot.json
+
+### CSV quick reference (grep/stats)
+
+- Grep/Stats aggregated rows when using `--format csv`:
+  - Header: `value,count[,sum][,percent][,sum_percent]`
+  - Multi-key `value` is serialized as a JSON string (e.g., `["fn_name","op"]`).
+  - Use `--no-header` to omit the header row.
+
+## VM trace record
+
+`el run --engine vm --trace --trace-json` emits one JSON object per instruction (JSONL). Fields:
+
+- schema_version: integer (>= 1)
+- run_id: string (per-run id)
+- ts_ns: integer (monotonic since session start)
+- ip: integer (instruction pointer)
+- op: string (opcode)
+- arg?: integer|null
+- stack_size?: integer
+- label?: string|boolean|null (label hint for jump/handler targets)
+- loc?: [line, col] | [line] | null
+- fn?: string|null (function name)
+- file?: string|null (source filename)
+- tag?: string|null (user tag)
+- locals_n?: integer
+- upvalues_n?: integer
+- stack?: string (repr of stack snapshot)
+- try_depth?: integer
+- locals?: string|null (repr of locals snapshot)
+- upvalues?: string[]|null (upvalues reprs)
+
+Note: `--trace-json-lite` omits heavy fields (stack/locals/upvalues) even in verbose mode.
+
+Schema: docs/schemas/trace-vm.schema.json
+
+Example: docs/examples/trace_vm_record.json
+
+## Validation (trace examples)
+
+Using `ajv`:
+
+```powershell
+ajv validate -s docs/schemas/trace-grep-aggregated.schema.json -d docs/examples/trace_grep_aggregated.json
+ajv validate -s docs/schemas/trace-stats.schema.json -d docs/examples/trace_stats_summary.json
+ajv validate -s docs/schemas/trace-tail-snapshot.schema.json -d docs/examples/trace_tail_snapshot.json
+ajv validate -s docs/schemas/trace-vm.schema.json -d docs/examples/trace_vm_record.json
 ```

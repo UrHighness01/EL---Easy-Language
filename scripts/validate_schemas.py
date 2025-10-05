@@ -23,6 +23,11 @@ def main() -> int:
         (examples / "lint.json", schemas / "lint-output.schema.json"),
         (examples / "fmt-report.json", schemas / "formatter-report.schema.json"),
         (examples / "suppressions.json", schemas / "suppressions-explainer.schema.json"),
+        # Trace tooling examples
+        (examples / "trace_grep_aggregated.json", schemas / "trace-grep-aggregated.schema.json"),
+        (examples / "trace_stats_summary.json", schemas / "trace-stats.schema.json"),
+        (examples / "trace_tail_snapshot.json", schemas / "trace-tail-snapshot.schema.json"),
+    (examples / "trace_vm_record.json", schemas / "trace-vm.schema.json"),
     ]
     for data_path, schema_path in pairs:
         if not data_path.exists():
