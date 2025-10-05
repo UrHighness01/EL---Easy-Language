@@ -31,6 +31,9 @@ Documentation = "https://github.com/UrHighness01/EL---Easy-Language/tree/main/do
 
 [project.scripts]
 el = "el.cli:main"
+el-trace-grep = "el.scripts.trace_grep:main"
+el-trace-cat = "el.scripts.trace_cat:main"
+el-trace-tail = "el.scripts.trace_tail:main"
 
 [tool.setuptools]
 packages = ["el"]

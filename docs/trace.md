@@ -18,7 +18,12 @@ The VM provides lightweight execution tracing to help debug programs and the opt
 	- `--trace-json-filter`: Filter JSON trace records by fields using a tiny predicate language, e.g. `stack_size>=5 and op==ADD` or `fn~/^Foo/`.
 	 Helpers: `has(field)`, `contains(field, "sub")`, `startswith(field, "pre")`, `endswith(field, "suf")`, and case-insensitive variants `icontains`, `istartswith`, `iendswith`.
 	 Numeric helpers: `int(field)`, `float(field)` casts for comparisons and range checks; `between(field, lo, hi)` for inclusive ranges; `len(field)`/`length(field)` for string/collection lengths.
+	 String helpers: `lower(field)`, `upper(field)` apply case transforms before comparison; `coalesce(field, default)` substitutes `default` when the field is missing/null.
  - `--trace-out=FILE`: Write trace output to a file instead of stdout.
+- `--trace-gzip`: When writing to a file, gzip-compress the output. Ignored for stdout (`-`).
+- `--trace-max-bytes=N`: Rotate the trace file when it reaches N bytes. Creates `FILE.1`, `FILE.2`, ... up to `--trace-rotate-keep`.
+- `--trace-rotate-keep=K`: Keep up to K rotated files (default: 5). Oldest files are shifted and overwritten.
+- `--trace-rotate-interval=unit`: Time-based rotation. One of: `sec|min|hour|day`. When set, the VM will rotate at the boundary of the interval (e.g., hourly).
 - `--trace-filter`: Filter emitted records. Example: `op=ADD,JUMP ip>=10 ip<=100`. Values can be quoted when they contain spaces, e.g. `file="Examples Folder/*"`.
  - `--trace-tag=NAME`: Attach a user-provided tag to each JSON trace record (field `tag`) to correlate sessions.
 
@@ -84,10 +89,46 @@ labels = false
 src = false
 json = false   # enable JSONL output by default
 out = "trace.jsonl"  # write traces to this file by default
+gzip = false         # gzip-compress trace file
+max_bytes = 10485760 # rotate after ~10MB. Omit to disable rotation
+rotate_keep = 5      # keep up to 5 rotated files
+# Optional time-based rotation. Use one of: sec|min|hour|day
+rotate_interval = "hour"
 json_filter = "stack_size>=5 op==ADD"  # optional JSON field filter (when using --trace-json)
 ```
 
 See `docs/trace_json.md` for a brief schema of JSON trace records.
+
+Helper: concatenate rotated/gzipped traces
+
+- A small utility `python -m el.scripts.trace_cat <trace.jsonl[.gz]> [--out OUT.jsonl]` reads the base file and any rotated siblings
+	(`.1`, `.2`, ...) in order, auto-detecting gzip format by extension or magic header. Useful for quick ad‑hoc analysis.
+
+Helper: filter traces post-run
+
+ - Use `python -m el.scripts.trace_grep --predicate "lower(fn)==foo and op==ADD" trace.jsonl[.gz] --with-rotated --out out.jsonl`
+	 to apply the same JSON predicate language on existing trace files.
+	 Options:
+	 - `--fields ip,op,fn,ts_ns` to project only specific fields
+	 - `--pretty` to pretty-print JSON
+	 - `--count-by FIELD` to aggregate counts by a field
+	 - `--top N` and `--sort asc|desc` to control aggregation output
+	 - `--min-ts-ns N` to keep records with `ts_ns >= N`
+	 - `--since DUR` to keep records from the last duration relative to the maximum `ts_ns` across inputs (e.g., `10s`, `5m`, `2h`, `1d`)
+
+	Helper: tail traces live
+
+	- Use `python -m el.scripts.trace_tail TRACE.jsonl[.gz]` to follow a live trace file. Options:
+		- `--no-follow` to read current content and exit (batch mode)
+		- `--from-start` to start at the beginning rather than current end when following
+		- `--with-rotated` (batch mode) to include `TRACE.jsonl.1`, `.2`, ... until a gap
+		- `--predicate`, `--fields`, `--pretty`, `--drop-non-json` like `trace_grep`
+		- `--poll-ms N` to adjust follow polling (default 200ms)
+	- `--max-records N` to limit emitted records (useful in scripts/tests)
+	- `--min-ts-ns N` to keep only records with `ts_ns >= N`
+	- `--since DUR` to keep records from the last duration relative to the maximum `ts_ns` currently present in the file (e.g., `30s`, `5m`)
+
+	Tip: if installed via package, console scripts may be available: `el-trace-grep`, `el-trace-cat`, `el-trace-tail`.
 
 ## Disassembly helpers
 

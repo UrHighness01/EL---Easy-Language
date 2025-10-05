@@ -181,6 +181,10 @@ def main(argv: list[str] | None = None):
     parser.add_argument("--trace-src", action="store_true", help="When using --engine vm with --trace, include source location if available")
     parser.add_argument("--trace-json", action="store_true", help="When using --engine vm with --trace, emit one JSON object per instruction")
     parser.add_argument("--trace-out", help="When using --engine vm with --trace, write trace output to this file instead of stdout")
+    parser.add_argument("--trace-gzip", action="store_true", help="When using --engine vm with --trace, gzip-compress the trace output file (ignored for stdout)")
+    parser.add_argument("--trace-max-bytes", type=int, help="When using --engine vm with --trace, rotate the trace file after it reaches this many bytes (size-based rotation)")
+    parser.add_argument("--trace-rotate-keep", type=int, help="When using --engine vm with --trace-max-bytes, keep up to N rotated files (default: 5)")
+    parser.add_argument("--trace-rotate-interval", help="When using --engine vm with --trace, rotate the trace file periodically: one of sec|min|hour|day (aliases supported). Experimental.")
     parser.add_argument("--trace-filter", help="When using --engine vm with --trace, filter records. Example: 'op=ADD,JUMP ip>=10 ip<=100'")
     parser.add_argument("--trace-tag", help="When using --engine vm with --trace, attach a user-provided tag to each JSON record (field 'tag')")
     parser.add_argument("--trace-json-filter", help="When using --engine vm with --trace-json, filter by JSON fields (e.g., 'stack_size>=5 op=ADD fn~/^Foo/'). Use /regex/flags with optional i for case-insensitive.")
@@ -425,6 +429,23 @@ def main(argv: list[str] | None = None):
                     if (not _cli_has('--trace-out')) and (getattr(ns, 'trace_out', None) is None):
                         to = tr_cfg.get('out', None)
                         ns.trace_out = str(to) if isinstance(to, str) and to else None
+                    if (not _cli_has('--trace-gzip')) and (not getattr(ns, 'trace_gzip', False)):
+                        ns.trace_gzip = bool(tr_cfg.get('gzip', False))
+                    if (not _cli_has('--trace-max-bytes')) and (getattr(ns, 'trace_max_bytes', None) is None):
+                        tmb = tr_cfg.get('max_bytes', None)
+                        try:
+                            ns.trace_max_bytes = int(tmb) if tmb is not None else None
+                        except Exception:
+                            ns.trace_max_bytes = None
+                    if (not _cli_has('--trace-rotate-keep')) and (getattr(ns, 'trace_rotate_keep', None) is None):
+                        trk = tr_cfg.get('rotate_keep', None)
+                        try:
+                            ns.trace_rotate_keep = int(trk) if trk is not None else None
+                        except Exception:
+                            ns.trace_rotate_keep = None
+                    if (not _cli_has('--trace-rotate-interval')) and (getattr(ns, 'trace_rotate_interval', None) is None):
+                        tri = tr_cfg.get('rotate_interval', None)
+                        ns.trace_rotate_interval = str(tri) if isinstance(tri, (str, int, float)) else None
                     if (not _cli_has('--trace-filter')) and (getattr(ns, 'trace_filter', None) is None):
                         tf = tr_cfg.get('filter', None)
                         ns.trace_filter = str(tf) if isinstance(tf, str) and tf else None
@@ -499,6 +520,10 @@ def main(argv: list[str] | None = None):
                     trace_src=bool(getattr(ns, 'trace_src', False)),
                     trace_json=bool(getattr(ns, 'trace_json', False)),
                     trace_out=getattr(ns, 'trace_out', None),
+                    trace_gzip=bool(getattr(ns, 'trace_gzip', False)),
+                    trace_max_bytes=(int(getattr(ns, 'trace_max_bytes', 0)) if getattr(ns, 'trace_max_bytes', None) is not None else None),
+                    trace_rotate_keep=(int(getattr(ns, 'trace_rotate_keep', 0)) if getattr(ns, 'trace_rotate_keep', None) is not None else None),
+                    trace_rotate_interval=getattr(ns, 'trace_rotate_interval', None),
                     trace_filter=getattr(ns, 'trace_filter', None),
                     trace_tag=getattr(ns, 'trace_tag', None),
                     trace_json_filter=getattr(ns, 'trace_json_filter', None),

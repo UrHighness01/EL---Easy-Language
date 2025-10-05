@@ -1,0 +1,74 @@
+import json
+import time
+from pathlib import Path
+
+from el.lexer import Lexer
+from el.parser import Parser
+from el.compiler import compile_to_chunk
+from el.vm import VM
+from el.scripts import trace_tail as tt
+
+
+def _compile_src(src: str):
+    tokens = Lexer(src).lex()
+    block = Parser(tokens).parse()
+    return compile_to_chunk(block)
+
+
+def _read_jsonl(p: Path):
+    return [json.loads(ln) for ln in p.read_text(encoding="utf-8").splitlines() if ln.strip()]
+
+
+def test_trace_tail_batch_reads_current_file(tmp_path: Path):
+    src = (
+        "x = 0\n"
+        "i = 0\n"
+        "while i < 3:\n"
+        "  x = x + i\n"
+        "  i = i + 1\n"
+        "return x\n"
+    )
+    ch = _compile_src(src)
+    base = tmp_path / "tail.jsonl"
+    VM(trace=True, trace_json=True, trace_out=str(base)).run(ch)
+    out = tmp_path / "tail_out.jsonl"
+    code = tt.main(["--no-follow", str(base), "--out", str(out)])
+    assert code == 0
+    recs = _read_jsonl(out)
+    assert recs and any(r.get("op") == "ADD" for r in recs)
+
+
+def test_trace_tail_batch_reads_rotated(tmp_path: Path):
+    # Create a base and one rotated by copying
+    base = tmp_path / "rot.jsonl"
+    base.write_text('{"a":1}\n', encoding="utf-8")
+    (tmp_path / "rot.jsonl.1").write_text('{"b":2}\n', encoding="utf-8")
+    out = tmp_path / "rot_out.jsonl"
+    code = tt.main(["--no-follow", "--with-rotated", str(base), "--out", str(out)])
+    assert code == 0
+    lines = [ln for ln in out.read_text(encoding="utf-8").splitlines() if ln.strip()]
+    assert len(lines) == 2
+
+
+def test_trace_tail_min_ts_ns(tmp_path: Path):
+    base = tmp_path / "filter_ts.jsonl"
+    base.write_text('{"ts_ns":10,"x":1}\n{"ts_ns":20,"x":2}\n', encoding="utf-8")
+    out = tmp_path / "filter_out.jsonl"
+    from el.scripts import trace_tail as tt
+    code = tt.main(["--no-follow", "--min-ts-ns", "15", str(base), "--out", str(out)])
+    assert code == 0
+    lines = [ln for ln in out.read_text(encoding="utf-8").splitlines() if ln.strip()]
+    assert len(lines) == 1 and json.loads(lines[0])["x"] == 2
+
+
+def test_trace_tail_since_duration_batch(tmp_path: Path):
+    base = tmp_path / "since_tail.jsonl"
+    base.write_text(
+        '{"ts_ns":1000000000,"op":"A"}\n{"ts_ns":5000000000,"op":"B"}\n',
+        encoding="utf-8",
+    )
+    out = tmp_path / "since_tail_out.jsonl"
+    code = tt.main(["--no-follow", "--since", "2s", str(base), "--out", str(out)])
+    assert code == 0
+    lines = [ln for ln in out.read_text(encoding="utf-8").splitlines() if ln.strip()]
+    assert len(lines) == 1 and json.loads(lines[0])["op"] == "B"

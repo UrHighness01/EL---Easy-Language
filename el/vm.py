@@ -7,8 +7,11 @@ import time
 import uuid
 import shlex
 import re
+import os
+import gzip
 
 from .ir import Chunk, Op, Instr, FunctionValue
+from .trace_predicate import compile_trace_predicate
 
 
 class VMError(RuntimeError):
@@ -30,6 +33,10 @@ class VM:
         trace_src: bool = False,
         trace_json: bool = False,
         trace_out: str | None = None,
+        trace_gzip: bool = False,
+        trace_max_bytes: int | None = None,
+        trace_rotate_keep: int | None = None,
+        trace_rotate_interval: str | int | float | None = None,
         trace_filter: str | None = None,
     trace_tag: str | None = None,
     trace_json_filter: str | None = None,
@@ -71,304 +78,47 @@ class VM:
         self.trace_json: bool = trace_json
         self.trace_out: str | None = trace_out
         self._trace_fp = None  # lazy-opened in run
+        # Optional gzip for trace files (only when writing to a file, not stdout)
+        self.trace_gzip: bool = bool(trace_gzip)
+        # Size-based rotation: maximum bytes per trace file before rotating; None disables
+        try:
+            self._trace_max_bytes: int | None = int(trace_max_bytes) if trace_max_bytes is not None else None
+        except Exception:
+            self._trace_max_bytes = None
+        try:
+            self._trace_rotate_keep: int = int(trace_rotate_keep) if trace_rotate_keep is not None else 5
+        except Exception:
+            self._trace_rotate_keep = 5
+        # Track bytes written to current trace file for rotation
+        self._trace_written_bytes: int = 0
+        # Time-based rotation: optional interval in seconds; next boundary epoch
+        self._trace_rotate_interval_s: int | None = None
+        self._trace_next_rotate_epoch: float | None = None
+        # Normalize to seconds if provided
+        def _interval_to_seconds(v) -> int | None:
+            if v is None:
+                return None
+            if isinstance(v, (int, float)):
+                try:
+                    return int(v) if int(v) > 0 else None
+                except Exception:
+                    return None
+            s = str(v).strip().lower()
+            if s in ("sec", "secs", "second", "seconds"):
+                return 1
+            if s in ("min", "mins", "minute", "minutes"):
+                return 60
+            if s in ("hour", "hours", "hr", "hrs"):
+                return 60 * 60
+            if s in ("day", "days"):
+                return 24 * 60 * 60
+            return None
+        self._trace_rotate_interval_s = _interval_to_seconds(trace_rotate_interval)
         # Optional user-provided tag for trace correlation
         self.trace_tag: str | None = (str(trace_tag) if isinstance(trace_tag, str) and trace_tag.strip() else None)
         # Optional JSON field filter expression (applies only when emitting JSON)
         self._trace_json_filter_raw: str | None = (str(trace_json_filter).strip() if isinstance(trace_json_filter, str) and str(trace_json_filter).strip() else None)
-        self._trace_json_filter_pred = None
-        if self._trace_json_filter_raw:
-            # Build a tiny safe evaluator that supports:
-            #  - field comparisons: ==, !=, >, >=, <, <= on numbers or strings (strings compare lexicographically)
-            #  - regex: key~/pattern/flags (i flag supported)
-            #  - logical: and, or, not; parentheses
-            #  - existence: has(field)
-            #  - string helpers: contains(field, "sub"), startswith(field, "pre"), endswith(field, "suf")
-            #    and case-insensitive variants: icontains, istartswith, iendswith
-            # Grammar: terms separated by spaces; quotes allowed around string literals; regex must be /.../flags
-            def _compile(expr: str):
-                # Tokenize with shlex; then parse as a flat sequence supporting 'and'/'or' precedence (left-to-right), 'not' unary
-                try:
-                    toks = shlex.split(expr)
-                except Exception:
-                    toks = expr.split()
-                # Support parentheses by keeping them as tokens
-                # Simple recursive descent for (expr) and unary not
-                it = iter(toks)
-
-                def parse_value(tok: str):
-                    # numbers
-                    try:
-                        if tok.startswith('0') and tok != '0' and not tok.startswith('0.'):
-                            raise ValueError
-                        return int(tok)
-                    except Exception:
-                        try:
-                            return float(tok)
-                        except Exception:
-                            # booleans/null-like
-                            if tok.lower() in ('true','false'):
-                                return tok.lower() == 'true'
-                            if tok.lower() in ('null','none'):
-                                return None
-                            # string
-                            return tok
-
-                def parse_primary(tokens):
-                    tok = next(tokens, None)
-                    if tok is None:
-                        return lambda rec: True
-                    if tok == '(':
-                        fn = parse_or(tokens)
-                        # consume ')'
-                        _ = next(tokens, None)
-                        return fn
-                    if tok.lower() == 'not':
-                        fn_inner = parse_primary(tokens)
-                        return lambda rec: not fn_inner(rec)
-                    # Normalize function-like tokens that may contain spaces: collect until closing ')'
-                    def _collect_until_close(first_tok: str, tokens_iter):
-                        s = first_tok
-                        if first_tok.endswith(')'):
-                            return s
-                        while True:
-                            nxt = next(tokens_iter, None)
-                            if nxt is None:
-                                break
-                            s += ' ' + nxt
-                            if nxt.endswith(')'):
-                                break
-                        return s
-                    # between(field, lo, hi) inclusive; supports int(field)/float(field)
-                    if tok.startswith('between('):
-                        tok = _collect_until_close(tok, tokens)
-                    if tok.startswith('between(') and tok.endswith(')'):
-                        inner = tok[len('between('):-1]
-                        parts = [p.strip() for p in inner.split(',')]
-                        if len(parts) == 3:
-                            key_raw, lo_s, hi_s = parts
-                            key = key_raw
-                            cast_type = None
-                            if key.startswith('int(') and key.endswith(')'):
-                                cast_type = 'int'
-                                key = key[4:-1]
-                            elif key.startswith('float(') and key.endswith(')'):
-                                cast_type = 'float'
-                                key = key[6:-1]
-                            lo_v = parse_value(lo_s)
-                            hi_v = parse_value(hi_s)
-                            # Coerce values to numeric types for safe comparisons
-                            def _to_number(v, ct: str | None) -> float | int | None:
-                                # Pass through numbers
-                                if isinstance(v, (int, float)):
-                                    return v
-                                if ct == 'int':
-                                    try:
-                                        return int(v)
-                                    except Exception:
-                                        return None
-                                if ct == 'float':
-                                    try:
-                                        return float(v)
-                                    except Exception:
-                                        return None
-                                # Best-effort when no explicit cast was requested
-                                try:
-                                    return int(v)
-                                except Exception:
-                                    try:
-                                        return float(v)
-                                    except Exception:
-                                        return None
-                            def _between_numeric(val: float | int | None, lo: float | int | None, hi: float | int | None) -> bool:
-                                return (val is not None and lo is not None and hi is not None and val >= lo and val <= hi)
-                            lo_n = _to_number(lo_v, cast_type)
-                            hi_n = _to_number(hi_v, cast_type)
-                            return lambda rec, k=key, lo=lo_n, hi=hi_n, ct=cast_type: _between_numeric(_to_number(rec.get(k), ct), lo, hi)
-                        return lambda rec: False
-                    # has(field)
-                    if tok.startswith('has('):
-                        tok = _collect_until_close(tok, tokens)
-                    if tok.startswith('has(') and tok.endswith(')'):
-                        field = tok[4:-1]
-                        return lambda rec: field in rec
-                    # contains(field, "sub")
-                    if tok.startswith('contains('):
-                        tok = _collect_until_close(tok, tokens)
-                    if tok.startswith('contains(') and tok.endswith(')'):
-                        inner = tok[len('contains('):-1]
-                        if ',' in inner:
-                            fld, sub = inner.split(',', 1)
-                            fld = fld.strip()
-                            sub = sub.strip().strip('"').strip("'")
-                            return lambda rec, f=fld, s=sub: (s in str(rec.get(f, '')))
-                        return lambda rec: False
-                    # icontains(field, "sub") - case-insensitive
-                    if tok.startswith('icontains('):
-                        tok = _collect_until_close(tok, tokens)
-                    if tok.startswith('icontains(') and tok.endswith(')'):
-                        inner = tok[len('icontains('):-1]
-                        if ',' in inner:
-                            fld, sub = inner.split(',', 1)
-                            fld = fld.strip()
-                            sub = sub.strip().strip('"').strip("'")
-                            return lambda rec, f=fld, s=sub: (s.lower() in str(rec.get(f, '')).lower())
-                        return lambda rec: False
-                    # startswith(field, "pre")
-                    if tok.startswith('startswith('):
-                        tok = _collect_until_close(tok, tokens)
-                    if tok.startswith('startswith(') and tok.endswith(')'):
-                        inner = tok[len('startswith('):-1]
-                        if ',' in inner:
-                            fld, pre = inner.split(',', 1)
-                            fld = fld.strip()
-                            pre = pre.strip().strip('"').strip("'")
-                            return lambda rec, f=fld, p=pre: str(rec.get(f, '')).startswith(p)
-                        return lambda rec: False
-                    # istartswith(field, "pre") - case-insensitive
-                    if tok.startswith('istartswith('):
-                        tok = _collect_until_close(tok, tokens)
-                    if tok.startswith('istartswith(') and tok.endswith(')'):
-                        inner = tok[len('istartswith('):-1]
-                        if ',' in inner:
-                            fld, pre = inner.split(',', 1)
-                            fld = fld.strip()
-                            pre = pre.strip().strip('"').strip("'")
-                            return lambda rec, f=fld, p=pre: str(rec.get(f, '')).lower().startswith(p.lower())
-                        return lambda rec: False
-                    # endswith(field, "suf")
-                    if tok.startswith('endswith('):
-                        tok = _collect_until_close(tok, tokens)
-                    if tok.startswith('endswith(') and tok.endswith(')'):
-                        inner = tok[len('endswith('):-1]
-                        if ',' in inner:
-                            fld, suf = inner.split(',', 1)
-                            fld = fld.strip()
-                            suf = suf.strip().strip('"').strip("'")
-                            return lambda rec, f=fld, s=suf: str(rec.get(f, '')).endswith(s)
-                        return lambda rec: False
-                    # iendswith(field, "suf") - case-insensitive
-                    if tok.startswith('iendswith('):
-                        tok = _collect_until_close(tok, tokens)
-                    if tok.startswith('iendswith(') and tok.endswith(')'):
-                        inner = tok[len('iendswith('):-1]
-                        if ',' in inner:
-                            fld, suf = inner.split(',', 1)
-                            fld = fld.strip()
-                            suf = suf.strip().strip('"').strip("'")
-                            return lambda rec, f=fld, s=suf: str(rec.get(f, '')).lower().endswith(s.lower())
-                        return lambda rec: False
-                    # Try comparison forms: key==val, key!=val, key>val, etc or key~/regex/
-                    ops = ['==','!=','>=','<=','>','<']
-                    for op_str in ops:
-                        if op_str in tok:
-                            k, v = tok.split(op_str, 1)
-                            key = k
-                            val = parse_value(v)
-                            # Optional casts on key: int(field), float(field), len(field)/length(field)
-                            cast_type = None
-                            if key.startswith('int(') and key.endswith(')'):
-                                cast_type = 'int'
-                                key = key[4:-1]
-                            elif key.startswith('float(') and key.endswith(')'):
-                                cast_type = 'float'
-                                key = key[6:-1]
-                            elif (key.startswith('len(') and key.endswith(')')) or (key.startswith('length(') and key.endswith(')')):
-                                cast_type = 'len'
-                                key = key[key.find('(')+1:-1]
-                            def mk(op_s):
-                                if op_s == '==':
-                                    return lambda a,b: a == b
-                                if op_s == '!=':
-                                    return lambda a,b: a != b
-                                if op_s == '>=':
-                                    return lambda a,b: (a is not None and b is not None and a >= b)
-                                if op_s == '<=':
-                                    return lambda a,b: (a is not None and b is not None and a <= b)
-                                if op_s == '>':
-                                    return lambda a,b: (a is not None and b is not None and a > b)
-                                if op_s == '<':
-                                    return lambda a,b: (a is not None and b is not None and a < b)
-                                return lambda a,b: False
-                            cmp = mk(op_str)
-                            def _coerce(val_in, ct):
-                                if ct == 'int':
-                                    try:
-                                        return int(val_in)
-                                    except Exception:
-                                        return None
-                                if ct == 'float':
-                                    try:
-                                        return float(val_in)
-                                    except Exception:
-                                        return None
-                                if ct == 'len':
-                                    try:
-                                        return len(val_in)  # type: ignore[arg-type]
-                                    except Exception:
-                                        try:
-                                            return len(str(val_in))
-                                        except Exception:
-                                            return None
-                                return val_in
-                            return lambda rec, key=key, val=val, cmp=cmp, ct=cast_type: cmp(_coerce(rec.get(key), ct), val)
-                    # Regex form key~/pattern/flags
-                    if '~/' in tok:
-                        k, rest = tok.split('~/', 1)
-                        if '/' in rest:
-                            pat, flags = rest.rsplit('/', 1)
-                        else:
-                            pat, flags = rest, ''
-                        fl = 0
-                        if 'i' in flags:
-                            fl |= re.IGNORECASE
-                        try:
-                            rgx = re.compile(pat, fl)
-                        except Exception:
-                            rgx = re.compile('')
-                        return lambda rec, key=k, rgx=rgx: bool(rgx.search(str(rec.get(key, ''))))
-                    # Fallback literal truthiness
-                    lit = parse_value(tok)
-                    return lambda rec, lit=lit: bool(lit)
-
-                def parse_and(tokens):
-                    left = parse_primary(tokens)
-                    while True:
-                        # peek next
-                        state = tokens.__copy__() if hasattr(tokens, '__copy__') else None
-                        tok = next(tokens, None)
-                        if tok is None or tok.lower() != 'and':
-                            # push back if not 'and'
-                            if tok is not None:
-                                # no simple pushback; rebuild iterator
-                                rest = [tok] + list(tokens)
-                                tokens = iter(rest)
-                            return left
-                        right = parse_primary(tokens)
-                        prev_left = left
-                        left = (lambda rec, a=prev_left, b=right: (a(rec) and b(rec)))
-
-                def parse_or(tokens):
-                    left = parse_and(tokens)
-                    while True:
-                        tok = next(tokens, None)
-                        if tok is None or tok.lower() != 'or':
-                            if tok is not None:
-                                rest = [tok] + list(tokens)
-                                tokens = iter(rest)
-                            return left
-                        right = parse_and(tokens)
-                        prev_left = left
-                        left = (lambda rec, a=prev_left, b=right: (a(rec) or b(rec)))
-
-                # Convert list to iterator we can rebuild
-                tokens = iter(toks)
-                pred = parse_or(tokens)
-                return pred
-
-            try:
-                self._trace_json_filter_pred = _compile(self._trace_json_filter_raw)
-            except Exception:
-                self._trace_json_filter_pred = None
+        self._trace_json_filter_pred = compile_trace_predicate(self._trace_json_filter_raw)
         # Trace filter compiled constraints
         self._tf_ops: set[str] | None = None
         self._tf_op_prefixes: set[str] | None = None
@@ -698,9 +448,21 @@ class VM:
                 self._trace_fp = None
             else:
                 try:
-                    self._trace_fp = open(self.trace_out, 'w', encoding='utf-8')
+                    if getattr(self, 'trace_gzip', False):
+                        self._trace_fp = gzip.open(self.trace_out, 'wt', encoding='utf-8')  # type: ignore[assignment]
+                    else:
+                        self._trace_fp = open(self.trace_out, 'w', encoding='utf-8')
                 except Exception:
                     self._trace_fp = None
+            # Initialize time-based rotation boundary when enabled
+            try:
+                if self._trace_rotate_interval_s:
+                    now = getattr(self, '_trace_now', time.time)()
+                    iv = int(self._trace_rotate_interval_s)
+                    base = int(now // iv) * iv
+                    self._trace_next_rotate_epoch = float(base + iv)
+            except Exception:
+                self._trace_next_rotate_epoch = None
 
         try:
             steps = 0  # total executed instruction count for trace sampling
@@ -876,17 +638,123 @@ class VM:
                     # Helper to write either text or JSON record
                     def _write_trace_line(text: str | None = None, obj: dict | None = None) -> None:
                         fp = self._trace_fp
+                        # Helper to possibly rotate the trace file based on max bytes
+                        def _maybe_rotate(next_len_bytes: int) -> None:
+                            if getattr(self, '_trace_fp', None) is None:
+                                return
+                            # Triggers: size threshold OR time boundary crossed
+                            rotate = False
+                            # Size-based
+                            try:
+                                max_b = getattr(self, '_trace_max_bytes', None)
+                                if max_b is not None and max_b > 0:
+                                    cur_written = getattr(self, '_trace_written_bytes', 0)
+                                    if cur_written + max(0, int(next_len_bytes)) > int(max_b):
+                                        rotate = True
+                            except Exception:
+                                pass
+                            # Time-based
+                            try:
+                                iv = getattr(self, '_trace_rotate_interval_s', None)
+                                if iv:
+                                    now = getattr(self, '_trace_now', time.time)()
+                                    nxt = getattr(self, '_trace_next_rotate_epoch', None)
+                                    if nxt is None:
+                                        base = int(now // int(iv)) * int(iv)
+                                        self._trace_next_rotate_epoch = float(base + int(iv))
+                                    elif float(now) >= float(nxt):
+                                        rotate = True
+                            except Exception:
+                                pass
+                            if not rotate:
+                                return
+                            # Perform rotation: shift N-1..1 up, move base -> .1, reopen base fresh
+                            try:
+                                base = str(self.trace_out)
+                                keep = int(getattr(self, '_trace_rotate_keep', 5))
+                                # Close current
+                                try:
+                                    cur_fp = getattr(self, '_trace_fp', None)
+                                    if cur_fp is not None:
+                                        cur_fp.close()
+                                except Exception:
+                                    pass
+                                # Shift existing rotated files
+                                for i in range(keep - 1, 0, -1):
+                                    old = f"{base}.{i}"
+                                    new = f"{base}.{i+1}"
+                                    if os.path.exists(old):
+                                        try:
+                                            os.replace(old, new)
+                                        except Exception:
+                                            pass
+                                # Move current base to .1 if exists
+                                if os.path.exists(base):
+                                    try:
+                                        os.replace(base, f"{base}.1")
+                                    except Exception:
+                                        pass
+                                # Reopen new base file
+                                if getattr(self, 'trace_gzip', False):
+                                    self._trace_fp = gzip.open(base, 'wt', encoding='utf-8')  # type: ignore[assignment]
+                                else:
+                                    self._trace_fp = open(base, 'w', encoding='utf-8')
+                                # Reset counter
+                                self._trace_written_bytes = 0
+                                # Advance next rotation boundary when time-based rotation is enabled
+                                try:
+                                    iv = getattr(self, '_trace_rotate_interval_s', None)
+                                    if iv:
+                                        now = getattr(self, '_trace_now', time.time)()
+                                        base2 = int(now // int(iv)) * int(iv)
+                                        self._trace_next_rotate_epoch = float(base2 + int(iv))
+                                except Exception:
+                                    self._trace_next_rotate_epoch = None
+                            except Exception:
+                                # On any error, fallback to stdout mode for subsequent writes
+                                self._trace_fp = None
+                                fp = None
+                                self._trace_written_bytes = 0
+                        # Serialize line
                         if self.trace_json and obj is not None:
-                            line = json.dumps(obj, ensure_ascii=False)
+                            line = json.dumps(obj, ensure_ascii=False) + "\n"
                             if fp:
-                                fp.write(line + "\n")
-                                fp.flush()
+                                # Rotation check based on encoded byte length
+                                try:
+                                    b = line.encode('utf-8')
+                                except Exception:
+                                    b = (line or '').encode('utf-8')
+                                _maybe_rotate(len(b))
+                                fp = self._trace_fp  # update if rotated
+                                if fp:
+                                    fp.write(line)
+                                    try:
+                                        fp.flush()
+                                    except Exception:
+                                        pass
+                                    self._trace_written_bytes += len(b)
+                                else:
+                                    sys.stdout.write(line)
                             else:
-                                sys.stdout.write(line + "\n")
+                                sys.stdout.write(line)
                         elif text is not None:
+                            line = text + "\n"
                             if fp:
-                                fp.write(text + "\n")
-                                fp.flush()
+                                try:
+                                    b = line.encode('utf-8')
+                                except Exception:
+                                    b = (line or '').encode('utf-8')
+                                _maybe_rotate(len(b))
+                                fp = self._trace_fp
+                                if fp:
+                                    fp.write(line)
+                                    try:
+                                        fp.flush()
+                                    except Exception:
+                                        pass
+                                    self._trace_written_bytes += len(b)
+                                else:
+                                    print(text)
                             else:
                                 print(text)
                     if self.trace_verbose:

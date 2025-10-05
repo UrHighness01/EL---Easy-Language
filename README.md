@@ -35,7 +35,7 @@
 
 EL combines a compact, readable syntax with practical tooling to help you write clear, correct code. It supports functions, classes (single inheritance, implicit self, super()), exceptions, with‑statements, comprehensions, and pattern matching.
 
-> Project state: EL has grown beyond a teaching toy. It’s a maturing language with real tooling, CI, and ~350 tests. While not yet at Python’s breadth or performance, its goal is to approach Python‑level ergonomics with a simpler surface and conservative semantics. APIs may evolve before 1.0.
+> Project state: EL has grown beyond a teaching toy. It’s a maturing language with real tooling, CI, and ~465 tests. While not yet at Python’s breadth or performance, its goal is to approach Python‑level ergonomics with a simpler surface and conservative semantics. APIs may evolve before 1.0.
 
 ## ✨ Features at a glance
 
@@ -140,31 +140,33 @@ el run --opt path\to\program.el
 - User guide: docs/README.md
 - Language specification: docs/language.md
 - Linter rule reference: docs/rules.md
- - Tracing the VM: docs/trace.md
+ - Tracing the VM and tools (grep/cat/tail, rotation, gzip, time filters): docs/trace.md
  - RFCs: docs/rfcs/
 
 ## 🗺️ Roadmap (high‑level)
 
+Status keys: [x] done, [~] partial/in progress, [ ] planned
+
 Milestone 1 — Runtime and performance
-- Bytecode/IR VM with a simple stack machine (see docs/rfcs/0001-ir-and-vm.md) and/or threaded interpreter
-- Import caching and compiled bytecode caches
-- Optimizer passes (constant folding, peepholes) migrated to IR; inliner for small functions
-- Basic profiler hooks; timing and flamegraph sampling
+- [x] Bytecode/IR VM with a simple stack machine (see docs/rfcs/0001-ir-and-vm.md)
+- [ ] Import caching and compiled bytecode caches
+- [~] Optimizer passes (constant folding, peepholes) migrated to IR; inliner for small functions (peepholes/identities exist; inliner TBD)
+- [x] Basic profiler hooks; timing and flamegraph sampling (opcode profiler + exports to Speedscope/Chrome)
 
 Milestone 2 — Ecosystem and tooling depth
-- Debugger hooks (breakpoints/step/stack), code excerpts and improved tracebacks
-- Language Server Protocol (LSP) for editor features (hover, go‑to, diagnostics)
-- Type story (optional annotations + static checks) and hints in tooling
-- Packaging: build/publish workflow, module bundling, dependency metadata
+- [ ] Debugger hooks (breakpoints/step/stack), code excerpts and improved tracebacks
+- [ ] Language Server Protocol (LSP) for editor features (hover, go‑to, diagnostics)
+- [ ] Type story (optional annotations + static checks) and hints in tooling
+- [~] Packaging: build/publish workflow, module bundling, dependency metadata (packaging via pyproject + console scripts; bundling TBD)
 
 Milestone 3 — Language and interop
-- Async I/O model and/or threads; timers and basic networking APIs
-- FFI/interop with Python for gradual ecosystem access
-- Richer pattern matching (class patterns, guards), iterators/generators
+- [ ] Async I/O model and/or threads; timers and basic networking APIs
+- [ ] FFI/interop with Python for gradual ecosystem access
+- [~] Richer pattern matching (class patterns, guards), iterators/generators (initial class patterns and guards exist; generators TBD)
 
 Milestone 4 — Standard library growth
-- Filesystem, subprocess, JSON/YAML, http client, datetime/tz, random, hashing
-- Data structures (deque, heap, OrderedMap), text utilities, math/stats helpers
+- [~] Filesystem, subprocess, JSON, basic time; YAML/http/datetime-tz/random/hashing TBD
+- [ ] Data structures (deque, heap, OrderedMap), text utilities, math/stats helpers
 
 Design principles
 - Simplicity first: fewer foot‑guns; predictable behavior
@@ -191,7 +193,8 @@ An initial Intermediate Representation (IR) and stack‑based Virtual Machine (V
 - Minimal builtins available in VM mode: len, print, range
  - Developer tooling: IR disassembler via `--disasm` (add `--disasm-consts` to include constants); simple execution tracing via `--trace`
   - Profiling: minimal opcode frequency profiler via `--profile-vm` (use `--profile-vm-json` for JSON output); export to Speedscope or Chrome trace via `--profile-vm-export`
-  - Tracing extras: sampling with `--trace-every`, label hints with `--trace-labels`, source locations with `--trace-src`, JSON traces with `--trace-json`, and file output via `--trace-out`
+  - Tracing extras: sampling with `--trace-every` and `--trace-every-ms`, label hints with `--trace-labels`, source locations with `--trace-src`, JSON traces with `--trace-json`, file output via `--trace-out`, optional gzip with `--trace-gzip`, size-based rotation via `--trace-max-bytes`/`--trace-rotate-keep`, and time-based rotation via `--trace-rotate-interval`
+  - Post-run tooling: `el-trace-grep`, `el-trace-cat`, `el-trace-tail` for filtering, concatenation, and live tailing of JSONL traces (rotation/gzip aware), with time filters `--min-ts-ns` and `--since DUR`
 
 Try it on supported snippets:
 
@@ -212,6 +215,9 @@ el run --engine vm --trace --trace-verbose --trace-locals examples\arith.el  # i
 el run --engine vm --trace --trace-verbose --trace-upvalues examples\arith.el  # include upvalues snapshot per step (if available)
 el run --engine vm --trace --trace-src examples\arith.el  # append source locations to trace lines when available
 el run --engine vm --trace --trace-json --trace-out=trace.jsonl examples\arith.el  # write JSONL traces to a file
+el run --engine vm --trace --trace-json --trace-out=trace.jsonl.gz --trace-gzip examples\arith.el  # gzip JSONL
+el run --engine vm --trace --trace-json --trace-out=trace.jsonl --trace-max-bytes 10485760 --trace-rotate-keep 5 examples\arith.el  # rotate by size
+el run --engine vm --trace --trace-json --trace-out=trace.jsonl --trace-rotate-interval hour examples\arith.el  # rotate hourly
 el run --engine vm --ir-opt examples\arith.el          # run simple peephole optimizer before executing
 el run --engine vm --profile-vm examples\arith.el      # print opcode execution counts at exit
 el run --engine vm --profile-vm --profile-vm-json examples\arith.el  # JSON output
@@ -285,6 +291,9 @@ labels = false      # include label hints in trace
 src = false         # include source location (line:col) if available
 json = false        # when true, emit JSONL traces by default
 out = "trace.jsonl" # write traces to this file by default
+gzip = false         # gzip-compress trace file when writing to a file
+max_bytes = 0        # rotate after N bytes (0/None to disable)
+rotate_keep = 5      # number of rotated files to keep
 
 # Disassembler defaults (optional)
 [disasm]
