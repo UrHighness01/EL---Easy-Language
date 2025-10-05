@@ -399,6 +399,9 @@ def handle_run(ns, cfg: Dict[str, Any], provided_args: list[str], version: str) 
                                 setattr(vm, '_dbg_event_seq', 0)
                                 if getattr(ns, 'debug_json_verbose', False):
                                     setattr(vm, '_dbg_json_verbose', True)
+                                # Optional: include named locals/upvalues in VM verbose JSON
+                                if getattr(ns, 'debug_json_names', False):
+                                    setattr(vm, '_dbg_json_names', True)
                         except Exception:
                             pass
                         # Parse breakpoints (same rules as interpreter)

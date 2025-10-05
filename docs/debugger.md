@@ -68,6 +68,7 @@ Notes
 Tips
 - In JSON mode the prompt is suppressed; one JSON object is emitted per pause. If no commands are queued, execution auto-continues after the event.
 - In VM JSON mode, `w` expressions are evaluated at pause-time; each watch includes either a `value` or an `error` field. Conditional breakpoints include `condition` and may include `condition_error` if evaluation fails.
+- Breakpoints must align with executable lines. Some lines (e.g., a `def` line) may not map to an instruction location in the VM; set the breakpoint on the first statement inside the function body. To discover precise locations, run with `--disasm --disasm-loc show` and use the `@(<line>,<col>)` locations to pick a valid `:line`.
 
 VM examples
 
@@ -83,6 +84,9 @@ el run --engine vm --debug --debug-commands "n;n;c" examples\prog.el
 
 # Verbose JSON with frames and locals
 el run --engine vm --debug --break :10 --debug-json --debug-json-verbose --debug-commands "c" examples\prog.el
+
+# Verbose JSON with named locals and upvalues (VM only)
+el run --engine vm --debug --break :10 --debug-json --debug-json-verbose --debug-json-names --debug-commands "c" examples\prog.el
 ```
 
 

@@ -72,6 +72,7 @@ def _build_help_subparsers() -> dict[str, argparse.ArgumentParser]:
     p_run.add_argument("--debug-commands", help="Semicolon- or comma-separated debugger commands for non-interactive runs (e.g., 'c;n;c').")
     p_run.add_argument("--debug-json", action="store_true", help="Emit debugger pause events as JSONL on stderr (machine-readable).")
     p_run.add_argument("--debug-json-verbose", action="store_true", help="Emit extra fields in debugger JSON events (frames, locals).")
+    p_run.add_argument("--debug-json-names", action="store_true", help="When using --engine vm with --debug-json-verbose, include named locals and upvalues where available.")
     # Trace
     p_run.add_argument("--trace", action="store_true")
     p_run.add_argument("--trace-verbose", action="store_true")
@@ -394,6 +395,7 @@ def main(argv: list[str] | None = None):
     parser.add_argument("--debug-commands", help="When 'run': feed non-interactive debugger commands, e.g. 'c;n;c'")
     parser.add_argument("--debug-json", action="store_true", help="When 'run': emit debugger pause events as JSONL on stderr")
     parser.add_argument("--debug-json-verbose", action="store_true", help="When 'run': include frames and locals in debugger JSON events")
+    parser.add_argument("--debug-json-names", action="store_true", help="When 'run' with --engine vm and --debug-json-verbose, include named locals and upvalues where available")
     parser.add_argument("--disasm", action="store_true", help="When using --engine vm, print IR disassembly before execution")
     parser.add_argument("--disasm-consts", action="store_true", help="When using --engine vm with --disasm, include constants table")
     parser.add_argument("--disasm-color", action="store_true", help="When using --engine vm with --disasm, colorize output (ANSI)")

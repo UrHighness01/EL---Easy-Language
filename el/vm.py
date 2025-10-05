@@ -57,9 +57,9 @@ class VM:
     ) -> None:
         self.stack: List[Any] = []
         self.globals: dict[str, Any] = {}
-    # --- Debugger state (experimental, now interactive) ---
-    # Feature parity with interpreter: pause on breakpoints/step/next, interactive text-mode prompts,
-    # and JSON pause events for non-interactive tooling.
+        # --- Debugger state (experimental, now interactive) ---
+        # Feature parity with interpreter: pause on breakpoints/step/next, interactive text-mode prompts,
+        # and JSON pause events for non-interactive tooling.
         self._dbg_enabled: bool = False
         # Breakpoints keyed by absolute file path -> mapping line -> optional condition string
         # Conditions are currently not evaluated by the VM (no symbol table to resolve names)
@@ -75,6 +75,8 @@ class VM:
         # Emit JSON pause events to stderr when enabled (configured by CLI)
         self._dbg_json: bool = False
         self._dbg_json_verbose: bool = False
+        # Optional: when emitting verbose JSON, include named locals/upvalues when available
+        self._dbg_json_names: bool = False
         self._dbg_event_seq: int = 0
         # Internal one-shot to pause at program start
         self._dbg_pause_pending: bool = False
@@ -541,8 +543,8 @@ class VM:
                 # Queue informational commands so they execute at pause
                 self._dbg_cmd_queue.append(tl)
             else:
-                # Unknown in VM mode — ignore
-                pass
+                # Queue unknown commands so the text-mode loop can report a helpful message
+                self._dbg_cmd_queue.append(t)
 
     def run(self, chunk: Chunk) -> Any:
         stack = self.stack
@@ -663,6 +665,14 @@ class VM:
                             cur_file = getattr(fr.chunk, 'name', None)
                         except Exception:
                             cur_file = None
+                    # Fallback: some function chunks may not carry a file name; use module chunk name
+                    if (not cur_file) and frames:
+                        try:
+                            mod_name = getattr(frames[0].chunk, 'name', None)
+                        except Exception:
+                            mod_name = None
+                        if isinstance(mod_name, str) and mod_name:
+                            cur_file = mod_name
                     if isinstance(cur_file, str) and cur_file:
                         cur_file = self._dbg_norm_path(cur_file) if hasattr(self, '_dbg_norm_path') else cur_file
                     cur_line = None
@@ -873,9 +883,74 @@ class VM:
                                             'file': str(f_file) if f_file is not None else '',
                                         })
                                     dbg_rec['frames'] = frames_json
-                                    # Locals: expose as slots snapshot string to avoid heavy payloads
+                                    # Locals: expose either a slots snapshot or named mapping when enabled
                                     try:
-                                        dbg_rec['locals'] = {'slots': repr(fr.locals)}
+                                        # Helper: ensure values are JSON-serializable; fallback to repr for complex objects
+                                        def _json_safe(v: Any) -> Any:
+                                            try:
+                                                if v is None or isinstance(v, (bool, int, float, str)):
+                                                    return v
+                                                # simple containers: best-effort convert elements
+                                                if isinstance(v, (list, tuple)):
+                                                    return [ _json_safe(x) for x in v ]
+                                                if isinstance(v, dict):
+                                                    return { str(_json_safe(k)): _json_safe(val) for k, val in v.items() }
+                                            except Exception:
+                                                pass
+                                            try:
+                                                return repr(v)
+                                            except Exception:
+                                                return '<unrepr>'
+                                        if getattr(self, '_dbg_json_names', False) and fr.fn is not None:
+                                            locs: dict[str, Any] = {}
+                                            # Parameters
+                                            try:
+                                                params = list(fr.fn.params or [f"p{i}" for i in range(fr.fn.nparams)])
+                                            except Exception:
+                                                params = [f"p{i}" for i in range(fr.fn.nparams)]
+                                            for i, name in enumerate(params):
+                                                if i < len(fr.locals):
+                                                    v = fr.locals[i]
+                                                    try:
+                                                        # Unwrap cell-like upvalue container if present
+                                                        if hasattr(v, 'value') and type(v).__name__ == 'Cell':
+                                                            v = v.value
+                                                    except Exception:
+                                                        pass
+                                                    locs[name] = _json_safe(v)
+                                            # vararg and kwvar have dedicated local slots after params
+                                            try:
+                                                vi = len(params)
+                                                if getattr(fr.fn, 'vararg', None) and vi < len(fr.locals):
+                                                    locs[fr.fn.vararg] = _json_safe(fr.locals[vi])  # type: ignore[index]
+                                                if getattr(fr.fn, 'kwvar', None):
+                                                    kvi = vi + (1 if getattr(fr.fn, 'vararg', None) else 0)
+                                                    if kvi < len(fr.locals):
+                                                        locs[fr.fn.kwvar] = _json_safe(fr.locals[kvi])  # type: ignore[index]
+                                            except Exception:
+                                                pass
+                                            # Upvalues by name using effective base
+                                            try:
+                                                if fr.fn.upvalue_names:
+                                                    uvb = getattr(fr.fn, 'upvalue_base', None)
+                                                    if not isinstance(uvb, int):
+                                                        uvb = fr.fn.nparams + (1 if fr.fn.vararg else 0) + (1 if fr.fn.kwvar else 0)
+                                                    for i, nm in enumerate(fr.fn.upvalue_names):
+                                                        idx = uvb + i
+                                                        if 0 <= idx < len(fr.locals):
+                                                            vv = fr.locals[idx]
+                                                            try:
+                                                                if hasattr(vv, 'value') and type(vv).__name__ == 'Cell':
+                                                                    vv = vv.value
+                                                            except Exception:
+                                                                pass
+                                                            locs[nm] = _json_safe(vv)
+                                            except Exception:
+                                                pass
+                                            dbg_rec['locals'] = locs
+                                        else:
+                                            # Fallback compact representation
+                                            dbg_rec['locals'] = {'slots': repr(fr.locals)}
                                     except Exception:
                                         dbg_rec['locals'] = {}
                                 # Include condition string when pausing on a breakpoint

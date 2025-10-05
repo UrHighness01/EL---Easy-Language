@@ -97,6 +97,8 @@ el run --engine vm --debug --break :2 --debug-commands "n; bl; c" examples\loop.
 el run --engine vm --debug --break :2 --debug-json --debug-commands "c" examples\loop.el       # JSON mode
 el run --engine vm --debug --break :10 --debug-json --debug-json-verbose --debug-commands "b :12?i>3; c" examples\hello.el
 
+# Tip: add --debug-json-names with --debug-json-verbose to include named locals/upvalues (VM only)
+
 # Note on CLI strictness
 # Subcommands are strict about their flags by default (e.g., `fmt` won't accept `lint`-only flags).
 # Set EL_RELAXED_SUBCOMMANDS=1 if you need a temporary compatibility mode (downgrades to warnings).

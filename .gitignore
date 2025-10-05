@@ -134,3 +134,8 @@ artifacts/
 __elcache__/
 *.elc
 *.elbc
+
+# Local scratch artifacts and temp outputs
+disasm.txt
+tmp_*.txt
+tmp_*.el
