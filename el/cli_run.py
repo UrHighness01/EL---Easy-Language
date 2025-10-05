@@ -150,6 +150,7 @@ def handle_run(ns, cfg: Dict[str, Any], provided_args: list[str], version: str) 
 
             # Load or compile
             chunk = None
+            loaded_from_cache = False
             _load_chunk_from_cache = None  # type: ignore[assignment]
             _write_chunk_cache = None  # type: ignore[assignment]
             if use_bc_cache:
@@ -161,6 +162,8 @@ def handle_run(ns, cfg: Dict[str, Any], provided_args: list[str], version: str) 
                     _write_chunk_cache = None  # type: ignore
                 if _load_chunk_from_cache is not None:
                     chunk = _load_chunk_from_cache(path, _EL_VER)
+                    if chunk is not None:
+                        loaded_from_cache = True
             if chunk is None:
                 chunk = compile_to_chunk(program)
             # Attach source file path to chunk for debugger/trace metadata
@@ -168,12 +171,13 @@ def handle_run(ns, cfg: Dict[str, Any], provided_args: list[str], version: str) 
                 setattr(chunk, 'name', str(path.resolve()))
             except Exception:
                 pass
-                if use_bc_cache and _write_chunk_cache is not None:
-                    _EL_VER2 = version or "0"
-                    try:
-                        _write_chunk_cache(path, _EL_VER2, chunk)
-                    except Exception:
-                        pass
+            # If we compiled (not loaded) and cache is enabled, write it
+            if (not loaded_from_cache) and use_bc_cache and (_write_chunk_cache is not None):
+                _EL_VER2 = version or "0"
+                try:
+                    _write_chunk_cache(path, _EL_VER2, chunk)
+                except Exception:
+                    pass
 
             # Optional IR optimizer
             ir_cfg = cfg.get('opt', {}).get('ir', None)

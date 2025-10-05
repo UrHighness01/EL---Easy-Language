@@ -92,6 +92,11 @@ el run --debug --break :2 --debug-commands "n; n; c" examples\hello.el  # non-in
 # Add a conditional breakpoint and print a value once, then continue
 el run --debug --debug-commands "b :10?i>3; p i; c" examples\loop.el
 
+# VM debugger: interactive text mode and JSON events. Supports step/next/continue, dynamic 'b' adds, bd/bc, and evaluated watches/conditions.
+el run --engine vm --debug --break :2 --debug-commands "n; bl; c" examples\loop.el           # interactive text mode
+el run --engine vm --debug --break :2 --debug-json --debug-commands "c" examples\loop.el       # JSON mode
+el run --engine vm --debug --break :10 --debug-json --debug-json-verbose --debug-commands "b :12?i>3; c" examples\hello.el
+
 # Note on CLI strictness
 # Subcommands are strict about their flags by default (e.g., `fmt` won't accept `lint`-only flags).
 # Set EL_RELAXED_SUBCOMMANDS=1 if you need a temporary compatibility mode (downgrades to warnings).
@@ -171,6 +176,7 @@ Status: Experimental — the VM/IR exists today for exploration and performance 
 What you get
 - A stack‑based VM and IR compiler that covers a growing subset of EL
 - Tooling: IR disassembly (`--disasm`, add `--disasm-consts`), execution tracing (`--trace`, `--trace-json`, with rotation/gzip/output options), and a simple opcode profiler (`--profile-vm`, export options available)
+- Debugger: interactive text mode and non‑interactive JSON mode. Supports breakpoints (with optional conditions evaluated at pause time), step/next/continue, stack listing, source excerpts, print (p <expr>), watches (w/wl/wd/wc), and dynamic breakpoint management (b/bl/bd/bc). JSON pause events to stderr (`--debug-json[‑verbose]`) include `engine` and `schema_version` metadata; conditional evaluation failures are reported via `condition_error` and watch `error` fields.
 
 Try it
 
@@ -195,9 +201,9 @@ Milestone 1 — Runtime and performance
 - [x] Basic profiler hooks; timing and flamegraph sampling (opcode profiler + exports to Speedscope/Chrome)
 
 Milestone 2 — Ecosystem and tooling depth
-- [~] Debugger hooks (breakpoints/step/stack), code excerpts and improved tracebacks
+- [x] Debugger hooks (breakpoints/step/stack), code excerpts and improved tracebacks
   - Interpreter debugger: breakpoints (incl. conditional with ?COND), step/next/continue, stack listing, source excerpts, print (p <expr>), watches (w/wl/wd/wc), dynamic breakpoint management (b/bl/bd/bc), JSON pause events (`--debug-json`, `--debug-json-verbose`).
-  - Next: debugger parity in the VM (breakpoints/step/next + JSON events).
+  - VM debugger: supports interactive text mode and non‑interactive JSON mode. Breakpoints (with preserved/evaluated conditions), step/next, JSON pause events (basic/verbose), dynamic `b` adds, `bd`/`bc`, evaluated watches, and `bl` listing are available. Conditional breakpoint expressions are evaluated at pause time; failures are reported via `condition_error`.
 - [ ] Language Server Protocol (LSP) for editor features (hover, go‑to, diagnostics)
 - [ ] Type story (optional annotations + static checks) and hints in tooling
 - [~] Packaging: build/publish workflow, module bundling, dependency metadata (packaging via pyproject + console scripts; bundling TBD)

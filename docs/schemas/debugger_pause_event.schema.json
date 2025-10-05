@@ -11,7 +11,10 @@
     "line": {"type": "integer", "minimum": 1},
     "function": {"type": "string"},
     "reason": {"type": "string", "enum": ["breakpoint", "step", "next", "pause"]},
+    "engine": {"type": "string", "enum": ["interp", "vm"]},
+    "schema_version": {"type": "integer", "minimum": 1},
     "condition": {"type": ["string", "null"]},
+  "condition_error": {"type": "string"},
     "watches": {
       "type": "array",
       "items": {
@@ -36,7 +39,21 @@
         }
       }
     },
-    "locals": {"type": "object"}
+    "locals": {"type": "object"},
+    "breakpoints": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["index", "file", "line"],
+        "properties": {
+          "index": {"type": "integer", "minimum": 1},
+          "file": {"type": "string"},
+          "line": {"type": "integer", "minimum": 1},
+          "condition": {"type": ["string", "null"]}
+        },
+        "additionalProperties": true
+      }
+    }
   },
   "additionalProperties": true
 }

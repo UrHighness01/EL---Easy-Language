@@ -43,14 +43,65 @@ el run --debug --break :10?i>3 --debug-commands "w i; c" myprog.el
 Notes
 - The debugger is text-based and interacts via stderr (prompts) and stdin (commands).
 - It’s intentionally minimal; features will expand alongside the roadmap.
-- VM mode is not yet supported; use the default interpreter engine.
+- VM mode: both interactive and non-interactive flows are supported. Use `--engine vm` to debug programs on the VM. In text mode (no `--debug-json`), an interactive prompt is available with the same commands; in JSON mode, use `--debug-commands` to drive execution and optionally add `--debug-json-verbose` for frames/locals. The VM evaluates conditional breakpoints and watch expressions at pause time; if a condition raises during evaluation, the pause still occurs and a `condition_error` is included in the JSON event.
+
+## Debugger quick reference
+
+| Command | Description | Interp (text) | VM (text) | JSON mode |
+|---|---|---|---|---|
+| c / cont / continue | Continue until next pause | Yes | Yes | Use `--debug-commands` |
+| n / next | Step over | Yes | Yes | Use `--debug-commands` |
+| s / step | Step into | Yes | Yes | Use `--debug-commands` |
+| bt / where / stack | Show backtrace | Yes | Yes | Use `--debug-commands` (text output) |
+| l / list | Source excerpt around current line | Yes | Yes | Use `--debug-commands` (text output) |
+| p <expr> | Evaluate and print expression in current scope | Yes | Yes | Use `--debug-commands` (text output) |
+| w <expr> | Add a persistent watch | Yes | Yes | Add via `--debug-commands`; values appear in JSON watches |
+| wl | List watches | Yes | Yes | Use `--debug-commands` (text output) |
+| wd N | Delete watch N (1-based) | Yes | Yes | Use `--debug-commands` (no JSON) |
+| wc | Clear all watches | Yes | Yes | Use `--debug-commands` (no JSON) |
+| b <spec> | Add a breakpoint (`file:line` or `:line`, optional `?COND`) | Yes | Yes | Add via `--debug-commands` |
+| bl | List breakpoints | Yes | Yes | Includes `breakpoints` array in next pause event |
+| bd N | Delete breakpoint N | Yes | Yes | Use `--debug-commands` |
+| bc | Clear all breakpoints | Yes | Yes | Use `--debug-commands` |
+| help | Show help | Yes | Yes | Use `--debug-commands` (text output) |
+
+Tips
+- In JSON mode the prompt is suppressed; one JSON object is emitted per pause. If no commands are queued, execution auto-continues after the event.
+- In VM JSON mode, `w` expressions are evaluated at pause-time; each watch includes either a `value` or an `error` field. Conditional breakpoints include `condition` and may include `condition_error` if evaluation fails.
+
+VM examples
+
+```powershell
+# Pause at line 2 in VM engine and interact in text mode
+el run --engine vm --debug --break :2 examples\loop.el
+
+# Emit JSON event then continue (non-interactive)
+el run --engine vm --debug --break :2 --debug-json --debug-commands "c" examples\loop.el
+
+# Step-over twice in VM and continue
+el run --engine vm --debug --debug-commands "n;n;c" examples\prog.el
+
+# Verbose JSON with frames and locals
+el run --engine vm --debug --break :10 --debug-json --debug-json-verbose --debug-commands "c" examples\prog.el
+```
 
 
-Add `--debug-json` to emit one JSON object per pause (JSONL) to stderr. This is useful for tooling/IDE integration.
+Listing breakpoints in VM mode
 
-Example event:
+- Use `--debug-commands "bl; c"` to request a listing at the next pause.
+- In JSON mode, the pause event will include a `breakpoints` array with objects `{index, file, line, condition}`.
+- In text mode (no `--debug-json`), a short list is printed to stderr.
+
+
+Add `--debug-json` to emit one JSON object per pause (JSONL) to stderr. This is useful for tooling/IDE integration. The non-interactive debugger in VM mode supports this feature.
+
+Example event (interpreter):
 
 ```
+{"event":"pause","seq":0,"file":"/abs/path/file.el","line":12,"function":"<module>","reason":"breakpoint","condition":"i>3","watches":[{"expr":"i","value":4}]}
+
+Example event (VM — evaluated watches):
+
 {"event":"pause","seq":0,"file":"/abs/path/file.el","line":12,"function":"<module>","reason":"breakpoint","condition":"i>3","watches":[{"expr":"i","value":4}]}
 ```
   - Add `--debug-json-verbose` to include stack frames and current locals. See `docs/debugger-json.md` and `docs/schemas/debugger_pause_event.schema.json`.

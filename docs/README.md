@@ -130,7 +130,7 @@ See:
 - docs/trace_predicates.md for the filter predicate language
 - docs/json-fields.md for a quick reference of JSON/CSV shapes
 - docs/schemas/ for JSON Schemas: grep aggregated, stats summary, tail snapshot, VM traces
-- docs/debugger.md for the interpreter debugger MVP (breakpoints and stepping)
+- docs/debugger.md for the debugger (interpreter and VM: breakpoints, stepping, watches, JSON events)
 - docs/debugger-json.md for pause event details and examples; schema at docs/schemas/debugger_pause_event.schema.json
 
 ### Profiling defaults via el.toml

@@ -458,6 +458,8 @@ class Interpreter:
                 'line': int(line),
                 'function': fn_name,
                 'reason': reason,
+                'engine': 'interp',
+                'schema_version': 1,
                 'condition': br_cond,
                 'watches': watches_list,
             }
@@ -476,6 +478,29 @@ class Interpreter:
                         evt['locals'] = dict(self.env.values)
                 except Exception:
                     pass
+            # Optionally include a breakpoint listing when 'bl' is the next queued command
+            try:
+                next_cmd = None
+                if self._dbg_cmd_queue:
+                    try:
+                        next_cmd = str(self._dbg_cmd_queue[0]).strip().lower()
+                    except Exception:
+                        next_cmd = None
+                if next_cmd == 'bl':
+                    try:
+                        bp_json: list[dict[str, Any]] = []
+                        for i, (bf, bln, bcond) in enumerate(self._dbg_bp_list, start=1):
+                            bp_json.append({
+                                'index': i,
+                                'file': bf,
+                                'line': bln,
+                                'condition': bcond,
+                            })
+                        evt['breakpoints'] = bp_json
+                    except Exception:
+                        pass
+            except Exception:
+                pass
             try:
                 import json as _json
                 print(_json.dumps(evt, ensure_ascii=False), file=_sys.stderr)
@@ -492,6 +517,20 @@ class Interpreter:
             src_line = self._get_source_line(file, line)
             prompt = f"[DBG] {Path(file).name}:{line} in {fn_name}\n> {src_line}"
             print(prompt, file=_sys.stderr)
+            # Optional inline 'bl' listing if requested as the next queued command
+            try:
+                next_cmd_txt = None
+                if self._dbg_cmd_queue:
+                    next_cmd_txt = str(self._dbg_cmd_queue[0]).strip().lower()
+                if next_cmd_txt == 'bl':
+                    if not self._dbg_bp_list:
+                        print("<no breakpoints>", file=_sys.stderr)
+                    else:
+                        for i, (bf, bln, bcond) in enumerate(self._dbg_bp_list, 1):
+                            cond_s = f"?{bcond}" if bcond else ""
+                            print(f"  {i}: {Path(bf).name}:{bln}{cond_s}", file=_sys.stderr)
+            except Exception:
+                pass
         # Show watches
         if getattr(self, '_dbg_watches', None):
             for w in self._dbg_watches:
