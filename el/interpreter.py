@@ -321,6 +321,18 @@ class Interpreter:
         # Controls whether the on-disk AST cache is used for imports. Defaults to True.
         # Can be overridden by environment variable EL_DISABLE_AST_CACHE (truthy -> disable).
         self.enable_ast_cache: bool = True
+        # Debugger state (opt-in)
+        self._dbg_enabled: bool = False
+        self._dbg_mode: str = 'cont'   # 'cont' | 'step' | 'next'
+        self._dbg_next_depth: int | None = None
+        # Breakpoints: (file, line) -> optional condition string
+        self._dbg_breaks: dict[tuple[str, int], Optional[str]] = {}
+        # Keep an ordered list for user-visible indices
+        self._dbg_bp_list: list[tuple[str, int, Optional[str]]] = []
+        self._dbg_cmd_queue: list[str] = []
+        self._dbg_paused_once: bool = False
+        # Watches: list of expressions evaluated on each pause
+        self._dbg_watches: list[str] = []
 
     def _install_exception_classes(self):
         base = ExceptionClass('BaseException')
@@ -353,6 +365,354 @@ class Interpreter:
             return ELSuper(owner_cls, inst)
         self.globals.define('super', BuiltinFunction('super', _super_impl))
 
+    # --- Debugger internals ---
+    def debug_enable(self, pause_at_start: bool = True):
+        self._dbg_enabled = True
+        # By default, break at first statement when debugger is enabled.
+        # Callers may disable this to rely solely on explicit breakpoints.
+        self._dbg_mode = 'step' if pause_at_start else 'cont'
+        self._dbg_paused_once = False
+        if not hasattr(self, '_dbg_json'):
+            self._dbg_json = False  # when True, emit JSON pause events to stderr
+        if not hasattr(self, '_dbg_event_seq'):
+            self._dbg_event_seq = 0
+
+    def debug_set_breakpoints(self, bps: list[tuple[str, int, Optional[str]]]):
+        # Accept triplets (file, line, cond) or degrade cond=None if missing
+        self._dbg_breaks = {}
+        self._dbg_bp_list = []
+        seen: set[tuple[str, int]] = set()
+        for bp in bps:
+            try:
+                f, ln, cond = bp  # type: ignore[misc]
+            except Exception:
+                f, ln = bp[0], bp[1]  # type: ignore[index]
+                cond = None
+            key = (f, ln)
+            if key in seen:
+                continue
+            seen.add(key)
+            self._dbg_breaks[key] = cond
+            self._dbg_bp_list.append((f, ln, cond))
+
+    def debug_feed_commands(self, commands: str):
+        import re as _re
+        # Split on ; or , only to preserve spaces inside expressions for p/watch commands
+        parts = [x.strip() for x in _re.split(r'[;,]+', commands) if x and x.strip()]
+        self._dbg_cmd_queue.extend(parts)
+
+    def debug_add_watch(self, expr: str):
+        if isinstance(expr, str) and expr.strip():
+            self._dbg_watches.append(expr.strip())
+
+    def _maybe_debug_pause(self):
+        if not getattr(self, '_dbg_enabled', False):
+            return
+        file = str(Path(self.current_file_name).resolve()) if isinstance(self.current_file_name, str) and self.current_file_name else '<script>'
+        line = int(self.last_stmt_line or 0)
+        # Decide if we should pause
+        should_break = False
+        depth = len(self.call_stack)
+        br_cond = None
+        if isinstance(getattr(self, '_dbg_breaks', None), dict) and (file, line) in self._dbg_breaks:
+            br_cond = self._dbg_breaks.get((file, line))
+            should_break = True
+        elif getattr(self, '_dbg_mode', 'cont') == 'step':
+            should_break = True
+        elif getattr(self, '_dbg_mode', 'cont') == 'next' and getattr(self, '_dbg_next_depth', None) is not None and depth <= getattr(self, '_dbg_next_depth'):
+            should_break = True
+        if not should_break:
+            return
+        # Evaluate conditional breakpoint if present; if falsey, skip pause
+        if br_cond is not None and isinstance(br_cond, str) and br_cond.strip():
+            try:
+                if not self.truthy(self._eval_in_env(br_cond, self.env)):
+                    return
+            except Exception:
+                # If condition fails to eval, ignore condition and pause
+                pass
+        self._debug_loop(file, line)
+
+    def _debug_loop(self, file: str, line: int):
+        import sys as _sys
+        # Determine function name and condition/reason
+        fn_name = self.call_stack[-1][0] if self.call_stack else '<module>'
+        has_bp = isinstance(getattr(self, '_dbg_breaks', None), dict) and ((file, line) in self._dbg_breaks)
+        br_cond = self._dbg_breaks.get((file, line)) if has_bp else None
+        reason = 'breakpoint' if has_bp else ('step' if self._dbg_mode == 'step' else ('next' if self._dbg_mode == 'next' else 'pause'))
+        if getattr(self, '_dbg_json', False):
+            # Build watches snapshot
+            watches_list: list[dict[str, Any]] = []
+            for w in getattr(self, '_dbg_watches', []) or []:
+                entry: dict[str, Any] = {'expr': w}
+                try:
+                    val = self._eval_in_env(w, self.env)
+                    entry['value'] = val
+                except Exception as _e:
+                    entry['error'] = str(_e)
+                watches_list.append(entry)
+            evt: dict[str, Any] = {
+                'event': 'pause',
+                'seq': int(getattr(self, '_dbg_event_seq', 0)),
+                'file': file,
+                'line': int(line),
+                'function': fn_name,
+                'reason': reason,
+                'condition': br_cond,
+                'watches': watches_list,
+            }
+            # Verbose mode: include frames and locals
+            if getattr(self, '_dbg_json_verbose', False):
+                try:
+                    frames: list[dict[str, Any]] = []
+                    for name, ln, f in self.call_stack:
+                        frames.append({'function': name, 'line': int(ln), 'file': f})
+                    evt['frames'] = frames
+                except Exception:
+                    pass
+                try:
+                    # Snapshot locals in current scope (shallow copy, non-serializable values will be best-effort JSON encoded by Python)
+                    if hasattr(self, 'env') and hasattr(self.env, 'values'):
+                        evt['locals'] = dict(self.env.values)
+                except Exception:
+                    pass
+            try:
+                import json as _json
+                print(_json.dumps(evt, ensure_ascii=False), file=_sys.stderr)
+            except Exception:
+                # Fallback to a compact text when JSON fails
+                print(f"[DBG/JSONFAIL] {Path(file).name}:{line} in {fn_name}", file=_sys.stderr)
+            # bump seq
+            try:
+                self._dbg_event_seq = int(getattr(self, '_dbg_event_seq', 0)) + 1
+            except Exception:
+                self._dbg_event_seq = 0
+        else:
+            # Print location and a short excerpt in human mode
+            src_line = self._get_source_line(file, line)
+            prompt = f"[DBG] {Path(file).name}:{line} in {fn_name}\n> {src_line}"
+            print(prompt, file=_sys.stderr)
+        # Show watches
+        if getattr(self, '_dbg_watches', None):
+            for w in self._dbg_watches:
+                try:
+                    val = self._eval_in_env(w, self.env)
+                    print(f"  watch {w} => {val}", file=_sys.stderr)
+                except Exception as _e:
+                    print(f"  watch {w} => <error: {_e}>", file=_sys.stderr)
+        # Consume commands from queue or stdin
+        while True:
+            cmd = None
+            if self._dbg_cmd_queue:
+                cmd = self._dbg_cmd_queue.pop(0)
+            else:
+                try:
+                    if getattr(self, '_dbg_json', False):
+                        # In JSON mode, do not prompt on stdin; auto-continue when no scripted commands
+                        cmd = 'c'
+                    else:
+                        print("(c=cont, n=next, s=step, bt=stack, l=list, p expr, w expr, b spec, bl, bd N, bc, wl, wd N, wc, help)", file=_sys.stderr)
+                        cmd = input("dbg> ").strip()
+                except Exception:
+                    cmd = 'c'
+            if isinstance(cmd, str) and cmd:
+                # Normalize: retain original for payload after first token
+                low = cmd.lower()
+            else:
+                low = 'c'
+            if low in ('c', 'cont', 'continue'):
+                self._dbg_mode = 'cont'
+                self._dbg_next_depth = None
+                return
+            if low in ('n', 'next'):
+                self._dbg_mode = 'next'
+                self._dbg_next_depth = len(self.call_stack)
+                return
+            if low in ('s', 'step'):
+                self._dbg_mode = 'step'
+                return
+            if low in ('bt', 'where', 'stack'):
+                self._print_stack(_sys)
+                continue
+            if low in ('l', 'list'):
+                self._print_context(file, line, _sys)
+                continue
+            # Print current expression value
+            if low.startswith('p '):
+                expr = cmd[2:].strip()
+                if expr:
+                    try:
+                        val = self._eval_in_env(expr, self.env)
+                        print(val, file=_sys.stderr)
+                    except Exception as _e:
+                        print(f"<error: {_e}>", file=_sys.stderr)
+                continue
+            # Add a watch expression (persist across pauses)
+            if low.startswith('w '):
+                expr = cmd[2:].strip()
+                if expr:
+                    self.debug_add_watch(expr)
+                    print(f"added watch: {expr}", file=_sys.stderr)
+                continue
+            # List watches
+            if low == 'wl':
+                if not self._dbg_watches:
+                    print("<no watches>", file=_sys.stderr)
+                else:
+                    for i, w in enumerate(self._dbg_watches, 1):
+                        print(f"  {i}: {w}", file=_sys.stderr)
+                continue
+            # Delete a watch by index
+            if low.startswith('wd '):
+                arg = cmd[3:].strip()
+                try:
+                    idx = int(arg)
+                    if 1 <= idx <= len(self._dbg_watches):
+                        removed = self._dbg_watches.pop(idx - 1)
+                        print(f"removed watch: {removed}", file=_sys.stderr)
+                    else:
+                        print("invalid watch index", file=_sys.stderr)
+                except Exception:
+                    print("usage: wd N", file=_sys.stderr)
+                continue
+            # Clear all watches
+            if low == 'wc':
+                self._dbg_watches.clear()
+                print("cleared watches", file=_sys.stderr)
+                continue
+            # Breakpoint commands: add/list/delete/clear
+            if low.startswith('b '):
+                spec = cmd[2:].strip()
+                if spec:
+                    bp = self._parse_break_spec(spec, file)
+                    if bp is None:
+                        print("invalid breakpoint spec", file=_sys.stderr)
+                    else:
+                        f, ln, cond = bp
+                        key = (f, ln)
+                        if key not in self._dbg_breaks:
+                            self._dbg_breaks[key] = cond
+                            self._dbg_bp_list.append(bp)
+                        else:
+                            self._dbg_breaks[key] = cond
+                        cond_s = f"?{cond}" if cond else ""
+                        print(f"added breakpoint: {Path(f).name}:{ln}{cond_s}", file=_sys.stderr)
+                continue
+            if low == 'bl':
+                if not self._dbg_bp_list:
+                    print("<no breakpoints>", file=_sys.stderr)
+                else:
+                    for i, (bf, bln, bcond) in enumerate(self._dbg_bp_list, 1):
+                        cond_s = f"?{bcond}" if bcond else ""
+                        print(f"  {i}: {Path(bf).name}:{bln}{cond_s}", file=_sys.stderr)
+                continue
+            if low.startswith('bd '):
+                arg = cmd[3:].strip()
+                try:
+                    idx = int(arg)
+                    if 1 <= idx <= len(self._dbg_bp_list):
+                        bf, bln, _ = self._dbg_bp_list.pop(idx - 1)
+                        self._dbg_breaks.pop((bf, bln), None)
+                        print("removed breakpoint", file=_sys.stderr)
+                    else:
+                        print("invalid breakpoint index", file=_sys.stderr)
+                except Exception:
+                    print("usage: bd N", file=_sys.stderr)
+                continue
+            if low == 'bc':
+                self._dbg_bp_list.clear()
+                self._dbg_breaks.clear()
+                print("cleared breakpoints", file=_sys.stderr)
+                continue
+            if low in ('h', 'help', '?'):
+                print("commands: c, n, s, bt, l, p <expr>, w <expr>, wl, wd N, wc, b <spec>, bl, bd N, bc", file=_sys.stderr)
+                continue
+            # Unknown -> help then continue loop
+            print("Unknown command. Use c, n, s, bt, l, p <expr>, w <expr>.", file=_sys.stderr)
+
+    def _print_stack(self, _sys):
+        if not self.call_stack:
+            print("<no stack>", file=_sys.stderr)
+            return
+        for name, ln, f in reversed(self.call_stack):
+            print(f"  at {Path(f).name}:{ln} in {name}", file=_sys.stderr)
+
+    def _print_context(self, file: str, line: int, _sys):
+        lines = self._get_source_lines(file)
+        if not lines:
+            return
+        start = max(1, line - 2)
+        end = min(len(lines), line + 2)
+        for i in range(start, end + 1):
+            prefix = '->' if i == line else '  '
+            print(f"{prefix} {i:4d} | {lines[i-1].rstrip()}", file=_sys.stderr)
+
+    def _get_source_lines(self, file: str) -> list[str]:
+        key = str(Path(file).resolve())
+        if key in self._source_line_cache:
+            return self._source_line_cache[key]
+        try:
+            txt = Path(file).read_text(encoding='utf-8')
+            lines = txt.splitlines()
+            self._source_line_cache[key] = lines
+            return lines
+        except Exception:
+            return []
+
+    def _get_source_line(self, file: str, line: int) -> str:
+        lines = self._get_source_lines(file)
+        if 1 <= line <= len(lines):
+            return lines[line - 1].rstrip()
+        return ''
+
+    def _eval_in_env(self, expr_src: str, env: Env) -> Any:
+        # Very small expression evaluator: reuse parser/lexer on the fly for a single expression
+        try:
+            from .lexer import Lexer as _Lexer
+            from .parser import Parser as _Parser
+            from .ast_nodes import ExprStmt as _ExprStmt, Block as _Block
+            toks = _Lexer(expr_src).lex()
+            ast = _Parser(toks).parse()
+            # Expect a single expression statement; if multiple, evaluate last expression value
+            last_val = None
+            prev = self.env
+            try:
+                self.env = env
+                if isinstance(ast, _Block):
+                    for st in ast.statements:
+                        if isinstance(st, _ExprStmt):
+                            last_val = self.eval_expr(st.expr)
+                return last_val
+            finally:
+                self.env = prev
+        except Exception as e:
+            raise e
+
+    def _parse_break_spec(self, spec: str, default_file: str) -> Optional[tuple[str, int, Optional[str]]]:
+        s = spec.strip()
+        if not s:
+            return None
+        cond = None
+        if '?' in s:
+            s, cond = s.split('?', 1)
+            cond = cond.strip() or None
+        if ':' in s:
+            f, ln = s.rsplit(':', 1)
+            f = f.strip()
+            try:
+                line = int(ln.strip())
+            except Exception:
+                return None
+            if not f:
+                f = default_file
+            return (str(Path(f).resolve()), line, cond)
+        # Only line
+        try:
+            line = int(s)
+        except Exception:
+            return None
+        return (str(Path(default_file).resolve()), line, cond)
+
     # Execution
     def exec(self, block: Block):
         try:
@@ -371,6 +731,12 @@ class Interpreter:
             self.env = prev
 
     def exec_stmt(self, stmt: Stmt):
+        # Debugger: pause before executing each statement when enabled
+        try:
+            self._maybe_debug_pause()
+        except AttributeError:
+            # Older objects without debugger helpers
+            pass
         if isinstance(stmt, ExprStmt):
             self.eval_expr(stmt.expr)
             return

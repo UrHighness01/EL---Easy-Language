@@ -1,0 +1,42 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "$id": "https://example.com/el/debugger_pause_event.schema.json",
+  "title": "EL Debugger Pause Event",
+  "type": "object",
+  "required": ["event", "seq", "file", "line", "function", "reason"],
+  "properties": {
+    "event": {"const": "pause"},
+    "seq": {"type": "integer", "minimum": 0},
+    "file": {"type": "string"},
+    "line": {"type": "integer", "minimum": 1},
+    "function": {"type": "string"},
+    "reason": {"type": "string", "enum": ["breakpoint", "step", "next", "pause"]},
+    "condition": {"type": ["string", "null"]},
+    "watches": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["expr"],
+        "properties": {
+          "expr": {"type": "string"},
+          "value": {},
+          "error": {"type": "string"}
+        }
+      }
+    },
+    "frames": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["function", "line", "file"],
+        "properties": {
+          "function": {"type": "string"},
+          "line": {"type": "integer", "minimum": 0},
+          "file": {"type": "string"}
+        }
+      }
+    },
+    "locals": {"type": "object"}
+  },
+  "additionalProperties": true
+}

@@ -1,0 +1,9 @@
+{
+  "action": "cache.status",
+  "targets": ["src", "tests"],
+  "dirs": [
+    { "dir": "src/__elcache__", "files": 42, "bytes": 16384 },
+    { "dir": "tests/__elcache__", "files": 5, "bytes": 1024 }
+  ],
+  "summary": { "dirs": 2, "files": 47, "bytes": 17408 }
+}

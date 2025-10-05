@@ -1,0 +1,77 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "$id": "https://example.com/schemas/cache-prune.schema.json",
+  "title": "EL Cache Clean/Prune",
+  "type": "object",
+  "required": ["action", "targets", "removed_dirs", "removed_files", "pruned_files", "pruned_details", "pruned_by", "failed", "summary"],
+  "properties": {
+    "action": { "enum": ["cache.clean", "cache.prune"] },
+    "targets": {
+      "type": "array",
+      "items": { "type": "string" }
+    },
+    "removed_dirs": {
+      "type": "array",
+      "items": { "type": "string" }
+    },
+    "removed_files": { "type": "integer", "minimum": 0 },
+    "pruned_files": {
+      "type": "array",
+      "items": { "type": "string" }
+    },
+    "pruned_details": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["path", "by", "expected", "found"],
+        "properties": {
+          "path": { "type": "string" },
+          "by": { "enum": ["header", "name"] },
+          "expected": {
+            "type": "object",
+            "required": ["py", "el"],
+            "properties": {
+              "py": { "type": "string" },
+              "el": { "type": "string" }
+            },
+            "additionalProperties": false
+          },
+          "found": {
+            "type": "object",
+            "required": ["py", "el"],
+            "properties": {
+              "py": { "type": "string" },
+              "el": { "type": "string" }
+            },
+            "additionalProperties": false
+          }
+        },
+        "additionalProperties": false
+      }
+    },
+    "pruned_by": {
+      "type": "object",
+      "required": ["header", "name"],
+      "properties": {
+        "header": { "type": "integer", "minimum": 0 },
+        "name": { "type": "integer", "minimum": 0 }
+      },
+      "additionalProperties": false
+    },
+    "failed": {
+      "type": "array",
+      "items": { "type": "string" }
+    },
+    "summary": {
+      "type": "object",
+      "required": ["removed_dirs", "removed_files", "pruned_files"],
+      "properties": {
+        "removed_dirs": { "type": "integer", "minimum": 0 },
+        "removed_files": { "type": "integer", "minimum": 0 },
+        "pruned_files": { "type": "integer", "minimum": 0 }
+      },
+      "additionalProperties": false
+    }
+  },
+  "additionalProperties": false
+}

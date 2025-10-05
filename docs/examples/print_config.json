@@ -1,0 +1,11 @@
+{
+  "action": "print-config",
+  "config_path": "el.toml",
+  "config_exists": true,
+  "config": {
+    "lint": { "color": "always", "jobs": 4 }
+  },
+  "env": { "EL_DISABLE_AST_CACHE": "1" },
+  "args": ["--print-config"],
+  "meta": { "el_version": "0.2.0.dev0", "python": { "tag": "py311", "version": "3.11.x" } }
+}

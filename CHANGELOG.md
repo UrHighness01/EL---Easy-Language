@@ -7,6 +7,8 @@ All notable changes to this project will be documented in this file.
 - Breaking-ish default: `disable-next` now targets the next code-bearing line (skips intervening blank/comment-only lines). You can restore legacy behavior with:
 	- `[lint] disable_next_mode = "physical"` (default remains `code`).
 - CLI: `lint --explain-suppressions` reports a `disable-next-effective` map in text and JSON; `--effective-mode=code|physical` overrides per run.
+- CLI: Subcommands are strict about their flags by default (e.g., `fmt` flags won’t bleed into `lint`). Set `EL_RELAXED_SUBCOMMANDS=1` (or `EL_STRICT_SUBCOMMANDS=0`) to downgrade to warnings during migration.
+- Debugger (MVP): Interpreter-only stepping with `--debug`, breakpoints via `--break`, and scripted sessions via `--debug-commands`. See `docs/debugger.md` and README quick start.
 - Formatter: `--format=json` report mode with `--write`, `--diff`, and `--check` support.
 - Performance: small optimization to avoid recomputing suppressions during fix+lint sequential runs.
 - Schemas: JSON Schemas for CLI outputs at `docs/schemas/` plus a field guide at `docs/json-fields.md`.

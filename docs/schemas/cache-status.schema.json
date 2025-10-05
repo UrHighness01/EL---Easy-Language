@@ -1,0 +1,38 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "$id": "https://example.com/schemas/cache-status.schema.json",
+  "title": "EL Cache Status",
+  "type": "object",
+  "required": ["action", "targets", "dirs", "summary"],
+  "properties": {
+    "action": { "const": "cache.status" },
+    "targets": {
+      "type": "array",
+      "items": { "type": "string" }
+    },
+    "dirs": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["dir", "files", "bytes"],
+        "properties": {
+          "dir": { "type": "string" },
+          "files": { "type": "integer", "minimum": 0 },
+          "bytes": { "type": "integer", "minimum": 0 }
+        },
+        "additionalProperties": false
+      }
+    },
+    "summary": {
+      "type": "object",
+      "required": ["dirs", "files", "bytes"],
+      "properties": {
+        "dirs": { "type": "integer", "minimum": 0 },
+        "files": { "type": "integer", "minimum": 0 },
+        "bytes": { "type": "integer", "minimum": 0 }
+      },
+      "additionalProperties": false
+    }
+  },
+  "additionalProperties": false
+}

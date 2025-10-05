@@ -33,7 +33,7 @@
 
 EL combines a compact, readable syntax with practical tooling to help you write clear, correct code. It supports functions, classes (single inheritance, implicit self, super()), exceptions, with‑statements, comprehensions, and pattern matching.
 
-> Project state: EL has grown beyond a teaching toy. It’s a maturing language with real tooling and ~495 tests. While not yet at Python’s breadth or performance, its goal is to approach Python‑level ergonomics with a simpler surface and conservative semantics. APIs may evolve before 1.0.
+> Project state: EL has grown beyond a teaching toy. It’s a maturing language with real tooling and 500+ tests. While not yet at Python’s breadth or performance, its goal is to approach Python‑level ergonomics with a simpler surface and conservative semantics. APIs may evolve before 1.0.
 
 ## ✨ Features at a glance
 
@@ -74,6 +74,27 @@ el lint --summary src
 
 # Show version
 el --version
+
+# Machine-readable version/config
+el --version-json
+el --print-config
+el --print-config-effective   # resolved settings after precedence (env > CLI > config)
+
+# Contextual help
+el help run   # or: el run --help
+el help lint  # or: el lint --help
+el help fmt   # or: el fmt --help
+el help cache # or: el cache --help
+
+# Debugger (MVP+): breakpoints, stepping, conditional BP, print, watches
+el run --debug --break examples\hello.el:2 examples\hello.el
+el run --debug --break :2 --debug-commands "n; n; c" examples\hello.el  # non-interactive scriptable session
+# Add a conditional breakpoint and print a value once, then continue
+el run --debug --debug-commands "b :10?i>3; p i; c" examples\loop.el
+
+# Note on CLI strictness
+# Subcommands are strict about their flags by default (e.g., `fmt` won't accept `lint`-only flags).
+# Set EL_RELAXED_SUBCOMMANDS=1 if you need a temporary compatibility mode (downgrades to warnings).
 ```
 
 Add additional module paths (alongside EL_PATH):
@@ -124,6 +145,7 @@ The explainer also emits a `disable_next_effective` map in JSON (and a matching 
 
 For integrators, JSON schemas for CLI outputs live under `docs/schemas/`.
 See also `docs/json-fields.md` for a concise field guide to these JSON outputs.
+Examples of outputs live under `docs/examples/` and can be validated against schemas.
 
 ## ⚡ Optional optimizer
 
@@ -142,6 +164,25 @@ el run --opt path\to\program.el
  - Trace predicate cookbook: docs/trace_predicates.md
  - RFCs: docs/rfcs/
 
+## 🧪 Experimental VM
+
+Status: Experimental — the VM/IR exists today for exploration and performance work; the interpreter remains the default and most complete runtime.
+
+What you get
+- A stack‑based VM and IR compiler that covers a growing subset of EL
+- Tooling: IR disassembly (`--disasm`, add `--disasm-consts`), execution tracing (`--trace`, `--trace-json`, with rotation/gzip/output options), and a simple opcode profiler (`--profile-vm`, export options available)
+
+Try it
+
+```powershell
+el run --engine vm examples\arith.el
+el run --engine vm --disasm examples\arith.el                 # show IR before executing
+el run --engine vm --trace --trace-json --trace-out trace.jsonl examples\arith.el
+el run --engine vm --profile-vm --profile-vm-export chrome --profile-vm-export-out trace.chrome.json
+```
+
+Learn more: see `docs/trace.md` (tracing & tools) and `docs/rfcs/0001-ir-and-vm.md` (design notes).
+
 ## 🗺️ Roadmap (high‑level)
 
 Status keys: [x] done, [~] partial/in progress, [ ] planned
@@ -154,7 +195,9 @@ Milestone 1 — Runtime and performance
 - [x] Basic profiler hooks; timing and flamegraph sampling (opcode profiler + exports to Speedscope/Chrome)
 
 Milestone 2 — Ecosystem and tooling depth
-- [ ] Debugger hooks (breakpoints/step/stack), code excerpts and improved tracebacks
+- [~] Debugger hooks (breakpoints/step/stack), code excerpts and improved tracebacks
+  - Interpreter debugger: breakpoints (incl. conditional with ?COND), step/next/continue, stack listing, source excerpts, print (p <expr>), watches (w/wl/wd/wc), dynamic breakpoint management (b/bl/bd/bc), JSON pause events (`--debug-json`, `--debug-json-verbose`).
+  - Next: debugger parity in the VM (breakpoints/step/next + JSON events).
 - [ ] Language Server Protocol (LSP) for editor features (hover, go‑to, diagnostics)
 - [ ] Type story (optional annotations + static checks) and hints in tooling
 - [~] Packaging: build/publish workflow, module bundling, dependency metadata (packaging via pyproject + console scripts; bundling TBD)
@@ -182,137 +225,40 @@ Design principles
 
 MIT
 
-## 🧪 Experimental VM
+## 🧹 Cache maintenance
 
-An initial Intermediate Representation (IR) and stack‑based Virtual Machine (VM) are available for experiments and future performance work. A growing subset of EL compiles to this IR today:
+The import and bytecode caches live under `__elcache__/` next to your sources. Use the `cache` command to inspect or clean them.
 
-- Expressions: literals, variables, arithmetic (+, -, *, /, %, //, **), comparisons (<, <=, >, >=, ==, !=), unary -, not
-- Collections: list/tuple/dict/set literals; indexing a[i] and slicing a[i:j:k]
-- Membership: in / not in
-- Control flow: if/elif/else, while with break/continue, for‑in loops (via iterators, e.g. range)
-- Functions: definition and calls including positional, keyword args, and call‑site *args/**kwargs; vararg/kwvar capture in function headers; default arguments evaluated at call time; basic closures (capturing outer locals) supported
-- Return statements
-- Exceptions and with: try/except[/else][/finally], typed except matching, re‑raise; with‑statements call __enter__/__exit__ with Python‑like semantics
-- Minimal builtins available in VM mode: len, print, range
- - Developer tooling: IR disassembler via `--disasm` (add `--disasm-consts` to include constants); simple execution tracing via `--trace`
-  - Profiling: minimal opcode frequency profiler via `--profile-vm` (use `--profile-vm-json` for JSON output); export to Speedscope or Chrome trace via `--profile-vm-export`
-  - Tracing extras: sampling with `--trace-every` and `--trace-every-ms`, label hints with `--trace-labels`, source locations with `--trace-src`, JSON traces with `--trace-json` (use `--trace-json-lite` to omit heavy fields), file output via `--trace-out`, optional gzip with `--trace-gzip`, size-based rotation via `--trace-max-bytes`/`--trace-rotate-keep`, and time-based rotation via `--trace-rotate-interval`
-  - Post-run tooling: `el-trace-grep`, `el-trace-cat`, `el-trace-tail`, `el-trace-stats` for filtering, concatenation, live tailing, and quick summaries of JSONL traces (rotation/gzip aware), with time filters `--min-ts-ns` and `--since DUR`. Tail supports `--quiet` (stats only) and `--stats-pretty` (TTY-friendly snapshots).
-
-Try it on supported snippets:
+- Show cache status (locations and sizes):
 
 ```powershell
-el run --engine vm examples\arith.el
-el run --engine vm --disasm examples\arith.el          # print IR before executing
-el run --engine vm --disasm --disasm-consts examples\arith.el  # include constants table in disassembly
-el run --engine vm --disasm --disasm-color examples\arith.el   # colorize disassembly (ANSI)
-# Note: when neither --disasm-color nor --disasm-no-color are set, color is auto-enabled on TTYs
-# Configure disassembler output via el.toml (can be overridden by CLI):
-#   [disasm]\n#   legend = true        # append a label legend at the end
-#   repr_limit = 120     # truncate large constant reprs to N chars (omit to disable)
-el run --engine vm --disasm --disasm-legend --disasm-repr-limit=120 examples\arith.el  # CLI overrides
-el run --engine vm --disasm --disasm-loc=hide examples\arith.el   # hide @loc in disassembly
-el run --engine vm --trace examples\arith.el           # show a minimal VM trace while running
-el run --engine vm --trace --trace-verbose examples\arith.el  # include a stack snapshot per step
-el run --engine vm --trace --trace-verbose --trace-locals examples\arith.el  # include locals snapshot per step
-el run --engine vm --trace --trace-verbose --trace-upvalues examples\arith.el  # include upvalues snapshot per step (if available)
-el run --engine vm --trace --trace-src examples\arith.el  # append source locations to trace lines when available
-el run --engine vm --trace --trace-json --trace-out=trace.jsonl examples\arith.el  # write JSONL traces to a file
-el run --engine vm --trace --trace-json --trace-out=trace.jsonl.gz --trace-gzip examples\arith.el  # gzip JSONL
-el run --engine vm --trace --trace-json --trace-out=trace.jsonl --trace-max-bytes 10485760 --trace-rotate-keep 5 examples\arith.el  # rotate by size
-el run --engine vm --trace --trace-json --trace-out=trace.jsonl --trace-rotate-interval hour examples\arith.el  # rotate hourly
-el run --engine vm --ir-opt examples\arith.el          # run simple peephole optimizer before executing
-el run --engine vm --profile-vm examples\arith.el      # print opcode execution counts at exit
-el run --engine vm --profile-vm --profile-vm-json examples\arith.el  # JSON output
-el run --engine vm --profile-vm --profile-vm-export speedscope --profile-vm-export-out profile.speedscope.json  # export profile
-el run --engine vm --profile-vm --profile-vm-export chrome --profile-vm-export-out trace.chrome.json  # export Chrome trace
-
-Notes
-- The VM path is opt‑in via --engine vm. Interpreter remains the default and feature‑complete.
-- This is evolving; expect opcode set and compiler coverage to expand. See docs/rfcs/0001-ir-and-vm.md for design details.
-- Closures capture outer locals by reference via upvalue cells. Nonlocal assignment is supported (writeable upvalues), including transitive captures.
-
-Example (VM mode) — writeable upvalues:
-
-```el
-def outer():
-  x = 0
-  def inc():
-    x = x + 1   # nonlocal write
-  inc(); inc()
-  return x
-return outer()
+el cache --cache-status src tests
 ```
 
-Configure IR optimization in `el.toml`:
+- Prune only stale entries (older EL/Python versions):
 
-```toml
-[opt]
-ir = true   # run peephole optimizer in VM mode by default
+```powershell
+el cache --cache-prune src
 ```
 
-This flag is experimental and will expand over time as the IR compiler grows to cover more of the language. See docs/rfcs/0001-ir-and-vm.md for design details and the roadmap.
+- Dry-run cleaning to preview deletions:
 
-### Optimizer notes (VM mode)
-
-The peephole optimizer is conservative and size-aware:
-
-- Constant folding on adjacent constants for arithmetic and unary ops (with small-size guards for strings/collections)
-- Identity folds like `x + 0 -> x`, `0 + x -> x`, `x * 1 -> x`, `1 * x -> x` when patterns are unambiguous
-- Stack-shuffle cleanups: `DUP; POP`, `SWAP; SWAP`, and `ROT3; ROT3; ROT3` are removed
- - Numeric identities: `x * 0 -> 0`, `0 * x -> 0`, `x / 1 -> x`, `x // 1 -> x`, `x % 1 -> 0` under strict pattern guards
- - Pure-producer cleanup: any pure push immediately followed by `POP` is removed, including chains (e.g., `LOAD a; LOAD b; POP; POP`)
- - Unary fold on constants: `NOT True -> False`, `NOT 0 -> True`, etc., guarded for safety
- - Constant comparisons: `CONST a; CONST b; CMP(<, <=, >, >=, ==, !=)` fold to a boolean when both operands are constants
-
-### Tracing tips
-
-- Use `--trace` for a light per-op trace; add `--trace-verbose` to include a snapshot of the stack and try-depth.
-- Add `--trace-locals` to include locals in the verbose snapshot.
-- Add `--trace-upvalues` to include captured upvalues when available (functions/closures that define `upvalue_names`).
- - Add `--trace-upvalues-names` to render upvalues as `name=value` pairs when available.
- - Use `--profile-vm` to see which opcodes are hottest; add `--profile-vm-json` for machine-readable output.
-
-JSON trace fields now include schema_version (currently 1), a per-run run_id, and ts_ns (monotonic nanoseconds since the trace session started) to help downstream tooling correlate and order events. See docs/trace_json.md for the full schema.
-
-Enable it per run with `--ir-opt` or by default via `el.toml`:
-
-```toml
-[opt]
-ir = true
- 
-[trace]
-enable = false      # set true to enable --trace by default
-verbose = false     # default for --trace-verbose
-locals = false      # default for --trace-locals
-upvalues = false    # default for --trace-upvalues
-upvalues_names = false
-repr_limit = 120    # default cap for verbose repr truncation
-every = 0           # print every Nth instruction; omit or 0/None for every instruction
-labels = false      # include label hints in trace
-src = false         # include source location (line:col) if available
-json = false        # when true, emit JSONL traces by default
-json_lite = false   # when true, omit heavy fields (stack/locals/upvalues/try_depth) from verbose JSON traces
-out = "trace.jsonl" # write traces to this file by default
-gzip = false         # gzip-compress trace file when writing to a file
-max_bytes = 0        # rotate after N bytes (0/None to disable)
-rotate_keep = 5      # number of rotated files to keep
-
-# Disassembler defaults (optional)
-[disasm]
-legend = false     # append a label legend
-repr_limit = 120   # truncate constant repr()
-loc = true         # show @loc; set false to hide
+```powershell
+el cache --cache-dry-run src
 ```
+
+Tips
+- Add `--format=json` for machine-readable output. In prune mode, JSON includes `pruned_files`, `pruned_details`, and `pruned_by` entries.
+- Use `--cache-exts elc,elbc` to limit which cache file types are targeted (default is both).
 
 ## 🧰 Developing locally
 
-Requirements:
+Requirements
 
 - Python 3.9+
 - Windows or Linux (PowerShell examples below)
 
-Setup and tests:
+Setup and tests
 
 ```powershell
 # Create and activate a virtual environment (PowerShell)
@@ -332,9 +278,10 @@ pytest -q
 Notes
 
 - jsonschema is optional; schema validation tests will be skipped if it isn’t installed.
-- No CI is used in this repo by design; please run tests locally before committing.
+- This project intentionally avoids CI; please run tests locally before committing.
 - Console scripts are installed as entry points: `el`, `el-trace-grep`, `el-trace-cat`, `el-trace-tail`, `el-trace-stats`.
-- On Windows, PowerShell is fully supported; examples in docs use backslashes for paths.
+- Windows PowerShell is fully supported; examples use backslashes for paths.
+- Debugger JSON: `--debug-json` emits pause events to stderr; add `--debug-json-verbose` to include frames and locals. See `docs/debugger-json.md`.
 
 ## 🚢 Releasing (manual)
 
@@ -343,13 +290,13 @@ This project intentionally avoids CI/CD. To cut a release:
 1) Version bump
 
 - Update `pyproject.toml` `[project].version`.
-- Ensure `el/cli.py` fallback string (used when package metadata is unavailable) reflects the new version if needed.
-- Update `CHANGELOG.md` with the new version and highlights.
+- Ensure the fallback string in `el/cli.py` (used when package metadata is unavailable) reflects the new version if needed.
+- Update `CHANGELOG.md` with highlights.
 
 2) Sanity checks
 
 - Run the full test suite: `pytest -q`.
-- Skim docs for accuracy (notably `docs/trace.md`, `docs/json-fields.md`, and schema references under `docs/schemas/`).
+- Skim docs for accuracy (notably `docs/trace.md`, `docs/debugger-json.md`, and schema references under `docs/schemas/`).
 
 3) Build and verify artifacts
 
@@ -379,5 +326,5 @@ git push --tags
 
 Post-release
 
-- Verify `pip install el-lang` installs and the `el --version` matches.
+- Verify `pip install el-lang` installs and `el --version` matches.
 - Optionally update README badges or docs links if anything changed.

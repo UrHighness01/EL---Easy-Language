@@ -1,0 +1,28 @@
+{
+  "action": "print-config-effective",
+  "meta": { "el_version": "0.2.0.dev0", "python": { "tag": "py311", "version": "3.11.x" } },
+  "cache": {
+    "ast_cache_enabled": false,
+    "bc_cache_enabled": true,
+    "env": { "EL_DISABLE_AST_CACHE": "1" },
+    "config": { "disable": false, "bc_disable": false },
+    "cli": { "bc_cache": true }
+  },
+  "run": {
+    "engine": "vm",
+    "trace": true,
+    "profile_vm": false,
+    "disasm": { "enable": true, "legend": true, "repr_limit": 120, "loc": "hide" }
+  },
+  "lint": {
+    "fail_on": "error",
+    "color": "always",
+    "jobs": 4,
+    "fix": false
+  },
+  "source": {
+    "cache": { "ast_cache_enabled": "env", "bc_cache_enabled": "cli" },
+    "run": { "engine": "cli", "trace": "cli", "profile_vm": "default", "disasm": { "enable": "cli", "loc": "cli" } },
+    "lint": { "fail_on": "default", "color": "config", "jobs": "config", "fix": "default", "fix_rules": "default" }
+  }
+}

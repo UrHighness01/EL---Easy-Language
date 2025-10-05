@@ -1,0 +1,27 @@
+{
+  "action": "cache.prune",
+  "targets": ["src"],
+  "removed_dirs": [],
+  "removed_files": 0,
+  "pruned_files": [
+    "src/__elcache__/module.elc",
+    "src/__elcache__/module.elbc"
+  ],
+  "pruned_details": [
+    {
+      "path": "src/__elcache__/module.elc",
+      "by": "name",
+      "expected": { "py": "py311", "el": "0.2.0" },
+      "found": { "py": "py39", "el": "0.1.9" }
+    },
+    {
+      "path": "src/__elcache__/module.elbc",
+      "by": "header",
+      "expected": { "py": "py311", "el": "0.2.0" },
+      "found": { "py": "py39", "el": "0.1.9" }
+    }
+  ],
+  "pruned_by": { "header": 1, "name": 1 },
+  "failed": [],
+  "summary": { "removed_dirs": 0, "removed_files": 0, "pruned_files": 2 }
+}

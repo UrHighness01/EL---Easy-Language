@@ -56,6 +56,25 @@ class VM:
     ) -> None:
         self.stack: List[Any] = []
         self.globals: dict[str, Any] = {}
+        # --- Minimal debugger state (experimental) ---
+        # Feature parity with interpreter: pause on breakpoints/step/next and emit JSON pause events.
+        # Interactive prompts are NOT implemented for the VM; only non-interactive command queue is supported.
+        self._dbg_enabled: bool = False
+        # Breakpoints keyed by absolute file path -> set of lines
+        self._dbg_breaks: dict[str, set[int]] = {}
+        # Flat ordered list of (file,line) for numbering (kept for potential future parity)
+        self._dbg_bp_list: list[tuple[str, int]] = []
+        # Command queue for non-interactive control; supports: c (continue), s (step), n (next)
+        self._dbg_cmd_queue: list[str] = []
+        # Current stepping mode: None | 'step' | 'next'; next uses _dbg_next_depth threshold
+        self._dbg_mode: str | None = None
+        self._dbg_next_depth: int = 0
+        # Emit JSON pause events to stderr when enabled (configured by CLI)
+        self._dbg_json: bool = False
+        self._dbg_json_verbose: bool = False
+        self._dbg_event_seq: int = 0
+        # Internal one-shot to pause at program start
+        self._dbg_pause_pending: bool = False
         self.trace: bool = trace
         self.trace_verbose: bool = trace_verbose
         self.trace_locals: bool = trace_locals
@@ -380,6 +399,76 @@ class VM:
         # Timestamp of last emitted trace record (ns since start); None => never emitted
         self._trace_last_emit_ns: int | None = None
 
+    # Path normalizer used by debugger for file:line breakpoints
+    def _dbg_norm_path(self, p: str) -> str:
+        try:
+            return str(os.path.abspath(p))
+        except Exception:
+            return str(p)
+
+    # Debugger: enable and configure initial pause behavior
+    def debug_enable(self, pause_at_start: bool = False) -> None:
+        self._dbg_enabled = True
+        self._dbg_pause_pending = bool(pause_at_start)
+        # Reset stepping mode when enabling
+        self._dbg_mode = None
+        self._dbg_next_depth = 0
+        if not hasattr(self, '_dbg_event_seq'):
+            self._dbg_event_seq = 0  # type: ignore[assignment]
+
+    # Debugger: set breakpoints as list of (file, line, cond?) — VM ignores conditions for now
+    def debug_set_breakpoints(self, bps: list[tuple[str, int, str | None]] | list[tuple[str, int]] ) -> None:
+        bp_map: dict[str, set[int]] = {}
+        bp_list: list[tuple[str, int]] = []
+        for t in bps:
+            try:
+                if len(t) >= 2:
+                    f = t[0]
+                    ln = int(t[1])
+                else:
+                    continue
+            except Exception:
+                continue
+            nf = self._dbg_norm_path(str(f))
+            if nf not in bp_map:
+                bp_map[nf] = set()
+            bp_map[nf].add(ln)
+            bp_list.append((nf, ln))
+        self._dbg_breaks = bp_map
+        self._dbg_bp_list = bp_list
+
+    # Debugger: feed non-interactive commands (e.g., "c;n;c" or "s")
+    def debug_feed_commands(self, commands: str) -> None:
+        toks: list[str] = []
+        try:
+            import re as _re
+            toks = [x.strip() for x in _re.split(r'[;,]+', str(commands)) if x and x.strip()]
+        except Exception:
+            for p in str(commands).replace(';', ',').split(','):
+                p = p.strip()
+                if p:
+                    toks.append(p)
+        # Maintain a simple queue; support inserting breakpoints via leading 'b ' tokens
+        for t in toks:
+            tl = t.lower()
+            if tl.startswith('b '):
+                spec = t[2:].strip()
+                # Allow :line or file:line
+                if ':' in spec:
+                    f, ln = spec.rsplit(':', 1)
+                    try:
+                        self.debug_set_breakpoints([(self._dbg_norm_path(f), int(ln))])
+                    except Exception:
+                        pass
+                else:
+                    # Bare line requires a current file context; ignored here
+                    pass
+            elif tl in ('c', 'n', 's'):
+                self._dbg_cmd_queue.append(tl)
+            else:
+                # Unknown in VM mode — ignore
+                pass
+
     def run(self, chunk: Chunk) -> Any:
         stack = self.stack
 
@@ -484,6 +573,115 @@ class VM:
                 fr.ip += 1
                 op = ins.op
                 arg = ins.arg
+
+                # --- Debugger pause check (pre-dispatch) ---
+                if self._dbg_enabled:
+                    # Determine current source location
+                    cur_file = None
+                    try:
+                        if fr.fn is not None:
+                            cur_file = getattr(fr.fn.chunk, 'name', None)
+                    except Exception:
+                        cur_file = None
+                    if cur_file is None:
+                        try:
+                            cur_file = getattr(fr.chunk, 'name', None)
+                        except Exception:
+                            cur_file = None
+                    if isinstance(cur_file, str) and cur_file:
+                        cur_file = self._dbg_norm_path(cur_file) if hasattr(self, '_dbg_norm_path') else cur_file
+                    cur_line = None
+                    try:
+                        if ins.loc is not None and isinstance(ins.loc, tuple) and len(ins.loc) >= 1:
+                            cur_line = int(ins.loc[0])
+                    except Exception:
+                        cur_line = None
+
+                    # Decide if we should pause: explicit pending, breakpoint hit, or step/next mode
+                    reason: str | None = None
+                    hit_bp = False
+                    if self._dbg_pause_pending:
+                        reason = 'pause'
+                        self._dbg_pause_pending = False
+                    # Breakpoint hit when file/line match
+                    if reason is None and isinstance(cur_file, str) and isinstance(cur_line, int):
+                        lines = self._dbg_breaks.get(cur_file)
+                        if lines and (cur_line in lines):
+                            hit_bp = True
+                            reason = 'breakpoint'
+                    # Stepping
+                    if reason is None and self._dbg_mode == 'step':
+                        reason = 'step'
+                    if reason is None and self._dbg_mode == 'next':
+                        # Pause when we are back to this depth or shallower
+                        if len(frames) <= int(self._dbg_next_depth):
+                            reason = 'next'
+                    if reason is not None:
+                        # Emit JSON pause event to stderr when requested
+                        if self._dbg_json:
+                            try:
+                                dbg_rec: dict[str, Any] = {
+                                    'event': 'pause',
+                                    'seq': int(self._dbg_event_seq),
+                                    'file': str(cur_file) if cur_file is not None else '',
+                                    'line': int(cur_line) if cur_line is not None else 0,
+                                    'function': (getattr(fr.fn, 'name', None) if fr.fn is not None else '<module>') or '<module>',
+                                    'reason': reason,
+                                }
+                                if self._dbg_json_verbose:
+                                    # Frames with best-effort file and line
+                                    frames_json: list[dict[str, Any]] = []
+                                    for f in frames:
+                                        f_file = None
+                                        try:
+                                            if f.fn is not None:
+                                                f_file = getattr(f.fn.chunk, 'name', None)
+                                        except Exception:
+                                            f_file = None
+                                        if f_file is None:
+                                            try:
+                                                f_file = getattr(f.chunk, 'name', None)
+                                            except Exception:
+                                                f_file = None
+                                        if isinstance(f_file, str) and f_file:
+                                            f_file = self._dbg_norm_path(f_file) if hasattr(self, '_dbg_norm_path') else f_file
+                                        f_line = 0
+                                        try:
+                                            ip_now = max(0, int(f.ip) - 1)
+                                            if 0 <= ip_now < len(f.chunk.code):
+                                                loc = f.chunk.code[ip_now].loc
+                                                if loc is not None and len(loc) >= 1:
+                                                    f_line = int(loc[0])
+                                        except Exception:
+                                            pass
+                                        frames_json.append({
+                                            'function': (getattr(f.fn, 'name', None) if f.fn is not None else '<module>') or '<module>',
+                                            'line': f_line,
+                                            'file': str(f_file) if f_file is not None else '',
+                                        })
+                                    dbg_rec['frames'] = frames_json
+                                    # Locals: expose as slots snapshot string to avoid heavy payloads
+                                    try:
+                                        dbg_rec['locals'] = {'slots': repr(fr.locals)}
+                                    except Exception:
+                                        dbg_rec['locals'] = {}
+                                sys.stderr.write(json.dumps(dbg_rec, ensure_ascii=False) + "\n")
+                                self._dbg_event_seq += 1
+                            except Exception:
+                                pass
+                        # Process a single queued command; default is continue
+                        cmd = None
+                        if self._dbg_cmd_queue:
+                            cmd = self._dbg_cmd_queue.pop(0).lower()
+                        if cmd == 's':
+                            self._dbg_mode = 'step'
+                        elif cmd == 'n':
+                            self._dbg_mode = 'next'
+                            self._dbg_next_depth = len(frames)
+                        elif cmd == 'c' or cmd is None:
+                            # Continue clears stepping state
+                            self._dbg_mode = None
+                        # After handling, fall-through to execute instruction
 
                 # Profile opcode execution
                 if self.profile:

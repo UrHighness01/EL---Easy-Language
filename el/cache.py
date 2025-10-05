@@ -86,24 +86,31 @@ def _read_header_and_payload(p: Path) -> Tuple[Optional[dict], Optional[bytes]]:
 def load_ast_from_cache(src: Path, el_version: str) -> Any | None:
     p = cache_path_for(src, el_version)
     if not p.exists():
+        _cache_debug(f"AST miss {p} (no file)")
         return None
     hdr, payload = _read_header_and_payload(p)
     try:
         st = src.stat()
         if not hdr or payload is None:
+            _cache_debug(f"AST miss {p} (invalid header/payload)")
             return None
         if hdr.get("el_version") != el_version:
+            _cache_debug(f"AST miss {p} (el_version mismatch: {hdr.get('el_version')} != {el_version})")
             return None
         if hdr.get("py_version") != _pyver_tag():
+            _cache_debug(f"AST miss {p} (py_version mismatch: {hdr.get('py_version')} != {_pyver_tag()})")
             return None
         if int(hdr.get("src_mtime_ns", -1)) != int(getattr(st, "st_mtime_ns", int(st.st_mtime * 1e9))):
+            _cache_debug(f"AST miss {p} (mtime mismatch)")
             return None
         if int(hdr.get("src_size", -1)) != int(st.st_size):
+            _cache_debug(f"AST miss {p} (size mismatch)")
             return None
         obj = pickle.loads(payload)
         _cache_debug(f"AST hit {p}")
         return obj
     except Exception:
+        _cache_debug(f"AST miss {p} (exception during load)")
         return None
 
 
@@ -136,24 +143,31 @@ def load_chunk_from_cache(src: Path, el_version: str) -> Any | None:
     """
     p = cache_bc_path_for(src, el_version)
     if not p.exists():
+        _cache_debug(f"BC miss {p} (no file)")
         return None
     hdr, payload = _read_header_and_payload(p)
     try:
         st = src.stat()
         if not hdr or payload is None:
+            _cache_debug(f"BC miss {p} (invalid header/payload)")
             return None
         if hdr.get("el_version") != el_version:
+            _cache_debug(f"BC miss {p} (el_version mismatch: {hdr.get('el_version')} != {el_version})")
             return None
         if hdr.get("py_version") != _pyver_tag():
+            _cache_debug(f"BC miss {p} (py_version mismatch: {hdr.get('py_version')} != {_pyver_tag()})")
             return None
         if int(hdr.get("src_mtime_ns", -1)) != int(getattr(st, "st_mtime_ns", int(st.st_mtime * 1e9))):
+            _cache_debug(f"BC miss {p} (mtime mismatch)")
             return None
         if int(hdr.get("src_size", -1)) != int(st.st_size):
+            _cache_debug(f"BC miss {p} (size mismatch)")
             return None
         obj = pickle.loads(payload)
         _cache_debug(f"BC hit {p}")
         return obj
     except Exception:
+        _cache_debug(f"BC miss {p} (exception during load)")
         return None
 
 

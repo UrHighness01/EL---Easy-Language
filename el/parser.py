@@ -150,6 +150,7 @@ class Parser:
         if tok == TokenType.MATCH:
             return self.match_stmt()
         # assignment or expr
+        start_line = self.peek().line
         expr = self.expression()
         if isinstance(expr, Var):
             # Simple assignment
@@ -214,9 +215,8 @@ class Parser:
             else:
                 return DestructureAssignNested(expr, value_expr, self.peek().line)
         self.optional_newlines()
-        # Attempt to set line: use next token's line as approximation
-        line = self.peek().line
-        return ExprStmt(expr, line)
+        # Use the starting token's line for better accuracy
+        return ExprStmt(expr, start_line)
 
     def func_def(self) -> FuncDef:
         def_tok = self.consume(TokenType.DEF, "Expected 'def'")
@@ -300,16 +300,16 @@ class Parser:
         return If(cond, then_b, elifs, else_b)
 
     def while_stmt(self) -> While:
-        self.consume(TokenType.WHILE, "Expected 'while'")
+        wtok = self.consume(TokenType.WHILE, "Expected 'while'")
         cond = self.expression()
         self.consume(TokenType.COLON, "Expected ':'")
         self.consume(TokenType.NEWLINE, "Expected newline")
         self.consume(TokenType.INDENT, "Expected indented block")
         body = self.block()
-        return While(cond, body)
+        return While(cond, body, line=wtok.line)
 
     def for_stmt(self) -> For:
-        self.consume(TokenType.FOR, "Expected 'for'")
+        ftok = self.consume(TokenType.FOR, "Expected 'for'")
         var = self.consume(TokenType.IDENT, "Expected loop variable name").lexeme
         self.consume(TokenType.IN, "Expected 'in'")
         iterable = self.expression()
@@ -317,7 +317,7 @@ class Parser:
         self.consume(TokenType.NEWLINE, "Expected newline")
         self.consume(TokenType.INDENT, "Expected indented block")
         body = self.block()
-        return For(var, iterable, body)
+        return For(var, iterable, body, line=ftok.line)
 
     def return_stmt(self) -> Return:
         self.consume(TokenType.RETURN, "Expected 'return'")

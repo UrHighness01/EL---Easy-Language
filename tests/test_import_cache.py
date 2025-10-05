@@ -149,3 +149,29 @@ def test_cache_clean_command_removes_cache(tmp_path: Path):
     code, out, err = _run_cli(['cache', str(tmp_path)])
     assert code == 0, err
     assert not cache_dir.exists()
+
+
+def test_cache_prune_removes_only_stale_files(tmp_path: Path):
+    # Create a __elcache__ dir and place one current-version file and one stale file
+    cache_dir = tmp_path / '__elcache__'
+    cache_dir.mkdir()
+    import sys as _sys
+    from el.cli import VERSION as _EL_VER
+    py_tag = f"py{_sys.version_info.major}{_sys.version_info.minor}"
+    # Current file (should stay)
+    cur = cache_dir / f"main.{py_tag}.{_EL_VER}.elbc"
+    cur.write_bytes(b"{}\nPAYLOAD")
+    # Stale file (different py tag) should be pruned
+    stale = cache_dir / f"main.py00.{_EL_VER}.elbc"
+    stale.write_bytes(b"{}\nOLD")
+    # Another stale file (different EL version)
+    stale2 = cache_dir / f"main.{py_tag}.0.0.0.elc"
+    stale2.write_bytes(b"{}\nOLD2")
+    assert cur.exists() and stale.exists() and stale2.exists()
+    code, out, err = _run_cli(['cache', '--cache-prune', str(tmp_path)])
+    assert code == 0, err
+    # Directory should remain, stale files removed, current remains
+    assert cache_dir.exists()
+    assert cur.exists()
+    assert not stale.exists()
+    assert not stale2.exists()

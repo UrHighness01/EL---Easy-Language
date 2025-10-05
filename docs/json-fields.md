@@ -10,6 +10,27 @@ Schemas (Draft-07) live under `docs/schemas/`:
  - Trace stats summary: docs/schemas/trace-stats.schema.json
  - Trace tail snapshot: docs/schemas/trace-tail-snapshot.schema.json
  - VM trace record: docs/schemas/trace-vm.schema.json
+ - Cache status: docs/schemas/cache-status.schema.json
+ - Cache clean/prune: docs/schemas/cache-prune.schema.json
+ - Debugger pause event: docs/schemas/debugger_pause_event.schema.json
+
+## Debugger pause events
+
+When running with `el run --debug --debug-json` the interpreter emits one JSON object per pause (to stderr). Fields:
+- event: "pause"
+- seq: integer (monotonic per session)
+- file: string
+- line: integer (1-based)
+- function: string
+- reason: "breakpoint" | "step" | "next"
+- condition: string|null (the conditional expression for a breakpoint, when present)
+- watches: array of { expr: string, value: any }
+
+Verbose mode (add `--debug-json-verbose`) includes extra fields:
+- frames: array of { function: string, line: int, file: string }
+- locals: object mapping variable names to JSON-serializable values
+
+Schema: docs/schemas/debugger_pause_event.schema.json
 
 ## Lint (diagnostics array)
 
@@ -201,6 +222,91 @@ Note: `--trace-json-lite` omits heavy fields (stack/locals/upvalues) even in ver
 Schema: docs/schemas/trace-vm.schema.json
 
 Example: docs/examples/trace_vm_record.json
+
+## Cache maintenance (status/clean/prune)
+
+### Status
+
+`el cache --cache-status --format=json` emits:
+
+- action: "cache.status"
+- targets: string[]
+- dirs: array of { dir: string, files: int, bytes: int }
+- summary: { dirs: int, files: int, bytes: int }
+
+Schema: docs/schemas/cache-status.schema.json
+
+### Clean / Prune
+
+`el cache [--cache-prune] --format=json` emits:
+
+- action: "cache.clean" | "cache.prune"
+- targets: string[]
+- removed_dirs: string[]
+- removed_files: int
+- pruned_files: string[]  (present and empty when action == cache.clean)
+- pruned_details: array of detail objects (present and empty when action == cache.clean)
+- pruned_by: { header: int, name: int } (counts by pruning reason; present when action == cache.prune)
+- failed: string[] (paths that failed removal)
+- summary: { removed_dirs: int, removed_files: int, pruned_files: int }
+
+Detail object shape (in `pruned_details`):
+- path: string
+- by: "header" | "name" (header-based mismatch vs filename-based)
+- expected: { py: string, el: string }
+- found: { py: string, el: string }
+
+Schema: docs/schemas/cache-prune.schema.json
+
+Note: You can limit targeted cache file types with `--cache-exts elc,elbc`.
+`--cache-exts` accepts comma and/or whitespace separated values (duplicates ignored).
+
+Examples:
+- docs/examples/cache_status.json
+- docs/examples/cache_prune.json
+
+## Version and config
+
+### Version (JSON)
+
+`el --version-json` emits:
+
+- action: "version"
+- el_version: string
+- python: { tag: string, version: string }
+
+### Print config
+
+`el --print-config` emits:
+
+- action: "print-config"
+- config_path: string
+- config_exists: boolean
+- config: object (contents of el.toml if present)
+- env: object (environment vars with prefix EL_)
+- args: string[] (original CLI args)
+- meta: { el_version: string, python: { tag: string, version: string } }
+
+### Print effective config
+
+`el --print-config-effective` emits:
+
+- action: "print-config-effective"
+- meta: { el_version: string, python: { tag: string, version: string } }
+- cache: {
+  ast_cache_enabled: boolean,
+  bc_cache_enabled: boolean,
+  env: { EL_DISABLE_AST_CACHE?: string, EL_DISABLE_BC_CACHE?: string },
+  config: { disable?: boolean, bc_disable?: boolean },
+  cli: { no_ast_cache?: boolean, ast_cache?: boolean, no_bc_cache?: boolean, bc_cache?: boolean }
+}
+- run: {
+  engine: "interp" | "vm",
+  trace: boolean,
+  profile_vm: boolean,
+  disasm: { enable: boolean, legend: boolean, repr_limit: number|null, loc: "show"|"hide" }
+}
+- lint: { fail_on: "error"|"warning", color: "auto"|"always"|"never", jobs?: number, fix: boolean, fix_rules?: string|string[] }
 
 ## Validation (trace examples)
 

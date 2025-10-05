@@ -61,6 +61,8 @@ el run -I examples\extras\lib examples\use_lib.el
 
 Tip: `EL_PATH` can also be set to a semicolon-separated list of directories on Windows to discover modules globally for your session.
 
+Subcommands are strict about their flags by default. If you run into legacy scripts mixing flags, set `EL_RELAXED_SUBCOMMANDS=1` to downgrade to warnings while you migrate.
+
 - Format files:
 
 ```powershell
@@ -128,6 +130,75 @@ See:
 - docs/trace_predicates.md for the filter predicate language
 - docs/json-fields.md for a quick reference of JSON/CSV shapes
 - docs/schemas/ for JSON Schemas: grep aggregated, stats summary, tail snapshot, VM traces
+- docs/debugger.md for the interpreter debugger MVP (breakpoints and stepping)
+- docs/debugger-json.md for pause event details and examples; schema at docs/schemas/debugger_pause_event.schema.json
+
+### Profiling defaults via el.toml
+
+Configure VM opcode profiling defaults in `el.toml` under `[profile]`. CLI flags override config when explicitly provided.
+
+Keys:
+- `enable` (bool): enable profiling by default
+- `json` (bool): emit JSON instead of text
+- `top` (int): top N ops (text mode only)
+- `out` (str): write profile to file (use `-` or omit for stdout)
+- `categories` (bool): include grouped category totals (text/JSON)
+- `export` (str): one of `speedscope`, `chrome`, `collapsed`, `csv`
+- `export_out` (str): target file for export (use `-` for stdout)
+- `min_pct` (float): hide ops below this percentage of total
+- `min_count` (int): hide ops with counts below this value
+- `sort` (str): `name` or `count`
+- `order` (str): `asc` or `desc`
+- `quiet_summary` (bool): when exporting, suppress human-readable summary in stdout
+
+Example:
+
+```toml
+[profile]
+enable = true
+json = true
+export = "speedscope"
+top = 10
+```
+
+### Trace defaults via el.toml
+
+Configure VM tracing defaults in `el.toml` under `[trace]`. CLI flags override config when explicitly provided.
+
+Keys:
+- `enable` (bool): enable `--trace` by default
+- `verbose` (bool): include stack/locals/upvalues snapshots
+- `locals` (bool): include locals snapshot when verbose
+- `upvalues` (bool): include upvalues snapshot when verbose
+- `upvalues_names` (bool): include names for upvalues in verbose mode
+- `repr_limit` (int|None): truncate long reprs in verbose snapshots
+- `every` (int|None): print every Nth instruction
+- `every_ms` (int|None): at most one record per N ms (time-based sampling)
+- `labels` (bool): include label hints when ip targets a label
+- `src` (bool): include source location when available
+- `json` (bool): emit JSONL traces
+- `json_lite` (bool): omit heavy fields in JSON (stack/locals/upvalues)
+- `out` (str): write traces to this file (use `-` for stdout)
+- `gzip` (bool): gzip-compress trace file (when not stdout)
+- `max_bytes` (int|None): rotate by size
+- `rotate_keep` (int): keep up to N rotated files
+- `rotate_interval` (str|int|float|None): rotate periodically (sec|min|hour|day or number)
+- `filter` (str): trace filter expression (op/fn/file filters, ip ranges)
+- `tag` (str): user-provided tag included in JSON records
+- `json_filter` (str): filter JSON fields when emitting JSON
+
+Example:
+
+```toml
+[trace]
+enable = true
+json = true
+out = "trace.jsonl.gz"
+gzip = true
+max_bytes = 10485760
+rotate_keep = 5
+labels = true
+src = true
 ```
 
 To ignore files during linting, add a `.ellintignore` file with glob patterns.
@@ -212,7 +283,6 @@ When multiple suppressions apply, precedence and scope are as follows:
 Notes:
 - The CLI helper reports line numbers remapped to the original file even if the internal preprocessor trimmed leading blank lines.
 - "Next line" refers to the next code-bearing line after the directive in the preprocessed source; blank/comment-only lines between the directive and code are skipped. Set `disable_next_mode = "physical"` to use immediate-next-line semantics instead.
-- The JSON includes a `disable_next_effective` map for the computed target line(s). In code mode, this skips blanks/comments; in physical mode, it maps to the immediate next line.
 - To suppress a larger region, prefer file-level suppression or apply multiple targeted inline/next-line directives.
 
 ### Macro selection tips
@@ -419,6 +489,8 @@ Cache maintenance:
 	- Remove under current directory: `el cache`
 	- Remove under specific paths: `el cache path/to/project another/dir file.el`
 	- JSON summary: add `--format=json` to get a machine-readable report of removed directories/files.
+	- Status only: list cache directories and sizes with `el cache --cache-status` (honors paths like above).
+	- Dry run: preview deletions with `el cache --cache-dry-run`.
 ```
 
 
@@ -745,6 +817,7 @@ Planned next features (toward production readiness):
 	- Bytecode VM or IR + interpreter for speed.
 	- Module import cache and optional compiled module cache; file-backed AST/opt cache keyed by mtime.
 	- Broaden safe optimizations (boolean/not on literals, more string/interp folds, membership on small literals) with size/safety guardrails.
+- Language/Spec:
 - Language/Spec:
 	- Richer class patterns (named/positional combinations, nested instance destructuring).
     
