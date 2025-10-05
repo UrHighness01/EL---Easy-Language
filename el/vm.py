@@ -32,6 +32,7 @@ class VM:
         trace_labels: bool = False,
         trace_src: bool = False,
         trace_json: bool = False,
+    trace_json_lite: bool = False,
         trace_out: str | None = None,
         trace_gzip: bool = False,
         trace_max_bytes: int | None = None,
@@ -76,6 +77,8 @@ class VM:
         self.trace_src: bool = trace_src
         # Optional JSONL trace and output-to-file
         self.trace_json: bool = trace_json
+        # Lite JSON schema: omit heavy fields (stack/locals/upvalues) even in verbose mode
+        self.trace_json_lite: bool = bool(trace_json_lite)
         self.trace_out: str | None = trace_out
         self._trace_fp = None  # lazy-opened in run
         # Optional gzip for trace files (only when writing to a file, not stdout)
@@ -815,8 +818,8 @@ class VM:
                                 "op": op.name,
                                 "arg": (int(arg) if arg is not None else None),
                                 "stack_size": len(stack),
-                                "stack": snap,
-                                "try_depth": try_depth,
+                                # Heavy fields are gated behind non-lite mode
+                                **({} if getattr(self, 'trace_json_lite', False) else {"stack": snap, "try_depth": try_depth}),
                             }
                             if getattr(self, 'trace_tag', None):
                                 rec["tag"] = self.trace_tag
@@ -843,10 +846,11 @@ class VM:
                                     pass
                             if getattr(self, 'trace_labels', False) and (fr.ip - 1) in fr.label_targets:
                                 rec["label"] = fr.ip - 1
-                            if self.trace_locals:
-                                rec["locals"] = _lim(repr(fr.locals))
-                            if getattr(self, 'trace_upvalues', False) and fr.fn is not None and fr.fn.upvalue_names:
-                                rec["upvalues"] = ups_render
+                            if not getattr(self, 'trace_json_lite', False):
+                                if self.trace_locals:
+                                    rec["locals"] = _lim(repr(fr.locals))
+                                if getattr(self, 'trace_upvalues', False) and fr.fn is not None and fr.fn.upvalue_names:
+                                    rec["upvalues"] = ups_render
                             if getattr(self, 'trace_src', False):
                                 rec["loc"] = list(loc) if loc is not None else None
                             # Apply JSON predicate, if any

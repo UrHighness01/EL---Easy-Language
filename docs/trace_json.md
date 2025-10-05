@@ -29,3 +29,13 @@ Notes:
 - When `--trace-out=FILE` is provided, trace output is written to that file; otherwise it is printed to stdout.
 - JSONL is append-only; tools may tail and parse line by line.
 - The `loc` field may be null if the compiler did not attach a source location to the instruction.
+
+Lite mode (`--trace-json-lite`):
+- When enabled with `--trace-json` and `--trace-verbose`, heavy fields are omitted from emitted records to reduce size. Specifically, `stack`, `try_depth`, `locals`, and `upvalues` are not present in the source JSON objects.
+- Downstream tools that project these fields (e.g., `el-trace-grep --fields stack,locals`) will output them as `null` because the source fields are missing.
+- Core fields (`schema_version`, `run_id`, `ts_ns`, `ip`, `op`, `arg`, `stack_size` and optional metadata like `fn`, `file`, `label`, `loc`, `tag`) are unchanged.
+
+## Schema
+
+- A minimal JSON Schema for single VM JSON trace records is available at `docs/schemas/trace-vm.schema.json`.
+	Use any JSON Schema validator to spot breaking changes during pipeline integration.

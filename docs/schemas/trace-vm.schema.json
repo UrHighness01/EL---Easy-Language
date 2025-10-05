@@ -1,0 +1,38 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "$id": "https://el-lang.dev/schemas/trace-vm.schema.json",
+  "title": "EL VM JSON Trace Record",
+  "type": "object",
+  "additionalProperties": true,
+  "required": ["schema_version", "run_id", "ts_ns", "ip", "op"],
+  "properties": {
+    "schema_version": { "type": "integer", "minimum": 1 },
+    "run_id": { "type": "string" },
+    "ts_ns": { "type": "integer", "minimum": 0 },
+    "ip": { "type": "integer", "minimum": 0 },
+    "op": { "type": "string" },
+    "arg": { "type": ["integer", "null"] },
+    "stack_size": { "type": "integer", "minimum": 0 },
+    "label": { "type": ["string", "boolean", "null"] },
+    "loc": {
+      "oneOf": [
+        { "type": "array", "items": { "type": "integer" }, "minItems": 1, "maxItems": 2 },
+        { "type": "null" }
+      ]
+    },
+    "fn": { "type": ["string", "null"] },
+    "file": { "type": ["string", "null"] },
+    "tag": { "type": ["string", "null"] },
+    "locals_n": { "type": "integer", "minimum": 0 },
+    "upvalues_n": { "type": "integer", "minimum": 0 },
+    "stack": { "type": "string" },
+    "try_depth": { "type": "integer", "minimum": 0 },
+    "locals": { "type": ["string", "null"] },
+    "upvalues": {
+      "oneOf": [
+        { "type": "array", "items": { "type": "string" } },
+        { "type": "null" }
+      ]
+    }
+  }
+}

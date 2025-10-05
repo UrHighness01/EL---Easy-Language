@@ -1,0 +1,28 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "$id": "https://el-lang.dev/schemas/trace-tail-snapshot.schema.json",
+  "title": "EL Trace Tail Snapshot",
+  "type": "object",
+  "additionalProperties": true,
+  "required": ["total", "emitted_ns", "emitted_at", "generated_by"],
+  "properties": {
+    "total": { "type": "integer", "minimum": 0 },
+    "min_ts_ns": { "type": "integer", "minimum": 0 },
+    "max_ts_ns": { "type": "integer", "minimum": 0 },
+    "duration_ns": { "type": "integer", "minimum": 0 },
+    "rate_per_sec": { "type": "number", "minimum": 0 },
+    "tag": { "type": "string" },
+    "trace": { "type": "string" },
+    "emitted_ns": { "type": "integer", "minimum": 0 },
+    "emitted_at": { "type": "string" },
+    "generated_by": {
+      "type": "object",
+      "required": ["tool", "version"],
+      "properties": {
+        "tool": { "type": "string", "enum": ["trace_tail"] },
+        "version": { "type": "string" }
+      },
+      "additionalProperties": true
+    }
+  }
+}

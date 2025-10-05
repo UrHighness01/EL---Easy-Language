@@ -1,0 +1,41 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "$id": "https://el-lang.dev/schemas/trace-stats.schema.json",
+  "title": "EL Trace Stats Summary",
+  "type": "object",
+  "additionalProperties": true,
+  "required": ["total", "generated_by"],
+  "properties": {
+    "total": { "type": "integer", "minimum": 0 },
+    "min_ts_ns": { "type": "integer", "minimum": 0 },
+    "max_ts_ns": { "type": "integer", "minimum": 0 },
+    "duration_ns": { "type": "integer", "minimum": 0 },
+    "rate_per_sec": { "type": "number", "minimum": 0 },
+    "tag": { "type": "string" },
+    "trace": { "type": "string" },
+    "generated_by": {
+      "type": "object",
+      "required": ["tool", "version"],
+      "properties": {
+        "tool": { "type": "string", "enum": ["trace_stats"] },
+        "version": { "type": "string" }
+      },
+      "additionalProperties": true
+    },
+    "counts": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["value", "count"],
+        "properties": {
+          "value": {},
+          "count": { "type": "integer", "minimum": 0 },
+          "percent": { "type": "number", "minimum": 0 },
+          "sum": { "type": "number" },
+          "sum_percent": { "type": "number", "minimum": 0 }
+        },
+        "additionalProperties": true
+      }
+    }
+  }
+}

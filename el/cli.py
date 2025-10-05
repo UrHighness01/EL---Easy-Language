@@ -180,6 +180,7 @@ def main(argv: list[str] | None = None):
     parser.add_argument("--trace-labels", action="store_true", help="When using --engine vm with --trace, include label name when ip is a jump target")
     parser.add_argument("--trace-src", action="store_true", help="When using --engine vm with --trace, include source location if available")
     parser.add_argument("--trace-json", action="store_true", help="When using --engine vm with --trace, emit one JSON object per instruction")
+    parser.add_argument("--trace-json-lite", action="store_true", help="When using --engine vm with --trace-json, omit heavy fields for smaller records (stack/locals/upvalues)")
     parser.add_argument("--trace-out", help="When using --engine vm with --trace, write trace output to this file instead of stdout")
     parser.add_argument("--trace-gzip", action="store_true", help="When using --engine vm with --trace, gzip-compress the trace output file (ignored for stdout)")
     parser.add_argument("--trace-max-bytes", type=int, help="When using --engine vm with --trace, rotate the trace file after it reaches this many bytes (size-based rotation)")
@@ -426,6 +427,9 @@ def main(argv: list[str] | None = None):
                         ns.trace_src = bool(tr_cfg.get('src', False))
                     if (not _cli_has('--trace-json')) and (not getattr(ns, 'trace_json', False)):
                         ns.trace_json = bool(tr_cfg.get('json', False))
+                    # default json_lite from config
+                    if (not _cli_has('--trace-json-lite')) and (not getattr(ns, 'trace_json_lite', False)):
+                        ns.trace_json_lite = bool(tr_cfg.get('json_lite', False))
                     if (not _cli_has('--trace-out')) and (getattr(ns, 'trace_out', None) is None):
                         to = tr_cfg.get('out', None)
                         ns.trace_out = str(to) if isinstance(to, str) and to else None
@@ -519,6 +523,7 @@ def main(argv: list[str] | None = None):
                     trace_labels=bool(getattr(ns, 'trace_labels', False)),
                     trace_src=bool(getattr(ns, 'trace_src', False)),
                     trace_json=bool(getattr(ns, 'trace_json', False)),
+                    trace_json_lite=bool(getattr(ns, 'trace_json_lite', False)),
                     trace_out=getattr(ns, 'trace_out', None),
                     trace_gzip=bool(getattr(ns, 'trace_gzip', False)),
                     trace_max_bytes=(int(getattr(ns, 'trace_max_bytes', 0)) if getattr(ns, 'trace_max_bytes', None) is not None else None),

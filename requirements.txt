@@ -6,3 +6,4 @@
 
 # Development/test dependencies
 pytest>=7.0
+jsonschema>=4.0  # optional: enables schema validation tests

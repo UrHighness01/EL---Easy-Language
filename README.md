@@ -5,8 +5,6 @@
 <p><b>Modern, Python‑inspired language with a practical toolchain (interpreter, REPL, linter with auto‑fixes, formatter, optimizer) and a roadmap toward Python‑level sophistication.</b></p>
 
 <p>
-  <a href="https://github.com/UrHighness01/EL---Easy-Language/actions/workflows/ci.yml">
-  </a>
   <img alt="Python" src="https://img.shields.io/badge/Python-3.9%2B-blue?style=flat-square" />
   <img alt="License" src="https://img.shields.io/badge/License-MIT-green?style=flat-square" />
   <img alt="OS" src="https://img.shields.io/badge/OS-Windows%20%7C%20Linux-blueviolet?style=flat-square" />
@@ -35,7 +33,7 @@
 
 EL combines a compact, readable syntax with practical tooling to help you write clear, correct code. It supports functions, classes (single inheritance, implicit self, super()), exceptions, with‑statements, comprehensions, and pattern matching.
 
-> Project state: EL has grown beyond a teaching toy. It’s a maturing language with real tooling, CI, and ~465 tests. While not yet at Python’s breadth or performance, its goal is to approach Python‑level ergonomics with a simpler surface and conservative semantics. APIs may evolve before 1.0.
+> Project state: EL has grown beyond a teaching toy. It’s a maturing language with real tooling and ~495 tests. While not yet at Python’s breadth or performance, its goal is to approach Python‑level ergonomics with a simpler surface and conservative semantics. APIs may evolve before 1.0.
 
 ## ✨ Features at a glance
 
@@ -141,6 +139,7 @@ el run --opt path\to\program.el
 - Language specification: docs/language.md
 - Linter rule reference: docs/rules.md
  - Tracing the VM and tools (grep/cat/tail, rotation, gzip, time filters): docs/trace.md
+ - Trace predicate cookbook: docs/trace_predicates.md
  - RFCs: docs/rfcs/
 
 ## 🗺️ Roadmap (high‑level)
@@ -158,6 +157,9 @@ Milestone 2 — Ecosystem and tooling depth
 - [ ] Language Server Protocol (LSP) for editor features (hover, go‑to, diagnostics)
 - [ ] Type story (optional annotations + static checks) and hints in tooling
 - [~] Packaging: build/publish workflow, module bundling, dependency metadata (packaging via pyproject + console scripts; bundling TBD)
+ - [x] Trace tooling suite: `el-trace-grep`/`el-trace-cat`/`el-trace-tail`/`el-trace-stats` with rotation, gzip, time filters, pretty stats, tagging, and `el.toml` defaults
+ - [x] VM JSON tracing: `--trace-json-lite` mode to reduce trace size by omitting heavy fields in verbose traces
+  - [x] Trace analytics and schemas: grep/stats percent and sum-percent, sort-by for aggregated outputs, provenance metadata (generated_by), wrapper with totals via `--stats-tag` or `--wrap`, and published JSON Schemas for grep/stats/tail/VM outputs
 
 Milestone 3 — Language and interop
 - [ ] Async I/O model and/or threads; timers and basic networking APIs
@@ -193,8 +195,8 @@ An initial Intermediate Representation (IR) and stack‑based Virtual Machine (V
 - Minimal builtins available in VM mode: len, print, range
  - Developer tooling: IR disassembler via `--disasm` (add `--disasm-consts` to include constants); simple execution tracing via `--trace`
   - Profiling: minimal opcode frequency profiler via `--profile-vm` (use `--profile-vm-json` for JSON output); export to Speedscope or Chrome trace via `--profile-vm-export`
-  - Tracing extras: sampling with `--trace-every` and `--trace-every-ms`, label hints with `--trace-labels`, source locations with `--trace-src`, JSON traces with `--trace-json`, file output via `--trace-out`, optional gzip with `--trace-gzip`, size-based rotation via `--trace-max-bytes`/`--trace-rotate-keep`, and time-based rotation via `--trace-rotate-interval`
-  - Post-run tooling: `el-trace-grep`, `el-trace-cat`, `el-trace-tail` for filtering, concatenation, and live tailing of JSONL traces (rotation/gzip aware), with time filters `--min-ts-ns` and `--since DUR`
+  - Tracing extras: sampling with `--trace-every` and `--trace-every-ms`, label hints with `--trace-labels`, source locations with `--trace-src`, JSON traces with `--trace-json` (use `--trace-json-lite` to omit heavy fields), file output via `--trace-out`, optional gzip with `--trace-gzip`, size-based rotation via `--trace-max-bytes`/`--trace-rotate-keep`, and time-based rotation via `--trace-rotate-interval`
+  - Post-run tooling: `el-trace-grep`, `el-trace-cat`, `el-trace-tail`, `el-trace-stats` for filtering, concatenation, live tailing, and quick summaries of JSONL traces (rotation/gzip aware), with time filters `--min-ts-ns` and `--since DUR`. Tail supports `--quiet` (stats only) and `--stats-pretty` (TTY-friendly snapshots).
 
 Try it on supported snippets:
 
@@ -290,6 +292,7 @@ every = 0           # print every Nth instruction; omit or 0/None for every inst
 labels = false      # include label hints in trace
 src = false         # include source location (line:col) if available
 json = false        # when true, emit JSONL traces by default
+json_lite = false   # when true, omit heavy fields (stack/locals/upvalues/try_depth) from verbose JSON traces
 out = "trace.jsonl" # write traces to this file by default
 gzip = false         # gzip-compress trace file when writing to a file
 max_bytes = 0        # rotate after N bytes (0/None to disable)

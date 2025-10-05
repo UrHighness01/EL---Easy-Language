@@ -72,3 +72,88 @@ def test_trace_tail_since_duration_batch(tmp_path: Path):
     assert code == 0
     lines = [ln for ln in out.read_text(encoding="utf-8").splitlines() if ln.strip()]
     assert len(lines) == 1 and json.loads(lines[0])["op"] == "B"
+
+
+def test_trace_tail_batch_stats_snapshot(tmp_path: Path):
+    base = tmp_path / "stats_tail.jsonl"
+    base.write_text(
+        '{"ts_ns":1000000000,"op":"A"}\n{"ts_ns":3000000000,"op":"B"}\n',
+        encoding="utf-8",
+    )
+    stats_out = tmp_path / "stats_out.jsonl"
+    out = tmp_path / "stats_tail_out.jsonl"
+    code = tt.main(["--no-follow", "--stats", "--stats-to", str(stats_out), str(base), "--out", str(out)])
+    assert code == 0
+    # Stats file should have one JSON line with totals and time range
+    lines = [ln for ln in stats_out.read_text(encoding="utf-8").splitlines() if ln.strip()]
+    assert len(lines) >= 1
+    snap = json.loads(lines[-1])
+    assert snap.get("total") == 2
+    assert snap.get("min_ts_ns") == 1000000000
+    assert snap.get("max_ts_ns") == 3000000000
+    assert snap.get("duration_ns") == 2000000000
+    # Emission metadata present
+    assert isinstance(snap.get("emitted_ns"), int)
+    assert isinstance(snap.get("emitted_at"), str) and "T" in snap.get("emitted_at")
+
+
+def test_trace_tail_quiet_stats_only(tmp_path: Path):
+    base = tmp_path / "quiet_tail.jsonl"
+    base.write_text(
+        '{"ts_ns":1000000000,"op":"A"}\n{"ts_ns":3000000000,"op":"B"}\n',
+        encoding="utf-8",
+    )
+    stats_out = tmp_path / "quiet_stats.jsonl"
+    out = tmp_path / "quiet_tail_out.jsonl"
+    # --quiet suppresses record streaming; stats go to file
+    code = tt.main(["--no-follow", "--stats", "--stats-to", str(stats_out), "--quiet", str(base), "--out", str(out)])
+    assert code == 0
+    # Output file should be empty or only whitespace
+    contents = out.read_text(encoding="utf-8")
+    assert contents.strip() == ""
+    lines = [ln for ln in stats_out.read_text(encoding="utf-8").splitlines() if ln.strip()]
+    assert len(lines) >= 1
+    snap = json.loads(lines[-1])
+    assert snap.get("total") == 2
+
+
+def test_trace_tail_stats_only_alias(tmp_path: Path):
+    base = tmp_path / "stats_only.jsonl"
+    base.write_text(
+        '{"ts_ns":1000000000,"op":"A"}\n{"ts_ns":3000000000,"op":"B"}\n',
+        encoding="utf-8",
+    )
+    stats_out = tmp_path / "stats_only_out.jsonl"
+    out = tmp_path / "stats_only_tail_out.jsonl"
+    code = tt.main(["--no-follow", "--stats-only", "--stats-to", str(stats_out), str(base), "--out", str(out)])
+    assert code == 0
+    assert out.read_text(encoding="utf-8").strip() == ""
+    lines = [ln for ln in stats_out.read_text(encoding="utf-8").splitlines() if ln.strip()]
+    assert len(lines) >= 1 and json.loads(lines[-1]).get("total") == 2
+
+
+def test_trace_tail_stats_pretty_with_stats_to_writes_json(tmp_path: Path):
+    base = tmp_path / "stats_pretty.jsonl"
+    base.write_text(
+        '{"ts_ns":1000000000,"op":"A"}\n{"ts_ns":3000000000,"op":"B"}\n',
+        encoding="utf-8",
+    )
+    stats_out = tmp_path / "stats_pretty_out.jsonl"
+    out = tmp_path / "stats_pretty_tail_out.jsonl"
+    code = tt.main(["--no-follow", "--stats", "--stats-pretty", "--stats-to", str(stats_out), str(base), "--out", str(out)])
+    assert code == 0
+    lines = [ln for ln in stats_out.read_text(encoding="utf-8").splitlines() if ln.strip()]
+    assert len(lines) >= 1
+    snap = json.loads(lines[-1])
+    assert snap.get("total") == 2
+
+
+def test_trace_tail_stats_tag_and_trace_metadata(tmp_path: Path):
+    base = tmp_path / "meta_tail.jsonl"
+    base.write_text('{"ts_ns":1}\n', encoding="utf-8")
+    stats_out = tmp_path / "meta_stats.jsonl"
+    code = tt.main(["--no-follow", "--stats", "--stats-to", str(stats_out), "--stats-tag", "sessionA", str(base)])
+    assert code == 0
+    snap = json.loads([ln for ln in stats_out.read_text(encoding="utf-8").splitlines() if ln.strip()][-1])
+    assert snap.get("tag") == "sessionA"
+    assert snap.get("trace") == base.name

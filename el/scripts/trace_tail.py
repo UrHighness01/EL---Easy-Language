@@ -4,13 +4,16 @@ from __future__ import annotations
 Tail EL VM JSONL traces, optionally following across rotations.
 
 Usage:
-  python -m el.scripts.trace_tail [--no-follow] [--from-start] [--with-rotated] \
+    python -m el.scripts.trace_tail [--no-follow] [--from-start] [--with-rotated] \
     [--predicate EXPR] [--fields f1,f2,...] [--pretty] [--drop-non-json] \
-    [--poll-ms 200] [--max-records N] [--min-ts-ns N] TRACE.jsonl[.gz] [--out out.jsonl]
+        [--poll-ms 200] [--max-records N] [--min-ts-ns N] [--stats] [--stats-interval-ms 1000] [--stats-to PATH] [--stats-pretty] [--quiet] \
+        TRACE.jsonl[.gz] [--out out.jsonl]
 
 Notes:
   - Following gzip-compressed files is supported but may be less efficient.
   - For tests or batch use, --no-follow reads current content and exits.
+        - When --stats is enabled, a summary is emitted at exit (batch) or periodically (follow). Use --stats-to to write JSON snapshots to a file. Use --stats-pretty for human-readable stderr snapshots.
+        - Use --quiet to suppress streaming of trace records when you only want stats.
 """
 
 from pathlib import Path
@@ -19,9 +22,95 @@ import time
 import json
 import gzip
 import os
-from typing import Optional
+from typing import Optional, Tuple, Dict
+from datetime import datetime, timezone
+from el.cli import VERSION as _CLI_VERSION  # provenance version
+try:
+    import tomllib  # Python 3.11+
+except Exception:
+    tomllib = None  # type: ignore
 
 from el.trace_predicate import compile_trace_predicate
+from el.scripts.timeutil import parse_duration_to_ns
+
+
+# Module-level stats state for tail snapshots
+_stats: Optional[Dict[str, int]] = None
+_stats_meta: Optional[Dict[str, str]] = None
+
+def _make_snapshot() -> Optional[Dict[str, object]]:
+    global _stats
+    if _stats is None:
+        return None
+    total = _stats.get('total', 0)
+    snap: Dict[str, object] = {'total': total}
+    mn: Optional[int] = _stats.get('min_ts_ns', None)
+    mx: Optional[int] = _stats.get('max_ts_ns', None)
+    if mn is not None:
+        snap['min_ts_ns'] = mn
+    if mx is not None:
+        snap['max_ts_ns'] = mx
+    if mn is not None and mx is not None and mx >= mn:
+        dur: int = mx - mn
+        snap['duration_ns'] = dur
+        if dur > 0:
+            snap['rate_per_sec'] = total * 1e9 / dur
+    return snap
+
+def _emit_stats_snapshot(sink) -> None:
+    snap = _make_snapshot()
+    if snap is None:
+        return
+    # Add emission metadata
+    try:
+        snap['emitted_ns'] = time.monotonic_ns()
+        snap['emitted_at'] = datetime.now(timezone.utc).isoformat()
+    except Exception:
+        pass
+    # Provenance metadata
+    try:
+        snap['generated_by'] = {
+            'tool': 'trace_tail',
+            'version': _CLI_VERSION or 'unknown',
+        }
+    except Exception:
+        pass
+    # Add static metadata like tag/trace
+    global _stats_meta
+    try:
+        if _stats_meta:
+            snap.update(_stats_meta)
+    except Exception:
+        pass
+    try:
+        sink.write(json.dumps(snap, ensure_ascii=False) + '\n')
+        sink.flush()
+    except Exception:
+        pass
+
+def _emit_stats_pretty(sink) -> None:
+    """Emit a human-friendly single-line stats summary."""
+    snap = _make_snapshot()
+    if not snap:
+        return
+    total = snap.get('total', 0)
+    dur_ns = snap.get('duration_ns')
+    rate = snap.get('rate_per_sec')
+    mn = snap.get('min_ts_ns')
+    mx = snap.get('max_ts_ns')
+    parts = [f"total={total}"]
+    if isinstance(dur_ns, int):
+        parts.append(f"duration={dur_ns/1e9:.3f}s")
+    if isinstance(rate, (int, float)):
+        parts.append(f"rate={rate:.1f}/s")
+    if isinstance(mn, int) and isinstance(mx, int):
+        parts.append(f"ts=[{mn},{mx}]")
+    line = "[trace_tail stats] " + " ".join(parts) + "\n"
+    try:
+        sink.write(line)
+        sink.flush()
+    except Exception:
+        pass
 
 
 def _open_auto(path: Path):
@@ -38,19 +127,7 @@ def _open_auto(path: Path):
 
 
 def _parse_since(s: str) -> int | None:
-    try:
-        s = s.strip().lower()
-        if not s:
-            return None
-        units = {'s': 1, 'm': 60, 'h': 3600, 'd': 86400}
-        for u, mul in units.items():
-            if s.endswith(u):
-                val = float(s[:-1])
-                return int(val * mul * 1_000_000_000)
-        val = float(s)
-        return int(val * 1_000_000_000)
-    except Exception:
-        return None
+    return parse_duration_to_ns(s)
 
 
 def _compute_max_ts_in_file(path: Path) -> int | None:
@@ -78,8 +155,10 @@ def _compute_max_ts_in_file(path: Path) -> int | None:
     return max_ts
 
 
-def _read_once(path: Path, pred, fields, pretty: bool, drop_non_json: bool, out, min_ts_ns: int | None = None) -> int:
-    """Read a file fully once, applying predicate and projection; return number of output records written."""
+def _read_once(path: Path, pred, fields, pretty: bool, drop_non_json: bool, out, min_ts_ns: int | None = None, quiet: bool = False) -> int:
+    """Read a file fully once, applying predicate and projection; return number of output records written.
+    When stats are enabled via outer closure, update _stats dict.
+    """
     count = 0
     try:
         with _open_auto(path) as f:
@@ -94,9 +173,11 @@ def _read_once(path: Path, pred, fields, pretty: bool, drop_non_json: bool, out,
                 except Exception:
                     if drop_non_json:
                         continue
-                    if fields is None and not pretty and pred is None:
+                    if not quiet and fields is None and not pretty and pred is None:
                         out.write(line)
                         count += 1
+                        if _stats is not None:
+                            _stats['total'] = int(_stats.get('total', 0)) + 1
                     continue
                 if min_ts_ns is not None:
                     t = obj.get('ts_ns', None)
@@ -104,11 +185,22 @@ def _read_once(path: Path, pred, fields, pretty: bool, drop_non_json: bool, out,
                         continue
                 if pred is not None and not pred(obj):
                     continue
-                if fields is not None:
+                # Stats: track before projection
+                if _stats is not None:
+                    _stats['total'] = int(_stats.get('total', 0)) + 1
+                    t = obj.get('ts_ns', None)
+                    if isinstance(t, int):
+                        mn = _stats.get('min_ts_ns')
+                        mx = _stats.get('max_ts_ns')
+                        if mn is None or t < int(mn):
+                            _stats['min_ts_ns'] = t
+                        if mx is None or t > int(mx):
+                            _stats['max_ts_ns'] = t
+                if not quiet and fields is not None:
                     obj = {k: obj.get(k) for k in fields}
-                if pretty:
+                if not quiet and pretty:
                     out.write(json.dumps(obj, ensure_ascii=False, indent=2) + '\n')
-                else:
+                elif not quiet:
                     out.write(json.dumps(obj, ensure_ascii=False) + '\n')
                 count += 1
     except FileNotFoundError:
@@ -116,11 +208,13 @@ def _read_once(path: Path, pred, fields, pretty: bool, drop_non_json: bool, out,
     return count
 
 
-def _tail_follow(path: Path, pred, fields, pretty: bool, drop_non_json: bool, out, poll_ms: int, from_start: bool, max_records: Optional[int], min_ts_ns: int | None) -> int:
+def _tail_follow(path: Path, pred, fields, pretty: bool, drop_non_json: bool, out, poll_ms: int, from_start: bool, max_records: Optional[int], min_ts_ns: int | None, stats: bool, stats_interval_ms: int, stats_json_sink, quiet: bool, emit_pretty_to_stderr: bool, emit_json_to_stderr: bool) -> int:
     """Follow a file, printing records as they arrive. Returns total records printed (subject to max_records)."""
     records = 0
     pos = 0
     last_stat = None
+    last_stats_emit_ns = time.monotonic_ns()
+    interval_ns = max(1, stats_interval_ms) * 1_000_000
     while True:
         try:
             # Open each loop iteration to handle replacement-on-rotate on Windows
@@ -141,7 +235,7 @@ def _tail_follow(path: Path, pred, fields, pretty: bool, drop_non_json: bool, ou
                 if is_gz:
                     # Fall back to full re-read, counting decompressed bytes only for progression.
                     # This is less efficient but functional for moderate files.
-                    wrote = _read_once(path, pred, fields, pretty, drop_non_json, out, min_ts_ns)
+                    wrote = _read_once(path, pred, fields, pretty, drop_non_json, out, min_ts_ns, quiet)
                     records += wrote
                     last_stat = stat
                 else:
@@ -159,9 +253,11 @@ def _tail_follow(path: Path, pred, fields, pretty: bool, drop_non_json: bool, ou
                                 if drop_non_json:
                                     pos = tf.tell()
                                     continue
-                                if fields is None and not pretty and pred is None:
+                                if not quiet and fields is None and not pretty and pred is None:
                                     out.write(line)
                                     records += 1
+                                    if _stats is not None:
+                                        _stats['total'] = int(_stats.get('total', 0)) + 1
                                 pos = tf.tell()
                                 if max_records is not None and records >= max_records:
                                     return records
@@ -174,11 +270,21 @@ def _tail_follow(path: Path, pred, fields, pretty: bool, drop_non_json: bool, ou
                             if pred is not None and not pred(obj):
                                 pos = tf.tell()
                                 continue
-                            if fields is not None:
+                            if _stats is not None:
+                                _stats['total'] = int(_stats.get('total', 0)) + 1
+                                t = obj.get('ts_ns', None)
+                                if isinstance(t, int):
+                                    mn = _stats.get('min_ts_ns')
+                                    mx = _stats.get('max_ts_ns')
+                                    if mn is None or t < int(mn):
+                                        _stats['min_ts_ns'] = t
+                                    if mx is None or t > int(mx):
+                                        _stats['max_ts_ns'] = t
+                            if not quiet and fields is not None:
                                 obj = {k: obj.get(k) for k in fields}
-                            if pretty:
+                            if not quiet and pretty:
                                 out.write(json.dumps(obj, ensure_ascii=False, indent=2) + '\n')
-                            else:
+                            elif not quiet:
                                 out.write(json.dumps(obj, ensure_ascii=False) + '\n')
                             records += 1
                             pos = tf.tell()
@@ -188,6 +294,17 @@ def _tail_follow(path: Path, pred, fields, pretty: bool, drop_non_json: bool, ou
         except FileNotFoundError:
             # Wait for file to appear
             pass
+        # Periodic stats
+        if stats:
+            now = time.monotonic_ns()
+            if now - last_stats_emit_ns >= interval_ns:
+                if emit_pretty_to_stderr:
+                    _emit_stats_pretty(sys.stderr)
+                if stats_json_sink is not None:
+                    _emit_stats_snapshot(stats_json_sink)
+                elif emit_json_to_stderr and not emit_pretty_to_stderr:
+                    _emit_stats_snapshot(sys.stderr)
+                last_stats_emit_ns = now
         # Exit conditions
         if max_records is not None and records >= max_records:
             return records
@@ -213,6 +330,13 @@ def main(argv: list[str] | None = None) -> int:
     i = 0
     min_ts_ns: Optional[int] = None
     since_expr: Optional[str] = None
+    stats = False
+    stats_interval_ms = 1000
+    stats_to: Optional[Path] = None
+    stats_pretty = False
+    no_stats_pretty = False
+    quiet = False
+    stats_tag: Optional[str] = None
     while i < len(args):
         a = args[i]
         if a == '--no-follow':
@@ -296,6 +420,52 @@ def main(argv: list[str] | None = None) -> int:
             since_expr = args[i + 1]
             i += 2
             continue
+        if a == '--stats':
+            stats = True
+            i += 1
+            continue
+        if a == '--stats-interval-ms':
+            if i + 1 >= len(args):
+                print('Missing value for --stats-interval-ms', file=sys.stderr)
+                return 2
+            try:
+                stats_interval_ms = int(args[i + 1])
+            except ValueError:
+                print('Invalid --stats-interval-ms value', file=sys.stderr)
+                return 2
+            i += 2
+            continue
+        if a == '--stats-to':
+            if i + 1 >= len(args):
+                print('Missing value for --stats-to', file=sys.stderr)
+                return 2
+            stats_to = Path(args[i + 1])
+            i += 2
+            continue
+        if a == '--stats-pretty':
+            stats_pretty = True
+            i += 1
+            continue
+        if a == '--quiet':
+            quiet = True
+            i += 1
+            continue
+        if a == '--stats-only':
+            stats = True
+            quiet = True
+            i += 1
+            continue
+        if a == '--no-stats-pretty':
+            no_stats_pretty = True
+            i += 1
+            continue
+        if a == '--stats-tag':
+            if i + 1 >= len(args):
+                print('Missing value for --stats-tag', file=sys.stderr)
+                return 2
+            stats_tag = args[i + 1]
+            i += 2
+            continue
         if a.startswith('--'):
             print(f'Unknown option: {a}', file=sys.stderr)
             return 2
@@ -310,6 +480,49 @@ def main(argv: list[str] | None = None) -> int:
         return 2
 
     pred = compile_trace_predicate(pred_expr) if pred_expr else None
+    # Optional config: read el.toml for defaults (tag, pretty behavior)
+    cfg = {}
+    try:
+        cfg_path = Path('el.toml')
+        if tomllib is not None and cfg_path.exists():
+            with cfg_path.open('rb') as f:
+                cfg = tomllib.load(f)
+    except Exception:
+        cfg = {}
+    # Apply defaults only if not provided on CLI
+    try:
+        if stats_tag is None:
+            t = None
+            try:
+                t = cfg.get('trace', {}).get('tag')
+            except Exception:
+                t = None
+            if not t:
+                try:
+                    t = cfg.get('trace_tools', {}).get('tag')
+                except Exception:
+                    t = None
+            if isinstance(t, str) and t:
+                stats_tag = t
+        # Pretty defaults: explicit flags still win
+        if not stats_pretty and not no_stats_pretty:
+            sp = None
+            try:
+                sp = cfg.get('trace_tools', {}).get('stats_pretty')
+            except Exception:
+                sp = None
+            if isinstance(sp, bool) and sp:
+                stats_pretty = True
+        # Disable auto-pretty via config
+        ap = None
+        try:
+            ap = cfg.get('trace_tools', {}).get('auto_pretty')
+        except Exception:
+            ap = None
+        if isinstance(ap, bool) and ap is False:
+            no_stats_pretty = True
+    except Exception:
+        pass
     # If --since is provided and --min-ts-ns not set, compute cutoff
     if since_expr is not None and min_ts_ns is None:
         dur_ns = _parse_since(since_expr)
@@ -339,10 +552,43 @@ def main(argv: list[str] | None = None) -> int:
             if max_ts_overall is not None:
                 min_ts_ns = max(0, max_ts_overall - dur_ns)
     out = sys.stdout if out_path is None else out_path.open('w', encoding='utf-8')
+    # Stats state and sink
+    global _stats, _stats_meta
+    _stats = {} if stats or stats_to is not None else None
+    _stats_meta = None
+    stats_json_sink = None
+    emit_pretty_to_stderr = False
+    emit_json_to_stderr = False
+    # Open stats sinks and decide rendering targets
+    if _stats is not None:
+        # Build static metadata snapshot
+        meta: Dict[str, str] = {}
+        try:
+            if files:
+                meta['trace'] = files[0].name
+        except Exception:
+            pass
+        if stats_tag:
+            meta['tag'] = stats_tag
+        _stats_meta = meta if meta else None
+        if stats_to is not None:
+            stats_json_sink = stats_to.open('a', encoding='utf-8')
+        if stats:
+            # Decide stderr rendering
+            is_tty = False
+            try:
+                is_tty = bool(getattr(sys.stderr, 'isatty', lambda: False)())
+            except Exception:
+                is_tty = False
+            if stats_pretty:
+                emit_pretty_to_stderr = True
+            elif not no_stats_pretty and stats_to is None and is_tty:
+                emit_pretty_to_stderr = True
+            emit_json_to_stderr = (stats_to is None and not emit_pretty_to_stderr)
     wrote = 0
     try:
         if follow:
-            wrote = _tail_follow(files[0], pred, fields, pretty, drop_non_json, out, poll_ms, from_start, max_records, min_ts_ns)
+            wrote = _tail_follow(files[0], pred, fields, pretty, drop_non_json, out, poll_ms, from_start, max_records, min_ts_ns, bool(_stats), stats_interval_ms, stats_json_sink, quiet, emit_pretty_to_stderr, emit_json_to_stderr)
         else:
             # Batch mode: optional include rotated suffixes
             if with_rotated:
@@ -351,14 +597,27 @@ def main(argv: list[str] | None = None) -> int:
                     p = files[0] if idx == 0 else Path(str(files[0]) + f'.{idx}')
                     if not p.exists():
                         break
-                    wrote += _read_once(p, pred, fields, pretty, drop_non_json, out, min_ts_ns)
+                    wrote += _read_once(p, pred, fields, pretty, drop_non_json, out, min_ts_ns, quiet)
                     idx += 1
             else:
-                wrote = _read_once(files[0], pred, fields, pretty, drop_non_json, out, min_ts_ns)
+                wrote = _read_once(files[0], pred, fields, pretty, drop_non_json, out, min_ts_ns, quiet)
+            # Emit one snapshot at end for batch mode
+            if _stats is not None and (emit_pretty_to_stderr or stats_json_sink is not None or emit_json_to_stderr):
+                if emit_pretty_to_stderr:
+                    _emit_stats_pretty(sys.stderr)
+                if stats_json_sink is not None:
+                    _emit_stats_snapshot(stats_json_sink)
+                elif emit_json_to_stderr and not emit_pretty_to_stderr:
+                    _emit_stats_snapshot(sys.stderr)
     finally:
         if out is not sys.stdout:
             try:
                 out.close()
+            except Exception:
+                pass
+        if _stats is not None and stats_json_sink not in (None, sys.stderr):
+            try:
+                stats_json_sink.close()
             except Exception:
                 pass
     return 0

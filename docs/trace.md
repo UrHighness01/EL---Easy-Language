@@ -15,6 +15,7 @@ The VM provides lightweight execution tracing to help debug programs and the opt
  - `--trace-labels`: Include a label hint when the current instruction pointer is a jump/handler target.
  - `--trace-src`: Include source location information (if available) for each instruction.
  - `--trace-json`: Emit one JSON object per instruction (JSONL). Fields vary by verbosity.
+	- `--trace-json-lite`: With `--trace-json`, omit heavy fields (stack/locals/upvalues) even in verbose mode to reduce output size.
 	- `--trace-json-filter`: Filter JSON trace records by fields using a tiny predicate language, e.g. `stack_size>=5 and op==ADD` or `fn~/^Foo/`.
 	 Helpers: `has(field)`, `contains(field, "sub")`, `startswith(field, "pre")`, `endswith(field, "suf")`, and case-insensitive variants `icontains`, `istartswith`, `iendswith`.
 	 Numeric helpers: `int(field)`, `float(field)` casts for comparisons and range checks; `between(field, lo, hi)` for inclusive ranges; `len(field)`/`length(field)` for string/collection lengths.
@@ -88,6 +89,7 @@ every_ms = 0
 labels = false
 src = false
 json = false   # enable JSONL output by default
+json_lite = false  # when true, omit heavy fields in JSON traces
 out = "trace.jsonl"  # write traces to this file by default
 gzip = false         # gzip-compress trace file
 max_bytes = 10485760 # rotate after ~10MB. Omit to disable rotation
@@ -97,7 +99,13 @@ rotate_interval = "hour"
 json_filter = "stack_size>=5 op==ADD"  # optional JSON field filter (when using --trace-json)
 ```
 
-See `docs/trace_json.md` for a brief schema of JSON trace records.
+See `docs/trace_json.md` for a brief schema of JSON trace records. For predicate examples, check `docs/trace_predicates.md`.
+
+Schemas for tool outputs:
+
+- Stats summary: `docs/schemas/trace-stats.schema.json`
+- Tail stats snapshot: `docs/schemas/trace-tail-snapshot.schema.json`
+- Grep aggregated output: `docs/schemas/trace-grep-aggregated.schema.json`
 
 Helper: concatenate rotated/gzipped traces
 
@@ -111,10 +119,29 @@ Helper: filter traces post-run
 	 Options:
 	 - `--fields ip,op,fn,ts_ns` to project only specific fields
 	 - `--pretty` to pretty-print JSON
-	 - `--count-by FIELD` to aggregate counts by a field
-	 - `--top N` and `--sort asc|desc` to control aggregation output
+			- `--count-by FIELD` to aggregate counts by a field
+		- `--count-by f1,f2` to aggregate by multiple fields; each result has `{"value": [f1, f2, ...], "count": N}`
+					- `--sum FIELD` to also compute sums of a numeric field (works alone or with `--count-by`); add `--sum-percent` to include percentage of each group's sum
+		 - `--top N` and `--sort asc|desc` to control aggregation output
+		 - `--sort-by count|sum` to choose primary metric for ordering when using `--count-by` (defaults to sum when `--sum` is used, else count)
+		 - `--percent` to include a percentage per group when using `--count-by`
+	- `--stats-tag TAG` to wrap aggregated outputs with metadata (`tag`, and `trace` when a single file is provided). Defaults can come from `el.toml` `[trace_tools].tag`.
+	- `--wrap` to force the metadata wrapper even without `--stats-tag` (includes `trace` when a single file is provided). When wrapped, aggregated outputs also include `generated_by` (tool/version) and totals: `total_count` and, when using `--sum`, `total_sum`.
 	 - `--min-ts-ns N` to keep records with `ts_ns >= N`
 	 - `--since DUR` to keep records from the last duration relative to the maximum `ts_ns` across inputs (e.g., `10s`, `5m`, `2h`, `1d`)
+
+	 When `--sum` is used with `--count-by`, sorting prefers the sum by default for result ordering; otherwise it sorts by the count as before. Non-numeric values are treated as 0 for summing.
+
+	 Stdin: You can pass `-` to read from stdin pipelines. Constraints: `--with-rotated` and `--since` are not supported with stdin; use `--min-ts-ns` instead for time filtering.
+
+	Helper: summarize traces
+
+	- Use `python -m el.scripts.trace_stats TRACE.jsonl[.gz] [--with-rotated]` to get a quick JSON summary with:
+		- `total` records, `min_ts_ns`, `max_ts_ns`, `duration_ns`, and `rate_per_sec`
+		- Optional counts via `--count-by FIELD` or `--count-by f1,f2` with `--top N` and `--sort asc|desc`; add `--percent` to include a percentage per group; add `--sum FIELD` to include sums per group; add `--sum-percent` to include each group's share of the total sum; use `--sort-by count|sum` to choose ordering metric
+		- Filters: `--predicate`, `--min-ts-ns N`, `--since DUR` (like grep; stdin supports `--min-ts-ns` only)
+		- Metadata: `--stats-tag TAG` to include a custom `tag` (can default from `[trace_tools].tag`); summary also includes `trace` when a single file is provided; provenance `generated_by` with tool name and version is added
+	- Output is a single JSON object; write to a file with `--out OUT.json`.
 
 	Helper: tail traces live
 
@@ -127,6 +154,53 @@ Helper: filter traces post-run
 	- `--max-records N` to limit emitted records (useful in scripts/tests)
 	- `--min-ts-ns N` to keep only records with `ts_ns >= N`
 	- `--since DUR` to keep records from the last duration relative to the maximum `ts_ns` currently present in the file (e.g., `30s`, `5m`)
+	- `--stats` to emit stats snapshots: in batch mode a single snapshot at exit; in follow mode periodic snapshots every `--stats-interval-ms` (default 1000ms). Use `--stats-to PATH` to write JSON lines to a file; otherwise snapshots are written to stderr.
+	- `--stats-pretty` to emit a human-readable one-line snapshot to stderr when not using `--stats-to`.
+	- `--no-stats-pretty` to disable auto-pretty on TTYs (falls back to JSON on stderr when not using `--stats-to`).
+	- `--stats-tag TAG` to annotate snapshots with a custom tag. Snapshots also include the trace filename in `trace`.
+
+	Config defaults (optional) in `el.toml` under `[trace_tools]`:
+
+	```toml
+	[trace_tools]
+	# default session tag for tools (tail/grep/stats) when not set via CLI
+	tag = "dev"
+	# force pretty snapshots by default (stderr only)
+	stats_pretty = true
+	# disable auto-pretty behavior on TTYs
+	auto_pretty = false
+	```
+	- `--quiet` to suppress streaming of trace records (useful when you only want stats). Shorthand: `--stats-only` equals `--stats --quiet`.
+
+	Examples:
+
+	- Batch read last 5s with stats only to file:
+
+	  `el-trace-tail --no-follow --since 5s --stats --stats-to stats.jsonl --quiet trace.jsonl`
+
+	- Follow with periodic human-readable stats every 2s:
+
+	  `el-trace-tail --stats --stats-interval-ms 2000 --stats-pretty trace.jsonl`
+
+## Recipes
+
+- Top N ops by count with percentages:
+
+	`python -m el.scripts.trace_grep --count-by op --top 10 --percent trace.jsonl --out top_ops.jsonl`
+
+- Sum time per function and show share of total time:
+
+	`python -m el.scripts.trace_grep --count-by fn --sum dur_ns --sum-percent --sort-by sum trace.jsonl --out fn_time.jsonl`
+
+- Quick summary with grouped counts and sums (sorted by sum):
+
+	`python -m el.scripts.trace_stats trace.jsonl --count-by op --sum dur_ns --sort-by sum --out stats.json`
+
+- Tail last 5s of activity and emit stats snapshots as JSON:
+
+	`python -m el.scripts.trace_tail --no-follow --since 5s --stats --stats-to stats.jsonl trace.jsonl`
+
+Snapshot fields include: `total`, `min_ts_ns`, `max_ts_ns`, `duration_ns`, `rate_per_sec`, emission metadata `emitted_ns` (monotonic) and `emitted_at` (UTC ISO), provenance `generated_by` (tool and version), and optional static metadata like `trace` (filename) and `tag` (from `--stats-tag`).
 
 	Tip: if installed via package, console scripts may be available: `el-trace-grep`, `el-trace-cat`, `el-trace-tail`.
 

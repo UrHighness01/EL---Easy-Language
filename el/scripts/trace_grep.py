@@ -14,8 +14,12 @@ Options:
   --drop-non-json      Skip non-JSON lines silently (default: false)
   --out PATH           Write to PATH instead of stdout
     --count-by FIELD     Aggregate counts by a field instead of streaming records
+        --sum FIELD          Sum numeric FIELD (optionally grouped by --count-by)
     --top N              When used with --count-by, output only top N entries
     --sort asc|desc      Sort order for --count-by (default: desc)
+    --sort-by WHAT       When aggregating, choose primary metric: 'count' or 'sum' (default behavior prefers sum when --sum is used)
+        --percent            When used with --count-by, include percentage of each group's count relative to total matched records
+    --sum-percent        When used with --count-by and --sum, include percentage of each group's sum relative to total sum
         --min-ts-ns N        Keep only records with ts_ns >= N (skips records without ts_ns)
         --since DUR          Keep only records from the last duration relative to max ts_ns across inputs.
                                                  DUR examples: 10s, 5m, 2h, 1d (case-insensitive). Uses ts_ns field.
@@ -25,10 +29,16 @@ from pathlib import Path
 import sys
 import json
 import gzip
-from typing import Iterable, Iterator
+from typing import Iterable, Iterator, Tuple, Dict, List
 from collections import Counter
+from el.cli import VERSION as _CLI_VERSION  # provenance version
+try:
+    import tomllib  # Python 3.11+
+except Exception:
+    tomllib = None  # type: ignore
 
 from el.trace_predicate import compile_trace_predicate
+from el.scripts.timeutil import parse_duration_to_ns
 
 
 def _open_auto(path: Path):
@@ -58,21 +68,7 @@ def _expand_rotated(files: Iterable[Path], with_rotated: bool) -> Iterator[Path]
                 i += 1
 
 def _parse_since(s: str) -> int | None:
-    try:
-        s = s.strip().lower()
-        if not s:
-            return None
-        units = {'s': 1, 'm': 60, 'h': 3600, 'd': 86400}
-        # If endswith unit
-        for u, mul in units.items():
-            if s.endswith(u):
-                val = float(s[:-1])
-                return int(val * mul * 1_000_000_000)
-        # Fallback: seconds as integer/float
-        val = float(s)
-        return int(val * 1_000_000_000)
-    except Exception:
-        return None
+    return parse_duration_to_ns(s)
 
 def _compute_max_ts(files: Iterable[Path]) -> int | None:
     max_ts: int | None = None
@@ -106,13 +102,20 @@ def main(argv: list[str] | None = None) -> int:
     pretty = False
     drop_non_json = False
     out_path: Path | None = None
-    files: list[Path] = []
+    files: list[str] = []  # allow '-' for stdin
     count_by: str | None = None
+    count_fields: List[str] | None = None
+    sum_field: str | None = None
     top_n: int | None = None
     sort_order: str = 'desc'
+    sort_by: str | None = None  # 'count' | 'sum' | None
     min_ts_ns: int | None = None
     since_expr: str | None = None
     i = 0
+    stats_tag: str | None = None
+    force_wrap: bool = False
+    include_percent: bool = False
+    include_sum_percent: bool = False
     while i < len(args):
         a = args[i]
         if a == '--predicate':
@@ -153,6 +156,20 @@ def main(argv: list[str] | None = None) -> int:
                 print('Missing value for --count-by', file=sys.stderr)
                 return 2
             count_by = args[i + 1]
+            count_fields = [s for s in count_by.split(',') if s]
+            if not count_fields:
+                print('Invalid --count-by value', file=sys.stderr)
+                return 2
+            i += 2
+            continue
+        if a == '--sum':
+            if i + 1 >= len(args):
+                print('Missing value for --sum', file=sys.stderr)
+                return 2
+            sum_field = args[i + 1]
+            if not sum_field:
+                print('Invalid --sum value', file=sys.stderr)
+                return 2
             i += 2
             continue
         if a == '--top':
@@ -176,6 +193,35 @@ def main(argv: list[str] | None = None) -> int:
                 return 2
             i += 2
             continue
+        if a == '--sort-by':
+            if i + 1 >= len(args):
+                print('Missing value for --sort-by', file=sys.stderr)
+                return 2
+            sort_by = args[i + 1].lower()
+            if sort_by not in ('count', 'sum'):
+                print("Invalid --sort-by; use 'count' or 'sum'", file=sys.stderr)
+                return 2
+            i += 2
+            continue
+        if a == '--percent':
+            include_percent = True
+            i += 1
+            continue
+        if a == '--sum-percent':
+            include_sum_percent = True
+            i += 1
+            continue
+        if a == '--stats-tag':
+            if i + 1 >= len(args):
+                print('Missing value for --stats-tag', file=sys.stderr)
+                return 2
+            stats_tag = args[i + 1]
+            i += 2
+            continue
+        if a == '--wrap':
+            force_wrap = True
+            i += 1
+            continue
         if a == '--min-ts-ns':
             if i + 1 >= len(args):
                 print('Missing value for --min-ts-ns', file=sys.stderr)
@@ -197,22 +243,47 @@ def main(argv: list[str] | None = None) -> int:
         if a.startswith('--'):
             print(f'Unknown option: {a}', file=sys.stderr)
             return 2
-        files.append(Path(a))
+        files.append(a)
         i += 1
 
     if not files:
         print('Usage: python -m el.scripts.trace_grep --predicate "..." TRACE.jsonl[.gz] [...]\n  See docs: docs/trace.md', file=sys.stderr)
         return 2
+    # Stdin handling
+    using_stdin = (len(files) == 1 and files[0] == '-')
+    if using_stdin and with_rotated:
+        print('--with-rotated cannot be used with stdin (-)', file=sys.stderr)
+        return 2
+
+    # Config: default stats tag from el.toml when not provided
+    if stats_tag is None:
+        try:
+            cfg_path = Path('el.toml')
+            if tomllib is not None and cfg_path.exists():
+                with cfg_path.open('rb') as f:
+                    cfg = tomllib.load(f)
+                t = None
+                try:
+                    t = cfg.get('trace_tools', {}).get('tag')
+                except Exception:
+                    t = None
+                if isinstance(t, str) and t:
+                    stats_tag = t
+        except Exception:
+            pass
 
     pred = compile_trace_predicate(pred_expr) if pred_expr else None
     # If --since provided, compute cutoff based on max ts across expanded files
     if since_expr is not None and min_ts_ns is None:
+        if using_stdin:
+            print('--since cannot be used with stdin (-); use --min-ts-ns instead', file=sys.stderr)
+            return 2
         dur_ns = _parse_since(since_expr)
         if dur_ns is None:
             print('Invalid --since value; expected like 10s, 5m, 2h, 1d or seconds', file=sys.stderr)
             return 2
         # Expand files once to compute max ts
-        expanded = list(_expand_rotated(files, with_rotated))
+        expanded = list(_expand_rotated([Path(p) for p in files], with_rotated))
         max_ts = _compute_max_ts(expanded)
         if max_ts is not None:
             min_ts_ns = max(0, max_ts - dur_ns)
@@ -220,58 +291,310 @@ def main(argv: list[str] | None = None) -> int:
             # No ts found; nothing to output
             min_ts_ns = None
     out = sys.stdout if out_path is None else out_path.open('w', encoding='utf-8')
-    counter: Counter[str] | None = Counter() if count_by else None
+    # Aggregation structures
+    counter: Counter[str] | None = None
+    counter_multi: Counter[Tuple[str, ...]] | None = None
+    values_map: Dict[Tuple[str, ...], List[object]] = {}
+    # Determine streaming vs aggregation mode
+    streaming_mode = (count_fields is None and sum_field is None)
+    # Sum aggregations
+    sum_total: float | None = (0.0 if (sum_field is not None and not count_fields) else None)
+    sum_by_single: Dict[str, float] | None = ({} if (sum_field is not None and count_fields and len(count_fields) == 1) else None)
+    sum_by_multi: Dict[Tuple[str, ...], float] | None = ({} if (sum_field is not None and count_fields and len(count_fields) > 1) else None)
+    if count_fields:
+        if len(count_fields) == 1:
+            counter = Counter()
+        else:
+            counter_multi = Counter()
     try:
-        for p in _expand_rotated(files, with_rotated):
-            try:
-                with _open_auto(p) as f:
-                    for line in f:
-                        if not line:
-                            continue
-                        s = line.strip()
-                        if not s:
-                            continue
-                        try:
-                            obj = json.loads(s)
-                        except Exception:
-                            if drop_non_json:
-                                continue
-                            # pass through raw line when we don't project or pretty-print
-                            if fields is None and not pretty and pred is None:
-                                out.write(line)
-                            continue
-                        if min_ts_ns is not None:
-                            t = obj.get('ts_ns', None)
-                            if not isinstance(t, int) or t < min_ts_ns:
-                                continue
-                        if pred is not None and not pred(obj):
-                            continue
-                        if counter is not None and count_by:
-                            val = obj.get(count_by)
-                            # Convert non-hashable or complex values to string keys
-                            if isinstance(val, (str, int, float, bool)) or val is None:
-                                key = val
-                            else:
-                                key = json.dumps(val, ensure_ascii=False, sort_keys=True)
-                            counter[str(key)] += 1
+        if using_stdin:
+            f = sys.stdin
+            for line in f:
+                if not line:
+                    continue
+                s = line.strip()
+                if not s:
+                    continue
+                try:
+                    obj = json.loads(s)
+                except Exception:
+                    if drop_non_json:
+                        continue
+                    if streaming_mode and fields is None and not pretty and pred is None:
+                        out.write(line)
+                    continue
+                if min_ts_ns is not None:
+                    t = obj.get('ts_ns', None)
+                    if not isinstance(t, int) or t < min_ts_ns:
+                        continue
+                if pred is not None and not pred(obj):
+                    continue
+                if count_fields:
+                    if len(count_fields) == 1 and counter is not None:
+                        fld = count_fields[0]
+                        val = obj.get(fld)
+                        if isinstance(val, (str, int, float, bool)) or val is None:
+                            key = str(val)
                         else:
-                            if fields is not None:
-                                obj = {k: obj.get(k) for k in fields}
-                            if pretty:
-                                out.write(json.dumps(obj, ensure_ascii=False, indent=2) + '\n')
+                            key = json.dumps(val, ensure_ascii=False, sort_keys=True)
+                        counter[key] += 1
+                        if sum_field is not None and sum_by_single is not None:
+                            sval = obj.get(sum_field)
+                            try:
+                                fval = float(sval)
+                            except Exception:
+                                fval = 0.0
+                            sum_by_single[key] = sum_by_single.get(key, 0.0) + fval
+                    elif counter_multi is not None:
+                        vals_out: List[object] = []
+                        key_elems: List[str] = []
+                        for fld in count_fields:
+                            v = obj.get(fld)
+                            vals_out.append(v)
+                            key_elems.append(json.dumps(v, ensure_ascii=False, sort_keys=True))
+                        tkey = tuple(key_elems)
+                        counter_multi[tkey] += 1
+                        if sum_field is not None and sum_by_multi is not None:
+                            sval = obj.get(sum_field)
+                            try:
+                                fval = float(sval)
+                            except Exception:
+                                fval = 0.0
+                            sum_by_multi[tkey] = sum_by_multi.get(tkey, 0.0) + fval
+                        if tkey not in values_map:
+                            values_map[tkey] = vals_out
+                else:
+                    # Sum first
+                    if sum_total is not None and sum_field is not None:
+                        sval = obj.get(sum_field)
+                        try:
+                            sum_total += float(sval)
+                        except Exception:
+                            pass
+                    if streaming_mode:
+                        if fields is not None:
+                            obj = {k: obj.get(k) for k in fields}
+                        if pretty:
+                            out.write(json.dumps(obj, ensure_ascii=False, indent=2) + '\n')
+                        else:
+                            out.write(json.dumps(obj, ensure_ascii=False) + '\n')
+        else:
+            for p in _expand_rotated([Path(p) for p in files], with_rotated):
+                try:
+                    with _open_auto(p) as f:
+                        for line in f:
+                            if not line:
+                                continue
+                            s = line.strip()
+                            if not s:
+                                continue
+                            try:
+                                obj = json.loads(s)
+                            except Exception:
+                                if drop_non_json:
+                                    continue
+                                # pass through raw line when we don't project or pretty-print
+                                if streaming_mode and fields is None and not pretty and pred is None:
+                                    out.write(line)
+                                continue
+                            if min_ts_ns is not None:
+                                t = obj.get('ts_ns', None)
+                                if not isinstance(t, int) or t < min_ts_ns:
+                                    continue
+                            if pred is not None and not pred(obj):
+                                continue
+                            if count_fields:
+                                if len(count_fields) == 1 and counter is not None:
+                                    fld = count_fields[0]
+                                    val = obj.get(fld)
+                                    if isinstance(val, (str, int, float, bool)) or val is None:
+                                        key = str(val)
+                                    else:
+                                        key = json.dumps(val, ensure_ascii=False, sort_keys=True)
+                                    counter[key] += 1
+                                    if sum_field is not None and sum_by_single is not None:
+                                        sval = obj.get(sum_field)
+                                        try:
+                                            fval = float(sval)
+                                        except Exception:
+                                            fval = 0.0
+                                        sum_by_single[key] = sum_by_single.get(key, 0.0) + fval
+                                elif counter_multi is not None:
+                                    vals_out: List[object] = []
+                                    key_elems: List[str] = []
+                                    for fld in count_fields:
+                                        v = obj.get(fld)
+                                        vals_out.append(v)
+                                        key_elems.append(json.dumps(v, ensure_ascii=False, sort_keys=True))
+                                    tkey = tuple(key_elems)
+                                    counter_multi[tkey] += 1
+                                    if sum_field is not None and sum_by_multi is not None:
+                                        sval = obj.get(sum_field)
+                                        try:
+                                            fval = float(sval)
+                                        except Exception:
+                                            fval = 0.0
+                                        sum_by_multi[tkey] = sum_by_multi.get(tkey, 0.0) + fval
+                                    # Store representative output values for this key (first occurrence is fine)
+                                    if tkey not in values_map:
+                                        values_map[tkey] = vals_out
                             else:
-                                out.write(json.dumps(obj, ensure_ascii=False) + '\n')
-            except Exception:
-                # Skip unreadable files
-                continue
+                                # Sum first (before any projection)
+                                if sum_total is not None and sum_field is not None:
+                                    sval = obj.get(sum_field)
+                                    try:
+                                        sum_total += float(sval)
+                                    except Exception:
+                                        pass
+                                # Only stream when not aggregating
+                                if streaming_mode:
+                                    if fields is not None:
+                                        obj = {k: obj.get(k) for k in fields}
+                                    if pretty:
+                                        out.write(json.dumps(obj, ensure_ascii=False, indent=2) + '\n')
+                                    else:
+                                        out.write(json.dumps(obj, ensure_ascii=False) + '\n')
+                except Exception:
+                    # Skip unreadable files
+                    continue
+        # Build optional metadata for aggregated outputs
+        meta: Dict[str, object] | None = ({} if force_wrap else None)
+        if stats_tag is not None:
+            if meta is None:
+                meta = {}
+            meta['tag'] = stats_tag
+            if not using_stdin and len(files) == 1:
+                try:
+                    meta['trace'] = Path(files[0]).name
+                except Exception:
+                    pass
+        elif force_wrap:
+            # Include trace name if single file even without tag
+            if not using_stdin and len(files) == 1:
+                try:
+                    meta['trace'] = Path(files[0]).name  # type: ignore[index]
+                except Exception:
+                    pass
         # If in aggregation mode, emit counts once
         if counter is not None:
             items = list(counter.items())
-            items.sort(key=lambda kv: (kv[1], kv[0]) if sort_order == 'asc' else (-kv[1], kv[0]))
+            # Sorting: honor --sort-by when provided; otherwise, prefer sum when available, else count
+            if sort_by == 'sum' and sum_field is not None and sum_by_single is not None:
+                items.sort(key=lambda kv: (sum_by_single.get(kv[0], 0.0), kv[0]) if sort_order == 'asc' else (-sum_by_single.get(kv[0], 0.0), kv[0]))
+            elif sort_by == 'count':
+                items.sort(key=lambda kv: (kv[1], kv[0]) if sort_order == 'asc' else (-kv[1], kv[0]))
+            elif sum_field is not None and sum_by_single is not None:
+                items.sort(key=lambda kv: (sum_by_single.get(kv[0], 0.0), kv[0]) if sort_order == 'asc' else (-sum_by_single.get(kv[0], 0.0), kv[0]))
+            else:
+                items.sort(key=lambda kv: (kv[1], kv[0]) if sort_order == 'asc' else (-kv[1], kv[0]))
             if top_n is not None and top_n >= 0:
                 items = items[:top_n]
-            result = [{"value": k, "count": v} for k, v in items]
-            out.write(json.dumps(result, ensure_ascii=False) + '\n')
+            total_counts = max(1, sum(v for _, v in counter.items()))
+            total_sum = None
+            if sum_field is not None and sum_by_single is not None:
+                total_sum = sum(sum_by_single.values())
+                if total_sum is None:
+                    total_sum = 0.0
+                if not isinstance(total_sum, (int, float)):
+                    try:
+                        total_sum = float(total_sum)
+                    except Exception:
+                        total_sum = 0.0
+            result = []
+            for k, v in items:
+                row = {"value": k, "count": v}
+                if sum_field is not None and sum_by_single is not None:
+                    row["sum"] = sum_by_single.get(k, 0.0)
+                if include_percent:
+                    row["percent"] = (100.0 * v / total_counts)
+                if include_sum_percent and sum_field is not None and sum_by_single is not None and total_sum:
+                    sv = sum_by_single.get(k, 0.0)
+                    denom = total_sum if total_sum != 0 else 1.0
+                    try:
+                        row["sum_percent"] = 100.0 * float(sv) / float(denom)
+                    except Exception:
+                        row["sum_percent"] = 0.0
+                result.append(row)
+            if meta is not None:
+                # Explicitly annotate to keep value type broad for update()
+                out_obj: Dict[str, object] = {"counts": result}
+                # Provenance and totals
+                out_obj['generated_by'] = { 'tool': 'trace_grep', 'version': _CLI_VERSION or 'unknown' }
+                out_obj['total_count'] = int(sum(v for _, v in counter.items()))
+                if sum_field is not None and sum_by_single is not None:
+                    try:
+                        out_obj['total_sum'] = float(sum(sum_by_single.values()))
+                    except Exception:
+                        out_obj['total_sum'] = 0.0
+                out_obj.update(meta)
+                out.write(json.dumps(out_obj, ensure_ascii=False) + '\n')
+            else:
+                out.write(json.dumps(result, ensure_ascii=False) + '\n')
+        elif counter_multi is not None:
+            items = list(counter_multi.items())
+            # Sorting: honor --sort-by when provided; otherwise, prefer sum when available, else count
+            if sort_by == 'sum' and sum_field is not None and sum_by_multi is not None:
+                items.sort(key=lambda kv: (sum_by_multi.get(kv[0], 0.0), kv[0]) if sort_order == 'asc' else (-sum_by_multi.get(kv[0], 0.0), kv[0]))
+            elif sort_by == 'count':
+                items.sort(key=lambda kv: (kv[1], kv[0]) if sort_order == 'asc' else (-kv[1], kv[0]))
+            elif sum_field is not None and sum_by_multi is not None:
+                items.sort(key=lambda kv: (sum_by_multi.get(kv[0], 0.0), kv[0]) if sort_order == 'asc' else (-sum_by_multi.get(kv[0], 0.0), kv[0]))
+            else:
+                items.sort(key=lambda kv: (kv[1], kv[0]) if sort_order == 'asc' else (-kv[1], kv[0]))
+            if top_n is not None and top_n >= 0:
+                items = items[:top_n]
+            total_counts = max(1, sum(counter_multi.values()))
+            total_sum = None
+            if sum_field is not None and sum_by_multi is not None:
+                total_sum = sum(sum_by_multi.values())
+                if total_sum is None:
+                    total_sum = 0.0
+                if not isinstance(total_sum, (int, float)):
+                    try:
+                        total_sum = float(total_sum)
+                    except Exception:
+                        total_sum = 0.0
+            result = []
+            for k, v in items:
+                row = {"value": values_map.get(k, list(k)), "count": v}
+                if sum_field is not None and sum_by_multi is not None:
+                    row["sum"] = sum_by_multi.get(k, 0.0)
+                if include_percent:
+                    row["percent"] = (100.0 * v / total_counts)
+                if include_sum_percent and sum_field is not None and sum_by_multi is not None and total_sum:
+                    sv = sum_by_multi.get(k, 0.0)
+                    denom = total_sum if total_sum != 0 else 1.0
+                    try:
+                        row["sum_percent"] = 100.0 * float(sv) / float(denom)
+                    except Exception:
+                        row["sum_percent"] = 0.0
+                result.append(row)
+            if meta is not None:
+                # Explicitly annotate to keep value type broad for update()
+                out_obj: Dict[str, object] = {"counts": result}
+                # Provenance and totals
+                out_obj['generated_by'] = { 'tool': 'trace_grep', 'version': _CLI_VERSION or 'unknown' }
+                out_obj['total_count'] = int(sum(counter_multi.values()))
+                if sum_field is not None and sum_by_multi is not None:
+                    try:
+                        out_obj['total_sum'] = float(sum(sum_by_multi.values()))
+                    except Exception:
+                        out_obj['total_sum'] = 0.0
+                out_obj.update(meta)
+                out.write(json.dumps(out_obj, ensure_ascii=False) + '\n')
+            else:
+                out.write(json.dumps(result, ensure_ascii=False) + '\n')
+        elif sum_total is not None and sum_field is not None:
+            # No grouping, emit total sum across all matched records
+            if meta is not None:
+                # Explicitly annotate to keep value type broad for update()
+                out_obj: Dict[str, object] = {"sum": sum_total}
+                # Provenance
+                out_obj['generated_by'] = { 'tool': 'trace_grep', 'version': _CLI_VERSION or 'unknown' }
+                out_obj.update(meta)
+                out.write(json.dumps(out_obj, ensure_ascii=False) + '\n')
+            else:
+                out.write(json.dumps({"sum": sum_total}, ensure_ascii=False) + '\n')
     finally:
         if out is not sys.stdout:
             try:

@@ -34,6 +34,7 @@ el = "el.cli:main"
 el-trace-grep = "el.scripts.trace_grep:main"
 el-trace-cat = "el.scripts.trace_cat:main"
 el-trace-tail = "el.scripts.trace_tail:main"
+el-trace-stats = "el.scripts.trace_stats:main"
 
 [tool.setuptools]
 packages = ["el"]
