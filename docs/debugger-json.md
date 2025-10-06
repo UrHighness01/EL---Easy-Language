@@ -53,11 +53,13 @@ Notes:
 - In JSON mode the interactive prompt is suppressed; if no scripted commands are provided via `--debug-commands`, the debugger auto-continues after emitting the pause event.
 - Program stdout is not mixed with JSON; events are written to stderr.
  - Optional tee: add `--debug-json-out path\to\events.jsonl` to also write the same JSONL events to a file while keeping stderr emission. Useful for archiving or post-processing.
- - Optional path normalization: add `--debug-json-paths posix` to normalize file paths with forward slashes in JSON (stable across OS). Default is native OS paths.
+- Optional path normalization: add `--debug-json-paths posix` to normalize file paths with forward slashes in JSON (stable across OS). Default is native OS paths. You can also set `EL_DEBUG_JSON_PATHS=posix` as a fallback when the flag is not provided.
 - Values in `locals` and `watches[].value` are serialized with Python's `json.dumps`; some complex runtime objects may appear as generic objects.
  - VM specifics: The VM evaluates conditional breakpoint expressions and watch expressions at pause time using the interpreter's evaluator. On breakpoint conditions, if evaluation fails, the pause still occurs and `condition_error` is included alongside `condition`. Watches include either `value` or `error` per expression, similar to the interpreter.
  - Metadata: pause events include `engine` (`interp`|`vm`) and a `schema_version` (integer) to help downstream tools version their parsers.
  - Breakpoint listing: You can request a breakpoint listing via `bl` in `--debug-commands`. In JSON mode, the next pause event will include a `breakpoints` array with objects `{index, file, line, condition}`; in text mode a readable list is printed.
+ - Deletion semantics: if the triggering breakpoint is deleted explicitly via `bd N` before emission, the VM suppresses that pause event. A blanket `bc` (clear all) does not suppress the already-triggered pause.
+ - Non-tty behavior (text mode): when stdin or stderr are not TTYs (e.g., under test runners), the VM text-mode debugger defaults to `continue` without prompting to avoid blocking. Use JSON mode with `--debug-commands` for non-interactive control.
 
 ## Quick examples
 
@@ -100,6 +102,8 @@ Notes:
 	el run --engine vm --debug --debug-json --debug-commands-file .\.dbgcmds.txt examples\prog.el
 	```
 
+  See also the example at `docs/examples/debugger_commands.cmds` used in the general debugger guide.
+
 Example outputs:
 
 - Basic pause (interpreter): `docs/examples/debugger_pause_basic.json`
@@ -120,3 +124,39 @@ Compatibility guidelines
 - Ignore unknown fields (additive evolution).
 - Treat optional fields as absent-by-default.
 - Prefer feature checks over strict field lists (for example, check for `locals_meta` before reading it).
+
+## jq cookbook (quick filters)
+
+Handy jq one-liners for working with pause events written to stderr or a tee file via `--debug-json-out`.
+
+- Show only breakpoint pauses:
+
+```bash
+jq -c 'select(.event=="pause" and .reason=="breakpoint")'
+```
+
+- List files and lines for all pauses:
+
+```bash
+jq -r 'select(.event=="pause") | "\(.file):\(.line) – \(.reason)"'
+```
+
+- Top frame function at each pause (verbose mode):
+
+```bash
+jq -r 'select(.event=="pause" and .frames) | .frames[0].function'
+```
+
+- Extract named locals (VM + --debug-json-verbose --debug-json-names):
+
+```bash
+jq -c 'select(.event=="pause" and .locals and .locals_meta.names==true) | .locals'
+```
+
+- Watches with either value or error:
+
+```bash
+jq -c 'select(.event=="pause" and .watches) | .watches[] | {expr, value, error}'
+```
+
+Tip on Windows PowerShell: prefer `--debug-json-out` to write events to a file, then run `jq` on that file.

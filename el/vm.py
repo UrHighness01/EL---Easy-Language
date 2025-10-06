@@ -32,8 +32,8 @@ class VM:
         trace_every_ms: int | None = None,
         trace_labels: bool = False,
         trace_src: bool = False,
-        trace_json: bool = False,
-        trace_json_lite: bool = False,
+    trace_json: bool = False,
+    trace_json_lite: bool = False,
         trace_out: str | None = None,
         trace_gzip: bool = False,
         trace_max_bytes: int | None = None,
@@ -83,6 +83,8 @@ class VM:
         # When delaying a breakpoint pause until after executing the current instruction,
         # stash event metadata here to emit on the next iteration.
         self._dbg_pending_ev: dict[str, Any] | None = None
+        # Suppress immediate re-trigger of the same line breakpoint until we move to another site
+        self._dbg_suppress_bp_site: tuple[str, int] | None = None
         # Watches: store expressions to include in JSON events (VM does not evaluate yet)
         self._dbg_watches: list[str] = []
         # Info messages to print at next pause (text mode) for scripted commands processed eagerly
@@ -482,36 +484,19 @@ class VM:
         # Maintain a simple queue; support watches and breakpoint mgmt commands
         for t in toks:
             tl = t.lower()
-            # Defer 'b ' to pause-time handling where we know the default file context
+                # Defer 'b ' to pause-time handling where we know the default file context
             if tl.startswith('b '):
                 self._dbg_cmd_queue.append(t)
                 continue
             # Process breakpoint deletion/clear eagerly so state affects first pause;
             # also queue user-facing messages to print at next pause in text mode.
             if tl.startswith('bd '):
-                try:
-                    idx_s = t[3:].strip()
-                    idx = int(idx_s)
-                    if 1 <= idx <= len(self._dbg_bp_list):
-                        bf, bln, _ = self._dbg_bp_list.pop(idx - 1)
-                        m = self._dbg_breaks.get(bf)
-                        if m is not None:
-                            try:
-                                m.pop(bln, None)
-                            except Exception:
-                                pass
-                            if not m:
-                                self._dbg_breaks.pop(bf, None)
-                        self._dbg_info_msgs.append("removed breakpoint")
-                    else:
-                        self._dbg_info_msgs.append("invalid breakpoint index")
-                except Exception:
-                    self._dbg_info_msgs.append("usage: bd N")
+                # Defer to pause-time processing for parity with interpreter
+                self._dbg_cmd_queue.append(t)
                 continue
             if tl == 'bc':
-                self._dbg_bp_list.clear()
-                self._dbg_breaks.clear()
-                self._dbg_info_msgs.append("cleared breakpoints")
+                # Defer to pause-time processing for parity with interpreter
+                self._dbg_cmd_queue.append(tl)
                 continue
             # Watches: add/list/delete/clear — in non-interactive mode, we still queue list so it prints at pause
             if tl.startswith('w '):
@@ -543,7 +528,7 @@ class VM:
                 self._dbg_watches.clear()
                 self._dbg_info_msgs.append("cleared watches")
                 continue
-            elif tl in ('c', 'n', 's'):
+            elif tl in ('c', 'r', 'n', 's'):
                 self._dbg_cmd_queue.append(tl)
             elif tl == 'bl':
                 # enqueue listing request to be handled at next pause
@@ -699,6 +684,14 @@ class VM:
                     hit_bp = False
                     br_cond: str | None = None
                     cond_error: str | None = None
+                    # If we moved off a previously suppressed site, clear suppression so future hits can pause again
+                    try:
+                        if self._dbg_suppress_bp_site is not None:
+                            sf, sl = self._dbg_suppress_bp_site
+                            if (sf != cur_file) or (not isinstance(cur_line, int)) or (sl != int(cur_line)):
+                                self._dbg_suppress_bp_site = None
+                    except Exception:
+                        pass
 
                     # Helper: build a tiny interpreter Env from current VM frame to evaluate EL expressions
                     def _make_eval():
@@ -792,6 +785,16 @@ class VM:
                     if reason is None and isinstance(cur_file, str) and isinstance(cur_line, int):
                         line_map = self._dbg_breaks.get(cur_file)
                         if line_map and (cur_line in line_map):
+                            # If this site is currently suppressed (we just continued from here), skip triggering
+                            try:
+                                if self._dbg_suppress_bp_site is not None and isinstance(cur_file, str) and isinstance(cur_line, int):
+                                    sf, sl = self._dbg_suppress_bp_site
+                                    if sf == cur_file and sl == int(cur_line):
+                                        # Do not treat as a breakpoint on this iteration
+                                        line_map = None
+                            except Exception:
+                                pass
+                        if line_map and (cur_line in line_map):
                             # Tentatively a breakpoint; evaluate condition if present
                             hit_bp = True
                             try:
@@ -821,6 +824,12 @@ class VM:
                             # Breakpoint pauses are delayed until after executing the current
                             # instruction to ensure state (e.g., globals) is visible.
                             if reason == 'breakpoint':
+                                # Suppress re-triggering the same site until we move to a different line/file
+                                try:
+                                    if isinstance(cur_file, str) and isinstance(cur_line, int):
+                                        self._dbg_suppress_bp_site = (cur_file, int(cur_line))
+                                except Exception:
+                                    pass
                                 try:
                                     self._dbg_pending_ev = {
                                         'file': cur_file,
@@ -837,15 +846,149 @@ class VM:
                                 reason = None
                     # Stepping
                     if reason is None and self._dbg_mode == 'step':
-                        reason = 'step'
+                        # Pause when we actually move beyond the starting site (line changes)
+                        # or when depth increases (step into). Avoid immediate re-pause when
+                        # starting or current line is unknown.
+                        try:
+                            st_file = getattr(self, '_dbg_start_file', None)
+                            st_line = getattr(self, '_dbg_start_line', None)
+                            st_depth = getattr(self, '_dbg_start_depth', None)
+                        except Exception:
+                            st_file, st_line, st_depth = None, None, None
+                        # Determine if we have moved positionally (line change) only when both lines are known
+                        pos_moved = False
+                        try:
+                            if (st_file == cur_file) and isinstance(st_line, int) and isinstance(cur_line, int):
+                                pos_moved = (cur_line != st_line)
+                        except Exception:
+                            pos_moved = False
+                        # If we've stepped into a callee (depth increased), pause immediately; otherwise pause on line movement
+                        if isinstance(st_depth, int) and len(frames) > st_depth:
+                            reason = 'step'
+                        elif pos_moved:
+                            reason = 'step'
                     if reason is None and self._dbg_mode == 'next':
-                        # Pause when we are back to this depth or shallower
-                        if len(frames) <= int(self._dbg_next_depth):
+                        # Pause when we are back to starting depth; do not pause inside callees; also avoid same-site immediate re-pause
+                        try:
+                            nd = int(self._dbg_next_depth)
+                        except Exception:
+                            nd = len(frames)
+                        if len(frames) < nd:
                             reason = 'next'
+                        elif len(frames) == nd:
+                            try:
+                                st_file = getattr(self, '_dbg_start_file', None)
+                                st_line = getattr(self, '_dbg_start_line', None)
+                            except Exception:
+                                st_file, st_line = None, None
+                            same_site = False
+                            try:
+                                same_site = (st_file == cur_file) and (isinstance(st_line, int) and st_line == cur_line)
+                            except Exception:
+                                same_site = False
+                            if not same_site:
+                                reason = 'next'
                     if reason is not None:
                         # Emit JSON pause event to stderr when requested
                         if self._dbg_json:
                             try:
+                                # Apply any queued breakpoint mgmt commands BEFORE emitting so bd/bc take effect
+                                # Determine current file for relative specs
+                                cur_file_ctx = None
+                                try:
+                                    if fr.fn is not None:
+                                        cur_file_ctx = getattr(fr.fn.chunk, 'name', None)
+                                except Exception:
+                                    cur_file_ctx = None
+                                if cur_file_ctx is None:
+                                    try:
+                                        cur_file_ctx = getattr(fr.chunk, 'name', None)
+                                    except Exception:
+                                        cur_file_ctx = None
+                                if (not cur_file_ctx) and frames:
+                                    try:
+                                        mod_name = getattr(frames[0].chunk, 'name', None)
+                                    except Exception:
+                                        mod_name = None
+                                    if isinstance(mod_name, str) and mod_name:
+                                        cur_file_ctx = mod_name
+                                if isinstance(cur_file_ctx, str) and cur_file_ctx:
+                                    cur_file_ctx = self._dbg_norm_path(cur_file_ctx) if hasattr(self, '_dbg_norm_path') else cur_file_ctx
+                                deleted_triggering = False
+                                if self._dbg_cmd_queue:
+                                    remaining_pre: list[str] = []
+                                    for _cmd in self._dbg_cmd_queue:
+                                        lowc = str(_cmd).strip().lower()
+                                        if lowc.startswith('b '):
+                                            try:
+                                                spec = str(_cmd)[2:].strip()
+                                                cond_str = None
+                                                if '?' in spec:
+                                                    spec, cond_str = spec.split('?', 1)
+                                                    cond_str = cond_str.strip() or None
+                                                if ':' in spec:
+                                                    fpart, ln = spec.rsplit(':', 1)
+                                                    fpart = fpart.strip()
+                                                    line_val = int(ln.strip())
+                                                    if not fpart:
+                                                        fpart = str(cur_file_ctx or '')
+                                                else:
+                                                    line_val = int(spec.strip())
+                                                    fpart = str(cur_file_ctx or '')
+                                                if fpart:
+                                                    nf = self._dbg_norm_path(fpart)
+                                                    m = self._dbg_breaks.get(nf)
+                                                    if m is None:
+                                                        m = {}
+                                                        self._dbg_breaks[nf] = m
+                                                    m[line_val] = cond_str
+                                                    if (nf, line_val, cond_str) not in self._dbg_bp_list:
+                                                        replaced = False
+                                                        for i, (bf, bln, _c) in enumerate(self._dbg_bp_list):
+                                                            if bf == nf and bln == line_val:
+                                                                self._dbg_bp_list[i] = (nf, line_val, cond_str)
+                                                                replaced = True
+                                                                break
+                                                        if not replaced:
+                                                            self._dbg_bp_list.append((nf, line_val, cond_str))
+                                            except Exception:
+                                                pass
+                                        elif lowc.startswith('bd '):
+                                            try:
+                                                idx_s = str(_cmd)[3:].strip()
+                                                idx = int(idx_s)
+                                                if 1 <= idx <= len(self._dbg_bp_list):
+                                                    bf, bln, _ = self._dbg_bp_list.pop(idx - 1)
+                                                    m = self._dbg_breaks.get(bf)
+                                                    if m is not None:
+                                                        try:
+                                                            m.pop(bln, None)
+                                                        except Exception:
+                                                            pass
+                                                        if not m:
+                                                            self._dbg_breaks.pop(bf, None)
+                                                    # If the deleted breakpoint matches the triggering site, mark for skip
+                                                    try:
+                                                        if isinstance(cur_file, str) and isinstance(cur_line, int):
+                                                            if (self._dbg_norm_path(bf) == cur_file) and (int(bln) == int(cur_line)):
+                                                                deleted_triggering = True
+                                                    except Exception:
+                                                        pass
+                                                else:
+                                                    pass
+                                            except Exception:
+                                                pass
+                                        elif lowc == 'bc':
+                                            try:
+                                                self._dbg_bp_list.clear()
+                                                self._dbg_breaks.clear()
+                                            except Exception:
+                                                pass
+                                        else:
+                                            remaining_pre.append(_cmd)
+                                    self._dbg_cmd_queue = remaining_pre
+                                # If the triggering breakpoint was deleted via 'bd N', skip emitting this pause
+                                skip_emit = bool(deleted_triggering)
                                 # Peek the next queued command to include optional listings
                                 next_cmd = None
                                 try:
@@ -859,7 +1002,8 @@ class VM:
                                     _cur_file_out = self._dbg_norm_path(_cur_file_out)
                                 except Exception:
                                     pass
-                                dbg_rec: dict[str, Any] = {
+                                if not skip_emit:
+                                    dbg_rec: dict[str, Any] = {
                                     'event': 'pause',
                                     'seq': int(self._dbg_event_seq),
                                     'file': _cur_file_out,
@@ -869,7 +1013,7 @@ class VM:
                                     'engine': 'vm',
                                     'schema_version': 1,
                                 }
-                                if self._dbg_json_verbose:
+                                if (not skip_emit) and self._dbg_json_verbose:
                                     # Frames with best-effort file and line
                                     frames_json: list[dict[str, Any]] = []
                                     for f in frames:
@@ -989,12 +1133,12 @@ class VM:
                                     except Exception:
                                         dbg_rec['locals'] = {}
                                 # Include condition string when pausing on a breakpoint
-                                if hit_bp and br_cond is not None:
+                                if (not skip_emit) and hit_bp and br_cond is not None:
                                     dbg_rec['condition'] = br_cond
                                     if cond_error is not None:
                                         dbg_rec['condition_error'] = cond_error
                                 # Include watches and evaluate them against current environment
-                                if getattr(self, '_dbg_watches', None):
+                                if (not skip_emit) and getattr(self, '_dbg_watches', None):
                                     watches_json: list[dict[str, Any]] = []
                                     I2 = None
                                     env2 = None
@@ -1028,7 +1172,7 @@ class VM:
                                         watches_json.append(entry)
                                     dbg_rec['watches'] = watches_json
                                 # Optional: breakpoint listing when 'bl' is the next command
-                                if next_cmd == 'bl':
+                                if (not skip_emit) and next_cmd == 'bl':
                                     try:
                                         bp_json: list[dict[str, Any]] = []
                                         for i, (bf, bln, bcond) in enumerate(self._dbg_bp_list, start=1):
@@ -1045,20 +1189,52 @@ class VM:
                                         dbg_rec['breakpoints'] = bp_json
                                     except Exception:
                                         pass
-                                _line = json.dumps(dbg_rec, ensure_ascii=False)
-                                sys.stderr.write(_line + "\n")
-                                # Optional tee to file if configured
-                                try:
-                                    _out_path = getattr(self, '_dbg_json_out', None)
-                                except Exception:
-                                    _out_path = None
-                                if isinstance(_out_path, str) and _out_path:
+                                if not skip_emit:
                                     try:
-                                        with open(_out_path, 'a', encoding='utf-8') as _fp:
-                                            _fp.write(_line + "\n")
+                                        _line = json.dumps(dbg_rec, ensure_ascii=False)
+                                        sys.stderr.write(_line + "\n")
+                                        # Optional tee to file if configured
+                                        try:
+                                            _out_path = getattr(self, '_dbg_json_out', None)
+                                        except Exception:
+                                            _out_path = None
+                                        if isinstance(_out_path, str) and _out_path:
+                                            try:
+                                                with open(_out_path, 'a', encoding='utf-8') as _fp:
+                                                    _fp.write(_line + "\n")
+                                            except Exception:
+                                                pass
+                                        self._dbg_event_seq += 1
                                     except Exception:
                                         pass
-                                self._dbg_event_seq += 1
+                                # In JSON mode, optionally wait for a line of commands from stdin (TTY-only) before processing queue
+                                try:
+                                    if self._dbg_json and getattr(self, '_dbg_json_wait_stdin', False):
+                                        # Only wait when both stdin and stderr are TTYs to avoid blocking under CI/capture
+                                        _stdin = getattr(sys, 'stdin', None)
+                                        _stderr = getattr(sys, 'stderr', None)
+                                        stdin_tty = False
+                                        stderr_tty = False
+                                        try:
+                                            stdin_tty = bool(_stdin.isatty()) if _stdin is not None else False
+                                        except Exception:
+                                            stdin_tty = False
+                                        try:
+                                            stderr_tty = bool(_stderr.isatty()) if _stderr is not None else False
+                                        except Exception:
+                                            stderr_tty = False
+                                        if (stdin_tty and stderr_tty) and (not self._dbg_cmd_queue):
+                                            try:
+                                                line = input()
+                                            except Exception:
+                                                line = ''
+                                            if isinstance(line, str) and line.strip():
+                                                try:
+                                                    self.debug_feed_commands(line)
+                                                except Exception:
+                                                    pass
+                                except Exception:
+                                    pass
                                 # In JSON mode, process queued 'b ' commands (add breakpoints) so they take effect before resuming
                                 try:
                                     if self._dbg_json and self._dbg_cmd_queue:
@@ -1084,7 +1260,7 @@ class VM:
                                         # Normalize once we have a path
                                         if isinstance(cur_file_ctx, str) and cur_file_ctx:
                                             cur_file_ctx = self._dbg_norm_path(cur_file_ctx) if hasattr(self, '_dbg_norm_path') else cur_file_ctx
-                                        # Apply any queued 'b ' commands now
+                                        # Apply any queued breakpoint mgmt commands now: add (b), delete (bd), clear (bc)
                                         remaining: list[str] = []
                                         for _cmd in self._dbg_cmd_queue:
                                             lowc = str(_cmd).strip().lower()
@@ -1124,6 +1300,32 @@ class VM:
                                                 except Exception:
                                                     # ignore invalid specs in JSON mode
                                                     pass
+                                            elif lowc.startswith('bd '):
+                                                try:
+                                                    idx_s = str(_cmd)[3:].strip()
+                                                    idx = int(idx_s)
+                                                    if 1 <= idx <= len(self._dbg_bp_list):
+                                                        bf, bln, _ = self._dbg_bp_list.pop(idx - 1)
+                                                        m = self._dbg_breaks.get(bf)
+                                                        if m is not None:
+                                                            try:
+                                                                m.pop(bln, None)
+                                                            except Exception:
+                                                                pass
+                                                            if not m:
+                                                                self._dbg_breaks.pop(bf, None)
+                                                    else:
+                                                        # ignore invalid index in JSON mode
+                                                        pass
+                                                except Exception:
+                                                    # ignore parse errors in JSON mode
+                                                    pass
+                                            elif lowc == 'bc':
+                                                try:
+                                                    self._dbg_bp_list.clear()
+                                                    self._dbg_breaks.clear()
+                                                except Exception:
+                                                    pass
                                             else:
                                                 remaining.append(_cmd)
                                         self._dbg_cmd_queue = remaining
@@ -1132,11 +1334,29 @@ class VM:
                                             head = str(self._dbg_cmd_queue.pop(0)).strip().lower()
                                             if head in ('s', 'step'):
                                                 self._dbg_mode = 'step'
+                                                try:
+                                                    self._dbg_start_file = cur_file
+                                                    self._dbg_start_line = int(cur_line) if cur_line is not None else None
+                                                    self._dbg_start_depth = len(frames)
+                                                except Exception:
+                                                    pass
                                             elif head in ('n', 'next'):
                                                 self._dbg_mode = 'next'
                                                 self._dbg_next_depth = len(frames)
-                                            elif head in ('c', 'cont', 'continue'):
+                                                try:
+                                                    self._dbg_start_file = cur_file
+                                                    self._dbg_start_line = int(cur_line) if cur_line is not None else None
+                                                    self._dbg_start_depth = len(frames)
+                                                except Exception:
+                                                    pass
+                                            elif head in ('c', 'r', 'cont', 'continue'):
                                                 self._dbg_mode = None
+                                                try:
+                                                    self._dbg_start_file = None
+                                                    self._dbg_start_line = None
+                                                    self._dbg_start_depth = None
+                                                except Exception:
+                                                    pass
                                             else:
                                                 # Non-control commands (bl, wl, p, unknown) are ignored here in JSON mode
                                                 pass
@@ -1206,26 +1426,66 @@ class VM:
                                             sys.stderr.write(f"  watch {wexpr} => <error: {_we}>\n")
                                 # Interactive command loop
                                 while True:
+                                    # Pull next queued command if available; otherwise prompt (or default to 'c')
                                     if self._dbg_cmd_queue:
-                                        cmd_txt = self._dbg_cmd_queue.pop(0)
+                                        try:
+                                            cmd_txt = self._dbg_cmd_queue.pop(0)
+                                        except Exception:
+                                            cmd_txt = 'c'
                                     else:
                                         try:
-                                            sys.stderr.write("(c=cont, n=next, s=step, bt=stack, l=list, p expr, w expr, b spec, bl, bd N, bc, wl, wd N, wc, help)\n")
-                                            cmd_txt = input("dbg> ").strip()
+                                            # If either stdin or stderr is not a TTY (e.g., running under pytest with captured output),
+                                            # avoid blocking on input and default to continue.
+                                            _stdin = getattr(sys, 'stdin', None)
+                                            _stderr = getattr(sys, 'stderr', None)
+                                            stdin_tty = False
+                                            stderr_tty = False
+                                            try:
+                                                stdin_tty = bool(_stdin.isatty()) if _stdin is not None else False
+                                            except Exception:
+                                                stdin_tty = False
+                                            try:
+                                                stderr_tty = bool(_stderr.isatty()) if _stderr is not None else False
+                                            except Exception:
+                                                stderr_tty = False
+                                            if not (stdin_tty and stderr_tty):
+                                                cmd_txt = 'c'
+                                            else:
+                                                sys.stderr.write("(c=cont, n=next, s=step, bt=stack, l=list, p expr, w expr, b spec, bl, bd N, bc, wl, wd N, wc, help)\n")
+                                                cmd_txt = input("dbg> ").strip()
                                         except Exception:
                                             cmd_txt = 'c'
                                     low = (cmd_txt.lower() if isinstance(cmd_txt, str) else 'c')
                                     if low in ('c', 'cont', 'continue'):
                                         self._dbg_mode = None
+                                        try:
+                                            self._dbg_start_file = None
+                                            self._dbg_start_line = None
+                                            self._dbg_start_depth = None
+                                            # Do not clear suppression here; it will be cleared when we move to another site
+                                        except Exception:
+                                            pass
                                         processed_interactive = True
                                         break
                                     if low in ('n', 'next'):
                                         self._dbg_mode = 'next'
                                         self._dbg_next_depth = len(frames)
+                                        try:
+                                            self._dbg_start_file = cur_file
+                                            self._dbg_start_line = int(cur_line) if cur_line is not None else None
+                                            self._dbg_start_depth = len(frames)
+                                        except Exception:
+                                            pass
                                         processed_interactive = True
                                         break
                                     if low in ('s', 'step'):
                                         self._dbg_mode = 'step'
+                                        try:
+                                            self._dbg_start_file = cur_file
+                                            self._dbg_start_line = int(cur_line) if cur_line is not None else None
+                                            self._dbg_start_depth = len(frames)
+                                        except Exception:
+                                            pass
                                         processed_interactive = True
                                         break
                                     if low in ('bt', 'where', 'stack'):
@@ -1309,9 +1569,9 @@ class VM:
                                                 sys.stderr.write(f"  {i}: {w}\n")
                                         continue
                                     if isinstance(cmd_txt, str) and low.startswith('wd '):
-                                        arg = cmd_txt[3:].strip()
+                                        idx_s = cmd_txt[3:].strip()
                                         try:
-                                            idx = int(arg)
+                                            idx = int(idx_s)
                                             if 1 <= idx <= len(self._dbg_watches):
                                                 removed = self._dbg_watches.pop(idx - 1)
                                                 sys.stderr.write(f"removed watch: {removed}\n")
@@ -1372,9 +1632,9 @@ class VM:
                                                 sys.stderr.write(f"  {i}: {Path(bf).name}:{bln}{cond_s}\n")
                                         continue
                                     if isinstance(cmd_txt, str) and low.startswith('bd '):
-                                        arg = cmd_txt[3:].strip()
+                                        idx_s = cmd_txt[3:].strip()
                                         try:
-                                            idx = int(arg)
+                                            idx = int(idx_s)
                                             if 1 <= idx <= len(self._dbg_bp_list):
                                                 bf, bln, _ = self._dbg_bp_list.pop(idx - 1)
                                                 m = self._dbg_breaks.get(bf)
@@ -1398,6 +1658,7 @@ class VM:
                                         continue
                                     if low in ('h', 'help', '?'):
                                         sys.stderr.write("commands: c, n, s, bt, l, p <expr>, w <expr>, wl, wd N, wc, b <spec>, bl, bd N, bc\n")
+                                        sys.stderr.write("aliases: r = continue\n")
                                         continue
                                     sys.stderr.write("Unknown command. Use c, n, s, bt, l, p <expr>, w <expr>.\n")
                                 # end while True
@@ -1406,7 +1667,8 @@ class VM:
                                 self._dbg_mode = None
                                 processed_interactive = True
                         # Process a single queued command (non-interactive path); default is continue
-                        if not processed_interactive:
+                        # In JSON mode, commands are already handled above to keep sequencing deterministic.
+                        if not processed_interactive and not self._dbg_json:
                             cmd = None
                             if self._dbg_cmd_queue:
                                 cmd = self._dbg_cmd_queue.pop(0)
@@ -1417,9 +1679,10 @@ class VM:
                             elif low_cmd == 'n':
                                 self._dbg_mode = 'next'
                                 self._dbg_next_depth = len(frames)
-                            elif low_cmd == 'c' or cmd is None:
+                            elif low_cmd in ('c', 'r') or cmd is None:
                                 # Continue clears stepping state
                                 self._dbg_mode = None
+                                # Keep suppression until we move to a different file:line
                             elif low_cmd == 'bl':
                                 # Listing already included (JSON) or will be printed in text mode below; no state change
                                 pass

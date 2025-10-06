@@ -414,13 +414,25 @@ class Interpreter:
         should_break = False
         depth = len(self.call_stack)
         br_cond = None
+        # Capture start site markers for step/next semantics
+        start_file = getattr(self, '_dbg_start_file', None)
+        start_line = getattr(self, '_dbg_start_line', None)
         if isinstance(getattr(self, '_dbg_breaks', None), dict) and (file, line) in self._dbg_breaks:
             br_cond = self._dbg_breaks.get((file, line))
             should_break = True
         elif getattr(self, '_dbg_mode', 'cont') == 'step':
-            should_break = True
-        elif getattr(self, '_dbg_mode', 'cont') == 'next' and getattr(self, '_dbg_next_depth', None) is not None and depth <= getattr(self, '_dbg_next_depth'):
-            should_break = True
+            # For single-step, pause only after we move beyond the starting site
+            if not (start_file == file and isinstance(start_line, int) and start_line == line):
+                should_break = True
+        elif getattr(self, '_dbg_mode', 'cont') == 'next' and getattr(self, '_dbg_next_depth', None) is not None:
+            nd = getattr(self, '_dbg_next_depth')
+            # Do not pause while deeper than the starting depth (inside a callee)
+            if depth < nd:
+                should_break = True
+            elif depth == nd:
+                # At same depth: wait until we move off the starting site
+                if not (start_file == file and isinstance(start_line, int) and start_line == line):
+                    should_break = True
         if not should_break:
             return
         # Evaluate conditional breakpoint if present; if falsey, skip pause
@@ -604,16 +616,34 @@ class Interpreter:
                 low = cmd.lower()
             else:
                 low = 'c'
-            if low in ('c', 'cont', 'continue'):
+            if low in ('c', 'r', 'cont', 'continue'):
                 self._dbg_mode = 'cont'
                 self._dbg_next_depth = None
+                # Clear start markers
+                try:
+                    self._dbg_start_file = None
+                    self._dbg_start_line = None
+                except Exception:
+                    pass
                 return
             if low in ('n', 'next'):
                 self._dbg_mode = 'next'
                 self._dbg_next_depth = len(self.call_stack)
+                # Record starting site (file/line) to avoid immediate re-pause
+                try:
+                    self._dbg_start_file = file
+                    self._dbg_start_line = int(line)
+                except Exception:
+                    pass
                 return
             if low in ('s', 'step'):
                 self._dbg_mode = 'step'
+                # Record starting site (file/line) to avoid immediate re-pause
+                try:
+                    self._dbg_start_file = file
+                    self._dbg_start_line = int(line)
+                except Exception:
+                    pass
                 return
             if low in ('bt', 'where', 'stack'):
                 self._print_stack(_sys)
@@ -709,7 +739,9 @@ class Interpreter:
                 print("cleared breakpoints", file=_sys.stderr)
                 continue
             if low in ('h', 'help', '?'):
+                # Keep the canonical help line stable for tests
                 print("commands: c, n, s, bt, l, p <expr>, w <expr>, wl, wd N, wc, b <spec>, bl, bd N, bc", file=_sys.stderr)
+                print("aliases: r = continue", file=_sys.stderr)
                 continue
             # Unknown -> help then continue loop
             print("Unknown command. Use c, n, s, bt, l, p <expr>, w <expr>.", file=_sys.stderr)

@@ -11,7 +11,7 @@ Flags (el run):
                       For commands that include spaces (like `p a + b`), keep them as a single chunk between separators.
 
 Commands at the prompt (stderr):
-- c / cont / continue: resume until next breakpoint
+ - c / cont / continue: resume until next breakpoint (alias: r)
 - n / next: step over (continue within the current frame)
 - s / step: step into the next statement
 - bt / where / stack: show a simple backtrace
@@ -44,12 +44,35 @@ Notes
 - The debugger is text-based and interacts via stderr (prompts) and stdin (commands).
 - It’s intentionally minimal; features will expand alongside the roadmap.
 - VM mode: both interactive and non-interactive flows are supported. Use `--engine vm` to debug programs on the VM. In text mode (no `--debug-json`), an interactive prompt is available with the same commands; in JSON mode, use `--debug-commands` to drive execution and optionally add `--debug-json-verbose` for frames/locals. The VM evaluates conditional breakpoints and watch expressions at pause time; if a condition raises during evaluation, the pause still occurs and a `condition_error` is included in the JSON event.
+ - Non-tty behavior (VM text mode): when stdin/stderr aren’t TTYs (e.g., subprocess runs with captured I/O), the debugger avoids prompting and defaults to `continue` so automated runs don’t hang. Provide `--debug-commands` for deterministic control.
+ - Emission after deletion (JSON mode): if a `bd N` deletes the breakpoint that triggered a pause, that pause is suppressed; `bc` (clear all) does not suppress an already-triggered pause.
+
+## Non-interactive tips (CI/headless)
+
+When running under CI or any non-interactive environment, prefer the JSON mode and feed commands explicitly so runs are deterministic:
+
+- Optional (VM + JSON mode): add `--debug-commands-wait` to wait for a line from stdin before each pause resumes. To avoid hangs in CI,
+  this only waits when both stdin and stderr are TTYs; otherwise it behaves as normal JSON mode.
+
+Example using a commands file:
+
+```powershell
+el run --engine vm --debug --debug-json \
+  --debug-commands-file docs\examples\debugger_commands.cmds \
+  examples\loop.el
+```
+
+The example file at `docs/examples/debugger_commands.cmds` contains a single line of semicolon-separated commands, e.g.:
+
+```
+b :2; n; bl; c
+```
 
 ## Debugger quick reference
 
 | Command | Description | Interp (text) | VM (text) | JSON mode |
 |---|---|---|---|---|
-| c / cont / continue | Continue until next pause | Yes | Yes | Use `--debug-commands` |
+| c / cont / continue (alias: r) | Continue until next pause | Yes | Yes | Use `--debug-commands` |
 | n / next | Step over | Yes | Yes | Use `--debug-commands` |
 | s / step | Step into | Yes | Yes | Use `--debug-commands` |
 | bt / where / stack | Show backtrace | Yes | Yes | Use `--debug-commands` (text output) |

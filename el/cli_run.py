@@ -79,13 +79,17 @@ def handle_run(ns, cfg: Dict[str, Any], provided_args: list[str], version: str) 
                         # Optional verbose JSON: include frames/locals
                         if getattr(ns, 'debug_json_verbose', False):
                             setattr(interp, '_dbg_json_verbose', True)
-                        # Optional JSON path normalization
+                        # Optional JSON path normalization (CLI flag wins; else fall back to env var)
                         try:
                             _paths_mode = getattr(ns, 'debug_json_paths', None)
                         except Exception:
                             _paths_mode = None
                         if isinstance(_paths_mode, str) and _paths_mode in ("native","posix"):
                             setattr(interp, '_dbg_json_paths', _paths_mode)
+                        else:
+                            env_mode = (os.getenv('EL_DEBUG_JSON_PATHS') or '').strip().lower()
+                            if env_mode in ("native","posix"):
+                                setattr(interp, '_dbg_json_paths', env_mode)
                         # Optional tee to file for JSON pause events
                         try:
                             dbg_out = getattr(ns, 'debug_json_out', None)
@@ -433,16 +437,26 @@ def handle_run(ns, cfg: Dict[str, Any], provided_args: list[str], version: str) 
                                 setattr(vm, '_dbg_event_seq', 0)
                                 if getattr(ns, 'debug_json_verbose', False):
                                     setattr(vm, '_dbg_json_verbose', True)
+                                # Optional: in JSON mode, allow reading commands from stdin at each pause when TTYs
+                                try:
+                                    if getattr(ns, 'debug_commands_wait', False):
+                                        setattr(vm, '_dbg_json_wait_stdin', True)
+                                except Exception:
+                                    pass
                                 # Optional: include named locals/upvalues in VM verbose JSON
                                 if getattr(ns, 'debug_json_names', False):
                                     setattr(vm, '_dbg_json_names', True)
-                                # Optional JSON path normalization
+                                # Optional JSON path normalization (CLI flag wins; else fall back to env var)
                                 try:
                                     _paths_mode2 = getattr(ns, 'debug_json_paths', None)
                                 except Exception:
                                     _paths_mode2 = None
                                 if isinstance(_paths_mode2, str) and _paths_mode2 in ("native","posix"):
                                     setattr(vm, '_dbg_json_paths', _paths_mode2)
+                                else:
+                                    env_mode2 = (os.getenv('EL_DEBUG_JSON_PATHS') or '').strip().lower()
+                                    if env_mode2 in ("native","posix"):
+                                        setattr(vm, '_dbg_json_paths', env_mode2)
                                 # Optional tee to file for JSON pause events
                                 try:
                                     dbg_out2 = getattr(ns, 'debug_json_out', None)
@@ -478,6 +492,13 @@ def handle_run(ns, cfg: Dict[str, Any], provided_args: list[str], version: str) 
                                 pass
                     vm.run(chunk)
                 except Exception as e:
+                    # Optional debug: print full traceback when EL_DEBUG_TRACE is set
+                    try:
+                        if os.getenv('EL_DEBUG_TRACE'):
+                            import traceback as _tb  # local import to avoid overhead normally
+                            _tb.print_exc()
+                    except Exception:
+                        pass
                     print(f"Error: {e}", file=sys.stderr)
                     sys.exit(1)
     except (LexError, ParseError, RuntimeErrorEL) as e:

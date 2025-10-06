@@ -1,0 +1,6 @@
+# Semicolon-separated debugger commands for a CI-friendly scripted session
+# - Set a breakpoint at line 2 relative to the main file
+# - Step over once
+# - List breakpoints
+# - Continue to completion
+b :2; n; bl; c

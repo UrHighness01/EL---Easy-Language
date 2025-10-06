@@ -71,6 +71,9 @@ def _build_help_subparsers() -> dict[str, argparse.ArgumentParser]:
     p_run.add_argument("--break", dest="breakpoints", action="append", help="Breakpoint(s). Use :line or file:line. Can be used multiple times or comma-separated.")
     p_run.add_argument("--debug-commands", help="Semicolon- or comma-separated debugger commands for non-interactive runs (e.g., 'c;n;c').")
     p_run.add_argument("--debug-commands-file", help="Path to a file containing debugger commands (semicolon- or comma-separated).")
+    p_run.add_argument("--debug-commands-wait", action="store_true", help=(
+        "When using --engine vm with --debug-json, attempt to read a line of commands from stdin at each pause before continuing. "
+        "TTY-only safeguard to avoid blocking in CI: waits only when stdin and stderr are TTYs."))
     p_run.add_argument("--debug-json", action="store_true", help="Emit debugger pause events as JSONL on stderr (machine-readable).")
     p_run.add_argument("--debug-json-verbose", action="store_true", help="Emit extra fields in debugger JSON events (frames, locals).")
     p_run.add_argument("--debug-json-names", action="store_true", help="When using --engine vm with --debug-json-verbose, include named locals and upvalues where available.")
@@ -397,6 +400,9 @@ def main(argv: list[str] | None = None):
     parser.add_argument("--break", dest="breakpoints", action="append", help="When 'run': breakpoint(s). Use :line or file:line. Repeatable or comma-separated")
     parser.add_argument("--debug-commands", help="When 'run': feed non-interactive debugger commands, e.g. 'c;n;c'")
     parser.add_argument("--debug-commands-file", help="When 'run': read debugger commands from a file (semicolon- or comma-separated)")
+    parser.add_argument("--debug-commands-wait", action="store_true", help=(
+        "When 'run' with --engine vm and --debug-json, attempt to read a line of commands from stdin at each pause before continuing. "
+        "TTY-only safeguard to avoid blocking in CI: waits only when stdin and stderr are TTYs."))
     parser.add_argument("--debug-json", action="store_true", help="When 'run': emit debugger pause events as JSONL on stderr")
     parser.add_argument("--debug-json-verbose", action="store_true", help="When 'run': include frames and locals in debugger JSON events")
     parser.add_argument("--debug-json-names", action="store_true", help="When 'run' with --engine vm and --debug-json-verbose, include named locals and upvalues where available")

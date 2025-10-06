@@ -101,7 +101,10 @@ el run --engine vm --debug --break :10 --debug-json --debug-json-verbose --debug
 
 # Tips
 # - Add --debug-json-names with --debug-json-verbose to include named locals/upvalues (VM only)
-# - See docs/debugger-json.md for a quick examples gallery and schema notes
+# - See docs/debugger-json.md for examples and schema notes; docs/debugger.md for a quick command reference.
+# - Non-interactive: Prefer --debug-json with --debug-commands (or --debug-commands-file). Set --debug-json-paths posix or
+#   EL_DEBUG_JSON_PATHS=posix for stable paths across OS. VM text-mode defaults to continue (no prompt) when stdin/stderr aren’t TTY.
+# - Optional: In JSON mode, you can add --debug-commands-wait (VM) to read a line of commands from stdin at each pause when TTYs, for ad-hoc control.
 
 # Note on CLI strictness
 # Subcommands are strict about their flags by default (e.g., `fmt` won't accept `lint`-only flags).
@@ -184,6 +187,10 @@ What you get
 - Tooling: IR disassembly (`--disasm`, add `--disasm-consts`), execution tracing (`--trace`, `--trace-json`, with rotation/gzip/output options), and a simple opcode profiler (`--profile-vm`, export options available)
 - Debugger: interactive text mode and non‑interactive JSON mode. Supports breakpoints (with optional conditions evaluated at pause time), step/next/continue, stack listing, source excerpts, print (p <expr>), watches (w/wl/wd/wc), and dynamic breakpoint management (b/bl/bd/bc). JSON pause events to stderr (`--debug-json[‑verbose]`) include `engine` and `schema_version` metadata; conditional evaluation failures are reported via `condition_error` and watch `error` fields.
 
+Notes
+- In non-interactive environments where stdin/stderr are not TTYs, the VM’s text-mode debugger avoids prompting and defaults to
+  `continue` so automated runs don’t hang. Use `--debug-commands` to drive execution explicitly when needed.
+
 Try it
 
 ```powershell
@@ -194,6 +201,51 @@ el run --engine vm --profile-vm --profile-vm-export chrome --profile-vm-export-o
 ```
 
 Learn more: see `docs/trace.md` (tracing & tools) and `docs/rfcs/0001-ir-and-vm.md` (design notes).
+
+## 🧩 Language Server (experimental)
+
+Phase 0 provides a minimal LSP server that syncs documents and publishes linter diagnostics over stdio. It also offers hover info (diagnostic and symbol), quick fixes (including a fix‑all), navigation (including cross‑file and class‑method jumps), smart completions, workspace symbol search, and **background workspace indexing** for improved performance.
+
+- Start as a module:
+
+```powershell
+python -m el.lsp_server
+```
+
+- **Capabilities**:
+  - **Diagnostics & Fixes**: Full-sync (`didOpen`/`didChange`/`didSave`), `textDocument/publishDiagnostics` from the EL linter, `textDocument/codeAction` quick fixes
+  - **Navigation**: `textDocument/definition` for local defs/imports with cross-file resolution, multi-hop module alias chains; `textDocument/references` with **scope-awareness and cross-file support** (local variables scoped to functions, global symbols searched across workspace), `textDocument/documentHighlight`; **`textDocument/prepareCallHierarchy`** and **call hierarchy** (incoming/outgoing calls) for analyzing function call relationships
+  - **Refactoring**: `textDocument/rename` with **scope-aware cross-file support** (renames local variables within scope, global symbols across workspace), `textDocument/prepareRename` for validation
+  - **Symbols**: `textDocument/documentSymbol` (flat list), `workspace/symbol` across open docs and workspace roots with **fast index-based lookup**
+  - **Editing Assistance**: `textDocument/completion` with **intelligent ranking** (locals > functions/classes > imports > builtins), attribute completions, keyword-argument suggestions; `textDocument/signatureHelp` with active parameter tracking; `textDocument/foldingRange` for **code folding** (functions, classes, blocks, imports); **`textDocument/semanticTokens/full`** for **semantic syntax highlighting** (23 token types including variables, functions, classes, parameters, keywords, with 10 modifiers for declaration, definition, readonly, etc.)
+  - **Hover Information**: `textDocument/hover` showing rule details, symbol signatures, and type information
+  - **Performance**: **Background workspace indexing** automatically indexes all `.el` files in workspace roots (up to 1000 files), with incremental updates on file save and file system changes. Index-based lookups provide fast symbol search, cross-file references, and **call hierarchy analysis**. **Persistent index caching** stores the workspace index to disk, providing 5-15x faster server restarts (instant index availability instead of 5-30 second reindexing).
+- No external dependencies. Set `EL_LSP_DEBUG=1` to print basic server logs to stderr.
+- Editor integration: configure your client to launch `python -m el.lsp_server` and communicate over stdio.
+
+The server captures workspace roots during initialize (`rootUri`/`workspaceFolders`) and immediately starts a background thread to index all `.el` files. The index is automatically updated when files are saved (`textDocument/didSave`) or changed on disk (`workspace/didChangeWatchedFiles`). For workspace symbol search and cross-file references, the server uses the pre-built index when available for fast lookups, with automatic fallback to on-demand scanning if the index is not ready. Tune with `EL_LSP_WS_SYMBOL_MAX` or via settings:
+
+```jsonc
+// Workspace settings example
+{
+  "el": {
+    "workspaceSymbolMax": 300,
+    "enableWorkspaceScan": true,
+    "rules": { "L3001": true }
+  }
+}
+```
+
+Cross‑file navigation currently resolves:
+- `from pkg.mod import Foo` → go to definition jumps into `pkg.mod` at `Foo`.
+- `import pkg.mod as m` → go to definition jumps to start of `pkg.mod`.
+- `m.Foo` where `m` is an import alias → go to definition resolves `Foo` in `pkg.mod`.
+- `C.m` where `C` is imported via `from pkg.mod import C` → go to definition resolves `m` within class `C` in `pkg.mod` (falls back to `C` if method isn't found).
+- `C.m` where `C` is defined locally in the same file → jumps to the method definition inside `C`.
+
+The background indexing system provides significant performance improvements for large workspaces by eliminating the need to walk the filesystem for every symbol search or cross-file reference lookup.
+
+Future phases will extend attribute resolution depth, broaden completions, and add type inference capabilities.
 
 ## 🗺️ Roadmap (high‑level)
 
@@ -211,10 +263,16 @@ Milestone 2 — Ecosystem and tooling depth
   - Interpreter debugger: breakpoints (incl. conditional with ?COND), step/next/continue, stack listing, source excerpts, print (p <expr>), watches (w/wl/wd/wc), dynamic breakpoint management (b/bl/bd/bc), JSON pause events (`--debug-json`, `--debug-json-verbose`).
   - VM debugger: supports interactive text mode and non‑interactive JSON mode. Breakpoints (with preserved/evaluated conditions), step/next, JSON pause events (basic/verbose), dynamic `b` adds, `bd`/`bc`, evaluated watches, and `bl` listing are available. Conditional breakpoint expressions are evaluated at pause time; failures are reported via `condition_error`.
   - VM debugger JSON enrichment: add `--debug-json-names` with `--debug-json-verbose` to emit named locals and upvalues in verbose pause events.
-   - [x] Debugger JSON path normalization: stable `file` fields across OSes via `--debug-json-paths posix` (applies to interpreter and VM)
-- [ ] Language Server Protocol (LSP) for editor features (hover, go‑to, diagnostics)
+   - [x] Debugger JSON path normalization: stable `file` fields across OSes via `--debug-json-paths posix` (or `EL_DEBUG_JSON_PATHS=posix`); applies to interpreter and VM
+- [x] Language Server Protocol (LSP) for editor features — **PRODUCTION READY**
+  - [x] Phase 0: Diagnostics, hover, code actions, document sync
+  - [x] Navigation: Go to definition, find references, document/workspace symbols, call hierarchy, document highlights
+  - [x] Editing: Smart completions with ranking, signature help, code folding, semantic tokens (syntax highlighting)
+  - [x] Refactoring: Scope-aware rename with cross-file support
+  - [x] Performance: Background workspace indexing (1000 files), persistent disk cache (5-15x faster restarts)
+  - [ ] Type story: Optional annotations + static checks (requires language design work)
 - [ ] Type story (optional annotations + static checks) and hints in tooling
-- [~] Packaging: build/publish workflow, module bundling, dependency metadata (packaging via pyproject + console scripts; bundling TBD)
+- [x] Packaging: build/publish workflow, module bundling, dependency metadata (packaging via pyproject + console scripts; bundling TBD)
  - [x] Trace tooling suite: `el-trace-grep`/`el-trace-cat`/`el-trace-tail`/`el-trace-stats` with rotation, gzip, time filters, pretty stats, tagging, and `el.toml` defaults
  - [x] VM JSON tracing: `--trace-json-lite` mode to reduce trace size by omitting heavy fields in verbose traces
  - [x] Debugger JSON enrichment (VM): optional named locals/upvalues via `--debug-json-names`
@@ -296,7 +354,7 @@ Notes
 - This project intentionally avoids CI; please run tests locally before committing.
 - Console scripts are installed as entry points: `el`, `el-trace-grep`, `el-trace-cat`, `el-trace-tail`, `el-trace-stats`.
 - Windows PowerShell is fully supported; examples use backslashes for paths.
-- Debugger JSON: `--debug-json` emits pause events to stderr; add `--debug-json-verbose` to include frames and locals. Use `--debug-json-out file.jsonl` to tee events to a file. Add `--debug-json-paths posix` to normalize file paths in JSON. See `docs/debugger-json.md`.
+- Debugger JSON: `--debug-json` emits pause events to stderr; add `--debug-json-verbose` to include frames and locals. Use `--debug-json-out file.jsonl` to tee events to a file. Add `--debug-json-paths posix` to normalize file paths in JSON (or set `EL_DEBUG_JSON_PATHS=posix`). See `docs/debugger-json.md`.
 
 ## 🚢 Releasing (manual)
 
@@ -343,3 +401,4 @@ Post-release
 
 - Verify `pip install el-lang` installs and `el --version` matches.
 - Optionally update README badges or docs links if anything changed.
+

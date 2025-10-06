@@ -139,7 +139,19 @@ __elcache__/
 *.elc
 *.elbc
 
+# LSP workspace index cache (persistent cache stored in system temp)
+# Note: Cache is stored in system temp dir, but ignore if somehow created locally
+el_lsp_cache/
+*.workspace_index*.json
+
 # Local scratch artifacts and temp outputs
 disasm.txt
 tmp_*.txt
 tmp_*.el
+scripts/_tmp_*.el
+
+# LSP session documentation (private chat session notes)
+docs/lsp-session-summary.md
+docs/lsp-recent-updates.md
+docs/lsp-stage5-indexing.md
+docs/lsp-stage7-call-hierarchy.md
