@@ -19,10 +19,14 @@ from .ast_nodes import (
     ListComprehension,
     DictComprehension,
     SetComprehension,
+    GeneratorExpression,
     StarPattern,
+    Await,
+    Yield,
     Stmt,
     ExprStmt,
     Assign,
+    IndexAssign,
     DestructureAssign,
     DestructureAssignNested,
     Block,
@@ -70,6 +74,13 @@ class Parser:
             return self.tokens[self.pos + 1]
         return self.tokens[-1]
 
+    def peek_ahead(self, offset: int) -> Token:
+        """Peek ahead by offset positions"""
+        pos = self.pos + offset
+        if pos < len(self.tokens):
+            return self.tokens[pos]
+        return self.tokens[-1]
+
     def match(self, *types: TokenType) -> bool:
         if self.peek().type in types:
             self.pos += 1
@@ -95,9 +106,42 @@ class Parser:
 
     # Statements
     def statement(self) -> Stmt:
+        # Check for decorators first
+        decorators = []
+        while self.peek().type == TokenType.AT:
+            self.pos += 1  # consume @
+            # Parse decorator expression (can be name or call)
+            dec_expr = self.call()  # This handles both simple names and function calls
+            decorators.append(dec_expr)
+            self.optional_newlines()
+
         tok = self.peek().type
+        if tok == TokenType.ASYNC:
+            # Lookahead: async def | async for | async with
+            next_tok = self.peek_ahead(1).type if self.pos + 1 < len(self.tokens) else None
+            if next_tok == TokenType.DEF:
+                func_def = self.func_def()
+                if decorators:
+                    func_def.decorators = decorators
+                return func_def
+            elif next_tok == TokenType.FOR:
+                return self.for_stmt()
+            elif next_tok == TokenType.WITH:
+                return self.with_stmt()
+            else:
+                raise ParseError(f"Expected 'def', 'for', or 'with' after 'async' at line {self.peek().line}")
         if tok == TokenType.DEF:
-            return self.func_def()
+            func_def = self.func_def()
+            if decorators:
+                func_def.decorators = decorators
+            return func_def
+        if tok == TokenType.CLASS:
+            class_def = self.class_def()
+            if decorators:
+                class_def.decorators = decorators
+            return class_def
+        if decorators:
+            raise ParseError(f"Decorators can only be applied to functions and classes at line {self.peek().line}")
         if tok == TokenType.IF:
             return self.if_stmt()
         if tok == TokenType.WHILE:
@@ -106,8 +150,6 @@ class Parser:
             return self.for_stmt()
         if tok == TokenType.RETURN:
             return self.return_stmt()
-        if tok == TokenType.CLASS:
-            return self.class_def()
         if tok == TokenType.BREAK:
             line = self.peek().line
             self.pos += 1
@@ -149,9 +191,60 @@ class Parser:
             return self.with_stmt()
         if tok == TokenType.MATCH:
             return self.match_stmt()
+        # Special handling for extended unpacking: *rest, a = ...
+        # If we see a STAR token at statement level, it must be part of destructuring
+        if tok == TokenType.STAR:
+            return self._parse_extended_unpacking_statement()
         # assignment or expr
         start_line = self.peek().line
         expr = self.expression()
+
+        # Check for implicit tuple in assignment (e.g., "a, b = ..." without parens)
+        # This handles cases like "a, *rest = ..." or "a, b, c = ..."
+        # BUT: Don't do this if expr is already a TupleLiteral (from parentheses)
+        if isinstance(expr, Var) and self.peek().type == TokenType.COMMA:
+            # This is an implicit tuple: a, b, ...
+            # We need to parse it as a tuple pattern for destructuring
+            elements: List[Expr] = [expr]
+            while self.match(TokenType.COMMA):
+                if self.match(TokenType.STAR):
+                    # Star pattern
+                    ident_tok = self.consume(TokenType.IDENT, "Expected variable name after '*'")
+                    elements.append(StarPattern(ident_tok.lexeme))
+                else:
+                    # Regular variable or nested tuple
+                    # Check if it's a nested tuple (starts with LPAREN)
+                    if self.peek().type == TokenType.LPAREN:
+                        # Parse as nested tuple expression
+                        nested = self.expression()
+                        elements.append(nested)
+                    else:
+                        # Regular variable
+                        var_tok = self.consume(TokenType.IDENT, "Expected variable name")
+                        elements.append(Var(var_tok.lexeme))
+                # Break if we see '=' (end of left-hand side)
+                if self.peek().type == TokenType.EQ:
+                    break
+            # Now expr should be a TupleLiteral
+            expr = TupleLiteral(elements)
+        # Also handle TupleLiteral followed by comma (for nested unpacking like (a, *rest), b = ...)
+        elif isinstance(expr, TupleLiteral) and self.peek().type == TokenType.COMMA:
+            # Build implicit tuple with the already-parsed tuple as first element
+            elements: List[Expr] = [expr]
+            while self.match(TokenType.COMMA):
+                if self.match(TokenType.STAR):
+                    ident_tok = self.consume(TokenType.IDENT, "Expected variable name after '*'")
+                    elements.append(StarPattern(ident_tok.lexeme))
+                elif self.peek().type == TokenType.LPAREN:
+                    nested = self.expression()
+                    elements.append(nested)
+                else:
+                    var_tok = self.consume(TokenType.IDENT, "Expected variable name")
+                    elements.append(Var(var_tok.lexeme))
+                if self.peek().type == TokenType.EQ:
+                    break
+            expr = TupleLiteral(elements)
+
         if isinstance(expr, Var):
             # Simple assignment
             if self.match(TokenType.EQ):
@@ -167,6 +260,7 @@ class Parser:
                 TokenType.SLASH2EQ: "//",
                 TokenType.PERCENTEQ: "%",
                 TokenType.POWEQ: "**",
+                TokenType.PIPEEQ: "|",
             }
             for ttype, op in op_map.items():
                 if self.match(ttype):
@@ -181,6 +275,11 @@ class Parser:
             if not isinstance(expr.right, _Lit) or not isinstance(expr.right.value, str):
                 raise ParseError("Invalid attribute name on left-hand side")
             return AttrAssign(expr.left, expr.right.value, value, self.peek().line)
+        # Index assignment: sequence[index] = value
+        if isinstance(expr, Index) and self.match(TokenType.EQ):
+            value = self.expression()
+            self.optional_newlines()
+            return IndexAssign(expr.sequence, expr.index, value, self.peek().line)
         # Destructuring assignment: (a, b) = expr (flat) or nested like (a, (b, c)) = expr
         if isinstance(expr, TupleLiteral) and self.match(TokenType.EQ):
             value_expr = self.expression()
@@ -218,7 +317,51 @@ class Parser:
         # Use the starting token's line for better accuracy
         return ExprStmt(expr, start_line)
 
+    def _parse_extended_unpacking_statement(self) -> Stmt:
+        """
+        Parse extended unpacking at statement level: *rest, a = ...
+        This is called when we see a STAR token at the beginning of a statement.
+        """
+        # Build a tuple pattern with star at the beginning
+        self.consume(TokenType.STAR, "Expected '*'")
+        ident_tok = self.consume(TokenType.IDENT, "Expected variable name after '*'")
+        elements: List[Expr] = [StarPattern(ident_tok.lexeme)]
+
+        # Parse remaining elements
+        self.consume(TokenType.COMMA, "Expected ',' after star pattern")
+        while True:
+            if self.match(TokenType.STAR):
+                # Another star pattern
+                next_ident = self.consume(TokenType.IDENT, "Expected variable name after '*'")
+                elements.append(StarPattern(next_ident.lexeme))
+            else:
+                # Regular variable
+                var_tok = self.consume(TokenType.IDENT, "Expected variable name")
+                elements.append(Var(var_tok.lexeme))
+
+            if not self.match(TokenType.COMMA):
+                break
+
+        # Now we must have an = sign
+        self.consume(TokenType.EQ, "Expected '=' in extended unpacking assignment")
+        value_expr = self.expression()
+
+        # Validate: only one star pattern allowed
+        star_count = sum(1 for e in elements if isinstance(e, StarPattern))
+        if star_count > 1:
+            raise ParseError("Multiple '*' in one pattern are not allowed")
+
+        self.optional_newlines()
+        # Create DestructureAssignNested since we have a star pattern
+        tuple_pattern = TupleLiteral(elements)
+        return DestructureAssignNested(tuple_pattern, value_expr, self.peek().line)
+
     def func_def(self) -> FuncDef:
+        # Check for async keyword
+        is_async = False
+        if self.match(TokenType.ASYNC):
+            is_async = True
+
         def_tok = self.consume(TokenType.DEF, "Expected 'def'")
         name_tok = self.consume(TokenType.IDENT, "Expected function name")
         name = name_tok.lexeme
@@ -227,8 +370,15 @@ class Parser:
         vararg: Optional[str] = None
         kwvar: Optional[str] = None
         defaults: dict[str, Expr] = {}
+        posonly_count: int = 0
         if self.peek().type != TokenType.RPAREN:
             while True:
+                # Check for / separator (positional-only marker)
+                if self.match(TokenType.SLASH):
+                    posonly_count = len(params)
+                    if not self.match(TokenType.COMMA):
+                        break
+                    continue
                 # **kwargs capture (uses POW token from lexer for '**')
                 if self.match(TokenType.POW):
                     ident_tok = self.consume(TokenType.IDENT, "Expected kwvar name")
@@ -264,7 +414,7 @@ class Parser:
         body = self.block()
         # Attach defaults onto FuncDef via monkey patch attribute (keeps AST stable)
         # Use the line of the function header for FuncDef.line (for better diagnostics)
-        fn = FuncDef(name, params, body, line=def_tok.line or name_tok.line, vararg=vararg, kwvar=kwvar)
+        fn = FuncDef(name, params, body, line=def_tok.line or name_tok.line, vararg=vararg, kwvar=kwvar, is_async=is_async, posonly_count=posonly_count)
         setattr(fn, "_default_exprs", defaults)
         return fn
 
@@ -309,15 +459,60 @@ class Parser:
         return While(cond, body, line=wtok.line)
 
     def for_stmt(self) -> For:
+        # Check for async keyword
+        is_async = False
+        if self.match(TokenType.ASYNC):
+            is_async = True
+
         ftok = self.consume(TokenType.FOR, "Expected 'for'")
-        var = self.consume(TokenType.IDENT, "Expected loop variable name").lexeme
+
+        # Parse loop variable(s) - can be simple var or tuple pattern
+        # Check for star pattern at start
+        if self.peek().type == TokenType.STAR:
+            # Star pattern: for *rest, a in ...
+            self.consume(TokenType.STAR, "Expected '*'")
+            ident_tok = self.consume(TokenType.IDENT, "Expected variable name after '*'")
+            elements: List[Expr] = [StarPattern(ident_tok.lexeme)]
+            self.consume(TokenType.COMMA, "Expected ',' after star pattern")
+            while True:
+                if self.match(TokenType.STAR):
+                    next_ident = self.consume(TokenType.IDENT, "Expected variable name after '*'")
+                    elements.append(StarPattern(next_ident.lexeme))
+                else:
+                    var_tok = self.consume(TokenType.IDENT, "Expected variable name")
+                    elements.append(Var(var_tok.lexeme))
+                if self.peek().type == TokenType.IN:
+                    break
+                self.consume(TokenType.COMMA, "Expected ',' or 'in'")
+            var: str | Expr = TupleLiteral(elements)
+        else:
+            # Regular variable or tuple pattern
+            first_var_tok = self.consume(TokenType.IDENT, "Expected loop variable name")
+
+            # Check if this is a tuple pattern (comma follows)
+            if self.peek().type == TokenType.COMMA:
+                elements: List[Expr] = [Var(first_var_tok.lexeme)]
+                while self.match(TokenType.COMMA):
+                    if self.match(TokenType.STAR):
+                        ident_tok = self.consume(TokenType.IDENT, "Expected variable name after '*'")
+                        elements.append(StarPattern(ident_tok.lexeme))
+                    else:
+                        var_tok = self.consume(TokenType.IDENT, "Expected variable name")
+                        elements.append(Var(var_tok.lexeme))
+                    if self.peek().type == TokenType.IN:
+                        break
+                var: str | Expr = TupleLiteral(elements)
+            else:
+                # Simple variable
+                var = first_var_tok.lexeme
+
         self.consume(TokenType.IN, "Expected 'in'")
         iterable = self.expression()
         self.consume(TokenType.COLON, "Expected ':'")
         self.consume(TokenType.NEWLINE, "Expected newline")
         self.consume(TokenType.INDENT, "Expected indented block")
         body = self.block()
-        return For(var, iterable, body, line=ftok.line)
+        return For(var, iterable, body, line=ftok.line, is_async=is_async)
 
     def return_stmt(self) -> Return:
         self.consume(TokenType.RETURN, "Expected 'return'")
@@ -361,9 +556,14 @@ class Parser:
             type_name = None
             var_name = None
             if self.peek().type == TokenType.IDENT:
-                # could be type or variable; lookahead for 'as'
+                # Parse dotted exception type name (e.g., asyncio.TimeoutError)
                 ident_tok = self.consume(TokenType.IDENT, "Expected identifier")
-                type_name = ident_tok.lexeme
+                type_parts = [ident_tok.lexeme]
+                # Handle dotted names for exception types
+                while self.peek().type == TokenType.DOT and self.peek_ahead(1).type == TokenType.IDENT:
+                    self.consume(TokenType.DOT, "Expected '.'")
+                    type_parts.append(self.consume(TokenType.IDENT, "Expected identifier").lexeme)
+                type_name = ".".join(type_parts)
                 if self.match(TokenType.AS):
                     var_name = self.consume(TokenType.IDENT, "Expected variable name").lexeme
                 else:
@@ -446,6 +646,11 @@ class Parser:
         return node
 
     def with_stmt(self) -> With:
+        # Check for async keyword
+        is_async = False
+        if self.match(TokenType.ASYNC):
+            is_async = True
+
         self.consume(TokenType.WITH, "Expected 'with'")
         expr = self.expression()
         var: Optional[str] = None
@@ -455,7 +660,7 @@ class Parser:
         self.consume(TokenType.NEWLINE, "Expected newline")
         self.consume(TokenType.INDENT, "Expected indented block")
         body = self.block()
-        return With(expr, var, body)
+        return With(expr, var, body, is_async=is_async)
 
     def match_stmt(self) -> Match:
         self.consume(TokenType.MATCH, "Expected 'match'")
@@ -581,7 +786,37 @@ class Parser:
 
     # Expressions with precedence
     def expression(self) -> Expr:
-        return self.or_expr()
+        # Check for walrus operator (assignment expression)
+        # We need to check if this is a simple identifier followed by :=
+        if self.peek().type == TokenType.IDENT:
+            # Look ahead for :=
+            saved_pos = self.pos
+            name = self.peek().lexeme
+            self.pos += 1  # consume identifier
+            if self.match(TokenType.WALRUS):
+                # This is an assignment expression
+                value = self.expression()
+                from .ast_nodes import AssignExpr
+                return AssignExpr(name, value, self.peek().line)
+            else:
+                # Not a walrus, restore position and continue normally
+                self.pos = saved_pos
+        return self.conditional_expr()
+
+    def conditional_expr(self) -> Expr:
+        """Parse ternary conditional: expr if condition else expr"""
+        expr = self.or_expr()
+
+        # Check for 'if' keyword (ternary conditional)
+        if self.peek().type == TokenType.IF:
+            self.pos += 1  # consume 'if'
+            condition = self.or_expr()
+            self.consume(TokenType.ELSE, "Expected 'else' in conditional expression")
+            false_value = self.conditional_expr()  # Right-associative
+            from .ast_nodes import ConditionalExpr
+            return ConditionalExpr(expr, condition, false_value, self.peek().line)
+
+        return expr
 
     def or_expr(self) -> Expr:
         expr = self.and_expr()
@@ -623,18 +858,26 @@ class Parser:
         return expr
 
     def comparison(self) -> Expr:
-        expr = self.term()
+        expr = self.bitwise_or()
         while True:
             if self.match(TokenType.LT):
-                expr = Binary(expr, "<", self.term())
+                expr = Binary(expr, "<", self.bitwise_or())
             elif self.match(TokenType.LTE):
-                expr = Binary(expr, "<=", self.term())
+                expr = Binary(expr, "<=", self.bitwise_or())
             elif self.match(TokenType.GT):
-                expr = Binary(expr, ">", self.term())
+                expr = Binary(expr, ">", self.bitwise_or())
             elif self.match(TokenType.GTE):
-                expr = Binary(expr, ">=", self.term())
+                expr = Binary(expr, ">=", self.bitwise_or())
             else:
                 break
+        return expr
+
+    def bitwise_or(self) -> Expr:
+        """Parse bitwise OR (|) operator - used for dict union in EL"""
+        expr = self.term()
+        while self.match(TokenType.PIPE):
+            right = self.term()
+            expr = Binary(expr, "|", right)
         return expr
 
     def term(self) -> Expr:
@@ -670,6 +913,17 @@ class Parser:
         return expr
 
     def unary(self) -> Expr:
+        line = self.peek().line
+        if self.match(TokenType.AWAIT):
+            expr = self.unary()
+            return Await(expr, line=line)
+        if self.match(TokenType.YIELD):
+            # yield can have optional value - parse full expression
+            if self.peek().type in (TokenType.NEWLINE, TokenType.EOF, TokenType.RPAREN, TokenType.RBRACK, TokenType.RBRACE, TokenType.COMMA):
+                return Yield(None, line=line)
+            # Parse a full expression for the yield value (up to comparison level to avoid issues with 'in')
+            expr = self.comparison()
+            return Yield(expr, line=line)
         if self.match(TokenType.NOT):
             return Unary("not", self.unary())
         if self.match(TokenType.MINUS):
@@ -742,9 +996,18 @@ class Parser:
                 self.consume(TokenType.RBRACK, "Expected ']' to close slice")
                 expr = SliceExpr(expr, start, end, step)
             elif self.match(TokenType.DOT):
-                # attribute access becomes a Binary node with op 'attr' for simplicity
-                name_tok = self.consume(TokenType.IDENT, "Expected attribute name")
-                expr = Binary(expr, 'attr', Literal(name_tok.lexeme))
+                # attribute access - allow keywords as attribute names
+                name_tok = self.peek()
+                if name_tok.type == TokenType.IDENT:
+                    self.pos += 1
+                    attr_name = name_tok.lexeme
+                elif name_tok.type.name in ['MATCH', 'ASYNC', 'AWAIT', 'CLASS', 'DEF', 'IF', 'ELSE', 'ELIF', 'WHILE', 'FOR', 'IN', 'RETURN', 'BREAK', 'CONTINUE', 'PASS', 'TRY', 'EXCEPT', 'FINALLY', 'RAISE', 'WITH', 'AS', 'IMPORT', 'FROM', 'AND', 'OR', 'NOT', 'IS', 'TRUE', 'FALSE', 'NULL']:
+                    # Allow keywords as attribute names
+                    self.pos += 1
+                    attr_name = name_tok.lexeme
+                else:
+                    raise ParseError(f"Expected attribute name at {name_tok.line}:{name_tok.column}")
+                expr = Binary(expr, 'attr', Literal(attr_name))
             else:
                 break
         return expr
@@ -816,36 +1079,68 @@ class Parser:
             self.pos += 1
             elements: List[Expr] = []
             if self.peek().type != TokenType.RBRACK:
-                # potential comprehension lookahead: expr 'for' IDENT 'in'
+                # potential comprehension lookahead: expr 'for' IDENT 'in' or 'async for'
                 start_pos = self.pos
                 expr_first = self.expression()
-                if self.match(TokenType.FOR):
-                    var_tok = self.consume(TokenType.IDENT, "Expected loop variable in comprehension")
-                    self.consume(TokenType.IN, "Expected 'in' in comprehension")
-                    iter_expr = self.expression()
-                    cond_expr = None
-                    if self.match(TokenType.IF):
-                        cond_expr = self.expression()
-                    # parse optional extra clauses: (FOR IDENT IN expr [IF expr])*
-                    from .ast_nodes import CompClause
-                    extras: list[CompClause] = []
-                    while self.match(TokenType.FOR):
-                        vtok = self.consume(TokenType.IDENT, "Expected loop variable in comprehension")
-                        self.consume(TokenType.IN, "Expected 'in' in comprehension")
-                        it_expr = self.expression()
-                        c_expr = None
-                        if self.match(TokenType.IF):
-                            c_expr = self.expression()
-                        extras.append(CompClause(vtok.lexeme, it_expr, c_expr))
-                    self.consume(TokenType.RBRACK, "Expected ']' to close comprehension")
-                    return ListComprehension(expr_first, var_tok.lexeme, iter_expr, cond_expr, extras)
+                # Check for async for or regular for
+                is_async_comp = False
+                if self.match(TokenType.ASYNC):
+                    if self.peek().type == TokenType.FOR:
+                        is_async_comp = True
+                        self.consume(TokenType.FOR, "Expected 'for' after 'async'")
+                    else:
+                        # Not a comprehension, backtrack
+                        self.pos = start_pos
+                        elements.append(self.expression())
+                        while self.match(TokenType.COMMA):
+                            elements.append(self.expression())
+                        self.consume(TokenType.RBRACK, "Expected ']' to close list")
+                        return ListLiteral(elements)
+                elif self.match(TokenType.FOR):
+                    is_async_comp = False
                 else:
                     # normal list literal path
                     elements.append(expr_first)
                     while self.match(TokenType.COMMA):
                         elements.append(self.expression())
-            self.consume(TokenType.RBRACK, "Expected ']' to close list")
-            return ListLiteral(elements)
+                    self.consume(TokenType.RBRACK, "Expected ']' to close list")
+                    return ListLiteral(elements)
+
+                # We have a comprehension (async or sync)
+                var_tok = self.consume(TokenType.IDENT, "Expected loop variable in comprehension")
+                self.consume(TokenType.IN, "Expected 'in' in comprehension")
+                iter_expr = self.or_expr()  # Use or_expr to avoid ternary parsing in comprehension
+                cond_expr = None
+                if self.match(TokenType.IF):
+                    cond_expr = self.or_expr()  # Use or_expr to avoid ternary parsing
+                # parse optional extra clauses: ([ASYNC] FOR IDENT IN expr [IF expr])*
+                from .ast_nodes import CompClause
+                extras: list[CompClause] = []
+                while True:
+                    clause_is_async = False
+                    if self.match(TokenType.ASYNC):
+                        if self.peek().type == TokenType.FOR:
+                            clause_is_async = True
+                            self.consume(TokenType.FOR, "Expected 'for' after 'async'")
+                        else:
+                            break
+                    elif self.match(TokenType.FOR):
+                        clause_is_async = False
+                    else:
+                        break
+
+                    vtok = self.consume(TokenType.IDENT, "Expected loop variable in comprehension")
+                    self.consume(TokenType.IN, "Expected 'in' in comprehension")
+                    it_expr = self.or_expr()  # Use or_expr to avoid ternary parsing in comprehension
+                    c_expr = None
+                    if self.match(TokenType.IF):
+                        c_expr = self.or_expr()  # Use or_expr to avoid ternary parsing
+                    extras.append(CompClause(vtok.lexeme, it_expr, c_expr, clause_is_async))
+                self.consume(TokenType.RBRACK, "Expected ']' to close comprehension")
+                return ListComprehension(expr_first, var_tok.lexeme, iter_expr, cond_expr, extras, is_async_comp)
+            # Empty list literal
+            self.consume(TokenType.RBRACK, "Expected ']' to close empty list")
+            return ListLiteral([])
         if tok.type == TokenType.LBRACE:
             self.pos += 1
             from .ast_nodes import DictLiteral, SetLiteral, SetComprehension, DictComprehension
@@ -859,76 +1154,195 @@ class Parser:
             if self.match(TokenType.COLON):
                 val_expr = self.expression()
                 # Dict comprehension?
-                if self.match(TokenType.FOR):
-                    var_tok = self.consume(TokenType.IDENT, "Expected loop variable in dict comprehension")
-                    self.consume(TokenType.IN, "Expected 'in' in dict comprehension")
-                    iter_expr = self.expression()
-                    cond_expr = None
-                    if self.match(TokenType.IF):
-                        cond_expr = self.expression()
-                    from .ast_nodes import CompClause
-                    extras: list[CompClause] = []
-                    while self.match(TokenType.FOR):
-                        vtok = self.consume(TokenType.IDENT, "Expected loop variable in dict comprehension")
-                        self.consume(TokenType.IN, "Expected 'in' in dict comprehension")
-                        it_expr = self.expression()
-                        c_expr = None
-                        if self.match(TokenType.IF):
-                            c_expr = self.expression()
-                        extras.append(CompClause(vtok.lexeme, it_expr, c_expr))
-                    self.consume(TokenType.RBRACE, "Expected '}' to close dict comprehension")
-                    return DictComprehension(first_expr, val_expr, var_tok.lexeme, iter_expr, cond_expr, extras)
-                # Regular dict literal
-                entries: List[tuple[Expr, Expr]] = [(first_expr, val_expr)]
-                while self.match(TokenType.COMMA):
-                    key = self.expression()
-                    self.consume(TokenType.COLON, "Expected ':' in dict entry")
-                    value = self.expression()
-                    entries.append((key, value))
-                self.consume(TokenType.RBRACE, "Expected '}' to close dict")
-                return DictLiteral(entries)
-            # Not a dict: could be set comprehension or set literal
-            if self.match(TokenType.FOR):
-                var_tok = self.consume(TokenType.IDENT, "Expected loop variable in set comprehension")
-                self.consume(TokenType.IN, "Expected 'in' in set comprehension")
-                iter_expr = self.expression()
+                is_async_comp = False
+                if self.match(TokenType.ASYNC):
+                    if self.peek().type == TokenType.FOR:
+                        is_async_comp = True
+                        self.consume(TokenType.FOR, "Expected 'for' after 'async'")
+                    else:
+                        # Regular dict literal
+                        entries: List[tuple[Expr, Expr]] = [(first_expr, val_expr)]
+                        while self.match(TokenType.COMMA):
+                            key = self.expression()
+                            self.consume(TokenType.COLON, "Expected ':' in dict entry")
+                            value = self.expression()
+                            entries.append((key, value))
+                        self.consume(TokenType.RBRACE, "Expected '}' to close dict")
+                        return DictLiteral(entries)
+                elif self.match(TokenType.FOR):
+                    is_async_comp = False
+                else:
+                    # Regular dict literal
+                    entries: List[tuple[Expr, Expr]] = [(first_expr, val_expr)]
+                    while self.match(TokenType.COMMA):
+                        key = self.expression()
+                        self.consume(TokenType.COLON, "Expected ':' in dict entry")
+                        value = self.expression()
+                        entries.append((key, value))
+                    self.consume(TokenType.RBRACE, "Expected '}' to close dict")
+                    return DictLiteral(entries)
+
+                # We have a dict comprehension (async or sync)
+                var_tok = self.consume(TokenType.IDENT, "Expected loop variable in dict comprehension")
+                self.consume(TokenType.IN, "Expected 'in' in dict comprehension")
+                iter_expr = self.or_expr()  # Use or_expr to avoid ternary parsing in comprehension
                 cond_expr = None
                 if self.match(TokenType.IF):
-                    cond_expr = self.expression()
+                    cond_expr = self.or_expr()  # Use or_expr to avoid ternary parsing
                 from .ast_nodes import CompClause
                 extras: list[CompClause] = []
-                while self.match(TokenType.FOR):
-                    vtok = self.consume(TokenType.IDENT, "Expected loop variable in set comprehension")
-                    self.consume(TokenType.IN, "Expected 'in' in set comprehension")
-                    it_expr = self.expression()
+                while True:
+                    clause_is_async = False
+                    if self.match(TokenType.ASYNC):
+                        if self.peek().type == TokenType.FOR:
+                            clause_is_async = True
+                            self.consume(TokenType.FOR, "Expected 'for' after 'async'")
+                        else:
+                            break
+                    elif self.match(TokenType.FOR):
+                        clause_is_async = False
+                    else:
+                        break
+
+                    vtok = self.consume(TokenType.IDENT, "Expected loop variable in dict comprehension")
+                    self.consume(TokenType.IN, "Expected 'in' in dict comprehension")
+                    it_expr = self.or_expr()  # Use or_expr to avoid ternary parsing in comprehension
                     c_expr = None
                     if self.match(TokenType.IF):
-                        c_expr = self.expression()
-                    extras.append(CompClause(vtok.lexeme, it_expr, c_expr))
-                self.consume(TokenType.RBRACE, "Expected '}' to close set comprehension")
-                return SetComprehension(first_expr, var_tok.lexeme, iter_expr, cond_expr, extras)
-            # Set literal: {expr, expr, ...}
-            elements: List[Expr] = [first_expr]
-            while self.match(TokenType.COMMA):
-                # allow trailing comma before '}'
-                if self.peek().type == TokenType.RBRACE:
+                        c_expr = self.or_expr()  # Use or_expr to avoid ternary parsing
+                    extras.append(CompClause(vtok.lexeme, it_expr, c_expr, clause_is_async))
+                self.consume(TokenType.RBRACE, "Expected '}' to close dict comprehension")
+                return DictComprehension(first_expr, val_expr, var_tok.lexeme, iter_expr, cond_expr, extras, is_async_comp)
+            # Not a dict: could be set comprehension or set literal
+            is_async_comp = False
+            if self.match(TokenType.ASYNC):
+                if self.peek().type == TokenType.FOR:
+                    is_async_comp = True
+                    self.consume(TokenType.FOR, "Expected 'for' after 'async'")
+                else:
+                    # Set literal: {expr, expr, ...}
+                    elements: List[Expr] = [first_expr]
+                    while self.match(TokenType.COMMA):
+                        # allow trailing comma before '}'
+                        if self.peek().type == TokenType.RBRACE:
+                            break
+                        elements.append(self.expression())
+                    self.consume(TokenType.RBRACE, "Expected '}' to close set")
+                    return SetLiteral(elements)
+            elif self.match(TokenType.FOR):
+                is_async_comp = False
+            else:
+                # Set literal: {expr, expr, ...}
+                elements: List[Expr] = [first_expr]
+                while self.match(TokenType.COMMA):
+                    # allow trailing comma before '}'
+                    if self.peek().type == TokenType.RBRACE:
+                        break
+                    elements.append(self.expression())
+                self.consume(TokenType.RBRACE, "Expected '}' to close set")
+                return SetLiteral(elements)
+
+            # We have a set comprehension (async or sync)
+            var_tok = self.consume(TokenType.IDENT, "Expected loop variable in set comprehension")
+            self.consume(TokenType.IN, "Expected 'in' in set comprehension")
+            iter_expr = self.or_expr()  # Use or_expr to avoid ternary parsing in comprehension
+            cond_expr = None
+            if self.match(TokenType.IF):
+                cond_expr = self.or_expr()  # Use or_expr to avoid ternary parsing
+            from .ast_nodes import CompClause
+            extras: list[CompClause] = []
+            while True:
+                clause_is_async = False
+                if self.match(TokenType.ASYNC):
+                    if self.peek().type == TokenType.FOR:
+                        clause_is_async = True
+                        self.consume(TokenType.FOR, "Expected 'for' after 'async'")
+                    else:
+                        break
+                elif self.match(TokenType.FOR):
+                    clause_is_async = False
+                else:
                     break
-                elements.append(self.expression())
-            self.consume(TokenType.RBRACE, "Expected '}' to close set")
-            return SetLiteral(elements)
+
+                vtok = self.consume(TokenType.IDENT, "Expected loop variable in set comprehension")
+                self.consume(TokenType.IN, "Expected 'in' in set comprehension")
+                it_expr = self.or_expr()  # Use or_expr to avoid ternary parsing in comprehension
+                c_expr = None
+                if self.match(TokenType.IF):
+                    c_expr = self.or_expr()  # Use or_expr to avoid ternary parsing
+                extras.append(CompClause(vtok.lexeme, it_expr, c_expr, clause_is_async))
+            self.consume(TokenType.RBRACE, "Expected '}' to close set comprehension")
+            return SetComprehension(first_expr, var_tok.lexeme, iter_expr, cond_expr, extras, is_async_comp)
         if tok.type == TokenType.LPAREN:
             self.pos += 1
-            # Could be tuple literal or parenthesized expression
+            # Could be tuple literal, parenthesized expression, or generator expression
             if self.peek().type == TokenType.RPAREN:
                 self.consume(TokenType.RPAREN, "Expected ')' after expression")
                 return TupleLiteral([])
+
             # Allow leading star pattern in tuple literal (e.g. (*rest, a))
             if self.peek().type == TokenType.STAR:
                 self.consume(TokenType.STAR, "Expected '*'")
                 ident_tok = self.consume(TokenType.IDENT, "Expected name after * in pattern")
                 first = StarPattern(ident_tok.lexeme)
             else:
+                # Parse first expression - could be start of generator expression
+                checkpoint = self.pos
                 first = self.expression()
+
+                # Check for generator expression: (expr for var in iterable)
+                is_async_genexpr = False
+                if self.match(TokenType.ASYNC):
+                    if self.peek().type == TokenType.FOR:
+                        is_async_genexpr = True
+                        self.consume(TokenType.FOR, "Expected 'for' after 'async'")
+                    else:
+                        # Not async for, backtrack
+                        self.pos -= 1
+                        is_async_genexpr = False
+                elif self.match(TokenType.FOR):
+                    # Generator expression detected
+                    pass
+                else:
+                    # Not a generator expression, continue with tuple/paren logic
+                    is_async_genexpr = None
+
+                if is_async_genexpr is not None:
+                    # This is a generator expression
+                    var_tok = self.consume(TokenType.IDENT, "Expected loop variable in generator expression")
+                    self.consume(TokenType.IN, "Expected 'in' in generator expression")
+                    iter_expr = self.or_expr()  # Use or_expr to avoid ternary parsing in comprehension
+                    cond_expr = None
+                    if self.match(TokenType.IF):
+                        cond_expr = self.or_expr()  # Use or_expr to avoid ternary parsing
+
+                    from .ast_nodes import CompClause
+                    extras: list[CompClause] = []
+                    while True:
+                        clause_is_async = False
+                        if self.match(TokenType.ASYNC):
+                            if self.peek().type == TokenType.FOR:
+                                clause_is_async = True
+                                self.consume(TokenType.FOR, "Expected 'for' after 'async'")
+                            else:
+                                break
+                        elif self.match(TokenType.FOR):
+                            clause_is_async = False
+                        else:
+                            break
+
+                        vtok = self.consume(TokenType.IDENT, "Expected loop variable in generator expression")
+                        self.consume(TokenType.IN, "Expected 'in' in generator expression")
+                        it_expr = self.or_expr()  # Use or_expr to avoid ternary parsing in comprehension
+                        c_expr = None
+                        if self.match(TokenType.IF):
+                            c_expr = self.or_expr()  # Use or_expr to avoid ternary parsing
+                        extras.append(CompClause(vtok.lexeme, it_expr, c_expr, clause_is_async))
+
+                    self.consume(TokenType.RPAREN, "Expected ')' to close generator expression")
+                    return GeneratorExpression(first, var_tok.lexeme, iter_expr, cond_expr, extras, is_async_genexpr)
+
+            # Tuple literal or parenthesized expression
             if self.match(TokenType.COMMA):
                 elements = [first]
                 # Allow trailing comma

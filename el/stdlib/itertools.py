@@ -1,0 +1,381 @@
+"""
+EL Itertools Standard Library Module
+
+Provides iterator building blocks via Python's itertools module.
+Functions for creating efficient iterators for looping.
+
+Examples:
+    import itertools
+
+    # Infinite iterators
+    counter = itertools.count(10, 2)  # 10, 12, 14, 16, ...
+    cycler = itertools.cycle([1, 2, 3])  # 1, 2, 3, 1, 2, 3, ...
+    repeater = itertools.repeat("A", 3)  # "A", "A", "A"
+
+    # Combinatoric iterators
+    perms = list(itertools.permutations([1, 2, 3], 2))
+    # [(1, 2), (1, 3), (2, 1), (2, 3), (3, 1), (3, 2)]
+
+    combos = list(itertools.combinations([1, 2, 3], 2))
+    # [(1, 2), (1, 3), (2, 3)]
+
+    prod = list(itertools.product([1, 2], ['a', 'b']))
+    # [(1, 'a'), (1, 'b'), (2, 'a'), (2, 'b')]
+
+    # Terminating iterators
+    accumulated = list(itertools.accumulate([1, 2, 3, 4]))
+    # [1, 3, 6, 10] (running sum)
+
+    chained = list(itertools.chain([1, 2], [3, 4]))
+    # [1, 2, 3, 4]
+
+    grouped = itertools.groupby([1, 1, 2, 2, 3])
+    for key, group in grouped:
+        print(key, list(group))  # 1 [1, 1], 2 [2, 2], 3 [3]
+"""
+
+import itertools as _itertools_module
+
+# Infinite iterators
+def count(start=0, step=1):
+    """
+    Return count iterator starting from start with given step.
+
+    Args:
+        start: Starting value (default: 0)
+        step: Step size (default: 1)
+
+    Returns:
+        Infinite iterator
+
+    Example:
+        for i in itertools.count(10, 2):
+            if i > 20: break
+            print(i)  # 10, 12, 14, 16, 18, 20
+    """
+    return _itertools_module.count(start, step)
+
+def cycle(iterable):
+    """
+    Return iterator that cycles through iterable indefinitely.
+
+    Args:
+        iterable: Sequence to cycle through
+
+    Returns:
+        Infinite iterator
+
+    Example:
+        cycler = itertools.cycle([1, 2, 3])
+        # Yields: 1, 2, 3, 1, 2, 3, ...
+    """
+    return _itertools_module.cycle(iterable)
+
+def repeat(obj, times=None):
+    """
+    Return iterator that repeats object.
+
+    Args:
+        obj: Object to repeat
+        times: Number of times to repeat (None = infinite)
+
+    Returns:
+        Iterator
+
+    Example:
+        list(itertools.repeat("A", 3))  # ['A', 'A', 'A']
+    """
+    if times is None:
+        return _itertools_module.repeat(obj)
+    return _itertools_module.repeat(obj, times)
+
+# Combinatoric iterators
+def product(*iterables, repeat=1):
+    """
+    Cartesian product of input iterables.
+
+    Args:
+        *iterables: Variable number of iterables
+        repeat: Number of times to repeat (default: 1)
+
+    Returns:
+        Iterator of tuples
+
+    Example:
+        list(itertools.product([1, 2], ['a', 'b']))
+        # [(1, 'a'), (1, 'b'), (2, 'a'), (2, 'b')]
+    """
+    return _itertools_module.product(*iterables, repeat=repeat)
+
+def permutations(iterable, r=None):
+    """
+    Return successive r-length permutations of elements from iterable.
+
+    Args:
+        iterable: Input sequence
+        r: Length of permutations (None = length of iterable)
+
+    Returns:
+        Iterator of tuples
+
+    Example:
+        list(itertools.permutations([1, 2, 3], 2))
+        # [(1, 2), (1, 3), (2, 1), (2, 3), (3, 1), (3, 2)]
+    """
+    return _itertools_module.permutations(iterable, r)
+
+def combinations(iterable, r):
+    """
+    Return r-length combinations of elements from iterable.
+
+    Args:
+        iterable: Input sequence
+        r: Length of combinations
+
+    Returns:
+        Iterator of tuples
+
+    Example:
+        list(itertools.combinations([1, 2, 3], 2))
+        # [(1, 2), (1, 3), (2, 3)]
+    """
+    return _itertools_module.combinations(iterable, r)
+
+def combinations_with_replacement(iterable, r):
+    """
+    Return r-length combinations with replacement from iterable.
+
+    Args:
+        iterable: Input sequence
+        r: Length of combinations
+
+    Returns:
+        Iterator of tuples
+
+    Example:
+        list(itertools.combinations_with_replacement([1, 2], 2))
+        # [(1, 1), (1, 2), (2, 2)]
+    """
+    return _itertools_module.combinations_with_replacement(iterable, r)
+
+# Terminating iterators
+def accumulate(iterable, func=None, initial=None):
+    """
+    Return iterator of accumulated results (running totals by default).
+
+    Args:
+        iterable: Input sequence
+        func: Binary function (default: addition)
+        initial: Initial value (Python 3.8+)
+
+    Returns:
+        Iterator
+
+    Example:
+        list(itertools.accumulate([1, 2, 3, 4]))
+        # [1, 3, 6, 10]
+    """
+    if initial is not None:
+        return _itertools_module.accumulate(iterable, func, initial=initial)
+    elif func is not None:
+        return _itertools_module.accumulate(iterable, func)
+    else:
+        return _itertools_module.accumulate(iterable)
+
+def chain(*iterables):
+    """
+    Chain multiple iterables into single iterator.
+
+    Args:
+        *iterables: Variable number of iterables
+
+    Returns:
+        Iterator
+
+    Example:
+        list(itertools.chain([1, 2], [3, 4]))
+        # [1, 2, 3, 4]
+    """
+    return _itertools_module.chain(*iterables)
+
+def chain_from_iterable(iterable):
+    """
+    Chain iterables from a single iterable of iterables.
+
+    Args:
+        iterable: Iterable of iterables
+
+    Returns:
+        Iterator
+
+    Example:
+        list(itertools.chain.from_iterable([[1, 2], [3, 4]]))
+        # [1, 2, 3, 4]
+    """
+    return _itertools_module.chain.from_iterable(iterable)
+
+def compress(data, selectors):
+    """
+    Filter data using selector values.
+
+    Args:
+        data: Input sequence
+        selectors: Boolean selector sequence
+
+    Returns:
+        Iterator
+
+    Example:
+        list(itertools.compress([1, 2, 3, 4], [1, 0, 1, 0]))
+        # [1, 3]
+    """
+    return _itertools_module.compress(data, selectors)
+
+def dropwhile(predicate, iterable):
+    """
+    Drop elements from iterable while predicate is true.
+
+    Args:
+        predicate: Function returning boolean
+        iterable: Input sequence
+
+    Returns:
+        Iterator
+
+    Example:
+        list(itertools.dropwhile(lambda x: x < 5, [1, 4, 6, 3, 8]))
+        # [6, 3, 8]
+    """
+    return _itertools_module.dropwhile(predicate, iterable)
+
+def filterfalse(predicate, iterable):
+    """
+    Filter elements where predicate returns false.
+
+    Args:
+        predicate: Function returning boolean (or None)
+        iterable: Input sequence
+
+    Returns:
+        Iterator
+
+    Example:
+        list(itertools.filterfalse(lambda x: x % 2, [1, 2, 3, 4]))
+        # [2, 4]
+    """
+    return _itertools_module.filterfalse(predicate, iterable)
+
+def groupby(iterable, key=None):
+    """
+    Group consecutive elements by key function.
+
+    Args:
+        iterable: Input sequence
+        key: Key function (default: identity)
+
+    Returns:
+        Iterator of (key, group) tuples
+
+    Example:
+        data = [1, 1, 2, 2, 3]
+        for k, g in itertools.groupby(data):
+            print(k, list(g))  # 1 [1, 1], 2 [2, 2], 3 [3]
+    """
+    return _itertools_module.groupby(iterable, key)
+
+def islice(iterable, *args):
+    """
+    Return iterator with selected slice of iterable.
+
+    Args:
+        iterable: Input sequence
+        *args: stop or (start, stop[, step])
+
+    Returns:
+        Iterator
+
+    Example:
+        list(itertools.islice([1, 2, 3, 4, 5], 2, 4))
+        # [3, 4]
+    """
+    return _itertools_module.islice(iterable, *args)
+
+def starmap(func, iterable):
+    """
+    Apply function using arguments from iterable.
+
+    Args:
+        func: Function to apply
+        iterable: Iterable of argument tuples
+
+    Returns:
+        Iterator
+
+    Example:
+        list(itertools.starmap(pow, [(2, 3), (3, 2)]))
+        # [8, 9]
+    """
+    return _itertools_module.starmap(func, iterable)
+
+def takewhile(predicate, iterable):
+    """
+    Take elements from iterable while predicate is true.
+
+    Args:
+        predicate: Function returning boolean
+        iterable: Input sequence
+
+    Returns:
+        Iterator
+
+    Example:
+        list(itertools.takewhile(lambda x: x < 5, [1, 4, 6, 3, 8]))
+        # [1, 4]
+    """
+    return _itertools_module.takewhile(predicate, iterable)
+
+def tee(iterable, n=2):
+    """
+    Return n independent iterators from single iterable.
+
+    Args:
+        iterable: Input sequence
+        n: Number of iterators to create (default: 2)
+
+    Returns:
+        Tuple of n iterators
+
+    Example:
+        it1, it2 = itertools.tee([1, 2, 3])
+        list(it1)  # [1, 2, 3]
+        list(it2)  # [1, 2, 3]
+    """
+    return _itertools_module.tee(iterable, n)
+
+def zip_longest(*iterables, fillvalue=None):
+    """
+    Zip iterables with longest length, filling missing values.
+
+    Args:
+        *iterables: Variable number of iterables
+        fillvalue: Value for missing elements (default: None)
+
+    Returns:
+        Iterator of tuples
+
+    Example:
+        list(itertools.zip_longest([1, 2], ['a', 'b', 'c'], fillvalue=0))
+        # [(1, 'a'), (2, 'b'), (0, 'c')]
+    """
+    return _itertools_module.zip_longest(*iterables, fillvalue=fillvalue)
+
+__all__ = [
+    # Infinite iterators
+    'count', 'cycle', 'repeat',
+    # Combinatoric iterators
+    'product', 'permutations', 'combinations', 'combinations_with_replacement',
+    # Terminating iterators
+    'accumulate', 'chain', 'chain_from_iterable', 'compress',
+    'dropwhile', 'filterfalse', 'groupby', 'islice',
+    'starmap', 'takewhile', 'tee', 'zip_longest'
+]

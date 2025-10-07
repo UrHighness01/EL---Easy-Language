@@ -16,6 +16,8 @@ can launch a stdio LSP server. Diagnostics mirror the CLI linter behavior.
 import json
 import os
 import sys
+import gzip
+import sqlite3
 import hashlib
 import tempfile
 from pathlib import Path
@@ -180,6 +182,9 @@ class Server:
         self._indexing_in_progress = False
         # File modification times for invalidation
         self._file_mtimes: Dict[str, float] = {}
+        # SQLite cache backend (optional, enabled with EL_LSP_SQLITE_CACHE=1)
+        self._use_sqlite_cache = os.getenv("EL_LSP_SQLITE_CACHE", "0") == "1"
+        self._sqlite_conn: Optional[sqlite3.Connection] = None
 
     def _load_server_version(self) -> str:
         try:
@@ -654,46 +659,156 @@ class Server:
             cache_dir = Path(tempfile.gettempdir()) / "el_lsp_cache"
             cache_dir.mkdir(exist_ok=True)
 
-            cache_file = cache_dir / f"workspace_index_{cache_id}.json"
+            # Return SQLite or JSON path based on configuration
+            if self._use_sqlite_cache:
+                cache_file = cache_dir / f"workspace_index_{cache_id}.db"
+            else:
+                cache_file = cache_dir / f"workspace_index_{cache_id}.json.gz"
             return str(cache_file)
         except Exception as e:
             _debug(f"Error getting cache path: {e}")
             return None
 
+    def _init_sqlite_cache(self) -> bool:
+        """Initialize SQLite database for workspace cache."""
+        if not self._use_sqlite_cache:
+            return False
+
+        cache_path = self._get_cache_path()
+        if not cache_path:
+            return False
+
+        try:
+            # Connect to SQLite database
+            self._sqlite_conn = sqlite3.connect(cache_path, check_same_thread=False)
+            cursor = self._sqlite_conn.cursor()
+
+            # Create schema for workspace index
+            cursor.execute('''
+                CREATE TABLE IF NOT EXISTS cache_metadata (
+                    key TEXT PRIMARY KEY,
+                    value TEXT
+                )
+            ''')
+
+            cursor.execute('''
+                CREATE TABLE IF NOT EXISTS file_index (
+                    uri TEXT PRIMARY KEY,
+                    mtime REAL,
+                    symbols_json TEXT
+                )
+            ''')
+
+            cursor.execute('''
+                CREATE INDEX IF NOT EXISTS idx_file_mtime ON file_index(mtime)
+            ''')
+
+            # Store version and workspace roots
+            cursor.execute('INSERT OR REPLACE INTO cache_metadata (key, value) VALUES (?, ?)',
+                         ('version', '2.0'))  # SQLite cache version
+            cursor.execute('INSERT OR REPLACE INTO cache_metadata (key, value) VALUES (?, ?)',
+                         ('workspace_roots', json.dumps(self._workspace_roots)))
+
+            self._sqlite_conn.commit()
+            _debug(f"Initialized SQLite cache at {cache_path}")
+            return True
+        except Exception as e:
+            _debug(f"Error initializing SQLite cache: {e}")
+            if self._sqlite_conn:
+                self._sqlite_conn.close()
+                self._sqlite_conn = None
+            return False
+
     def _save_workspace_index_to_cache(self) -> None:
         """Save the workspace index to disk for faster future startups."""
+        if self._use_sqlite_cache:
+            self._save_sqlite_cache()
+        else:
+            self._save_json_cache()
+
+    def _save_json_cache(self) -> None:
+        """Save workspace index to compressed JSON file."""
         cache_path = self._get_cache_path()
         if not cache_path:
             return
 
         try:
             cache_data = {
-                "version": "1.0",
+                "version": "1.1",  # Bumped version for gzip format
                 "workspace_roots": self._workspace_roots,
                 "index": self._workspace_index,
                 "mtimes": self._file_mtimes
             }
 
-            with open(cache_path, 'w', encoding='utf-8') as f:
+            # Write compressed JSON using gzip
+            with gzip.open(cache_path, 'wt', encoding='utf-8', compresslevel=6) as f:
                 json.dump(cache_data, f, separators=(',', ':'))
 
-            _debug(f"Saved workspace index cache to {cache_path}")
+            _debug(f"Saved compressed workspace index cache to {cache_path}")
         except Exception as e:
             _debug(f"Error saving workspace index cache: {e}")
 
+    def _save_sqlite_cache(self) -> None:
+        """Save workspace index to SQLite database."""
+        if not self._sqlite_conn:
+            if not self._init_sqlite_cache():
+                return
+
+        # Type assertion for Pylance - _init_sqlite_cache guarantees connection is set
+        if not self._sqlite_conn:
+            return
+
+        try:
+            cursor = self._sqlite_conn.cursor()
+
+            # Clear existing file index
+            cursor.execute('DELETE FROM file_index')
+
+            # Insert all files and their symbols
+            for uri, symbols in self._workspace_index.items():
+                mtime = self._file_mtimes.get(uri, 0.0)
+                symbols_json = json.dumps(symbols, separators=(',', ':'))
+                cursor.execute(
+                    'INSERT INTO file_index (uri, mtime, symbols_json) VALUES (?, ?, ?)',
+                    (uri, mtime, symbols_json)
+                )
+
+            self._sqlite_conn.commit()
+            _debug(f"Saved {len(self._workspace_index)} files to SQLite cache")
+        except Exception as e:
+            _debug(f"Error saving SQLite cache: {e}")
+
     def _load_workspace_index_from_cache(self) -> bool:
         """Load the workspace index from disk cache if available and valid."""
+        if self._use_sqlite_cache:
+            return self._load_sqlite_cache()
+        else:
+            return self._load_json_cache()
+
+    def _load_json_cache(self) -> bool:
+        """Load workspace index from compressed JSON file."""
         cache_path = self._get_cache_path()
-        if not cache_path or not os.path.exists(cache_path):
+        if not cache_path:
+            return False
+
+        # Try compressed format first (.json.gz)
+        if not os.path.exists(cache_path):
+            # Try legacy uncompressed format (.json) for backward compatibility
+            legacy_path = cache_path.replace('.json.gz', '.json')
+            if os.path.exists(legacy_path):
+                _debug(f"Found legacy uncompressed cache at {legacy_path}")
+                return self._load_legacy_cache(legacy_path)
             return False
 
         try:
-            with open(cache_path, 'r', encoding='utf-8') as f:
+            # Read compressed JSON using gzip
+            with gzip.open(cache_path, 'rt', encoding='utf-8') as f:
                 cache_data = json.load(f)
 
-            # Verify cache version and workspace roots match
-            if cache_data.get("version") != "1.0":
-                _debug("Cache version mismatch, ignoring cache")
+            # Verify cache version (accept both 1.0 uncompressed and 1.1 compressed)
+            version = cache_data.get("version")
+            if version not in ("1.0", "1.1"):
+                _debug(f"Cache version {version} not supported, ignoring cache")
                 return False
 
             cached_roots = cache_data.get("workspace_roots", [])
@@ -737,12 +852,267 @@ class Server:
             _debug(f"Error loading workspace index cache: {e}")
             return False
 
+    def _load_sqlite_cache(self) -> bool:
+        """Load workspace index from SQLite database."""
+        cache_path = self._get_cache_path()
+        if not cache_path or not os.path.exists(cache_path):
+            return False
+
+        try:
+            # Connect to SQLite database
+            self._sqlite_conn = sqlite3.connect(cache_path, check_same_thread=False)
+            cursor = self._sqlite_conn.cursor()
+
+            # Verify version and workspace roots
+            cursor.execute('SELECT value FROM cache_metadata WHERE key = ?', ('version',))
+            version_row = cursor.fetchone()
+            if not version_row or version_row[0] != '2.0':
+                _debug("SQLite cache version mismatch")
+                return False
+
+            cursor.execute('SELECT value FROM cache_metadata WHERE key = ?', ('workspace_roots',))
+            roots_row = cursor.fetchone()
+            if not roots_row:
+                _debug("SQLite cache missing workspace roots")
+                return False
+
+            cached_roots = json.loads(roots_row[0])
+            if set(cached_roots) != set(self._workspace_roots):
+                _debug("Workspace roots changed, invalidating SQLite cache")
+                return False
+
+            # Load all file symbols
+            cursor.execute('SELECT uri, mtime, symbols_json FROM file_index')
+            loaded_count = 0
+            for uri, mtime, symbols_json in cursor.fetchall():
+                # Verify file still exists and mtime matches
+                file_path = _uri_to_path(uri)
+                if file_path and os.path.exists(file_path):
+                    current_mtime = os.path.getmtime(file_path)
+                    if abs(current_mtime - mtime) < 0.01:  # Allow small floating point difference
+                        self._workspace_index[uri] = json.loads(symbols_json)
+                        self._file_mtimes[uri] = mtime
+                        loaded_count += 1
+
+            self._workspace_index_ready = True
+            _debug(f"Loaded {loaded_count} files from SQLite cache")
+            return True
+        except Exception as e:
+            _debug(f"Error loading SQLite cache: {e}")
+            if self._sqlite_conn:
+                self._sqlite_conn.close()
+                self._sqlite_conn = None
+            return False
+
+    def _load_legacy_cache(self, legacy_path: str) -> bool:
+        """Load uncompressed legacy cache file (version 1.0) and migrate to compressed format."""
+        try:
+            with open(legacy_path, 'r', encoding='utf-8') as f:
+                cache_data = json.load(f)
+
+            # Verify version
+            if cache_data.get("version") != "1.0":
+                return False
+
+            # Validate workspace roots match
+            cached_roots = cache_data.get("workspace_roots", [])
+            if sorted(cached_roots) != sorted(self._workspace_roots):
+                _debug("Legacy cache workspace roots mismatch")
+                return False
+
+            # Load the data
+            self._workspace_index = cache_data.get("index", {})
+            self._file_mtimes = cache_data.get("mtimes", {})
+
+            # Validate files and re-index changed ones
+            files_to_remove = []
+            for path, entry in self._workspace_index.items():
+                if not os.path.exists(path):
+                    files_to_remove.append(path)
+                    continue
+
+                try:
+                    current_mtime = os.path.getmtime(path)
+                    cached_mtime = self._file_mtimes.get(path, 0)
+                    if current_mtime > cached_mtime:
+                        self._index_workspace_file(path)
+                except Exception:
+                    files_to_remove.append(path)
+
+            for path in files_to_remove:
+                self._workspace_index.pop(path, None)
+                self._file_mtimes.pop(path, None)
+
+            self._workspace_index_ready = True
+            _debug(f"Migrated legacy cache: {len(self._workspace_index)} files")
+
+            # Migrate to compressed format and delete old file
+            self._save_workspace_index_to_cache()
+            try:
+                os.remove(legacy_path)
+                _debug(f"Deleted legacy cache file: {legacy_path}")
+            except Exception as e:
+                _debug(f"Could not delete legacy cache: {e}")
+
+            return True
+        except Exception as e:
+            _debug(f"Error loading legacy cache: {e}")
+            return False
+
+    def _get_cache_stats(self) -> Dict[str, Any]:
+        """Get statistics about the workspace cache."""
+        try:
+            cache_path = self._get_cache_path()
+            stats = {
+                "enabled": True,
+                "backend": "sqlite" if self._use_sqlite_cache else "json+gzip",
+                "cache_exists": False,
+                "cache_path": cache_path or "N/A",
+                "file_count": len(self._workspace_index),
+                "workspace_roots": len(self._workspace_roots),
+                "index_ready": self._workspace_index_ready,
+                "indexing_in_progress": self._indexing_in_progress,
+            }
+
+            if cache_path and os.path.exists(cache_path):
+                stats["cache_exists"] = True
+                stats["cache_size_bytes"] = os.path.getsize(cache_path)
+                stats["cache_size_kb"] = round(os.path.getsize(cache_path) / 1024, 2)
+                stats["cache_modified"] = os.path.getmtime(cache_path)
+
+                # For JSON backend, calculate compression ratio if legacy exists
+                if not self._use_sqlite_cache:
+                    legacy_path = cache_path.replace('.json.gz', '.json')
+                    if os.path.exists(legacy_path):
+                        legacy_size = os.path.getsize(legacy_path)
+                        compressed_size = os.path.getsize(cache_path)
+                        stats["compression_ratio"] = round((1 - compressed_size / legacy_size) * 100, 1)
+
+                # For SQLite, report database statistics
+                if self._use_sqlite_cache and self._sqlite_conn:
+                    try:
+                        cursor = self._sqlite_conn.cursor()
+                        cursor.execute('SELECT COUNT(*) FROM file_index')
+                        stats["db_files"] = cursor.fetchone()[0]
+                        cursor.execute('SELECT page_count * page_size FROM pragma_page_count(), pragma_page_size()')
+                        db_size = cursor.fetchone()[0]
+                        stats["db_size_bytes"] = db_size
+                        stats["db_size_kb"] = round(db_size / 1024, 2)
+                    except Exception as e:
+                        stats["db_error"] = str(e)
+
+            return stats
+        except Exception as e:
+            _debug(f"Error getting cache stats: {e}")
+            return {"enabled": True, "error": str(e)}
+
+    def _clear_cache(self) -> Dict[str, Any]:
+        """Clear the workspace cache and force rebuild."""
+        try:
+            cache_path = self._get_cache_path()
+            deleted = False
+
+            # Close SQLite connection if active
+            if self._sqlite_conn:
+                self._sqlite_conn.close()
+                self._sqlite_conn = None
+
+            if cache_path and os.path.exists(cache_path):
+                os.remove(cache_path)
+                deleted = True
+                _debug(f"Deleted cache file: {cache_path}")
+
+            # Also try to delete legacy cache if it exists (for JSON backend)
+            if cache_path and not self._use_sqlite_cache:
+                legacy_path = cache_path.replace('.json.gz', '.json')
+                if os.path.exists(legacy_path):
+                    os.remove(legacy_path)
+                    _debug(f"Deleted legacy cache file: {legacy_path}")
+
+            # Clear in-memory cache
+            self._workspace_index.clear()
+            self._file_mtimes.clear()
+            self._workspace_index_ready = False
+
+            backend = "SQLite" if self._use_sqlite_cache else "JSON+gzip"
+            return {
+                "success": True,
+                "cache_deleted": deleted,
+                "backend": backend,
+                "message": f"Cache cleared successfully ({backend} backend). Restart LSP server to rebuild."
+            }
+        except Exception as e:
+            _debug(f"Error clearing cache: {e}")
+            return {"success": False, "error": str(e)}
+
+    def _rebuild_index(self) -> Dict[str, Any]:
+        """Force rebuild of workspace index."""
+        try:
+            # Clear current index
+            self._workspace_index.clear()
+            self._file_mtimes.clear()
+            self._workspace_index_ready = False
+            self._indexing_in_progress = False
+
+            # Start rebuild in background
+            if self._workspace_roots and self._enable_ws_scan:
+                import threading
+                indexing_thread = threading.Thread(target=self._build_workspace_index, daemon=True)
+                indexing_thread.start()
+                return {
+                    "success": True,
+                    "message": f"Rebuilding index for {len(self._workspace_roots)} workspace root(s)"
+                }
+            else:
+                return {
+                    "success": False,
+                    "message": "No workspace roots configured or indexing disabled"
+                }
+        except Exception as e:
+            _debug(f"Error rebuilding index: {e}")
+            return {"success": False, "error": str(e)}
+
+    def _send_progress_notification(self, token: str, kind: str, title: str = "", message: str = "", percentage: Optional[int] = None, cancellable: bool = False) -> None:
+        """Send a $/progress notification to the client.
+
+        Args:
+            token: Unique progress token identifier
+            kind: 'begin', 'report', or 'end'
+            title: Progress title (for 'begin')
+            message: Status message
+            percentage: Progress percentage 0-100 (optional)
+            cancellable: Whether operation can be cancelled (for 'begin')
+        """
+        try:
+            value: Dict[str, Any] = {"kind": kind}
+            if title:
+                value["title"] = title
+            if message:
+                value["message"] = message
+            if percentage is not None:
+                value["percentage"] = max(0, min(100, percentage))
+            if kind == "begin":
+                value["cancellable"] = cancellable
+
+            notification = {
+                "jsonrpc": "2.0",
+                "method": "$/progress",
+                "params": {
+                    "token": token,
+                    "value": value
+                }
+            }
+            self.notify("$/progress", notification["params"])
+        except Exception as e:
+            _debug(f"Error sending progress notification: {e}")
+
     def _build_workspace_index(self) -> None:
         """Build index for all .el files in workspace roots."""
         if self._indexing_in_progress or self._workspace_index_ready:
             return
 
         self._indexing_in_progress = True
+        progress_token = "el-workspace-indexing"
 
         # Try to load from cache first
         if self._load_workspace_index_from_cache():
@@ -753,7 +1123,32 @@ class Server:
         _debug("Starting workspace indexing from scratch...")
 
         try:
+            # Count total .el files first for progress reporting
+            total_files = 0
+            for root in self._workspace_roots:
+                if not os.path.isdir(root):
+                    continue
+                for dirpath, _dirnames, filenames in os.walk(root):
+                    total_files += sum(1 for f in filenames if f.endswith('.el'))
+                    if total_files >= 1000:  # Stop counting at safety limit
+                        total_files = 1000
+                        break
+                if total_files >= 1000:
+                    break
+
+            # Send progress begin notification
+            self._send_progress_notification(
+                progress_token,
+                "begin",
+                title="Indexing EL workspace",
+                message=f"Found {total_files} files",
+                percentage=0,
+                cancellable=False
+            )
+
             indexed_count = 0
+            last_reported_pct = -1
+
             for root in self._workspace_roots:
                 if not os.path.isdir(root):
                     continue
@@ -767,6 +1162,18 @@ class Server:
                         self._index_workspace_file(filepath)
                         indexed_count += 1
 
+                        # Report progress every 5% or every 10 files (whichever is more frequent)
+                        if total_files > 0:
+                            pct = int((indexed_count / total_files) * 100)
+                            if pct != last_reported_pct and (pct % 5 == 0 or indexed_count % 10 == 0):
+                                self._send_progress_notification(
+                                    progress_token,
+                                    "report",
+                                    message=f"{indexed_count}/{total_files} files ({pct}%)",
+                                    percentage=pct
+                                )
+                                last_reported_pct = pct
+
                         # Safety limit to prevent excessive indexing
                         if indexed_count >= 1000:
                             _debug(f"Workspace indexing stopped at {indexed_count} files (safety limit)")
@@ -778,10 +1185,26 @@ class Server:
             self._workspace_index_ready = True
             _debug(f"Workspace indexing complete: {indexed_count} files indexed")
 
+            # Send progress end notification
+            self._send_progress_notification(
+                progress_token,
+                "end",
+                message=f"Indexed {indexed_count} files"
+            )
+
             # Save to cache for next startup
             self._save_workspace_index_to_cache()
         except Exception as e:
             _debug(f"Workspace indexing error: {e}")
+            # Send error notification
+            try:
+                self._send_progress_notification(
+                    progress_token,
+                    "end",
+                    message=f"Indexing failed: {e}"
+                )
+            except Exception:
+                pass
         finally:
             self._indexing_in_progress = False
 
@@ -2285,6 +2708,59 @@ class Server:
             self.respond(req_id, [])
             return True
 
+    def _handle_semantic_tokens_range(self, req_id: Any, params: Dict[str, Any]) -> bool:
+        """Generate semantic tokens for a specific range (e.g., visible area)."""
+        try:
+            td = params.get("textDocument", {}) if isinstance(params, dict) else {}
+            uri = td.get("uri") if isinstance(td, dict) else None
+            range_param = params.get("range", {}) if isinstance(params, dict) else {}
+
+            if not isinstance(uri, str) or not isinstance(range_param, dict):
+                self.respond(req_id, {"data": []})
+                return True
+
+            # Extract range boundaries
+            start = range_param.get("start", {}) if isinstance(range_param, dict) else {}
+            end = range_param.get("end", {}) if isinstance(range_param, dict) else {}
+            start_line = start.get("line", 0) if isinstance(start, dict) else 0
+            end_line = end.get("line", 0) if isinstance(end, dict) else 0
+
+            text = self.docs.get(uri, "")
+            if not text:
+                self.respond(req_id, {"data": []})
+                return True
+
+            # Generate tokens for the full document, then filter to range
+            # (More efficient than re-lexing just the range since we need symbol context)
+            full_tokens = self._generate_semantic_tokens(uri, text)
+
+            # Filter tokens to only those within the requested range
+            filtered_data = []
+            i = 0
+            while i < len(full_tokens):
+                if i == 0:
+                    line = full_tokens[i]
+                else:
+                    # Reconstruct absolute line from deltas
+                    line = full_tokens[i]
+                    for j in range(0, i, 5):
+                        if full_tokens[j] != 0:  # Delta line is non-zero
+                            line += full_tokens[j]
+
+                # Include tokens in range [start_line, end_line]
+                if start_line <= line <= end_line:
+                    filtered_data.extend(full_tokens[i:i+5])
+
+                i += 5
+
+            self.respond(req_id, {"data": filtered_data})
+            return True
+
+        except Exception as e:
+            _debug(f"semantic tokens range error: {e}")
+            self.respond(req_id, {"data": []})
+            return True
+
     def _handle_semantic_tokens_full(self, req_id: Any, params: Dict[str, Any]) -> bool:
         """Generate semantic tokens for the entire document."""
         try:
@@ -2299,6 +2775,19 @@ class Server:
             if not text:
                 self.respond(req_id, {"data": []})
                 return True
+
+            data = self._generate_semantic_tokens(uri, text)
+            self.respond(req_id, {"data": data})
+            return True
+
+        except Exception as e:
+            _debug(f"semantic tokens error: {e}")
+            self.respond(req_id, {"data": []})
+            return True
+
+    def _generate_semantic_tokens(self, uri: str, text: str) -> List[int]:
+        """Core logic to generate semantic tokens from document text."""
+        try:
 
             # Token type indices (must match the legend in capabilities)
             TOKEN_TYPES = {
@@ -2455,13 +2944,11 @@ class Server:
                 prev_line = line0
                 prev_start = col0
 
-            self.respond(req_id, {"data": data})
-            return True
+            return data
 
         except Exception as e:
-            _debug(f"semantic tokens error: {e}")
-            self.respond(req_id, {"data": []})
-            return True
+            _debug(f"_generate_semantic_tokens error: {e}")
+            return []
 
     def _handle_signature_help(self, req_id: Any, params: Dict[str, Any]) -> bool:
         try:
@@ -2561,8 +3048,20 @@ class Server:
                                     "documentation", "defaultLibrary"
                                 ]
                             },
-                            "range": False,  # Don't support range for now
+                            "range": True,   # Support range requests for large files
                             "full": True     # Support full document
+                        },
+                        # Progress reporting support
+                        "window": {
+                            "workDoneProgress": True
+                        },
+                        # Execute command for cache management
+                        "executeCommandProvider": {
+                            "commands": [
+                                "el.clearCache",
+                                "el.cacheStats",
+                                "el.rebuildIndex"
+                            ]
                         },
                     },
                     "serverInfo": {"name": "el-lsp", "version": self._load_server_version()},
@@ -2632,6 +3131,31 @@ class Server:
                 except Exception as e:
                     _debug(f"config update error: {e}")
                 continue
+
+            # Execute command (cache management)
+            if method == "workspace/executeCommand":
+                try:
+                    command = params.get("command") if isinstance(params, dict) else None
+                    result = None
+
+                    if command == "el.clearCache":
+                        result = self._clear_cache()
+                        _debug(f"Clear cache command executed: {result}")
+                    elif command == "el.cacheStats":
+                        result = self._get_cache_stats()
+                        _debug(f"Cache stats command executed: {result}")
+                    elif command == "el.rebuildIndex":
+                        result = self._rebuild_index()
+                        _debug(f"Rebuild index command executed: {result}")
+                    else:
+                        result = {"error": f"Unknown command: {command}"}
+
+                    self.respond(req_id, result)
+                    continue
+                except Exception as e:
+                    _debug(f"executeCommand error: {e}")
+                    self.respond(req_id, {"error": str(e)})
+                    continue
 
             # Notifications
             if method == "textDocument/didOpen":
@@ -3166,9 +3690,15 @@ class Server:
                 if handled:
                     continue
 
-            # Semantic tokens
+            # Semantic tokens (full document)
             if method == "textDocument/semanticTokens/full":
                 handled = self._handle_semantic_tokens_full(req_id, params)
+                if handled:
+                    continue
+
+            # Semantic tokens (range only - for large files)
+            if method == "textDocument/semanticTokens/range":
+                handled = self._handle_semantic_tokens_range(req_id, params)
                 if handled:
                     continue
 

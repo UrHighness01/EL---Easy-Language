@@ -139,10 +139,30 @@ __elcache__/
 *.elc
 *.elbc
 
+# Benchmarks and profiling artifacts
+benchmark_baseline.txt
+profile.stats
+profile_test.el
+disasm.txt
+
+# Workspace-local caches and indexes
+.el-index/
+.el-cache/
+
+# VS Code & Editor test data
+.vscode-test/
+.pytest_cache/
+
+
 # LSP workspace index cache (persistent cache stored in system temp)
 # Note: Cache is stored in system temp dir, but ignore if somehow created locally
 el_lsp_cache/
 *.workspace_index*.json
+*.workspace_index*.json.gz
+*.workspace_index*.db
+*.workspace_index*.db-journal
+*.workspace_index*.db-shm
+*.workspace_index*.db-wal
 
 # Local scratch artifacts and temp outputs
 disasm.txt
@@ -150,8 +170,31 @@ tmp_*.txt
 tmp_*.el
 scripts/_tmp_*.el
 
-# LSP session documentation (private chat session notes)
+# Session summaries and temporary documentation
+docs/sessions/
+docs/implementation/
+SESSION_SUMMARY.md
+QUICK_REFERENCE.md
+MIGRATION_GUIDE.md
+ROADMAP.md
+
+
+# LSP session documentation
 docs/lsp-session-summary.md
 docs/lsp-recent-updates.md
+docs/lsp-stage4-semantic-tokens.md
 docs/lsp-stage5-indexing.md
 docs/lsp-stage7-call-hierarchy.md
+docs/lsp-session-*.md
+docs/session-*.md
+docs/lsp-next-steps.md
+docs/remaining-stages.md
+docs/lsp-implementation-complete.md
+docs/lsp-session-complete-*.md
+docs/sessions/
+docs/implementation/
+docs/archive/
+docs/development/
+docs/sessions/**
+docs/archive/**
+docs/implementation/**

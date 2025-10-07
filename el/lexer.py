@@ -88,10 +88,12 @@ class Lexer:
                 continue
 
             # Strings
-            # Interpolated strings like $"..." or $'...'
+            # Interpolated strings like $"..." or $'...' or f"..." or f'...'
             # Supports embedded quotes inside expression parts { ... } by tracking brace depth.
-            if ch == '$' and self.source[self.pos + 1 : self.pos + 2] in ('"', "'"):
-                self.advance()  # consume $
+            if (ch == '$' and self.source[self.pos + 1 : self.pos + 2] in ('"', "'")) or \
+               (ch == 'f' and self.source[self.pos + 1 : self.pos + 2] in ('"', "'") and \
+                (self.pos == 0 or not self.source[self.pos - 1].isalnum())):
+                self.advance()  # consume $ or f
                 quote = self.advance()
                 start_line, start_col = self.line, self.col
                 val = []
@@ -262,11 +264,24 @@ class Lexer:
             if ch == ",":
                 self.advance(); self.tokens.append(Token(TokenType.COMMA, ",", start_line, start_col)); continue
             if ch == ":":
-                self.advance(); self.tokens.append(Token(TokenType.COLON, ":", start_line, start_col)); continue
+                self.advance()
+                if self.peek() == "=":
+                    self.advance(); self.tokens.append(Token(TokenType.WALRUS, ":=", start_line, start_col))
+                else:
+                    self.tokens.append(Token(TokenType.COLON, ":", start_line, start_col))
+                continue
             if ch == ".":
                 self.advance(); self.tokens.append(Token(TokenType.DOT, ".", start_line, start_col)); continue
             if ch == "|":
-                self.advance(); self.tokens.append(Token(TokenType.PIPE, "|", start_line, start_col)); continue
+                self.advance()
+                if self.peek() == "=":
+                    self.advance()
+                    self.tokens.append(Token(TokenType.PIPEEQ, "|=", start_line, start_col))
+                else:
+                    self.tokens.append(Token(TokenType.PIPE, "|", start_line, start_col))
+                continue
+            if ch == "@":
+                self.advance(); self.tokens.append(Token(TokenType.AT, "@", start_line, start_col)); continue
 
             raise LexError(f"Unexpected character {ch!r} at {start_line}:{start_col}")
 

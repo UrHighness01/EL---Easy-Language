@@ -43,6 +43,9 @@ class TokenType(Enum):
     WITH = auto()
     MATCH = auto()
     CASE = auto()
+    ASYNC = auto()
+    AWAIT = auto()
+    YIELD = auto()
     # Operators and punctuators
     PLUS = auto()
     MINUS = auto()
@@ -71,10 +74,13 @@ class TokenType(Enum):
     RBRACK = auto()
     COMMA = auto()
     COLON = auto()
+    WALRUS = auto()  # := (assignment expression)
     LBRACE = auto()
     RBRACE = auto()
     DOT = auto()
     PIPE = auto()
+    PIPEEQ = auto()  # |= (dict union assignment)
+    AT = auto()  # @ for decorators
 
 
 KEYWORDS = {
@@ -104,6 +110,9 @@ KEYWORDS = {
     "with": TokenType.WITH,
     "match": TokenType.MATCH,
     "case": TokenType.CASE,
+    "async": TokenType.ASYNC,
+    "await": TokenType.AWAIT,
+    "yield": TokenType.YIELD,
     "true": TokenType.TRUE,
     "false": TokenType.FALSE,
     "null": TokenType.NULL,

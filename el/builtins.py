@@ -6,6 +6,73 @@ import time
 import os
 
 
+# Descriptor protocol support - property, staticmethod, classmethod
+class PropertyDescriptor:
+    """Implements Python's property descriptor protocol."""
+    def __init__(self, fget=None, fset=None, fdel=None, doc=None):
+        self.fget = fget
+        self.fset = fset
+        self.fdel = fdel
+        self.__doc__ = doc if doc is not None else (fget.__doc__ if hasattr(fget, '__doc__') and fget else None)
+        # Create setter decorator instance immediately
+        self.setter = self._create_setter_decorator()
+
+    def _create_setter_decorator(self):
+        """Create a decorator that sets the setter function (EL callable convention)."""
+        parent_prop = self  # Capture reference to avoid 'self' confusion
+
+        class SetterDecorator:
+            def __init__(self, prop):
+                self.prop = prop
+
+            def __call__(self, interp, args):
+                if len(args) != 1:
+                    raise RuntimeError("setter decorator takes exactly one argument")
+                return PropertyDescriptor(self.prop.fget, args[0], self.prop.fdel, self.prop.__doc__)
+
+        return SetterDecorator(parent_prop)
+
+    def __call__(self, interp, args):
+        """EL calling convention - used when @property decorates a function."""
+        if len(args) != 1:
+            raise RuntimeError("property() takes exactly one argument")
+        return PropertyDescriptor(fget=args[0], fset=self.fset, fdel=self.fdel, doc=self.__doc__)
+
+    def getter(self, fget):
+        """Decorator to set the getter function."""
+        return PropertyDescriptor(fget, self.fset, self.fdel, self.__doc__)
+
+    def deleter(self, fdel):
+        """Decorator to set the deleter function."""
+        return PropertyDescriptor(self.fget, self.fset, fdel, self.__doc__)
+
+
+class StaticMethodDescriptor:
+    """Implements Python's staticmethod descriptor protocol."""
+    def __init__(self, func=None):
+        self.func = func
+        self.__doc__ = func.__doc__ if func and hasattr(func, '__doc__') else None
+
+    def __call__(self, interp, args):
+        """EL calling convention - used when @staticmethod decorates a function."""
+        if len(args) != 1:
+            raise RuntimeError("staticmethod() takes exactly one argument")
+        return StaticMethodDescriptor(func=args[0])
+
+
+class ClassMethodDescriptor:
+    """Implements Python's classmethod descriptor protocol."""
+    def __init__(self, func=None):
+        self.func = func
+        self.__doc__ = func.__doc__ if func and hasattr(func, '__doc__') else None
+
+    def __call__(self, interp, args):
+        """EL calling convention - used when @classmethod decorates a function."""
+        if len(args) != 1:
+            raise RuntimeError("classmethod() takes exactly one argument")
+        return ClassMethodDescriptor(func=args[0])
+
+
 def install_builtins(env):
     import math
     # Late import here to avoid circular import issues during module load
@@ -142,12 +209,28 @@ def install_builtins(env):
     def builtin_zip(a: Any, b: Any) -> Any:
         return list(zip(a, b))
 
+    def builtin_list(x: Any = None) -> list:
+        """Convert an iterable to a list"""
+        if x is None:
+            return []
+        # Handle PythonObject wrappers from FFI
+        try:
+            from .ffi import PythonObject
+            if isinstance(x, PythonObject):
+                # Try to iterate the underlying Python object
+                py_obj: Any = x.py_obj
+                return list(py_obj)
+        except Exception:
+            pass
+        # Type checker doesn't know x is iterable, but we handle it at runtime
+        return list(x)  # type: ignore[arg-type]
+
     def builtin_type(x: Any) -> str:
         return type(x).__name__
 
     def builtin_set(x: Any = None) -> Any:
         return set() if x is None else set(x)
-    
+
     def builtin_bool(x: Any) -> bool:
         return bool(x)
 
@@ -313,6 +396,7 @@ def install_builtins(env):
     env.define("zip", builtin_zip)
     env.define("type", builtin_type)
     env.define("set", builtin_set)
+    env.define("list", builtin_list)
     env.define("bool", builtin_bool)
     env.define("reversed", builtin_reversed)
     env.define("any", builtin_any)
@@ -369,7 +453,30 @@ def install_builtins(env):
     env.define("getenv", getenv)
     env.define("startswith", startswith)
     env.define("endswith", endswith)
+
+    # Async utilities
+    def async_gather(*coros):
+        """Run multiple coroutines concurrently and return their results as a list.
+        This function returns a coroutine that should be awaited."""
+        import asyncio
+        # Return a coroutine that can be awaited
+        async def _gather():
+            return await asyncio.gather(*coros)
+        return _gather()
+
+    env.define("gather", async_gather)
+
     # Math conveniences
     env.define("sqrt", math.sqrt)
     env.define("sin", math.sin)
     env.define("cos", math.cos)
+
+    # Descriptor protocol support
+    # Create instances that can be called as decorators
+    property_factory = PropertyDescriptor()  # Empty instance that acts as decorator factory
+    staticmethod_factory = StaticMethodDescriptor()
+    classmethod_factory = ClassMethodDescriptor()
+
+    env.define("property", property_factory)
+    env.define("staticmethod", staticmethod_factory)
+    env.define("classmethod", classmethod_factory)

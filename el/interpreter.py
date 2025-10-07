@@ -2,7 +2,10 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Any, Dict, Iterable, List, Optional, cast, Callable
+from typing import Any, Dict, Iterable, List, Optional, cast, Callable, TYPE_CHECKING
+import asyncio
+import sys
+from inspect import iscoroutine
 
 from .ast_nodes import (
     Assign,
@@ -26,6 +29,7 @@ from .ast_nodes import (
     ListComprehension,
     DictComprehension,
     SetComprehension,
+    GeneratorExpression,
     StarPattern,
     InterpString,
     Literal,
@@ -48,6 +52,7 @@ from .ast_nodes import (
     TuplePattern,
     DictPattern,
     OrPattern,
+    Await,
     StarRestPattern,
     Stmt,
     Unary,
@@ -93,9 +98,14 @@ class Function:
     def __call__(self, interp: "Interpreter", args: List[Any]):
         # If this is a bound method, we'll inject 'self' into the local env,
         # not into the positional arguments. Methods in EL don't declare 'self'.
+        # For classmethods, inject 'cls' instead.
         # Retrieve default expression ASTs stored on the underlying FuncDef instance (monkey-patched in parser)
         # We attach them onto the Function wrapper likewise when function object is created.
         defaults = getattr(self, "_default_exprs", {})  # param -> Expr AST
+        # Get keyword arguments passed via _pending_kw_values
+        kw_values = getattr(self, '_pending_kw_values', {})
+        if hasattr(self, '_pending_kw_values'):
+            delattr(self, '_pending_kw_values')
         # Evaluate defaults at call time in closure environment
         total_params = len(self.params)
         provided = len(args)
@@ -107,6 +117,9 @@ class Function:
         for i, name in enumerate(self.params):
             if i < provided:
                 filled[name] = args[i]
+            elif name in kw_values:
+                # Use keyword argument value
+                filled[name] = kw_values.pop(name)
             else:
                 if name in defaults:
                     filled[name] = interp.eval_expr(defaults[name])
@@ -123,8 +136,12 @@ class Function:
             if hasattr(self, '_pending_kw_capture'):
                 delattr(self, '_pending_kw_capture')
         local = Env(parent=self.closure)
-        # Inject implicit 'self' for bound methods
-        if hasattr(self, '_bound_self'):
+        # Inject implicit 'cls' for class methods
+        if hasattr(self, '_bound_class_only'):
+            bound_class = getattr(self, '_bound_class_only')
+            local.define('cls', bound_class)
+        # Inject implicit 'self' for bound instance methods
+        elif hasattr(self, '_bound_self'):
             bound_self_obj = getattr(self, '_bound_self')
             local.define('self', bound_self_obj)
             # Provide the owning class for this method binding to support super()
@@ -146,6 +163,305 @@ class Function:
         except ReturnSignal as r:
             return r.value
         return None
+
+
+@dataclass
+class AsyncFunction:
+    """Async function that returns a coroutine when called"""
+    name: str
+    params: List[str]
+    body: Block
+    closure: "Env"
+
+    def __call__(self, interp: "Interpreter", args: List[Any]):
+        """Returns a coroutine object that can be awaited"""
+        # Create the coroutine that will execute the async function body
+        async def _async_wrapper():
+            # Prepare local environment just like sync functions
+            defaults = getattr(self, "_default_exprs", {})
+            # Get keyword arguments passed via _pending_kw_values
+            kw_values = getattr(self, '_pending_kw_values', {})
+            if hasattr(self, '_pending_kw_values'):
+                delattr(self, '_pending_kw_values')
+            total_params = len(self.params)
+            provided = len(args)
+            vararg_name = getattr(self, 'vararg', None)
+            kwvar_name = getattr(self, 'kwvar', None)
+            if vararg_name is None and provided > total_params:
+                raise RuntimeErrorEL(f"{self.name} expects at most {total_params} args, got {provided}")
+            filled: Dict[str, Any] = {}
+            for i, name in enumerate(self.params):
+                if i < provided:
+                    filled[name] = args[i]
+                elif name in kw_values:
+                    # Use keyword argument value
+                    filled[name] = kw_values.pop(name)
+                else:
+                    if name in defaults:
+                        filled[name] = interp.eval_expr(defaults[name])
+                    else:
+                        raise RuntimeErrorEL(f"Missing required argument '{name}' for {self.name}")
+            if vararg_name:
+                if provided > total_params:
+                    filled[vararg_name] = args[total_params:]
+                else:
+                    filled[vararg_name] = []
+            if kwvar_name:
+                filled[kwvar_name] = getattr(self, '_pending_kw_capture', {})
+                if hasattr(self, '_pending_kw_capture'):
+                    delattr(self, '_pending_kw_capture')
+
+            local = Env(parent=self.closure)
+            # Support bound class methods
+            if hasattr(self, '_bound_class_only'):
+                bound_class = getattr(self, '_bound_class_only')
+                local.define('cls', bound_class)
+            # Support bound instance methods
+            elif hasattr(self, '_bound_self'):
+                bound_self_obj = getattr(self, '_bound_self')
+                local.define('self', bound_self_obj)
+                if hasattr(self, '_bound_class'):
+                    local.define('__bound_class__', getattr(self, '_bound_class'))
+                env_cursor = self.closure
+                while env_cursor is not None:
+                    if 'self' in env_cursor.values:
+                        outer_self_val = env_cursor.values['self']
+                        local.define('__outer_self__', outer_self_val)
+                        break
+                    env_cursor = env_cursor.parent
+            for k, v in filled.items():
+                local.define(k, v)
+
+            try:
+                # Execute async block
+                await interp.exec_block_async(self.body, local)
+            except ReturnSignal as r:
+                return r.value
+            return None
+
+        return _async_wrapper()
+
+
+class YieldSignal(Exception):
+    """Signal to yield a value from a generator"""
+    def __init__(self, value: Any):
+        self.value = value
+
+
+class AsyncGeneratorFunction:
+    """Callable that returns an async generator when called (like async def with yield)"""
+    name: str
+    params: List[str]
+    body: Block
+    closure: "Env"
+    _default_exprs: Optional[List[Expr]]
+    vararg: Optional[str]
+    kwvar: Optional[str]
+
+    def __call__(self, interp: "Interpreter", args: List[Any]):
+        """Returns an AsyncGenerator object that can be iterated with async for"""
+        gen = AsyncGenerator(self.name, self.params, self.body, self.closure, interp, args)
+        # Copy over any function attributes
+        if hasattr(self, "_default_exprs"):
+            setattr(gen, "_default_exprs", self._default_exprs)
+        if hasattr(self, "vararg"):
+            setattr(gen, "vararg", self.vararg)
+        if hasattr(self, "kwvar"):
+            setattr(gen, "kwvar", self.kwvar)
+        return gen
+
+
+class AsyncGenerator:
+    """Async generator created by async def with yield"""
+    def __init__(self, name: str, params: List[str], body: Block, closure: "Env", interp: "Interpreter", args: List[Any]):
+        self.name = name
+        self.params = params
+        self.body = body
+        self.closure = closure
+        self.interp = interp
+        self.args = args
+        self._python_gen = None  # The underlying Python async generator
+
+    def _create_python_generator(self):
+        """Create a Python async generator that executes the body"""
+        async def _generator_impl():
+            # Prepare local environment
+            defaults = getattr(self, "_default_exprs", {})
+            total_params = len(self.params)
+            provided = len(self.args)
+            vararg_name = getattr(self, 'vararg', None)
+
+            if vararg_name is None and provided > total_params:
+                raise RuntimeErrorEL(f"{self.name} expects at most {total_params} args, got {provided}")
+
+            filled: Dict[str, Any] = {}
+            for i, name in enumerate(self.params):
+                if i < provided:
+                    filled[name] = self.args[i]
+                else:
+                    if name in defaults:
+                        filled[name] = self.interp.eval_expr(defaults[name])
+                    else:
+                        raise RuntimeErrorEL(f"Missing required argument '{name}' for {self.name}")
+
+            if vararg_name:
+                if provided > total_params:
+                    filled[vararg_name] = self.args[total_params:]
+                else:
+                    filled[vararg_name] = []
+
+            local_env = Env(parent=self.closure)
+            for k, v in filled.items():
+                local_env.define(k, v)
+
+            # Collect all yields by executing the body with yield collection enabled
+            yields = []
+
+            # Store yields in interpreter temporarily
+            old_yields = getattr(self.interp, '_generator_yields', None)
+            self.interp._generator_yields = yields
+
+            saved_env = self.interp.env
+            self.interp.env = local_env
+            try:
+                await self.interp.exec_block_async(self.body, local_env)
+            except ReturnSignal:
+                pass
+            finally:
+                self.interp.env = saved_env
+                self.interp._generator_yields = old_yields
+
+            # Yield all collected values
+            for value in yields:
+                yield value
+
+        return _generator_impl()
+
+    def __aiter__(self):
+        """Return self for async iteration"""
+        return self
+
+    async def __anext__(self):
+        """Get next value from async generator"""
+        if self._python_gen is None:
+            self._python_gen = self._create_python_generator()
+
+        return await self._python_gen.__anext__()
+
+
+class GeneratorFunction:
+    """Callable that returns a generator when called (like def with yield)"""
+    name: str
+    params: List[str]
+    body: Block
+    closure: "Env"
+    _default_exprs: Optional[List[Expr]]
+    vararg: Optional[str]
+    kwvar: Optional[str]
+
+    def __call__(self, interp: "Interpreter", args: List[Any]):
+        """Returns a Generator object that can be iterated with for"""
+        gen = Generator(self.name, self.params, self.body, self.closure, interp, args)
+        # Copy over any function attributes
+        if hasattr(self, "_default_exprs"):
+            setattr(gen, "_default_exprs", self._default_exprs)
+        if hasattr(self, "vararg"):
+            setattr(gen, "vararg", self.vararg)
+        if hasattr(self, "kwvar"):
+            setattr(gen, "kwvar", self.kwvar)
+        return gen
+
+
+class Generator:
+    """Synchronous generator created by def with yield"""
+    def __init__(self, name: str, params: List[str], body: Block, closure: "Env", interp: "Interpreter", args: List[Any]):
+        self.name = name
+        self.params = params
+        self.body = body
+        self.closure = closure
+        self.interp = interp
+        self.args = args
+        self._python_gen = None  # The underlying Python generator
+        self._exhausted = False
+
+    def _create_python_generator(self):
+        """Create a Python generator that executes the body"""
+        def _generator_impl():
+            # Create local environment for function execution
+            local_env = Env(self.closure)
+
+            # Handle default arguments (same as Function class)
+            defaults = getattr(self, "_default_exprs", {})  # param -> Expr AST
+            total_params = len(self.params)
+            provided = len(self.args)
+            vararg_name = getattr(self, 'vararg', None)
+            kwvar_name = getattr(self, 'kwvar', None)
+
+            if vararg_name is None and provided > total_params:
+                raise RuntimeErrorEL(f"{self.name} expects at most {total_params} args, got {provided}")
+
+            filled: Dict[str, Any] = {}
+            for i, name in enumerate(self.params):
+                if i < provided:
+                    filled[name] = self.args[i]
+                else:
+                    if name in defaults:
+                        filled[name] = self.interp.eval_expr(defaults[name])
+                    else:
+                        raise RuntimeErrorEL(f"Missing required argument '{name}' for {self.name}")
+
+            if vararg_name:
+                if provided > total_params:
+                    filled[vararg_name] = self.args[total_params:]
+                else:
+                    filled[vararg_name] = []
+
+            if kwvar_name:
+                filled[kwvar_name] = getattr(self, '_pending_kw_capture', {})
+                if hasattr(self, '_pending_kw_capture'):
+                    delattr(self, '_pending_kw_capture')
+
+            # Define all parameters in local environment
+            for k, v in filled.items():
+                local_env.define(k, v)
+
+            # Collect all yields by executing the body
+            yields = []
+
+            # Store yields in interpreter temporarily
+            old_yields = getattr(self.interp, '_generator_yields', None)
+            self.interp._generator_yields = yields
+
+            saved_env = self.interp.env
+            self.interp.env = local_env
+            try:
+                self.interp.exec_block(self.body, local_env)
+            except ReturnSignal:
+                pass
+            finally:
+                self.interp.env = saved_env
+                self.interp._generator_yields = old_yields
+
+            # Yield all collected values
+            for value in yields:
+                yield value
+
+        return _generator_impl()
+
+    def __iter__(self):
+        """Return self for iteration"""
+        return self
+
+    def __next__(self):
+        """Get next value from generator"""
+        if self._python_gen is None:
+            self._python_gen = self._create_python_generator()
+
+        try:
+            return self._python_gen.__next__()
+        except StopIteration:
+            self._exhausted = True
+            raise
 
 
 @dataclass
@@ -177,14 +493,75 @@ class ELClass:
         return instance
 
     def get_attr(self, name: str):
+        # Look up the attribute value (possibly from base classes)
+        # Need to get the raw value, not processed through descriptors
+        val = None
+        if name in self.attrs:
+            val = self.attrs[name]
+        elif self.base is not None:
+            # Look up in base class, but get the raw value without descriptor processing
+            val = self.base._get_raw_attr(name)
+
+        if val is None:
+            raise RuntimeErrorEL(f"Attribute '{name}' not found on class '{self.name}'")
+
+        # Handle descriptors when accessed on class
+        # Always bind to self (the class being accessed), not the defining class
+        from .builtins import PropertyDescriptor, StaticMethodDescriptor, ClassMethodDescriptor
+        if isinstance(val, StaticMethodDescriptor):
+            # Static methods: return unwrapped function
+            return val.func
+        if isinstance(val, ClassMethodDescriptor):
+            # Class methods: bind to the class being accessed (self), not the class where defined
+            if val.func is None:
+                raise RuntimeErrorEL(f"classmethod '{name}' has no function")
+            if isinstance(val.func, AsyncFunction):
+                bound = object.__new__(AsyncFunction)
+                bound.name = val.func.name
+                bound.params = val.func.params
+                bound.body = val.func.body
+                bound.closure = val.func.closure
+                if hasattr(val.func, "_default_exprs"):
+                    setattr(bound, "_default_exprs", getattr(val.func, "_default_exprs"))
+                if hasattr(val.func, 'vararg'):
+                    setattr(bound, 'vararg', getattr(val.func, 'vararg'))
+                if hasattr(val.func, 'kwvar'):
+                    setattr(bound, 'kwvar', getattr(val.func, 'kwvar'))
+            else:
+                bound = Function(val.func.name, val.func.params, val.func.body, val.func.closure)
+                if hasattr(val.func, "_default_exprs"):
+                    setattr(bound, "_default_exprs", getattr(val.func, "_default_exprs"))
+                if hasattr(val.func, 'vararg'):
+                    setattr(bound, 'vararg', getattr(val.func, 'vararg'))
+                if hasattr(val.func, 'kwvar'):
+                    setattr(bound, 'kwvar', getattr(val.func, 'kwvar'))
+            setattr(bound, '_bound_class_only', self)  # Bind to the accessing class
+            return bound
+        if isinstance(val, PropertyDescriptor):
+            # Properties: accessing on class returns the descriptor itself
+            # (This is Python's behavior - you can access the property object on the class)
+            return val
+        return val
+
+    def _get_raw_attr(self, name: str):
+        """Get raw attribute value without descriptor processing."""
         if name in self.attrs:
             return self.attrs[name]
         if self.base is not None:
-            return self.base.get_attr(name)
-        raise RuntimeErrorEL(f"Attribute '{name}' not found on class '{self.name}'")
+            return self.base._get_raw_attr(name)
+        return None
+
 
     def set_attr(self, name: str, value: Any):
         self.attrs[name] = value
+
+
+@dataclass
+class _PropertyAccessor:
+    """Internal marker for property descriptor access that needs getter invocation."""
+    prop: Any  # PropertyDescriptor
+    instance: Any  # ELInstance
+    owner_class: Any  # ELClass
 
 
 @dataclass
@@ -197,8 +574,13 @@ class ELInstance:
             self.fields = {}
 
     def get_attr(self, name: str):
+        # Import descriptor types
+        from .builtins import PropertyDescriptor, StaticMethodDescriptor, ClassMethodDescriptor
+
+        # First check instance fields for data (non-descriptor) attributes
         if self.fields and name in self.fields:
             return self.fields[name]
+
         # Manual resolution over MRO to retain origin class for super()
         cur: Optional[ELClass] = self.cls
         origin: Optional[ELClass] = None
@@ -209,10 +591,57 @@ class ELInstance:
                 origin = cur
                 break
             cur = cur.base
+
         if origin is None:
             raise RuntimeErrorEL(f"Attribute '{name}' not found on instance of '{self.cls.name}'")
+
+        # Handle descriptors
+        # Property descriptor - return a wrapper that will be invoked by the attribute access handler
+        if isinstance(val, PropertyDescriptor):
+            # Return a special marker object that carries the property and instance
+            return _PropertyAccessor(val, self, origin)
+
+        # StaticMethod descriptor - return unwrapped function
+        if isinstance(val, StaticMethodDescriptor):
+            return val.func
+
+        # ClassMethod descriptor - return function bound to class
+        if isinstance(val, ClassMethodDescriptor):
+            if isinstance(val.func, Function):
+                # Bind to the class instead of instance
+                # Create a bound function that passes cls as first argument
+                bound = Function(val.func.name, val.func.params, val.func.body, val.func.closure)
+                if hasattr(val.func, "_default_exprs"):
+                    setattr(bound, "_default_exprs", getattr(val.func, "_default_exprs"))
+                if hasattr(val.func, 'vararg'):
+                    setattr(bound, 'vararg', getattr(val.func, 'vararg'))
+                if hasattr(val.func, 'kwvar'):
+                    setattr(bound, 'kwvar', getattr(val.func, 'kwvar'))
+                # Instead of _bound_self (instance), use _bound_class for class methods
+                setattr(bound, '_bound_class_only', self.cls)  # Pass class as first arg
+                return bound
+            elif isinstance(val.func, AsyncFunction):
+                bound = object.__new__(AsyncFunction)
+                bound.name = val.func.name
+                bound.params = val.func.params
+                bound.body = val.func.body
+                bound.closure = val.func.closure
+                if hasattr(val.func, "_default_exprs"):
+                    setattr(bound, "_default_exprs", getattr(val.func, "_default_exprs"))
+                if hasattr(val.func, 'vararg'):
+                    setattr(bound, 'vararg', getattr(val.func, 'vararg'))
+                if hasattr(val.func, 'kwvar'):
+                    setattr(bound, 'kwvar', getattr(val.func, 'kwvar'))
+                setattr(bound, '_bound_class_only', self.cls)
+                return bound
+            else:
+                return val.func
+
+        # Regular method binding
         if isinstance(val, Function):
             return bind_function(val, self, origin)
+        if isinstance(val, AsyncFunction):
+            return bind_async_function(val, self, origin)
         return val
 
     def set_attr(self, name: str, value: Any):
@@ -224,6 +653,25 @@ class ELInstance:
 def bind_function(fn: Function, self_obj: ELInstance, owner_class: Optional["ELClass"] = None) -> Function:
     # Create a bound copy of Function that injects 'self' when called
     bound = Function(fn.name, fn.params, fn.body, fn.closure)
+    if hasattr(fn, "_default_exprs"):
+        setattr(bound, "_default_exprs", getattr(fn, "_default_exprs"))
+    if hasattr(fn, 'vararg'):
+        setattr(bound, 'vararg', getattr(fn, 'vararg'))
+    if hasattr(fn, 'kwvar'):
+        setattr(bound, 'kwvar', getattr(fn, 'kwvar'))
+    setattr(bound, '_bound_self', self_obj)
+    if owner_class is not None:
+        setattr(bound, '_bound_class', owner_class)
+    return bound
+
+
+def bind_async_function(fn: AsyncFunction, self_obj: ELInstance, owner_class: Optional["ELClass"] = None) -> AsyncFunction:
+    # Create a bound copy of AsyncFunction that injects 'self' when called
+    bound = object.__new__(AsyncFunction)
+    bound.name = fn.name
+    bound.params = fn.params
+    bound.body = fn.body
+    bound.closure = fn.closure
     if hasattr(fn, "_default_exprs"):
         setattr(bound, "_default_exprs", getattr(fn, "_default_exprs"))
     if hasattr(fn, 'vararg'):
@@ -281,23 +729,117 @@ class ContinueSignal(Exception):
 
 
 class Env:
-    def __init__(self, parent: Optional["Env"] = None):
+    """Environment for variable storage with lexical scoping.
+
+    Represents a scope in the interpreter's environment chain. Scopes can be nested,
+    with child scopes having access to variables in parent scopes. Supports two
+    types of scopes:
+
+    - **Function/class/module scopes**: Normal lexical scopes where variables live
+    - **Block scopes**: Temporary scopes for control flow (for/while) that walrus
+      operator assignments skip to reach the enclosing function scope
+
+    Attributes:
+        parent: Parent environment in the scope chain, or None for global scope
+        values: Dictionary mapping variable names to their values in this scope
+        is_block_scope: True for for/while blocks, False for function/class/module scopes
+    """
+
+    def __init__(self, parent: Optional["Env"] = None, is_block_scope: bool = False):
+        """Initialize a new environment.
+
+        Args:
+            parent: Parent environment to chain to, None for global scope
+            is_block_scope: True if this is a block scope (for/while), False otherwise
+        """
         self.parent = parent
         self.values: Dict[str, Any] = {}
+        self.is_block_scope = is_block_scope
 
     def define(self, name: str, value: Any):
+        """Define a new variable in the current scope.
+
+        Always creates the variable in this scope, even if a variable with the
+        same name exists in a parent scope.
+
+        Args:
+            name: Variable name
+            value: Value to assign
+        """
         self.values[name] = value
 
     def assign(self, name: str, value: Any):
+        """Assign a value to a variable, searching up the scope chain.
+
+        Assignment semantics:
+        1. If variable exists in current scope, update it
+        2. If variable exists in any parent scope, update it there
+        3. If variable doesn't exist anywhere, create it in current scope
+
+        This matches Python's assignment behavior where assignment can update
+        variables from outer scopes but creates new ones if they don't exist.
+
+        Args:
+            name: Variable name
+            value: Value to assign
+        """
         if name in self.values:
+            # Variable exists in current scope - update it
             self.values[name] = value
             return
         if self.parent:
-            self.parent.assign(name, value)
+            # Check if variable exists in parent scopes
+            try:
+                # Try to get the variable to see if it exists
+                self.parent.get(name)
+                # If it exists, update it in the parent
+                self.parent.assign(name, value)
+                return
+            except RuntimeErrorEL:
+                # Variable doesn't exist in parent scopes
+                pass
+        # Variable doesn't exist anywhere - create it in current scope
+        self.values[name] = value
+
+    def assign_walrus(self, name: str, value: Any):
+        """Assign for walrus operator (:=) - skips block scopes.
+
+        The walrus operator creates variables in the enclosing function/class/module
+        scope, not in block scopes like for/while/if. This method recursively skips
+        any block scopes to reach the nearest function/class/module scope, then
+        performs a normal assignment there.
+
+        Example:
+            if (x := 5) > 0:  # x is created in function scope, not if-block scope
+                pass
+            print(x)  # x is still accessible here
+
+        Args:
+            name: Variable name
+            value: Value to assign
+        """
+        # If this is a block scope (for/while/if), delegate to parent
+        if self.is_block_scope and self.parent:
+            self.parent.assign_walrus(name, value)
             return
-        self.values[name] = value  # define if not exists
+        # This is a function/class/module scope - use regular assign logic
+        self.assign(name, value)
 
     def get(self, name: str) -> Any:
+        """Retrieve a variable's value, searching up the scope chain.
+
+        Looks for the variable in the current scope first, then recursively
+        searches parent scopes until found or the global scope is reached.
+
+        Args:
+            name: Variable name to look up
+
+        Returns:
+            The variable's value
+
+        Raises:
+            RuntimeErrorEL: If the variable is not defined in any scope
+        """
         if name in self.values:
             return self.values[name]
         if self.parent:
@@ -306,18 +848,55 @@ class Env:
 
 
 class Interpreter:
+    """The EL language interpreter.
+
+    Executes EL programs by walking the Abstract Syntax Tree (AST) and
+    evaluating expressions and statements. Maintains the execution environment,
+    call stack, module cache, and debugger state.
+
+    Key responsibilities:
+    - Environment management (variable scopes)
+    - Expression evaluation (eval_expr)
+    - Statement execution (exec_stmt)
+    - Function calls and async execution
+    - Module importing and caching
+    - Exception handling
+    - Debugger integration
+
+    Attributes:
+        globals: Global environment (root scope)
+        env: Current environment (changes as scopes are entered/exited)
+        call_stack: Stack of (function_name, line, file) for error reporting
+        module_cache: Cache of imported modules to avoid re-parsing
+        module_search_path: Directories to search for imports
+        current_file_name: Name of the currently executing file
+        enable_ast_cache: Whether to use on-disk AST cache for imports
+    """
+
     def __init__(self):
+        """Initialize a new interpreter instance.
+
+        Sets up the global environment, installs built-in functions, and
+        initializes all interpreter state including debugger and caching.
+        """
         self.globals = Env()
         self.env = self.globals
         self.install_builtins()
         self.call_stack: list[tuple[str, int, str]] = []  # (function name, line, file)
         self.module_cache: dict[str, dict] = {}
-        self.module_search_path: list[str] = ['.']
+
+        # Add stdlib directory to module search path
+        import os
+        stdlib_path = os.path.join(os.path.dirname(__file__), 'stdlib')
+        self.module_search_path: list[str] = ['.', stdlib_path]
+
         self.current_exception = None
         self._install_exception_classes()
         self.current_file_name: str = "<script>"
         self.last_stmt_line: int = 0
         self._source_line_cache: dict[str, list[str]] = {}
+        # Track whether we're in an async execution context
+        self._in_async_context: bool = False
         # Controls whether the on-disk AST cache is used for imports. Defaults to True.
         # Can be overridden by environment variable EL_DISABLE_AST_CACHE (truthy -> disable).
         self.enable_ast_cache: bool = True
@@ -333,6 +912,8 @@ class Interpreter:
         self._dbg_paused_once: bool = False
         # Watches: list of expressions evaluated on each pause
         self._dbg_watches: list[str] = []
+        # Async generator yield collection (set during generator execution)
+        self._generator_yields: Optional[List[Any]] = None
 
     def _install_exception_classes(self):
         base = ExceptionClass('BaseException')
@@ -364,6 +945,19 @@ class Interpreter:
                 raise RuntimeErrorEL("super() internal error: invalid class context")
             return ELSuper(owner_cls, inst)
         self.globals.define('super', BuiltinFunction('super', _super_impl))
+
+        # Install FFI builtins (Python.* namespace)
+        self._install_ffi_builtins()
+
+    def _install_ffi_builtins(self):
+        """Install Python FFI builtins"""
+        from .ffi import ffi_import, ffi_type, ffi_isinstance, ffi_dir
+
+        # Install as top-level functions (not nested in Python namespace to avoid keyword issues)
+        self.globals.define('py_import', BuiltinFunction('py_import', ffi_import))
+        self.globals.define('py_type', BuiltinFunction('py_type', ffi_type))
+        self.globals.define('py_isinstance', BuiltinFunction('py_isinstance', ffi_isinstance))
+        self.globals.define('py_dir', BuiltinFunction('py_dir', ffi_dir))
 
     # --- Debugger internals ---
     def debug_enable(self, pause_at_start: bool = True):
@@ -829,14 +1423,107 @@ class Interpreter:
             return None
         return (str(Path(default_file).resolve()), line, cond)
 
+    def _contains_yield(self, block: Block) -> bool:
+        """Check if a block contains any yield expressions"""
+        from .ast_nodes import Yield, ExprStmt, Assign, Return, If, While, For, TryExcept, With, FuncDef
+
+        def check_expr(expr) -> bool:
+            if isinstance(expr, Yield):
+                return True
+            # Check all sub-expressions
+            for attr_name in dir(expr):
+                if attr_name.startswith('_'):
+                    continue
+                attr = getattr(expr, attr_name, None)
+                if isinstance(attr, Expr):
+                    if check_expr(attr):
+                        return True
+                elif isinstance(attr, list):
+                    for item in attr:
+                        if isinstance(item, Expr) and check_expr(item):
+                            return True
+            return False
+
+        def check_stmt(stmt) -> bool:
+            if isinstance(stmt, ExprStmt):
+                return check_expr(stmt.expr)
+            elif isinstance(stmt, Assign):
+                return check_expr(stmt.value)
+            elif isinstance(stmt, Return):
+                if stmt.value:
+                    return check_expr(stmt.value)
+            elif isinstance(stmt, If):
+                if check_expr(stmt.cond):
+                    return True
+                if check_block(stmt.then_branch):
+                    return True
+                for cond, blk in stmt.elifs:
+                    if check_expr(cond) or check_block(blk):
+                        return True
+                if stmt.else_branch and check_block(stmt.else_branch):
+                    return True
+            elif isinstance(stmt, While):
+                if check_expr(stmt.cond) or check_block(stmt.body):
+                    return True
+            elif isinstance(stmt, For):
+                if check_expr(stmt.iterable) or check_block(stmt.body):
+                    return True
+            elif isinstance(stmt, TryExcept):
+                if check_block(stmt.try_block):
+                    return True
+                for _, _, handler_block in stmt.handlers:
+                    if check_block(handler_block):
+                        return True
+                if stmt.else_block and check_block(stmt.else_block):
+                    return True
+                if stmt.finally_block and check_block(stmt.finally_block):
+                    return True
+            elif isinstance(stmt, With):
+                if check_expr(stmt.expr) or check_block(stmt.body):
+                    return True
+            elif isinstance(stmt, FuncDef):
+                # Don't check nested functions
+                pass
+            return False
+
+        def check_block(blk: Block) -> bool:
+            for stmt in blk.statements:
+                if check_stmt(stmt):
+                    return True
+            return False
+
+        return check_block(block)
+
     # Execution
     def exec(self, block: Block):
+        """Execute a program (top-level entry point).
+
+        Main entry point for executing an EL program. Executes all statements
+        in the block and catches/augments any runtime errors with traceback info.
+
+        Args:
+            block: The AST block (program) to execute
+
+        Raises:
+            RuntimeErrorEL: If any error occurs during execution, with augmented
+                           traceback information
+        """
         try:
             self.exec_block(block, self.env)
         except RuntimeErrorEL as e:
             raise self._augment_error(e)
 
     def exec_block(self, block: Block, env: Env):
+        """Execute a block of statements in a specific environment.
+
+        Temporarily switches to the given environment, executes all statements
+        in the block sequentially, then restores the previous environment.
+        This is used for function bodies, class bodies, and control flow blocks.
+
+        Args:
+            block: The AST block containing statements to execute
+            env: The environment (scope) in which to execute the block
+        """
         prev = self.env
         try:
             self.env = env
@@ -846,7 +1533,855 @@ class Interpreter:
         finally:
             self.env = prev
 
+    async def exec_block_async(self, block: Block, env: Env):
+        """Async version of exec_block for executing async function bodies.
+
+        Similar to exec_block, but:
+        - Marks the interpreter as being in async context
+        - Statements are executed with async support (await, async for, etc.)
+        - Can be awaited by the caller
+
+        Args:
+            block: The AST block containing statements to execute
+            env: The environment (scope) in which to execute the block
+        """
+        prev = self.env
+        prev_async = self._in_async_context
+        try:
+            self.env = env
+            self._in_async_context = True
+            for stmt in block.statements:
+                self.last_stmt_line = getattr(stmt, 'line', 0)
+                # Use async version of exec_stmt
+                await self.exec_stmt_async(stmt)
+        finally:
+            self.env = prev
+            self._in_async_context = prev_async
+            self._in_async_context = prev_async
+
+    async def exec_stmt_async(self, stmt: Stmt):
+        """Async version of exec_stmt - handles awaits properly"""
+        # Save the current environment to protect against corruption from concurrent coroutines
+        saved_env = self.env
+
+        # Debugger: pause before executing each statement when enabled
+        try:
+            self._maybe_debug_pause()
+        except AttributeError:
+            pass
+
+        try:
+            if isinstance(stmt, ExprStmt):
+                result = await self.eval_expr_async(stmt.expr)
+                return
+            if isinstance(stmt, Assign):
+                # Handle attribute assignment via name with dots
+                if '.' in stmt.name:
+                    parts = stmt.name.split('.')
+                    target = self.env.get(parts[0])
+                    for p in parts[1:-1]:
+                        if isinstance(target, dict):
+                            target = target[p]
+                        elif isinstance(target, ELInstance):
+                            target = target.get_attr(p)
+                        elif isinstance(target, ELClass):
+                            target = target.get_attr(p)
+                        else:
+                            raise RuntimeErrorEL("Cannot assign attribute on non-object")
+                    final_attr = parts[-1]
+                    value = await self.eval_expr_async(stmt.value)
+                    # Restore environment after await
+                    self.env = saved_env
+                    if isinstance(target, dict):
+                        target[final_attr] = value
+                    elif isinstance(target, ELInstance):
+                        target.set_attr(final_attr, value)
+                    elif isinstance(target, ELClass):
+                        target.set_attr(final_attr, value)
+                    else:
+                        raise RuntimeErrorEL("Cannot assign attribute on non-object")
+                else:
+                    val = await self.eval_expr_async(stmt.value)
+                    # Restore environment after await
+                    self.env = saved_env
+                    self.env.assign(stmt.name, val)
+                return
+            if isinstance(stmt, Return):
+                value = await self.eval_expr_async(stmt.value) if stmt.value is not None else None
+                # Restore environment after await
+                self.env = saved_env
+                raise ReturnSignal(value)
+            if isinstance(stmt, TryExcept):
+                # Handle try/except in async context
+                from .ast_nodes import TryExcept as _TryExcept
+                try:
+                    await self.exec_block_async(stmt.try_block, self.env)
+                    # Restore environment after await
+                    self.env = saved_env
+                    # If try succeeds and there's an else block, execute it
+                    if stmt.else_block is not None:
+                        await self.exec_block_async(stmt.else_block, self.env)
+                        # Restore environment after await
+                        self.env = saved_env
+                except Exception as e:
+                    # Restore environment after exception
+                    self.env = saved_env
+                    # Check if it's a control flow signal (Return, Break, Continue)
+                    if isinstance(e, (ReturnSignal, BreakSignal, ContinueSignal)):
+                        # These should propagate through finally
+                        if stmt.finally_block is not None:
+                            await self.exec_block_async(stmt.finally_block, self.env)
+                            # Restore environment after await
+                            self.env = saved_env
+                        raise
+
+                    # Try to match exception with handlers
+                    handled = False
+                    for exc_type, exc_name, handler_block in stmt.handlers:
+                        # For now, support catch-all handlers (exc_type is None)
+                        # or basic type matching
+                        if exc_type is None:
+                            # Catch-all handler
+                            handled = True
+                            if exc_name:
+                                self.env.assign(exc_name, e)
+                            await self.exec_block_async(handler_block, self.env)
+                            # Restore environment after await
+                            self.env = saved_env
+                            break
+                        else:
+                            # Try to match exception type (simplified for now)
+                            # In full implementation, would eval exc_type and check isinstance
+                            handled = True
+                            if exc_name:
+                                self.env.assign(exc_name, e)
+                            await self.exec_block_async(handler_block, self.env)
+                            # Restore environment after await
+                            self.env = saved_env
+                            break
+
+                    if not handled:
+                        # Re-raise if no handler matched
+                        if stmt.finally_block is not None:
+                            await self.exec_block_async(stmt.finally_block, self.env)
+                            # Restore environment after await
+                            self.env = saved_env
+                        raise
+
+                    # Execute finally block if present
+                    if stmt.finally_block is not None:
+                        await self.exec_block_async(stmt.finally_block, self.env)
+                        # Restore environment after await
+                        self.env = saved_env
+                else:
+                    # No exception occurred, execute finally if present
+                    if stmt.finally_block is not None:
+                        await self.exec_block_async(stmt.finally_block, self.env)
+                        # Restore environment after await
+                        self.env = saved_env
+                return
+
+            # Handle async for loops
+            if isinstance(stmt, For) and stmt.is_async:
+                aiter_obj = await self.eval_expr_async(stmt.iterable)
+                # Restore environment after await
+                self.env = saved_env
+
+                # Check if object has __aiter__ method
+                if hasattr(aiter_obj, '__aiter__'):
+                    async_iter = cast(Any, aiter_obj).__aiter__()
+                else:
+                    raise RuntimeErrorEL(
+                        f"Object does not support async iteration (no __aiter__ method)",
+                        getattr(stmt, 'line', None)
+                    )
+
+                # Iterate using __anext__
+                while True:
+                    try:
+                        if hasattr(async_iter, '__anext__'):
+                            val = await cast(Any, async_iter).__anext__()
+                            # Restore environment after await
+                            self.env = saved_env
+                        else:
+                            raise RuntimeErrorEL(
+                                f"Async iterator does not have __anext__ method",
+                                getattr(stmt, 'line', None)
+                            )
+
+                        loop_env = Env(self.env)
+                        # Handle tuple unpacking in loop variable
+                        if isinstance(stmt.var, str):
+                            loop_env.define(stmt.var, val)
+                        else:
+                            # Pattern unpacking (tuple with potential star patterns)
+                            prev_env = self.env
+                            self.env = loop_env
+                            try:
+                                self._bind_pattern(stmt.var, val)
+                            finally:
+                                self.env = prev_env
+                        try:
+                            await self.exec_block_async(stmt.body, loop_env)
+                            # Restore environment after await
+                            self.env = saved_env
+                        except ContinueSignal:
+                            continue
+                        except BreakSignal:
+                            break
+                    except StopAsyncIteration:
+                        break
+                return
+
+            # Handle regular (sync) for loops in async context
+            # Need to use async expression evaluation for any await expressions in the loop
+            if isinstance(stmt, For) and not stmt.is_async:
+                iterable = await self.eval_expr_async(stmt.iterable)
+                # Restore environment after await
+                self.env = saved_env
+
+                loop_env = Env(self.env)
+                for val in iterable:
+                    # Handle tuple unpacking in loop variable
+                    if isinstance(stmt.var, str):
+                        loop_env.assign(stmt.var, val)
+                    else:
+                        # Pattern unpacking (tuple with potential star patterns)
+                        prev_env = self.env
+                        self.env = loop_env
+                        try:
+                            self._bind_pattern(stmt.var, val)
+                        finally:
+                            self.env = prev_env
+                    try:
+                        await self.exec_block_async(stmt.body, loop_env)
+                        # Restore environment after await
+                        self.env = saved_env
+                    except ContinueSignal:
+                        continue
+                    except BreakSignal:
+                        break
+                return
+
+            # Handle async with context managers
+            if isinstance(stmt, With) and stmt.is_async:
+                mgr = await self.eval_expr_async(stmt.expr)
+                # Restore environment after await
+                self.env = saved_env
+
+                # Resolve __aenter__ and __aexit__ from the manager
+                def _get_attr(obj, name: str):
+                    # Import PythonObject here to avoid circular import
+                    from .ffi import PythonObject
+
+                    # Check EL objects first
+                    if isinstance(obj, ELInstance):
+                        return obj.get_attr(name)
+                    elif isinstance(obj, ELClass):
+                        return obj.get_attr(name)
+                    elif isinstance(obj, PythonObject):
+                        # Python objects wrapped by FFI
+                        return obj.get_attr(name)
+                    elif isinstance(obj, dict):
+                        if name in obj:
+                            return obj[name]
+                        raise RuntimeErrorEL(f"Dict does not have '{name}' attribute")
+                    # Check raw Python objects (for FFI)
+                    elif hasattr(obj, name):
+                        return getattr(obj, name)
+                    else:
+                        raise RuntimeErrorEL(f"Object used in 'async with' must define __aenter__ and __aexit__")
+
+                try:
+                    aenter_fn = _get_attr(mgr, '__aenter__')
+                    aexit_fn = _get_attr(mgr, '__aexit__')
+                except RuntimeErrorEL:
+                    raise
+
+                # Import PythonMethod for type checking
+                from .ffi import PythonMethod
+
+                # Call __aenter__ (should return a coroutine)
+                if isinstance(aenter_fn, AsyncFunction):
+                    enter_coro = aenter_fn(self, [])
+                    enter_val = await enter_coro
+                    # Restore environment after await
+                    self.env = saved_env
+                elif isinstance(aenter_fn, PythonMethod):
+                    # Python method - call with interp and args
+                    enter_coro = aenter_fn(self, [])
+                    enter_val = await enter_coro
+                    # Restore environment after await
+                    self.env = saved_env
+                elif callable(aenter_fn):
+                    enter_coro = cast(Any, aenter_fn)()
+                    enter_val = await cast(Any, enter_coro)
+                    # Restore environment after await
+                    self.env = saved_env
+                else:
+                    raise RuntimeErrorEL("__aenter__ is not callable")
+
+                # Bind the variable in current environment
+                if stmt.var is not None:
+                    self.env.define(stmt.var, enter_val)
+
+                try:
+                    await self.exec_block_async(stmt.body, self.env)
+                    # Restore environment after await
+                    self.env = saved_env
+                except UserExceptionEL as ue:
+                    # On EL exception, pass the exception info to __aexit__
+                    # Python's __aexit__ expects (exc_type, exc_val, exc_tb)
+                    # For EL exceptions, we pass the exception class, value, and None for traceback
+                    exc_info = [type(ue.value).__name__ if hasattr(ue.value, '__class__') else 'Exception', ue.value, None]
+                    if isinstance(aexit_fn, AsyncFunction):
+                        exit_coro = aexit_fn(self, exc_info)
+                        res = await exit_coro
+                        # Restore environment after await
+                        self.env = saved_env
+                    elif isinstance(aexit_fn, PythonMethod):
+                        # Python method - call with 3 args
+                        exit_coro = aexit_fn(self, exc_info)
+                        res = await exit_coro
+                        # Restore environment after await
+                        self.env = saved_env
+                    elif callable(aexit_fn):
+                        exit_coro = cast(Any, aexit_fn)(*exc_info)
+                        res = await cast(Any, exit_coro)
+                        # Restore environment after await
+                        self.env = saved_env
+                    else:
+                        raise RuntimeErrorEL("__aexit__ is not callable")
+
+                    if self.truthy(res):
+                        return
+                    raise
+                except (ReturnSignal, BreakSignal, ContinueSignal):
+                    # Ensure __aexit__(None, None, None) is called
+                    if isinstance(aexit_fn, AsyncFunction):
+                        await aexit_fn(self, [None, None, None])
+                        # Restore environment after await
+                        self.env = saved_env
+                    elif isinstance(aexit_fn, PythonMethod):
+                        await aexit_fn(self, [None, None, None])
+                        # Restore environment after await
+                        self.env = saved_env
+                    elif callable(aexit_fn):
+                        await cast(Any, aexit_fn)(None, None, None)
+                        # Restore environment after await
+                        self.env = saved_env
+                    else:
+                        raise RuntimeErrorEL("__aexit__ is not callable")
+                    raise
+                else:
+                    # Normal path
+                    if isinstance(aexit_fn, AsyncFunction):
+                        await aexit_fn(self, [None, None, None])
+                        # Restore environment after await
+                        self.env = saved_env
+                    elif isinstance(aexit_fn, PythonMethod):
+                        await aexit_fn(self, [None, None, None])
+                        # Restore environment after await
+                        self.env = saved_env
+                    elif callable(aexit_fn):
+                        await cast(Any, aexit_fn)(None, None, None)
+                        # Restore environment after await
+                        self.env = saved_env
+                    else:
+                        raise RuntimeErrorEL("__aexit__ is not callable")
+                return
+
+            # Handle while loops in async context
+            if isinstance(stmt, While):
+                while self.truthy(await self.eval_expr_async(stmt.cond)):
+                    # Restore environment after await
+                    self.env = saved_env
+                    try:
+                        await self.exec_block_async(stmt.body, self.env)
+                        # Restore environment after await
+                        self.env = saved_env
+                    except ContinueSignal:
+                        continue
+                    except BreakSignal:
+                        break
+                return
+
+            # For other statements, delegate to sync version (they don't contain awaits)
+            # But we need to handle them properly
+            # NOTE: Keep async context flag set so that any await expressions inside
+            # (like in for loops) will raise an error directing to use async evaluation
+            self.exec_stmt(stmt)
+        finally:
+            # Always restore environment when leaving this method
+            self.env = saved_env
+
+    async def eval_expr_async(self, expr: Expr) -> Any:
+        """Async version of eval_expr - properly awaits coroutines"""
+        from .ast_nodes import Yield
+
+        # Save environment to protect against concurrent coroutine corruption
+        saved_env = self.env
+
+        try:
+            if isinstance(expr, Await):
+                # Evaluate the expression to get a coroutine or awaitable
+                coro = await self.eval_expr_async(expr.expr)
+                # Restore environment after await
+                self.env = saved_env
+                # Check if it's awaitable (coroutine, Future, or other awaitable)
+                if not (iscoroutine(coro) or hasattr(coro, '__await__')):
+                    raise RuntimeErrorEL(f"await expects a coroutine or awaitable, got {type(coro).__name__}")
+                # We're in async context, so just await it
+                result = await coro
+                # Restore environment after await
+                self.env = saved_env
+                return result
+
+            if isinstance(expr, Yield):
+                # Evaluate the value to yield (if any)
+                value = await self.eval_expr_async(expr.value) if expr.value else None
+                # Restore environment after await
+                self.env = saved_env
+                # Check if we're in a generator context
+                if hasattr(self, '_generator_yields') and self._generator_yields is not None:
+                    # Collect the yield for later
+                    self._generator_yields.append(value)
+                    return None  # Yield expressions evaluate to None in collection mode
+                else:
+                    # Signal the generator to yield this value (old behavior - shouldn't happen)
+                    raise YieldSignal(value)
+
+            # Handle Binary expressions in async context (for and/or with await)
+            if isinstance(expr, Binary):
+                from .ast_nodes import Binary as _Binary
+                # Handle short-circuit evaluation for 'and' and 'or'
+                if expr.op == "and":
+                    l = await self.eval_expr_async(expr.left)
+                    self.env = saved_env
+                    if not self.truthy(l):
+                        return l  # Short-circuit: return left if falsy
+                    result = await self.eval_expr_async(expr.right)
+                    self.env = saved_env
+                    return result
+
+                if expr.op == "or":
+                    l = await self.eval_expr_async(expr.left)
+                    self.env = saved_env
+                    if self.truthy(l):
+                        return l  # Short-circuit: return left if truthy
+                    result = await self.eval_expr_async(expr.right)
+                    self.env = saved_env
+                    return result
+
+                # For other operators, fall back to sync version
+                return self.eval_expr(expr)
+
+            if isinstance(expr, Call):
+                # Handle function calls that might return coroutines
+                cal = await self.eval_expr_async(expr.callee)
+                # Restore environment after await
+                self.env = saved_env
+                # ... rest of call handling would go here
+                # For now, delegate to sync version for non-async calls
+                result = self.eval_expr(expr)
+                # If result is a coroutine, return it (caller will await)
+                return result
+
+            # Handle async comprehensions
+            if isinstance(expr, ListComprehension):
+                if expr.is_async or any(clause.is_async for clause in expr.extra_clauses):
+                    # Async list comprehension
+                    async def run_async_lclauses(idx: int) -> List[Any]:
+                        if idx == -1:
+                            # Main loop
+                            iter_expr_val = await self.eval_expr_async(expr.iterable)
+
+                            # Check if it's an async iterator
+                            if hasattr(iter_expr_val, '__aiter__'):
+                                async_iter = cast(Any, iter_expr_val).__aiter__()
+                                out: List[Any] = []
+                                while True:
+                                    try:
+                                        val = await cast(Any, async_iter).__anext__()
+                                    except StopAsyncIteration:
+                                        break
+
+                                    loop_env = Env(self.env)
+                                    loop_env.define(expr.var, val)
+                                    prev_env = self.env
+                                    try:
+                                        self.env = loop_env
+                                        if expr.condition is not None:
+                                            cond_val = await self.eval_expr_async(expr.condition)
+                                            if not self.truthy(cond_val):
+                                                continue
+                                        if len(expr.extra_clauses) > 0:
+                                            nested = await run_async_lclauses(0)
+                                            out.extend(nested)
+                                        else:
+                                            result_val = await self.eval_expr_async(expr.expr)
+                                            out.append(result_val)
+                                    finally:
+                                        self.env = prev_env
+                                return out
+                            else:
+                                # Sync iterator in async context
+                                if not hasattr(iter_expr_val, '__iter__'):
+                                    raise RuntimeErrorEL("Object is not iterable")
+                                out: List[Any] = []
+                                for val in cast(Iterable[Any], iter_expr_val):
+                                    loop_env = Env(self.env)
+                                    loop_env.define(expr.var, val)
+                                    prev_env = self.env
+                                    try:
+                                        self.env = loop_env
+                                        if expr.condition is not None:
+                                            cond_val = await self.eval_expr_async(expr.condition)
+                                            if not self.truthy(cond_val):
+                                                continue
+                                        if len(expr.extra_clauses) > 0:
+                                            nested = await run_async_lclauses(0)
+                                            out.extend(nested)
+                                        else:
+                                            result_val = await self.eval_expr_async(expr.expr)
+                                            out.append(result_val)
+                                    finally:
+                                        self.env = prev_env
+                                return out
+                        else:
+                            # Extra clause
+                            clause = expr.extra_clauses[idx]
+                            iter_expr_val = await self.eval_expr_async(clause.iterable)
+
+                            # Check if async or sync iterator
+                            if clause.is_async and hasattr(iter_expr_val, '__aiter__'):
+                                async_iter = cast(Any, iter_expr_val).__aiter__()
+                                out: List[Any] = []
+                                while True:
+                                    try:
+                                        val = await cast(Any, async_iter).__anext__()
+                                    except StopAsyncIteration:
+                                        break
+
+                                    loop_env = Env(self.env)
+                                    loop_env.define(clause.var, val)
+                                    prev_env = self.env
+                                    try:
+                                        self.env = loop_env
+                                        if clause.condition is not None:
+                                            cond_val = await self.eval_expr_async(clause.condition)
+                                            if not self.truthy(cond_val):
+                                                continue
+                                        if idx + 1 < len(expr.extra_clauses):
+                                            nested = await run_async_lclauses(idx + 1)
+                                            out.extend(nested)
+                                        else:
+                                            result_val = await self.eval_expr_async(expr.expr)
+                                            out.append(result_val)
+                                    finally:
+                                        self.env = prev_env
+                                return out
+                            else:
+                                # Sync iterator
+                                if not hasattr(iter_expr_val, '__iter__'):
+                                    raise RuntimeErrorEL("Object is not iterable")
+                                out: List[Any] = []
+                                for val in cast(Iterable[Any], iter_expr_val):
+                                    loop_env = Env(self.env)
+                                    loop_env.define(clause.var, val)
+                                    prev_env = self.env
+                                    try:
+                                        self.env = loop_env
+                                        if clause.condition is not None:
+                                            cond_val = await self.eval_expr_async(clause.condition)
+                                            if not self.truthy(cond_val):
+                                                continue
+                                        if idx + 1 < len(expr.extra_clauses):
+                                            nested = await run_async_lclauses(idx + 1)
+                                            out.extend(nested)
+                                        else:
+                                            result_val = await self.eval_expr_async(expr.expr)
+                                            out.append(result_val)
+                                    finally:
+                                        self.env = prev_env
+                                return out
+
+                    result = await run_async_lclauses(-1)
+                    return result
+
+            if isinstance(expr, DictComprehension):
+                if expr.is_async or any(clause.is_async for clause in expr.extra_clauses):
+                    # Async dict comprehension
+                    async def run_async_dclauses(idx: int) -> Dict[Any, Any]:
+                        if idx == -1:
+                            # Main loop
+                            iter_expr_val = await self.eval_expr_async(expr.iterable)
+
+                            # Check if it's an async iterator
+                            if hasattr(iter_expr_val, '__aiter__'):
+                                async_iter = cast(Any, iter_expr_val).__aiter__()
+                                out: Dict[Any, Any] = {}
+                                while True:
+                                    try:
+                                        val = await cast(Any, async_iter).__anext__()
+                                    except StopAsyncIteration:
+                                        break
+
+                                    loop_env = Env(self.env)
+                                    loop_env.define(expr.var, val)
+                                    prev_env = self.env
+                                    try:
+                                        self.env = loop_env
+                                        if expr.condition is not None:
+                                            cond_val = await self.eval_expr_async(expr.condition)
+                                            if not self.truthy(cond_val):
+                                                continue
+                                        if len(expr.extra_clauses) > 0:
+                                            nested = await run_async_dclauses(0)
+                                            out.update(nested)
+                                        else:
+                                            key = await self.eval_expr_async(expr.key)
+                                            value = await self.eval_expr_async(expr.value)
+                                            out[key] = value
+                                    finally:
+                                        self.env = prev_env
+                                return out
+                            else:
+                                # Sync iterator in async context
+                                if not hasattr(iter_expr_val, '__iter__'):
+                                    raise RuntimeErrorEL("Object is not iterable")
+                                out: Dict[Any, Any] = {}
+                                for val in cast(Iterable[Any], iter_expr_val):
+                                    loop_env = Env(self.env)
+                                    loop_env.define(expr.var, val)
+                                    prev_env = self.env
+                                    try:
+                                        self.env = loop_env
+                                        if expr.condition is not None:
+                                            cond_val = await self.eval_expr_async(expr.condition)
+                                            if not self.truthy(cond_val):
+                                                continue
+                                        if len(expr.extra_clauses) > 0:
+                                            nested = await run_async_dclauses(0)
+                                            out.update(nested)
+                                        else:
+                                            key = await self.eval_expr_async(expr.key)
+                                            value = await self.eval_expr_async(expr.value)
+                                            out[key] = value
+                                    finally:
+                                        self.env = prev_env
+                                return out
+                        else:
+                            # Extra clause
+                            clause = expr.extra_clauses[idx]
+                            iter_expr_val = await self.eval_expr_async(clause.iterable)
+
+                            # Check if async or sync iterator
+                            if clause.is_async and hasattr(iter_expr_val, '__aiter__'):
+                                async_iter = cast(Any, iter_expr_val).__aiter__()
+                                out: Dict[Any, Any] = {}
+                                while True:
+                                    try:
+                                        val = await cast(Any, async_iter).__anext__()
+                                    except StopAsyncIteration:
+                                        break
+
+                                    loop_env = Env(self.env)
+                                    loop_env.define(clause.var, val)
+                                    prev_env = self.env
+                                    try:
+                                        self.env = loop_env
+                                        if clause.condition is not None:
+                                            cond_val = await self.eval_expr_async(clause.condition)
+                                            if not self.truthy(cond_val):
+                                                continue
+                                        if idx + 1 < len(expr.extra_clauses):
+                                            nested = await run_async_dclauses(idx + 1)
+                                            out.update(nested)
+                                        else:
+                                            key = await self.eval_expr_async(expr.key)
+                                            value = await self.eval_expr_async(expr.value)
+                                            out[key] = value
+                                    finally:
+                                        self.env = prev_env
+                                return out
+                            else:
+                                # Sync iterator
+                                if not hasattr(iter_expr_val, '__iter__'):
+                                    raise RuntimeErrorEL("Object is not iterable")
+                                out: Dict[Any, Any] = {}
+                                for val in cast(Iterable[Any], iter_expr_val):
+                                    loop_env = Env(self.env)
+                                    loop_env.define(clause.var, val)
+                                    prev_env = self.env
+                                    try:
+                                        self.env = loop_env
+                                        if clause.condition is not None:
+                                            cond_val = await self.eval_expr_async(clause.condition)
+                                            if not self.truthy(cond_val):
+                                                continue
+                                        if idx + 1 < len(expr.extra_clauses):
+                                            nested = await run_async_dclauses(idx + 1)
+                                            out.update(nested)
+                                        else:
+                                            key = await self.eval_expr_async(expr.key)
+                                            value = await self.eval_expr_async(expr.value)
+                                            out[key] = value
+                                    finally:
+                                        self.env = prev_env
+                                return out
+
+                    result = await run_async_dclauses(-1)
+                    return result
+
+            if isinstance(expr, SetComprehension):
+                if expr.is_async or any(clause.is_async for clause in expr.extra_clauses):
+                    # Async set comprehension
+                    async def run_async_sclauses(idx: int) -> set[Any]:
+                        if idx == -1:
+                            # Main loop
+                            iter_expr_val = await self.eval_expr_async(expr.iterable)
+
+                            # Check if it's an async iterator
+                            if hasattr(iter_expr_val, '__aiter__'):
+                                async_iter = cast(Any, iter_expr_val).__aiter__()
+                                out: set[Any] = set()
+                                while True:
+                                    try:
+                                        val = await cast(Any, async_iter).__anext__()
+                                    except StopAsyncIteration:
+                                        break
+
+                                    loop_env = Env(self.env)
+                                    loop_env.define(expr.var, val)
+                                    prev_env = self.env
+                                    try:
+                                        self.env = loop_env
+                                        if expr.condition is not None:
+                                            cond_val = await self.eval_expr_async(expr.condition)
+                                            if not self.truthy(cond_val):
+                                                continue
+                                        if len(expr.extra_clauses) > 0:
+                                            nested = await run_async_sclauses(0)
+                                            out |= nested
+                                        else:
+                                            result_val = await self.eval_expr_async(expr.expr)
+                                            out.add(result_val)
+                                    finally:
+                                        self.env = prev_env
+                                return out
+                            else:
+                                # Sync iterator in async context
+                                if not hasattr(iter_expr_val, '__iter__'):
+                                    raise RuntimeErrorEL("Object is not iterable")
+                                out: set[Any] = set()
+                                for val in cast(Iterable[Any], iter_expr_val):
+                                    loop_env = Env(self.env)
+                                    loop_env.define(expr.var, val)
+                                    prev_env = self.env
+                                    try:
+                                        self.env = loop_env
+                                        if expr.condition is not None:
+                                            cond_val = await self.eval_expr_async(expr.condition)
+                                            if not self.truthy(cond_val):
+                                                continue
+                                        if len(expr.extra_clauses) > 0:
+                                            nested = await run_async_sclauses(0)
+                                            out |= nested
+                                        else:
+                                            result_val = await self.eval_expr_async(expr.expr)
+                                            out.add(result_val)
+                                    finally:
+                                        self.env = prev_env
+                                return out
+                        else:
+                            # Extra clause
+                            clause = expr.extra_clauses[idx]
+                            iter_expr_val = await self.eval_expr_async(clause.iterable)
+
+                            # Check if async or sync iterator
+                            if clause.is_async and hasattr(iter_expr_val, '__aiter__'):
+                                async_iter = cast(Any, iter_expr_val).__aiter__()
+                                out: set[Any] = set()
+                                while True:
+                                    try:
+                                        val = await cast(Any, async_iter).__anext__()
+                                    except StopAsyncIteration:
+                                        break
+
+                                    loop_env = Env(self.env)
+                                    loop_env.define(clause.var, val)
+                                    prev_env = self.env
+                                    try:
+                                        self.env = loop_env
+                                        if clause.condition is not None:
+                                            cond_val = await self.eval_expr_async(clause.condition)
+                                            if not self.truthy(cond_val):
+                                                continue
+                                        if idx + 1 < len(expr.extra_clauses):
+                                            nested = await run_async_sclauses(idx + 1)
+                                            out |= nested
+                                        else:
+                                            result_val = await self.eval_expr_async(expr.expr)
+                                            out.add(result_val)
+                                    finally:
+                                        self.env = prev_env
+                                return out
+                            else:
+                                # Sync iterator
+                                if not hasattr(iter_expr_val, '__iter__'):
+                                    raise RuntimeErrorEL("Object is not iterable")
+                                out: set[Any] = set()
+                                for val in cast(Iterable[Any], iter_expr_val):
+                                    loop_env = Env(self.env)
+                                    loop_env.define(clause.var, val)
+                                    prev_env = self.env
+                                    try:
+                                        self.env = loop_env
+                                        if clause.condition is not None:
+                                            cond_val = await self.eval_expr_async(clause.condition)
+                                            if not self.truthy(cond_val):
+                                                continue
+                                        if idx + 1 < len(expr.extra_clauses):
+                                            nested = await run_async_sclauses(idx + 1)
+                                            out |= nested
+                                        else:
+                                            result_val = await self.eval_expr_async(expr.expr)
+                                            out.add(result_val)
+                                    finally:
+                                        self.env = prev_env
+                                return out
+
+                    result = await run_async_sclauses(-1)
+                    return result
+
+            # For most expressions, use sync version
+            return self.eval_expr(expr)
+        finally:
+            # Always restore environment
+            self.env = saved_env
+
     def exec_stmt(self, stmt: Stmt):
+        """Execute a single statement.
+
+        Dispatches to appropriate handlers based on statement type. This is the
+        core statement execution method, handling:
+        - Expressions (ExprStmt)
+        - Assignments (Assign, DestructureAssign, AttrAssign, IndexAssign)
+        - Control flow (If, While, For, Match, TryExcept, With)
+        - Definitions (FuncDef, ClassDef)
+        - Flow control (Return, Break, Continue, Raise)
+
+        Args:
+            stmt: The AST statement node to execute
+
+        Raises:
+            RuntimeErrorEL: If execution encounters an error (undefined variable,
+                           type error, etc.)
+            ReturnValue: To signal function return (caught by function call handler)
+            BreakException: To signal loop break (caught by loop handler)
+            ContinueException: To signal loop continue (caught by loop handler)
+        """
         # Debugger: pause before executing each statement when enabled
         try:
             self._maybe_debug_pause()
@@ -877,6 +2412,17 @@ class Interpreter:
             for k, v in class_env.values.items():
                 attrs[k] = v
             elcls = ELClass(stmt.name, base_cls, attrs)
+
+            # Apply decorators if any (bottom-to-top order)
+            if stmt.decorators:
+                for dec_expr in reversed(stmt.decorators):
+                    decorator = self.eval_expr(dec_expr)
+                    # Call the decorator with the class as argument
+                    if callable(decorator):
+                        elcls = decorator(self, [elcls])
+                    else:
+                        raise RuntimeErrorEL(f"Decorator must be callable, got {type(decorator).__name__}")
+
             self.env.assign(stmt.name, elcls)
             return
         if isinstance(stmt, Assign):
@@ -919,16 +2465,51 @@ class Interpreter:
             return
         if isinstance(stmt, DestructureAssignNested):
             val = self.eval_expr(stmt.value)
-            if not isinstance(val, (list, tuple)):
-                raise RuntimeErrorEL("Right side of destructuring must be list or tuple")
+            # Allow strings as iterables (they unpack to characters)
+            if not isinstance(val, (list, tuple, str)):
+                raise RuntimeErrorEL("Right side of destructuring must be list, tuple, or string")
+            # Convert string to list of characters for unpacking
+            if isinstance(val, str):
+                val = list(val)
             self._bind_pattern(stmt.pattern, val)
             return
-        from .ast_nodes import AttrAssign as _AttrAssign
+        from .ast_nodes import AttrAssign as _AttrAssign, IndexAssign as _IndexAssign
         if isinstance(stmt, _AttrAssign):
             target = self.eval_expr(stmt.obj)
             value = self.eval_expr(stmt.value)
             if isinstance(target, ELInstance):
-                target.set_attr(stmt.attr, value)
+                # Check if this attribute is a property with a setter
+                from .builtins import PropertyDescriptor
+                # Look up the attribute in the class hierarchy
+                cur = target.cls
+                prop_descriptor = None
+                while cur is not None:
+                    if stmt.attr in cur.attrs:
+                        potential_prop = cur.attrs[stmt.attr]
+                        if isinstance(potential_prop, PropertyDescriptor):
+                            prop_descriptor = potential_prop
+                            break
+                        # Not a property, use regular assignment
+                        break
+                    cur = cur.base
+
+                if prop_descriptor is not None:
+                    # This is a property - use setter if available
+                    if prop_descriptor.fset is None:
+                        raise RuntimeErrorEL(f"property '{stmt.attr}' has no setter")
+                    # Call the setter with (self, value)
+                    if isinstance(prop_descriptor.fset, Function):
+                        bound_setter = bind_function(prop_descriptor.fset, target, cur)
+                        # Call with value as argument (self already bound)
+                        bound_setter(self, [value])
+                    elif callable(prop_descriptor.fset):
+                        # Python callable
+                        prop_descriptor.fset(target, value)
+                    else:
+                        raise RuntimeErrorEL(f"property setter for '{stmt.attr}' is not callable")
+                else:
+                    # Regular attribute assignment
+                    target.set_attr(stmt.attr, value)
                 return
             if isinstance(target, ELClass):
                 target.set_attr(stmt.attr, value)
@@ -937,36 +2518,120 @@ class Interpreter:
                 target[stmt.attr] = value
                 return
             raise RuntimeErrorEL("Cannot set attribute on non-object")
+        if isinstance(stmt, _IndexAssign):
+            target = self.eval_expr(stmt.sequence)
+            index = self.eval_expr(stmt.index)
+            value = self.eval_expr(stmt.value)
+            # Type guard: only list, dict support subscript assignment
+            if not isinstance(target, (list, dict)):
+                raise RuntimeErrorEL(f"Cannot assign to index on type {type(target).__name__}")
+            try:
+                target[index] = value  # type: ignore[index]
+            except (TypeError, KeyError) as e:
+                raise RuntimeErrorEL(f"Cannot assign to index: {e}")
+            # Let IndexError propagate (out of range)
+            return
         if isinstance(stmt, If):
             if self.truthy(self.eval_expr(stmt.cond)):
-                self.exec_block(stmt.then_branch, Env(self.env))
+                self.exec_block(stmt.then_branch, self.env)
             else:
                 executed = False
                 for cond, block in stmt.elifs:
                     if self.truthy(self.eval_expr(cond)):
-                        self.exec_block(block, Env(self.env))
+                        self.exec_block(block, self.env)
                         executed = True
                         break
                 if not executed and stmt.else_branch:
-                    self.exec_block(stmt.else_branch, Env(self.env))
+                    self.exec_block(stmt.else_branch, self.env)
             return
         if isinstance(stmt, While):
             while self.truthy(self.eval_expr(stmt.cond)):
                 try:
-                    self.exec_block(stmt.body, Env(self.env))
+                    self.exec_block(stmt.body, self.env)
                 except ContinueSignal:
                     continue
                 except BreakSignal:
                     break
             return
         if isinstance(stmt, For):
+            # Handle async for loops
+            if stmt.is_async:
+                # Async for requires event loop
+                async def _async_for_impl():
+                    aiter_obj = self.eval_expr(stmt.iterable)
+
+                    # Check if object has __aiter__ method
+                    if hasattr(aiter_obj, '__aiter__'):
+                        async_iter = cast(Any, aiter_obj).__aiter__()
+                    else:
+                        raise RuntimeErrorEL(
+                            f"Object does not support async iteration (no __aiter__ method)",
+                            getattr(stmt, 'line', None)
+                        )
+
+                    # Iterate using __anext__
+                    while True:
+                        try:
+                            if hasattr(async_iter, '__anext__'):
+                                val = await cast(Any, async_iter).__anext__()
+                            else:
+                                raise RuntimeErrorEL(
+                                    f"Async iterator does not have __anext__ method",
+                                    getattr(stmt, 'line', None)
+                                )
+
+                            loop_env = Env(self.env)
+                            # Handle tuple unpacking in loop variable
+                            if isinstance(stmt.var, str):
+                                loop_env.define(stmt.var, val)
+                            else:
+                                # Pattern unpacking (tuple with potential star patterns)
+                                # Temporarily set environment for _bind_pattern
+                                prev_env = self.env
+                                self.env = loop_env
+                                try:
+                                    self._bind_pattern(stmt.var, val)
+                                finally:
+                                    self.env = prev_env
+                            try:
+                                await self.exec_block_async(stmt.body, loop_env)
+                            except ContinueSignal:
+                                continue
+                            except BreakSignal:
+                                break
+                        except StopAsyncIteration:
+                            break
+
+                # Run the async for loop
+                import asyncio
+                try:
+                    loop = asyncio.get_running_loop()
+                except RuntimeError:
+                    loop = asyncio.new_event_loop()
+                    asyncio.set_event_loop(loop)
+
+                loop.run_until_complete(_async_for_impl())
+                return
+
+            # Regular synchronous for loop
             it = self.eval_expr(stmt.iterable)
             if it is None or not hasattr(it, "__iter__"):
                 raise RuntimeErrorEL("Object is not iterable in for-loop", getattr(stmt, 'line', None))
             iterable = cast(Iterable[Any], it)
             for val in iterable:
-                loop_env = Env(self.env)
-                loop_env.define(stmt.var, val)
+                loop_env = Env(self.env, is_block_scope=True)  # Mark as block scope
+                # Handle tuple unpacking in loop variable
+                if isinstance(stmt.var, str):
+                    loop_env.define(stmt.var, val)
+                else:
+                    # Pattern unpacking (tuple with potential star patterns)
+                    # Temporarily set environment for _bind_pattern
+                    prev_env = self.env
+                    self.env = loop_env
+                    try:
+                        self._bind_pattern(stmt.var, val)
+                    finally:
+                        self.env = prev_env
                 try:
                     self.exec_block(stmt.body, loop_env)
                 except ContinueSignal:
@@ -975,7 +2640,27 @@ class Interpreter:
                     break
             return
         if isinstance(stmt, FuncDef):
-            fn = Function(stmt.name, stmt.params, stmt.body, self.env)
+            # Create AsyncFunction for async def, regular Function for def
+            if stmt.is_async:
+                # Check if async function contains yield -> make it an async generator function
+                if self._contains_yield(stmt.body):
+                    fn = AsyncGeneratorFunction()
+                    fn.name = stmt.name
+                    fn.params = stmt.params
+                    fn.body = stmt.body
+                    fn.closure = self.env
+                else:
+                    fn = AsyncFunction(stmt.name, stmt.params, stmt.body, self.env)
+            else:
+                # Check if regular function contains yield -> make it a generator function
+                if self._contains_yield(stmt.body):
+                    fn = GeneratorFunction()
+                    fn.name = stmt.name
+                    fn.params = stmt.params
+                    fn.body = stmt.body
+                    fn.closure = self.env
+                else:
+                    fn = Function(stmt.name, stmt.params, stmt.body, self.env)
             default_exprs = getattr(stmt, "_default_exprs", None)
             if default_exprs:
                 setattr(fn, "_default_exprs", default_exprs)
@@ -983,6 +2668,21 @@ class Interpreter:
                 setattr(fn, 'vararg', stmt.vararg)
             if getattr(stmt, 'kwvar', None):
                 setattr(fn, 'kwvar', stmt.kwvar)
+            # Store positional-only parameter count
+            posonly_count = getattr(stmt, 'posonly_count', 0)
+            if posonly_count > 0:
+                setattr(fn, 'posonly_count', posonly_count)
+
+            # Apply decorators if any (bottom-to-top order)
+            if stmt.decorators:
+                for dec_expr in reversed(stmt.decorators):
+                    decorator = self.eval_expr(dec_expr)
+                    # Call the decorator with the function as argument
+                    if callable(decorator):
+                        fn = decorator(self, [fn])
+                    else:
+                        raise RuntimeErrorEL(f"Decorator must be callable, got {type(decorator).__name__}")
+
             self.env.define(stmt.name, fn)
             return
         if isinstance(stmt, Return):
@@ -1017,7 +2717,7 @@ class Interpreter:
             raise UserExceptionEL(value)
         if isinstance(stmt, TryExcept):
             try:
-                self.exec_block(stmt.try_block, Env(self.env))
+                self.exec_block(stmt.try_block, self.env)
             except UserExceptionEL as ue:
                 handled = False
                 exc_obj = ue.value
@@ -1028,9 +2728,28 @@ class Interpreter:
                         match = True
                     else:
                         try:
-                            cls = self.env.get(type_name)
+                            # Handle dotted exception type names (e.g., asyncio.TimeoutError)
+                            if '.' in type_name:
+                                parts = type_name.split('.')
+                                cls = self.env.get(parts[0])
+                                for part in parts[1:]:
+                                    if isinstance(cls, dict):
+                                        cls = cls.get(part)
+                                    elif hasattr(cls, part):
+                                        cls = getattr(cls, part)
+                                    else:
+                                        raise RuntimeErrorEL(f"Cannot resolve {type_name}")
+                            else:
+                                cls = self.env.get(type_name)
+
+                            # Check if it's an EL exception class
                             if isinstance(cls, ExceptionClass):
                                 if cls.is_instance(exc_obj):
+                                    match = True
+                            # Check if it's a Python exception class
+                            elif isinstance(cls, type) and issubclass(cls, BaseException):
+                                # Check if the caught exception is a Python exception of this type
+                                if isinstance(exc_obj, cls):
                                     match = True
                             else:
                                 # treat it as variable name (legacy syntax 'except e:')
@@ -1045,21 +2764,84 @@ class Interpreter:
                             match = True
                             type_name = None
                     if match:
-                        handler_env = Env(self.env)
+                        # Use current environment - don't create separate scope
                         if var_name:
-                            handler_env.define(var_name, exc_obj.get('value'))
-                        self.exec_block(block, handler_env)
+                            # For EL exceptions (dicts), extract value; for Python exceptions, use as-is
+                            if isinstance(exc_obj, dict) and 'value' in exc_obj:
+                                self.env.define(var_name, exc_obj.get('value'))
+                            else:
+                                self.env.define(var_name, exc_obj)
+                        self.exec_block(block, self.env)
                         handled = True
                         break
                 if not handled:
                     # rethrow
                     raise
+            except Exception as py_exc:
+                # Handle Python exceptions (e.g., from asyncio, FFI calls, etc.)
+                if isinstance(py_exc, (ReturnSignal, BreakSignal, ContinueSignal, RuntimeErrorEL)):
+                    # These are EL control flow or errors, not catchable exceptions
+                    raise
+
+                handled = False
+                for type_name, var_name, block in stmt.handlers:
+                    match = False
+                    if type_name is None:
+                        # Catch-all handler
+                        match = True
+                    else:
+                        try:
+                            # Handle dotted exception type names
+                            if '.' in type_name:
+                                parts = type_name.split('.')
+                                cls = self.env.get(parts[0])
+                                for part in parts[1:]:
+                                    if isinstance(cls, dict):
+                                        cls = cls.get(part)
+                                    elif hasattr(cls, part):
+                                        cls = getattr(cls, part)
+                                    else:
+                                        raise RuntimeErrorEL(f"Cannot resolve {type_name}")
+                            else:
+                                cls = self.env.get(type_name)
+
+                            # Check if it's a Python exception class
+                            if isinstance(cls, type) and issubclass(cls, BaseException):
+                                if isinstance(py_exc, cls):
+                                    match = True
+                            elif isinstance(cls, ExceptionClass):
+                                # EL exception - doesn't match Python exception
+                                match = False
+                            else:
+                                # Unknown type, treat as catch-all
+                                if var_name is None:
+                                    var_name = type_name
+                                match = True
+                                type_name = None
+                        except RuntimeErrorEL:
+                            # name not found -> treat as variable binding catch-all
+                            if var_name is None:
+                                var_name = type_name
+                            match = True
+                            type_name = None
+
+                    if match:
+                        # Use current environment - don't create separate scope
+                        if var_name:
+                            self.env.define(var_name, py_exc)
+                        self.exec_block(block, self.env)
+                        handled = True
+                        break
+
+                if not handled:
+                    # Re-raise Python exception
+                    raise
             else:
                 if stmt.else_block:
-                    self.exec_block(stmt.else_block, Env(self.env))
+                    self.exec_block(stmt.else_block, self.env)
             finally:
                 if stmt.finally_block:
-                    self.exec_block(stmt.finally_block, Env(self.env))
+                    self.exec_block(stmt.finally_block, self.env)
                 self.current_exception = None
             return
         if isinstance(stmt, ImportStmt):
@@ -1162,6 +2944,91 @@ class Interpreter:
                     raise RuntimeErrorEL(f"Symbol '{orig}' not found in module '{module_name_resolved}'{hint}")
             return
         if isinstance(stmt, With):
+            # Handle async with context managers
+            if stmt.is_async:
+                async def _async_with_impl():
+                    mgr = self.eval_expr(stmt.expr)
+
+                    # Resolve __aenter__ and __aexit__ from the manager
+                    def _get_attr(obj, name: str):
+                        if isinstance(obj, ELInstance):
+                            return obj.get_attr(name)
+                        if isinstance(obj, ELClass):
+                            return obj.get_attr(name)
+                        if isinstance(obj, dict):
+                            if name in obj:
+                                return obj[name]
+                        # Also check Python objects (for FFI)
+                        if hasattr(obj, name):
+                            return getattr(obj, name)
+                        raise RuntimeErrorEL(f"Object used in 'async with' must define __aenter__ and __aexit__")
+
+                    try:
+                        aenter_fn = _get_attr(mgr, '__aenter__')
+                        aexit_fn = _get_attr(mgr, '__aexit__')
+                    except RuntimeErrorEL:
+                        raise
+
+                    # Call __aenter__ (should return a coroutine)
+                    if isinstance(aenter_fn, AsyncFunction):
+                        enter_coro = aenter_fn(self, [])
+                        enter_val = await enter_coro
+                    elif callable(aenter_fn):
+                        enter_coro = cast(Any, aenter_fn)()
+                        enter_val = await cast(Any, enter_coro)
+                    else:
+                        raise RuntimeErrorEL("__aenter__ is not callable")
+
+                    # Bind the variable in current environment
+                    if stmt.var is not None:
+                        self.env.define(stmt.var, enter_val)
+
+                    try:
+                        await self.exec_block_async(stmt.body, self.env)
+                    except UserExceptionEL as ue:
+                        # On EL exception, pass the exception value to __aexit__
+                        if isinstance(aexit_fn, AsyncFunction):
+                            exit_coro = aexit_fn(self, [ue.value])
+                            res = await exit_coro
+                        elif callable(aexit_fn):
+                            exit_coro = cast(Any, aexit_fn)(None, None, None)
+                            res = await cast(Any, exit_coro)
+                        else:
+                            raise RuntimeErrorEL("__aexit__ is not callable")
+
+                        if self.truthy(res):
+                            return
+                        raise
+                    except (ReturnSignal, BreakSignal, ContinueSignal):
+                        # Ensure __aexit__(None, None, None) is called
+                        if isinstance(aexit_fn, AsyncFunction):
+                            await aexit_fn(self, [None])
+                        elif callable(aexit_fn):
+                            await cast(Any, aexit_fn)(None, None, None)
+                        else:
+                            raise RuntimeErrorEL("__aexit__ is not callable")
+                        raise
+                    else:
+                        # Normal path
+                        if isinstance(aexit_fn, AsyncFunction):
+                            await aexit_fn(self, [None])
+                        elif callable(aexit_fn):
+                            await cast(Any, aexit_fn)(None, None, None)
+                        else:
+                            raise RuntimeErrorEL("__aexit__ is not callable")
+
+                # Run the async with block
+                import asyncio
+                try:
+                    loop = asyncio.get_running_loop()
+                except RuntimeError:
+                    loop = asyncio.new_event_loop()
+                    asyncio.set_event_loop(loop)
+
+                loop.run_until_complete(_async_with_impl())
+                return
+
+            # Regular synchronous with statement
             mgr = self.eval_expr(stmt.expr)
             # Resolve __enter__ and __exit__ from the manager
             def _get_attr(obj, name: str):
@@ -1185,12 +3052,11 @@ class Interpreter:
                 enter_val = enter_fn(self, [])
             else:
                 raise RuntimeErrorEL("__enter__ is not callable")
-            # Prepare environment for the with-body
-            ctx_env = Env(self.env)
+            # Bind the variable in current environment
             if stmt.var is not None:
-                ctx_env.define(stmt.var, enter_val)
+                self.env.define(stmt.var, enter_val)
             try:
-                self.exec_block(stmt.body, ctx_env)
+                self.exec_block(stmt.body, self.env)
             except UserExceptionEL as ue:
                 # On EL exception, pass the exception value to __exit__ and possibly suppress
                 if isinstance(exit_fn, Function):
@@ -1241,23 +3107,114 @@ class Interpreter:
             value = self.eval_expr(stmt.expr)
             # Try each case
             for case in stmt.cases:
-                env_with_bindings = Env(self.env)
-                if self._match_pattern(case.pattern, value, env_with_bindings):
+                # Match patterns against value, binding variables in current environment
+                if self._match_pattern(case.pattern, value, self.env):
                     if case.guard is not None:
-                        prev = self.env
-                        try:
-                            self.env = env_with_bindings
-                            if not self.truthy(self.eval_expr(case.guard)):
-                                continue
-                        finally:
-                            self.env = prev
-                    # Execute body with bindings
-                    self.exec_block(case.body, env_with_bindings)
+                        if not self.truthy(self.eval_expr(case.guard)):
+                            continue
+                    # Execute body in current environment
+                    self.exec_block(case.body, self.env)
                     break
             return
         raise RuntimeErrorEL(f"Unknown statement {stmt}")
 
     def eval_expr(self, expr: Expr):
+        """Evaluate an expression and return its value.
+
+        The core expression evaluator, handling all expression types:
+        - Literals (int, str, bool, None, lists, dicts, sets)
+        - Variables (Var)
+        - Operators (Binary, Unary, Comparison)
+        - Function calls (Call)
+        - Comprehensions (List, Dict, Set)
+        - Lambda functions
+        - Attribute access (dot notation)
+        - Subscript access (indexing)
+        - Walrus operator (AssignExpr)
+        - Conditional expressions (ternary)
+        - Await expressions
+        - Yield expressions
+
+        This method is called ~7,490 times for the benchmark workload and
+        accounts for ~45% of total runtime. Performance-critical.
+
+        Args:
+            expr: The AST expression node to evaluate
+
+        Returns:
+            The evaluated value (can be any Python/EL type)
+
+        Raises:
+            RuntimeErrorEL: If evaluation encounters an error (undefined variable,
+                           type error, invalid operation, etc.)
+        """
+        # Fast-path optimization: Use __class__.__name__ for most common cases
+        # This avoids isinstance() overhead for Literal and Var (most frequent)
+        expr_type = expr.__class__.__name__
+
+        # Fast path for Literal (most common - constants like numbers, strings)
+        if expr_type == 'Literal':
+            return expr.value  # type: ignore[attr-defined]
+
+        # Fast path for Var (second most common - variable lookups)
+        # Inline Env.get() to avoid function call overhead
+        if expr_type == 'Var':
+            var_name = expr.name  # type: ignore[attr-defined]
+            env = self.env
+            while env is not None:
+                if var_name in env.values:
+                    return env.values[var_name]
+                env = env.parent
+            raise RuntimeErrorEL(f"Undefined variable '{var_name}'")
+
+        # Fast path for Binary (third most common - arithmetic and comparisons)
+        # Inline common operators to avoid isinstance() overhead
+        if expr_type == 'Binary':
+            op = expr.op  # type: ignore[attr-defined]
+
+            # Fast-path for arithmetic operators (most common)
+            if op in ('+', '-', '*', '/', '//', '%', '**'):
+                left = self.eval_expr(expr.left)  # type: ignore[attr-defined]
+                right = self.eval_expr(expr.right)  # type: ignore[attr-defined]
+
+                if op == '+': return left + right
+                if op == '-': return left - right
+                if op == '*': return left * right
+                if op == '/': return left / right
+                if op == '//': return left // right
+                if op == '%': return left % right
+                if op == '**': return left ** right
+
+            # Fast-path for comparison operators
+            if op in ('==', '!=', '<', '>', '<=', '>='):
+                left = self.eval_expr(expr.left)  # type: ignore[attr-defined]
+                right = self.eval_expr(expr.right)  # type: ignore[attr-defined]
+
+                if op == '==': return left == right
+                if op == '!=': return left != right
+                if op == '<': return left < right
+                if op == '>': return left > right
+                if op == '<=': return left <= right
+                if op == '>=': return left >= right
+
+            # Fast-path for logical operators
+            if op == 'and':
+                left = self.eval_expr(expr.left)  # type: ignore[attr-defined]
+                if not self.truthy(left):
+                    return left
+                return self.eval_expr(expr.right)  # type: ignore[attr-defined]
+
+            if op == 'or':
+                left = self.eval_expr(expr.left)  # type: ignore[attr-defined]
+                if self.truthy(left):
+                    return left
+                return self.eval_expr(expr.right)  # type: ignore[attr-defined]
+
+            # Fall through to isinstance() chain for special operators (attr, in, is, etc.)
+
+        # Import AST nodes at the top to avoid UnboundLocalError
+        from .ast_nodes import Yield, ListComprehension, DictComprehension, SetComprehension, AssignExpr, ConditionalExpr
+
         if isinstance(expr, Literal):
             return expr.value
         if isinstance(expr, Var):
@@ -1278,6 +3235,21 @@ class Interpreter:
                 if not isinstance(expr.right, Literal):
                     raise RuntimeErrorEL("Internal error: attribute name not literal")
                 attr_name = expr.right.value
+                # Ensure attr_name is a string
+                if not isinstance(attr_name, str):
+                    raise RuntimeErrorEL("Attribute name must be a string")
+                # Attribute access on Python modules/objects (FFI)
+                from .ffi import PythonModule, PythonObject
+                if isinstance(left_val, PythonModule):
+                    try:
+                        return left_val.get_attr(attr_name)
+                    except AttributeError as e:
+                        raise RuntimeErrorEL(str(e))
+                if isinstance(left_val, PythonObject):
+                    try:
+                        return left_val.get_attr(attr_name)
+                    except AttributeError as e:
+                        raise RuntimeErrorEL(str(e))
                 # Attribute access on module dicts
                 if isinstance(left_val, dict):
                     if attr_name not in left_val:
@@ -1298,7 +3270,31 @@ class Interpreter:
                     if not isinstance(attr_name, str):
                         raise RuntimeErrorEL("Invalid attribute name")
                     try:
-                        return left_val.get_attr(attr_name)
+                        attr_value = left_val.get_attr(attr_name)
+                        # Handle property descriptor access
+                        if isinstance(attr_value, _PropertyAccessor):
+                            # Invoke the property getter
+                            from .builtins import PropertyDescriptor
+                            prop = attr_value.prop
+                            if not isinstance(prop, PropertyDescriptor):
+                                raise RuntimeErrorEL("Internal error: _PropertyAccessor with non-PropertyDescriptor")
+                            if prop.fget is None:
+                                raise RuntimeErrorEL(f"property '{attr_name}' has no getter")
+                            # Call the getter - it should be a Function bound to the instance
+                            if isinstance(prop.fget, (Function, AsyncFunction, GeneratorFunction, AsyncGeneratorFunction)):
+                                # Determine which binding function to use
+                                if isinstance(prop.fget, AsyncFunction):
+                                    bound_getter = bind_async_function(prop.fget, attr_value.instance, attr_value.owner_class)
+                                else:
+                                    bound_getter = bind_function(prop.fget, attr_value.instance, attr_value.owner_class)  # type: ignore
+                                # Call with empty args (self is already bound)
+                                return bound_getter(self, [])
+                            elif callable(prop.fget):
+                                # Python callable or other callable
+                                return prop.fget(attr_value.instance)
+                            else:
+                                raise RuntimeErrorEL(f"property getter for '{attr_name}' is not callable (type: {type(prop.fget).__name__})")
+                        return attr_value
                     except RuntimeErrorEL:
                         # Fallback: if a special __outer_self__ dict was injected (to emulate super), use it.
                         cur_env = self.env
@@ -1323,10 +3319,30 @@ class Interpreter:
                     if not isinstance(attr_name, str):
                         raise RuntimeErrorEL("Invalid attribute name")
                     return left_val.get_attr(attr_name)
+                # Attribute access on Python built-in objects (lists, etc.)
+                if hasattr(left_val, attr_name):
+                    return getattr(left_val, attr_name)
                 raise RuntimeErrorEL("Left side of '.' must be a module, class, or instance")
+
+            # Short-circuit evaluation for 'and' and 'or'
+            if expr.op == "and":
+                l = self.eval_expr(expr.left)
+                if not self.truthy(l):
+                    return l  # Short-circuit: return left if falsy
+                return self.eval_expr(expr.right)  # Return right value
+
+            if expr.op == "or":
+                l = self.eval_expr(expr.left)
+                if self.truthy(l):
+                    return l  # Short-circuit: return left if truthy
+                return self.eval_expr(expr.right)  # Return right value
+
+            # For all other operators, evaluate both sides
             l = self.eval_expr(expr.left)
             r = self.eval_expr(expr.right)
             op = expr.op
+
+            # Arithmetic and comparison operators
             if op == "+":
                 return l + r
             if op == "-":
@@ -1353,10 +3369,17 @@ class Interpreter:
                 return l > r
             if op == ">=":
                 return l >= r
-            if op == "and":
-                return self.truthy(l) and self.truthy(r)
-            if op == "or":
-                return self.truthy(l) or self.truthy(r)
+            if op == "|":
+                # Dict union operator (Python 3.9+)
+                if isinstance(l, dict) and isinstance(r, dict):
+                    result = l.copy()
+                    result.update(r)
+                    return result
+                # Fallback for other types (e.g., sets)
+                try:
+                    return l | r
+                except TypeError:
+                    raise RuntimeErrorEL(f"unsupported operand type(s) for |: '{type(l).__name__}' and '{type(r).__name__}'")
             if op == "in":
                 try:
                     return l in r
@@ -1372,6 +3395,76 @@ class Interpreter:
                 return l[attr_name]
             raise RuntimeErrorEL(f"Unknown binary operator {op}")
         # 'not in' is parsed as Unary('not', Binary('in')) and handled by the above branches
+        # Handle AssignExpr (walrus operator)
+        if isinstance(expr, AssignExpr):
+            # Evaluate the value
+            value = self.eval_expr(expr.value)
+            # Use assign_walrus() to match Python scoping:
+            # walrus variables skip block scopes and are created in enclosing function/class/module scope
+            self.env.assign_walrus(expr.name, value)
+            # Return the value (assignment expressions evaluate to the assigned value)
+            return value
+
+        # Handle ConditionalExpr (ternary operator: true_value if condition else false_value)
+        if isinstance(expr, ConditionalExpr):
+            condition_value = self.eval_expr(expr.condition)
+            if self.truthy(condition_value):
+                return self.eval_expr(expr.true_value)
+            else:
+                return self.eval_expr(expr.false_value)
+
+        # Handle Yield expression
+        if isinstance(expr, Yield):
+            # Evaluate the value to yield (if any)
+            value = self.eval_expr(expr.value) if expr.value else None
+            # Check if we're in a generator context
+            if hasattr(self, '_generator_yields') and self._generator_yields is not None:
+                # Collect the yield for later
+                self._generator_yields.append(value)
+                return None  # Yield expressions evaluate to None in collection mode
+            else:
+                # Signal the generator to yield this value (old behavior - shouldn't happen)
+                raise YieldSignal(value)
+
+        if isinstance(expr, Await):
+            # Check if we're in an async context
+            if self._in_async_context:
+                # We shouldn't be here - eval_expr_async should be used instead
+                raise RuntimeErrorEL("await expression in async context must use async execution path")
+
+            # Check if the awaited expression is an async comprehension
+            is_async_comp = False
+            if isinstance(expr.expr, (ListComprehension, DictComprehension, SetComprehension)):
+                comp = expr.expr
+                if comp.is_async or any(clause.is_async for clause in comp.extra_clauses):
+                    is_async_comp = True
+
+            if is_async_comp:
+                # Need to run async comprehension in async context
+                async def _run_async_comp():
+                    return await self.eval_expr_async(expr.expr)
+
+                try:
+                    loop = asyncio.get_running_loop()
+                except RuntimeError:
+                    # No event loop running, create one
+                    loop = asyncio.new_event_loop()
+                    asyncio.set_event_loop(loop)
+                return loop.run_until_complete(_run_async_comp())
+
+            # Evaluate the expression to get a coroutine or awaitable
+            coro = self.eval_expr(expr.expr)
+            if not (iscoroutine(coro) or hasattr(coro, '__await__')):
+                raise RuntimeErrorEL(f"await expects a coroutine or awaitable, got {type(coro).__name__}")
+            # Run the coroutine and return its result
+            # This requires an event loop
+            try:
+                loop = asyncio.get_running_loop()
+            except RuntimeError:
+                # No event loop running, create one
+                loop = asyncio.new_event_loop()
+                asyncio.set_event_loop(loop)
+            return loop.run_until_complete(coro)
         if isinstance(expr, Call):
             cal = self.eval_expr(expr.callee)
             if isinstance(expr, Call):
@@ -1408,6 +3501,102 @@ class Interpreter:
                         kw_evaluated[k] = v
                 if isinstance(cal, Function):
                     if kw_evaluated:
+                        # Check for positional-only parameter violations
+                        posonly_count = getattr(cal, 'posonly_count', 0)
+                        if posonly_count > 0:
+                            posonly_params = cal.params[:posonly_count]
+                            for param_name in posonly_params:
+                                if param_name in kw_evaluated:
+                                    raise RuntimeErrorEL(f"parameter '{param_name}' is positional-only but was passed as keyword argument")
+                        # Check for conflicts between positional and keyword arguments
+                        num_positional = len(positional)
+                        for i in range(min(num_positional, len(cal.params))):
+                            param_name = cal.params[i]
+                            if param_name in kw_evaluated:
+                                raise RuntimeErrorEL(f"Duplicate parameter '{param_name}' (passed both positionally and as keyword)")
+                        # Store keyword arguments for Function.__call__ to process
+                        # It will fill them into the correct parameter positions
+                        setattr(cal, '_pending_kw_values', kw_evaluated)
+                        # Separate kwvar-only items if **kwargs exists
+                        if getattr(cal, 'kwvar', None):
+                            # Parameters that aren't in the function signature go to **kwargs
+                            kwvar_items = {}
+                            for k in list(kw_evaluated.keys()):
+                                if k not in cal.params:
+                                    kwvar_items[k] = kw_evaluated.pop(k)
+                            if kwvar_items:
+                                setattr(cal, '_pending_kw_capture', kwvar_items)
+                        else:
+                            # No **kwargs, so all keyword args must match parameters
+                            invalid = [k for k in kw_evaluated.keys() if k not in cal.params]
+                            if invalid:
+                                unexpected = ", ".join(invalid)
+                                raise RuntimeErrorEL(f"Unexpected keyword args: {unexpected}")
+                    if getattr(cal, 'vararg', None):
+                        setattr(cal, 'vararg', getattr(cal, 'vararg'))
+                    # Push frame
+                    fn_name = cal.name or '<lambda>'
+                    call_line = getattr(expr, 'line', 0)
+                    self.call_stack.append((fn_name, call_line, self.current_file_name))
+                    try:
+                        return cal(self, positional)
+                    except RuntimeErrorEL as e:
+                        raise self._augment_error(e)
+                    except Exception as e:
+                        raise self._augment_error(RuntimeErrorEL(str(e)))
+                    finally:
+                        self.call_stack.pop()
+                # AsyncFunction support - same as Function but returns a coroutine
+                if isinstance(cal, AsyncFunction):
+                    if kw_evaluated:
+                        # Check for positional-only parameter violations
+                        posonly_count = getattr(cal, 'posonly_count', 0)
+                        if posonly_count > 0:
+                            posonly_params = cal.params[:posonly_count]
+                            for param_name in posonly_params:
+                                if param_name in kw_evaluated:
+                                    raise RuntimeErrorEL(f"parameter '{param_name}' is positional-only but was passed as keyword argument")
+                        # Check for conflicts between positional and keyword arguments
+                        num_positional = len(positional)
+                        for i in range(min(num_positional, len(cal.params))):
+                            param_name = cal.params[i]
+                            if param_name in kw_evaluated:
+                                raise RuntimeErrorEL(f"Duplicate parameter '{param_name}' (passed both positionally and as keyword)")
+                        # Store keyword arguments for AsyncFunction.__call__ to process
+                        setattr(cal, '_pending_kw_values', kw_evaluated)
+                        # Separate kwvar-only items if **kwargs exists
+                        if getattr(cal, 'kwvar', None):
+                            # Parameters that aren't in the function signature go to **kwargs
+                            kwvar_items = {}
+                            for k in list(kw_evaluated.keys()):
+                                if k not in cal.params:
+                                    kwvar_items[k] = kw_evaluated.pop(k)
+                            if kwvar_items:
+                                setattr(cal, '_pending_kw_capture', kwvar_items)
+                        else:
+                            # No **kwargs, so all keyword args must match parameters
+                            invalid = [k for k in kw_evaluated.keys() if k not in cal.params]
+                            if invalid:
+                                unexpected = ", ".join(invalid)
+                                raise RuntimeErrorEL(f"Unexpected keyword args: {unexpected}")
+                    if getattr(cal, 'vararg', None):
+                        setattr(cal, 'vararg', getattr(cal, 'vararg'))
+                    # Push frame (coroutine will be returned, not executed yet)
+                    fn_name = cal.name or '<async lambda>'
+                    call_line = getattr(expr, 'line', 0)
+                    self.call_stack.append((fn_name, call_line, self.current_file_name))
+                    try:
+                        coro = cal(self, positional)
+                        return coro
+                    except RuntimeErrorEL as e:
+                        raise self._augment_error(e)
+                    except Exception as e:
+                        raise self._augment_error(RuntimeErrorEL(str(e)))
+                    finally:
+                        self.call_stack.pop()
+                # AsyncGeneratorFunction support - returns an AsyncGenerator when called
+                if isinstance(cal, AsyncGeneratorFunction):
+                    if kw_evaluated:
                         # Map remaining defined params (respecting current positional length)
                         param_index = len(positional)
                         while param_index < len(cal.params):
@@ -1425,12 +3614,46 @@ class Interpreter:
                                 raise RuntimeErrorEL(f"Unexpected keyword args: {unexpected}")
                     if getattr(cal, 'vararg', None):
                         setattr(cal, 'vararg', getattr(cal, 'vararg'))
-                    # Push frame
-                    fn_name = cal.name or '<lambda>'
+                    # Push frame (generator will be returned)
+                    fn_name = cal.name or '<async generator>'
                     call_line = getattr(expr, 'line', 0)
                     self.call_stack.append((fn_name, call_line, self.current_file_name))
                     try:
-                        return cal(self, positional)
+                        gen = cal(self, positional)
+                        return gen
+                    except RuntimeErrorEL as e:
+                        raise self._augment_error(e)
+                    except Exception as e:
+                        raise self._augment_error(RuntimeErrorEL(str(e)))
+                    finally:
+                        self.call_stack.pop()
+                # GeneratorFunction support - returns a Generator when called
+                if isinstance(cal, GeneratorFunction):
+                    if kw_evaluated:
+                        # Map remaining defined params (respecting current positional length)
+                        param_index = len(positional)
+                        while param_index < len(cal.params):
+                            name = cal.params[param_index]
+                            if name in kw_evaluated:
+                                positional.append(kw_evaluated.pop(name))
+                            param_index += 1
+                        if kw_evaluated:
+                            # Remaining keywords either captured by **kwvar or invalid
+                            if getattr(cal, 'kwvar', None):
+                                setattr(cal, '_pending_kw_capture', kw_evaluated)
+                                kw_evaluated = {}
+                            else:
+                                unexpected = ", ".join(kw_evaluated.keys())
+                                raise RuntimeErrorEL(f"Unexpected keyword args: {unexpected}")
+                    if getattr(cal, 'vararg', None):
+                        setattr(cal, 'vararg', getattr(cal, 'vararg'))
+                    # Push frame (generator will be returned)
+                    fn_name = cal.name or '<generator>'
+                    call_line = getattr(expr, 'line', 0)
+                    self.call_stack.append((fn_name, call_line, self.current_file_name))
+                    try:
+                        gen = cal(self, positional)
+                        return gen
                     except RuntimeErrorEL as e:
                         raise self._augment_error(e)
                     except Exception as e:
@@ -1443,6 +3666,15 @@ class Interpreter:
                         setattr(cal, '_pending_kw_capture', kw_evaluated)
                     try:
                         return cal(self, positional)
+                    except RuntimeErrorEL as e:
+                        raise self._augment_error(e)
+                    except Exception as e:
+                        raise self._augment_error(RuntimeErrorEL(str(e)))
+                # Python FFI support
+                from .ffi import PythonFunction, PythonMethod, PythonClass
+                if isinstance(cal, (PythonFunction, PythonMethod, PythonClass)):
+                    try:
+                        return cal(self, positional, kw_evaluated)
                     except RuntimeErrorEL as e:
                         raise self._augment_error(e)
                     except Exception as e:
@@ -1497,30 +3729,36 @@ class Interpreter:
                 val = self.eval_expr(part)
                 out_parts.append(str(val))
             return "".join(out_parts)
-        if isinstance(expr, ListComprehension):
+        if isinstance(expr, ListComprehension):  # type: ignore[misc]
+            # Check if this is an async comprehension
+            list_comp = cast(ListComprehension, expr)
+            if list_comp.is_async or any(clause.is_async for clause in list_comp.extra_clauses):
+                # Must execute in async context
+                raise RuntimeErrorEL("Async comprehensions can only be used in async context (use 'await [... async for ...]')")
+
             def run_lclauses(idx: int) -> List[Any]:
                 if idx == -1:
-                    iterable_val = self.eval_expr(expr.iterable)
+                    iterable_val = self.eval_expr(list_comp.iterable)
                     if iterable_val is None or not hasattr(iterable_val, '__iter__'):
                         raise RuntimeErrorEL("Object is not iterable")
                     out: List[Any] = []
                     for v in cast(Iterable[Any], iterable_val):
                         loop_env = Env(self.env)
-                        loop_env.define(expr.var, v)
+                        loop_env.define(list_comp.var, v)
                         prev_env = self.env
                         try:
                             self.env = loop_env
-                            if expr.condition is not None and not self.truthy(self.eval_expr(expr.condition)):
+                            if list_comp.condition is not None and not self.truthy(self.eval_expr(list_comp.condition)):
                                 continue
-                            if len(expr.extra_clauses) > 0:
+                            if len(list_comp.extra_clauses) > 0:
                                 out.extend(run_lclauses(0))
                             else:
-                                out.append(self.eval_expr(expr.expr))
+                                out.append(self.eval_expr(list_comp.expr))
                         finally:
                             self.env = prev_env
                     return out
                 else:
-                    clause = expr.extra_clauses[idx]
+                    clause = list_comp.extra_clauses[idx]
                     iterable_val = self.eval_expr(clause.iterable)
                     if iterable_val is None or not hasattr(iterable_val, '__iter__'):
                         raise RuntimeErrorEL("Object is not iterable")
@@ -1533,41 +3771,47 @@ class Interpreter:
                             self.env = loop_env
                             if clause.condition is not None and not self.truthy(self.eval_expr(clause.condition)):
                                 continue
-                            if idx + 1 < len(expr.extra_clauses):
+                            if idx + 1 < len(list_comp.extra_clauses):
                                 out.extend(run_lclauses(idx + 1))
                             else:
-                                out.append(self.eval_expr(expr.expr))
+                                out.append(self.eval_expr(list_comp.expr))
                         finally:
                             self.env = prev_env
                     return out
 
             return run_lclauses(-1)
-        if isinstance(expr, DictComprehension):
+        if isinstance(expr, DictComprehension):  # type: ignore[misc]
+            # Check if this is an async comprehension
+            dict_comp = cast(DictComprehension, expr)
+            if dict_comp.is_async or any(clause.is_async for clause in dict_comp.extra_clauses):
+                # Must execute in async context
+                raise RuntimeErrorEL("Async comprehensions can only be used in async context (use 'await {...: ... async for ...}')")
+
             def run_dclauses(idx: int) -> Dict[Any, Any]:
                 if idx == -1:
-                    iterable_val = self.eval_expr(expr.iterable)
+                    iterable_val = self.eval_expr(dict_comp.iterable)
                     if iterable_val is None or not hasattr(iterable_val, '__iter__'):
                         raise RuntimeErrorEL("Object is not iterable")
                     out: Dict[Any, Any] = {}
                     for v in cast(Iterable[Any], iterable_val):
                         loop_env = Env(self.env)
-                        loop_env.define(expr.var, v)
+                        loop_env.define(dict_comp.var, v)
                         prev_env = self.env
                         try:
                             self.env = loop_env
-                            if expr.condition is not None and not self.truthy(self.eval_expr(expr.condition)):
+                            if dict_comp.condition is not None and not self.truthy(self.eval_expr(dict_comp.condition)):
                                 continue
-                            if len(expr.extra_clauses) > 0:
+                            if len(dict_comp.extra_clauses) > 0:
                                 nested = run_dclauses(0)
                                 out.update(nested)
                             else:
-                                k = self.eval_expr(expr.key)
-                                out[k] = self.eval_expr(expr.value)
+                                k = self.eval_expr(dict_comp.key)
+                                out[k] = self.eval_expr(dict_comp.value)
                         finally:
                             self.env = prev_env
                     return out
                 else:
-                    clause = expr.extra_clauses[idx]
+                    clause = dict_comp.extra_clauses[idx]
                     iterable_val = self.eval_expr(clause.iterable)
                     if iterable_val is None or not hasattr(iterable_val, '__iter__'):
                         raise RuntimeErrorEL("Object is not iterable")
@@ -1580,41 +3824,47 @@ class Interpreter:
                             self.env = loop_env
                             if clause.condition is not None and not self.truthy(self.eval_expr(clause.condition)):
                                 continue
-                            if idx + 1 < len(expr.extra_clauses):
+                            if idx + 1 < len(dict_comp.extra_clauses):
                                 nested = run_dclauses(idx + 1)
                                 out.update(nested)
                             else:
-                                k = self.eval_expr(expr.key)
-                                out[k] = self.eval_expr(expr.value)
+                                k = self.eval_expr(dict_comp.key)
+                                out[k] = self.eval_expr(dict_comp.value)
                         finally:
                             self.env = prev_env
                     return out
 
             return run_dclauses(-1)
-        if isinstance(expr, SetComprehension):
+        if isinstance(expr, SetComprehension):  # type: ignore[misc]
+            # Check if this is an async comprehension
+            set_comp = cast(SetComprehension, expr)
+            if set_comp.is_async or any(clause.is_async for clause in set_comp.extra_clauses):
+                # Must execute in async context
+                raise RuntimeErrorEL("Async comprehensions can only be used in async context (use 'await {... async for ...}')")
+
             def run_sclauses(idx: int) -> set[Any]:
                 if idx == -1:
-                    iterable_val = self.eval_expr(expr.iterable)
+                    iterable_val = self.eval_expr(set_comp.iterable)
                     if iterable_val is None or not hasattr(iterable_val, '__iter__'):
                         raise RuntimeErrorEL("Object is not iterable")
                     out: set[Any] = set()
                     for v in cast(Iterable[Any], iterable_val):
                         loop_env = Env(self.env)
-                        loop_env.define(expr.var, v)
+                        loop_env.define(set_comp.var, v)
                         prev_env = self.env
                         try:
                             self.env = loop_env
-                            if expr.condition is not None and not self.truthy(self.eval_expr(expr.condition)):
+                            if set_comp.condition is not None and not self.truthy(self.eval_expr(set_comp.condition)):
                                 continue
-                            if len(expr.extra_clauses) > 0:
+                            if len(set_comp.extra_clauses) > 0:
                                 out |= run_sclauses(0)
                             else:
-                                out.add(self.eval_expr(expr.expr))
+                                out.add(self.eval_expr(set_comp.expr))
                         finally:
                             self.env = prev_env
                     return out
                 else:
-                    clause = expr.extra_clauses[idx]
+                    clause = set_comp.extra_clauses[idx]
                     iterable_val = self.eval_expr(clause.iterable)
                     if iterable_val is None or not hasattr(iterable_val, '__iter__'):
                         raise RuntimeErrorEL("Object is not iterable")
@@ -1627,15 +3877,99 @@ class Interpreter:
                             self.env = loop_env
                             if clause.condition is not None and not self.truthy(self.eval_expr(clause.condition)):
                                 continue
-                            if idx + 1 < len(expr.extra_clauses):
+                            if idx + 1 < len(set_comp.extra_clauses):
                                 out |= run_sclauses(idx + 1)
                             else:
-                                out.add(self.eval_expr(expr.expr))
+                                out.add(self.eval_expr(set_comp.expr))
                         finally:
                             self.env = prev_env
                     return out
 
             return run_sclauses(-1)
+        if isinstance(expr, GeneratorExpression):  # type: ignore[misc]
+            # Generator expressions create a Generator object (lazy evaluation)
+            gen_expr = cast(GeneratorExpression, expr)
+            if gen_expr.is_async or any(clause.is_async for clause in gen_expr.extra_clauses):
+                # Async generator expression - would need AsyncGenerator
+                raise RuntimeErrorEL("Async generator expressions not yet supported")
+
+            # Create an anonymous generator function that yields the values
+            # We'll create a Generator object using the comprehension logic
+            from .ast_nodes import Block, ExprStmt, Yield, FuncDef
+
+            # Build the generator body: for loops with yields
+            # For simplicity, we'll use the same approach as our upfront collection
+            # but wrapped in a Generator object
+            def create_genexpr_generator() -> Any:
+                """Create a Generator that yields values from the generator expression"""
+                values: List[Any] = []
+
+                def run_gclauses(idx: int) -> None:
+                    if idx == -1:
+                        iterable_val = self.eval_expr(gen_expr.iterable)
+                        if iterable_val is None or not hasattr(iterable_val, '__iter__'):
+                            raise RuntimeErrorEL("Object is not iterable")
+                        for v in cast(Iterable[Any], iterable_val):
+                            loop_env = Env(self.env)
+                            loop_env.define(gen_expr.var, v)
+                            prev_env = self.env
+                            try:
+                                self.env = loop_env
+                                if gen_expr.condition is not None and not self.truthy(self.eval_expr(gen_expr.condition)):
+                                    continue
+                                if len(gen_expr.extra_clauses) > 0:
+                                    run_gclauses(0)
+                                else:
+                                    values.append(self.eval_expr(gen_expr.expr))
+                            finally:
+                                self.env = prev_env
+                    else:
+                        clause = gen_expr.extra_clauses[idx]
+                        iterable_val = self.eval_expr(clause.iterable)
+                        if iterable_val is None or not hasattr(iterable_val, '__iter__'):
+                            raise RuntimeErrorEL("Object is not iterable")
+                        for v in cast(Iterable[Any], iterable_val):
+                            loop_env = Env(self.env)
+                            loop_env.define(clause.var, v)
+                            prev_env = self.env
+                            try:
+                                self.env = loop_env
+                                if clause.condition is not None and not self.truthy(self.eval_expr(clause.condition)):
+                                    continue
+                                if idx + 1 < len(gen_expr.extra_clauses):
+                                    run_gclauses(idx + 1)
+                                else:
+                                    values.append(self.eval_expr(gen_expr.expr))
+                            finally:
+                                self.env = prev_env
+
+                # Collect all values upfront (same strategy as Generator class)
+                run_gclauses(-1)
+
+                # Create a Python generator that yields from the collected values
+                def py_gen():
+                    for val in values:
+                        yield val
+
+                # Create a minimal Generator-like object
+                class GenExprGenerator:
+                    def __init__(self):
+                        self._python_gen = py_gen()
+                        self._exhausted = False
+
+                    def __iter__(self):
+                        return self
+
+                    def __next__(self):
+                        try:
+                            return next(self._python_gen)
+                        except StopIteration:
+                            self._exhausted = True
+                            raise
+
+                return GenExprGenerator()
+
+            return create_genexpr_generator()
         if isinstance(expr, DictLiteral):
             return {self.eval_expr(k): self.eval_expr(v) for k, v in expr.entries}
         if isinstance(expr, SetLiteral):
@@ -1746,18 +4080,33 @@ class Interpreter:
         parts = name.split('.')
         path_found = None
         base_found = None
+        is_python_module = False
+
         for base in self.module_search_path:
             pkg_path = os.path.join(base, *parts)
+
+            # Try .el file first
             file_cand = pkg_path + '.el'
             if os.path.isfile(file_cand):
                 path_found = file_cand
                 base_found = base
                 break
+
+            # Try .el package
             init_cand = os.path.join(pkg_path, '__init__.el')
             if os.path.isfile(init_cand):
                 path_found = init_cand
                 base_found = base
                 break
+
+            # Try .py file (for stdlib modules)
+            py_file_cand = pkg_path + '.py'
+            if os.path.isfile(py_file_cand):
+                path_found = py_file_cand
+                base_found = base
+                is_python_module = True
+                break
+
         if path_found is None:
             # Include the search paths to aid debugging and a hint for adding paths
             searched = '; '.join(os.path.abspath(p) for p in self.module_search_path)
@@ -1765,6 +4114,45 @@ class Interpreter:
                 f"Module '{name}' not found. Searched: {searched}. "
                 f"Hint: add a directory with -I or set EL_PATH to include additional module paths."
             )
+
+        # If it's a Python module, load it using FFI
+        if is_python_module:
+            import importlib.util
+
+            # Use a unique temporary name to avoid conflicts with Python's stdlib
+            temp_module_name = f'_el_stdlib_{name.replace(".", "_")}'
+
+            spec = importlib.util.spec_from_file_location(temp_module_name, path_found)
+            if spec is None or spec.loader is None:
+                raise RuntimeErrorEL(f"Failed to load Python module '{name}' from {path_found}")
+
+            py_module = importlib.util.module_from_spec(spec)
+            # Register with temp name to avoid shadowing Python's stdlib
+            sys.modules[temp_module_name] = py_module
+            spec.loader.exec_module(py_module)
+
+            # Clean up sys.modules
+            if temp_module_name in sys.modules:
+                del sys.modules[temp_module_name]
+
+            # Convert Python module to EL dict with exported names
+            module_dict: dict[str, Any] = {'__name__': name, '__file__': path_found}
+
+            # Get __all__ if available, otherwise use public names
+            if hasattr(py_module, '__all__'):
+                export_names = py_module.__all__
+            else:
+                export_names = [n for n in dir(py_module) if not n.startswith('_')]
+
+            # Import each exported name
+            for attr_name in export_names:
+                attr = getattr(py_module, attr_name)
+                # Wrap Python objects using FFI
+                from .ffi import python_to_el
+                module_dict[attr_name] = python_to_el(attr)
+
+            self.module_cache[name] = module_dict
+            return module_dict
         # Ensure parent packages exist in cache and are linked
         if len(parts) > 1 and base_found is not None:
             parent_name_prev = None

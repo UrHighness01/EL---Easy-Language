@@ -87,6 +87,7 @@ class CompClause:
     var: str
     iterable: Expr
     condition: Expr | None
+    is_async: bool = False
 
 @dataclass
 class ListComprehension(Expr):
@@ -95,6 +96,7 @@ class ListComprehension(Expr):
     iterable: Expr
     condition: Expr | None
     extra_clauses: List[CompClause] = field(default_factory=list)
+    is_async: bool = False
 
 @dataclass
 class DictComprehension(Expr):
@@ -104,6 +106,7 @@ class DictComprehension(Expr):
     iterable: Expr
     condition: Expr | None
     extra_clauses: List[CompClause] = field(default_factory=list)
+    is_async: bool = False
 
 @dataclass
 class SetComprehension(Expr):
@@ -112,10 +115,52 @@ class SetComprehension(Expr):
     iterable: Expr
     condition: Expr | None
     extra_clauses: List[CompClause] = field(default_factory=list)
+    is_async: bool = False
+
+@dataclass
+class GeneratorExpression(Expr):
+    """Generator expression: (expr for var in iterable [if condition])"""
+    expr: Expr
+    var: str
+    iterable: Expr
+    condition: Expr | None
+    extra_clauses: List[CompClause] = field(default_factory=list)
+    is_async: bool = False
 
 @dataclass
 class StarPattern(Expr):
     name: str
+
+
+@dataclass
+class Await(Expr):
+    """Await expression: await <expr>"""
+    expr: Expr
+    line: int = 0
+
+
+@dataclass
+class Yield(Expr):
+    """Yield expression: yield <expr>"""
+    value: Optional[Expr]
+    line: int = 0
+
+
+@dataclass
+class AssignExpr(Expr):
+    """Assignment expression (walrus operator): name := value"""
+    name: str
+    value: Expr
+    line: int = 0
+
+
+@dataclass
+class ConditionalExpr(Expr):
+    """Ternary/conditional expression: true_value if condition else false_value"""
+    true_value: Expr
+    condition: Expr
+    false_value: Expr
+    line: int = 0
 
 
 # Statements
@@ -142,6 +187,12 @@ class AttrAssign(Stmt):
     value: Expr
     line: int = 0
 
+@dataclass
+class IndexAssign(Stmt):
+    sequence: Expr
+    index: Expr
+    value: Expr
+    line: int = 0
 
 @dataclass
 class DestructureAssign(Stmt):
@@ -179,10 +230,11 @@ class While(Stmt):
 
 @dataclass
 class For(Stmt):
-    var: str
+    var: str | Expr  # Can be a string (simple variable) or Expr (TupleLiteral for unpacking)
     iterable: Expr
     body: Block
     line: int = 0
+    is_async: bool = False  # True for async for
 
 
 @dataclass
@@ -193,6 +245,9 @@ class FuncDef(Stmt):
     line: int = 0
     vararg: Optional[str] = None
     kwvar: Optional[str] = None  # **kwargs capture
+    is_async: bool = False  # True for async def
+    decorators: Optional[List[Expr]] = None  # Decorator expressions
+    posonly_count: int = 0  # Number of positional-only params (before /)
 
 @dataclass
 class ClassDef(Stmt):
@@ -200,6 +255,7 @@ class ClassDef(Stmt):
     base: Optional[Var]
     body: Block
     line: int = 0
+    decorators: Optional[List[Expr]] = None  # Decorator expressions
 
 
 @dataclass
@@ -259,6 +315,7 @@ class With(Stmt):
     var: Optional[str]
     body: Block
     line: int = 0
+    is_async: bool = False  # True for async with
 
 # Pattern matching
 @dataclass

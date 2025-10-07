@@ -1,0 +1,134 @@
+"""
+EL Asyncio Standard Library Module
+
+Provides async/await utilities for concurrent programming.
+"""
+
+import asyncio as _asyncio
+from typing import Any, List
+
+
+def gather(*awaitables):
+    """
+    Run multiple awaitables concurrently and return their results.
+
+    Usage:
+        results = await asyncio.gather(coro1(), coro2(), coro3())
+    """
+    return _asyncio.gather(*awaitables)
+
+
+def wait(awaitables, timeout=None):
+    """
+    Wait for awaitables to complete with optional timeout.
+
+    Returns: (done, pending) sets of Tasks/Futures
+
+    Usage:
+        done, pending = await asyncio.wait([coro1(), coro2()], timeout=5.0)
+    """
+    if timeout is not None:
+        return _asyncio.wait(awaitables, timeout=timeout)
+    return _asyncio.wait(awaitables)
+
+
+async def sleep(seconds):
+    """
+    Async sleep for the specified number of seconds.
+
+    Usage:
+        await asyncio.sleep(1.0)  # Sleep for 1 second
+    """
+    await _asyncio.sleep(seconds)
+
+
+def create_task(coro):
+    """
+    Create a Task from a coroutine.
+
+    Usage:
+        task = asyncio.create_task(my_coro())
+        result = await task
+    """
+    return _asyncio.create_task(coro)
+
+
+def run(coro):
+    """
+    Run a coroutine to completion and return the result.
+    This is the entry point for async programs.
+
+    Usage:
+        result = asyncio.run(main())
+    """
+    return _asyncio.run(coro)
+
+
+async def wait_for(awaitable, timeout):
+    """
+    Wait for an awaitable with a timeout.
+    Raises TimeoutError if timeout occurs.
+
+    Usage:
+        result = await asyncio.wait_for(coro(), timeout=5.0)
+    """
+    return await _asyncio.wait_for(awaitable, timeout)
+
+
+def get_event_loop():
+    """
+    Get the current event loop.
+
+    Usage:
+        loop = asyncio.get_event_loop()
+    """
+    try:
+        return _asyncio.get_running_loop()
+    except RuntimeError:
+        return _asyncio.new_event_loop()
+
+
+def new_event_loop():
+    """
+    Create a new event loop.
+
+    Usage:
+        loop = asyncio.new_event_loop()
+    """
+    return _asyncio.new_event_loop()
+
+
+def set_event_loop(loop):
+    """
+    Set the current event loop.
+
+    Usage:
+        asyncio.set_event_loop(loop)
+    """
+    _asyncio.set_event_loop(loop)
+
+
+# Export TimeoutError (it's a builtin in Python 3.11+, not in asyncio)
+# For compatibility, we can just use the builtin
+try:
+    # Python 3.11+ has TimeoutError as builtin
+    TimeoutError = TimeoutError
+except NameError:
+    # Older Python versions
+    import asyncio.exceptions as _exceptions
+    TimeoutError = _exceptions.TimeoutError  # type: ignore
+
+
+# Module exports
+__all__ = [
+    'gather',
+    'wait',
+    'sleep',
+    'create_task',
+    'run',
+    'wait_for',
+    'get_event_loop',
+    'new_event_loop',
+    'set_event_loop',
+    'TimeoutError',
+]

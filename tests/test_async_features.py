@@ -1,0 +1,286 @@
+"""
+Test suite for async context managers and asyncio utilities in EL
+"""
+
+import pytest
+import asyncio as py_asyncio
+from el.lexer import Lexer
+from el.parser import Parser
+from el.interpreter import Interpreter
+
+
+def run_code(code: str):
+    """Helper to run EL code"""
+    interp = Interpreter()
+    toks = Lexer(code).lex()
+    program = Parser(toks).parse()
+    interp.exec(program)
+    return interp
+
+
+class TestAsyncContextManagers:
+    """Test async with statement"""
+
+    def test_async_with_basic(self):
+        """Test basic async context manager"""
+        code = """
+class AsyncContextManager:
+    def __init__(name):
+        self.name = name
+        self.entered = false
+        self.exited = false
+
+    async def __aenter__():
+        self.entered = true
+        return self
+
+    async def __aexit__(exc_type, exc_val, exc_tb):
+        self.exited = true
+        return false
+
+async def test():
+    mgr = AsyncContextManager("test")
+    async with mgr as m:
+        print("Inside context:", m.name)
+    return [mgr.entered, mgr.exited]
+
+result = await test()
+"""
+        interp = run_code(code)
+        result = interp.env.get("result")
+        assert result == [True, True], f"Expected [True, True], got {result}"
+
+    def test_async_with_variable_binding(self):
+        """Test async with variable binding"""
+        code = """
+class AsyncFile:
+    def __init__(filename):
+        self.filename = filename
+        self.content = "Hello, async world!"
+
+    async def __aenter__():
+        return self
+
+    async def __aexit__(exc_type, exc_val, exc_tb):
+        return false
+
+    async def read():
+        return self.content
+
+async def main():
+    async with AsyncFile("test.txt") as f:
+        data = await f.read()
+    return data
+
+result = await main()
+"""
+        interp = run_code(code)
+        result = interp.env.get("result")
+        assert result == "Hello, async world!", f"Expected 'Hello, async world!', got {result}"
+
+    def test_async_with_exception_handling(self):
+        """Test async with exception handling"""
+        code = """
+class AsyncResource:
+    def __init__():
+        self.cleanup_called = false
+
+    async def __aenter__():
+        return self
+
+    async def __aexit__(exc_type, exc_val, exc_tb):
+        self.cleanup_called = true
+        return false  # Don't suppress exception
+
+async def test():
+    res = AsyncResource()
+    try:
+        async with res as r:
+            raise RuntimeError("Test error")
+    except RuntimeError:
+        pass
+    return res.cleanup_called
+
+result = await test()
+"""
+        interp = run_code(code)
+        result = interp.env.get("result")
+        assert result == True, f"Expected True, got {result}"
+
+
+class TestAsyncioUtilities:
+    """Test asyncio module utilities"""
+
+    def test_asyncio_sleep(self):
+        """Test asyncio.sleep"""
+        code = """
+import asyncio
+
+async def delayed(value, delay):
+    await asyncio.sleep(delay)
+    return value
+
+result = await delayed(42, 0.01)
+"""
+        interp = run_code(code)
+        result = interp.env.get("result")
+        assert result == 42
+
+    def test_asyncio_gather(self):
+        """Test asyncio.gather for concurrent execution"""
+        code = """
+import asyncio
+
+async def task1():
+    await asyncio.sleep(0.01)
+    return 1
+
+async def task2():
+    await asyncio.sleep(0.01)
+    return 2
+
+async def task3():
+    await asyncio.sleep(0.01)
+    return 3
+
+async def main():
+    results = await asyncio.gather(task1(), task2(), task3())
+    return results
+
+result = await main()
+"""
+        interp = run_code(code)
+        result = interp.env.get("result")
+        assert result == [1, 2, 3], f"Expected [1, 2, 3], got {result}"
+
+    def test_asyncio_create_task(self):
+        """Test asyncio.create_task"""
+        code = """
+import asyncio
+
+async def compute(x):
+    await asyncio.sleep(0.01)
+    return x * 2
+
+async def main():
+    task = asyncio.create_task(compute(21))
+    result = await task
+    return result
+
+result = await main()
+"""
+        interp = run_code(code)
+        result = interp.env.get("result")
+        assert result == 42
+
+    def test_asyncio_wait_for_success(self):
+        """Test asyncio.wait_for with successful completion"""
+        code = """
+import asyncio
+
+async def quick_task():
+    await asyncio.sleep(0.01)
+    return "done"
+
+async def main():
+    result = await asyncio.wait_for(quick_task(), timeout=1.0)
+    return result
+
+result = await main()
+"""
+        interp = run_code(code)
+        result = interp.env.get("result")
+        assert result == "done"
+
+    def test_asyncio_wait_for_timeout(self):
+        """Test asyncio.wait_for with timeout"""
+        code = """
+import asyncio
+
+async def slow_task():
+    await asyncio.sleep(10.0)
+    return "done"
+
+async def main():
+    try:
+        result = await asyncio.wait_for(slow_task(), timeout=0.01)
+        return "completed"
+    except asyncio.TimeoutError:
+        return "timeout"
+
+result = await main()
+"""
+        interp = run_code(code)
+        result = interp.env.get("result")
+        assert result == "timeout"
+
+    def test_asyncio_multiple_concurrent_tasks(self):
+        """Test multiple concurrent tasks with gather"""
+        code = """
+import asyncio
+
+async def fetch_data(id):
+    await asyncio.sleep(0.01)
+    return f"data_{id}"
+
+async def main():
+    tasks = [fetch_data(i) for i in range(5)]
+    results = await asyncio.gather(*tasks)
+    return results
+
+result = await main()
+"""
+        interp = run_code(code)
+        result = interp.env.get("result")
+        expected = [f"data_{i}" for i in range(5)]
+        assert result == expected, f"Expected {expected}, got {result}"
+
+
+class TestAsyncComprehensionsWithAsyncio:
+    """Test async comprehensions with asyncio utilities"""
+
+    def test_async_comp_with_sleep(self):
+        """Test async comprehension with asyncio.sleep"""
+        code = """
+import asyncio
+
+async def delayed_value(x):
+    await asyncio.sleep(0.01)
+    return x * 2
+
+async def main():
+    result = [await delayed_value(x) async for x in [1, 2, 3]]
+    return result
+
+result = await main()
+"""
+        interp = run_code(code)
+        result = interp.env.get("result")
+        assert result == [2, 4, 6]
+
+    def test_async_comp_with_gather_in_gen(self):
+        """Test async comprehension with gather inside generator"""
+        code = """
+import asyncio
+
+async def process(x):
+    await asyncio.sleep(0.01)
+    return x * 10
+
+async def async_gen():
+    for i in range(3):
+        yield await process(i)
+
+async def main():
+    result = [x async for x in async_gen()]
+    return result
+
+result = await main()
+"""
+        interp = run_code(code)
+        result = interp.env.get("result")
+        assert result == [0, 10, 20]
+
+
+if __name__ == "__main__":
+    pytest.main([__file__, "-v"])

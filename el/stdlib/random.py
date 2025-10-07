@@ -1,0 +1,137 @@
+"""
+EL Random Standard Library Module
+
+Provides random number generation and selection functions.
+"""
+
+# Import Python's random using importlib to avoid circular import
+import random as _random_module
+#REMOVED#('random')
+
+
+# Integer random numbers
+def randint(a: int, b: int) -> int:
+    """Return a random integer N such that a <= N <= b."""
+    return _random_module.randint(a, b)
+
+
+def randrange(start: int, stop: int | None = None, step: int = 1) -> int:
+    """
+    Return a randomly selected element from range(start, stop, step).
+    randrange(10) returns 0-9
+    randrange(1, 10) returns 1-9
+    randrange(0, 100, 10) returns 0, 10, 20, ..., 90
+    """
+    if stop is None:
+        return _random_module.randrange(start)
+    return _random_module.randrange(start, stop, step)
+
+
+# Float random numbers
+def random() -> float:
+    """Return a random float in the range [0.0, 1.0)."""
+    return _random_module.random()
+
+
+def uniform(a: float, b: float) -> float:
+    """Return a random float N such that a <= N <= b."""
+    return _random_module.uniform(a, b)
+
+
+def triangular(low: float = 0.0, high: float = 1.0, mode: float | None = None) -> float:
+    """
+    Return a random float with triangular distribution.
+    low <= N <= high with most common value at mode.
+    """
+    if mode is None:
+        return _random_module.triangular(low, high)
+    return _random_module.triangular(low, high, mode)
+
+
+# Sequence operations
+def choice(seq: list | tuple | str):
+    """Return a random element from the non-empty sequence seq."""
+    return _random_module.choice(seq)
+
+
+def choices(population: list | tuple | str, weights: list | None = None, k: int = 1) -> list:
+    """
+    Return a k-length list of elements chosen from population with replacement.
+    If weights is given, selections are made according to relative weights.
+    """
+    if weights is None:
+        return _random_module.choices(population, k=k)
+    return _random_module.choices(population, weights=weights, k=k)
+
+
+def shuffle(seq: list) -> None:
+    """Shuffle the sequence in place."""
+    _random_module.shuffle(seq)
+
+
+def sample(population: list | tuple | str, k: int) -> list:
+    """
+    Return a k-length list of unique elements from population.
+    Used for random sampling without replacement.
+    """
+    return _random_module.sample(population, k)
+
+
+# Statistical distributions
+def gauss(mu: float, sigma: float) -> float:
+    """Gaussian (normal) distribution with mean mu and standard deviation sigma."""
+    return _random_module.gauss(mu, sigma)
+
+
+def normalvariate(mu: float, sigma: float) -> float:
+    """Normal distribution (alias for gauss)."""
+    return _random_module.normalvariate(mu, sigma)
+
+
+def expovariate(lambd: float) -> float:
+    """Exponential distribution with rate parameter lambd."""
+    return _random_module.expovariate(lambd)
+
+
+def betavariate(alpha: float, beta: float) -> float:
+    """Beta distribution with shape parameters alpha and beta."""
+    return _random_module.betavariate(alpha, beta)
+
+
+def gammavariate(alpha: float, beta: float) -> float:
+    """Gamma distribution with shape alpha and scale beta."""
+    return _random_module.gammavariate(alpha, beta)
+
+
+# Seeding and state management
+def seed(a: int | float | str | bytes | None = None) -> None:
+    """
+    Initialize the random number generator.
+    If a is omitted or None, current system time is used.
+    """
+    _random_module.seed(a)
+
+
+def getstate():
+    """Return an object capturing the current internal state."""
+    return _random_module.getstate()
+
+
+def setstate(state) -> None:
+    """Restore the internal state from a previous getstate() call."""
+    _random_module.setstate(state)
+
+
+# Module exports
+__all__ = [
+    # Integer
+    'randint', 'randrange',
+    # Float
+    'random', 'uniform', 'triangular',
+    # Sequences
+    'choice', 'choices', 'shuffle', 'sample',
+    # Distributions
+    'gauss', 'normalvariate', 'expovariate', 'betavariate', 'gammavariate',
+    # State
+    'seed', 'getstate', 'setstate',
+]

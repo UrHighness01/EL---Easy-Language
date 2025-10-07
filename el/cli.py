@@ -234,6 +234,28 @@ def run_file(path: Path, extra_paths: list[str] | None = None):
 
 
 def repl():
+    """
+    Start the REPL (Read-Eval-Print Loop).
+
+    Tries to use enhanced REPL if prompt_toolkit is available,
+    otherwise falls back to basic REPL.
+    """
+    # Check if enhanced REPL should be used
+    use_enhanced = os.environ.get('EL_BASIC_REPL') != '1'
+
+    if use_enhanced:
+        try:
+            from .repl_enhanced import EnhancedREPL
+            repl_instance = EnhancedREPL(use_prompt_toolkit=True)
+            repl_instance.run()
+            return
+        except ImportError:
+            # Fall back to basic REPL if prompt_toolkit not available
+            pass
+        except Exception as e:
+            print(f"Warning: Enhanced REPL failed ({e}), using basic mode.", file=sys.stderr)
+
+    # Basic REPL (original implementation)
     print(f"EL {VERSION} — Easy Language REPL. Blank line to execute. Ctrl+C to exit.")
     interp = Interpreter()
     buf: list[str] = []

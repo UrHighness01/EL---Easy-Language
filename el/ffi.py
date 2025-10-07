@@ -1,0 +1,377 @@
+"""
+Foreign Function Interface (FFI) for EL Language
+
+Enables importing and calling Python modules and functions from EL code.
+Provides automatic type conversion between EL and Python objects.
+"""
+
+from __future__ import annotations
+from typing import Any, Dict, List, Optional
+import importlib
+import sys
+from inspect import signature, Parameter, isclass, ismethod, isfunction
+
+
+class PythonModule:
+    """Wrapper for imported Python modules"""
+
+    def __init__(self, module_name: str, py_module: Any):
+        self.module_name = module_name
+        self.py_module = py_module
+        # Cache attributes for performance
+        self._attr_cache: Dict[str, Any] = {}
+
+    def get_attr(self, name: str) -> Any:
+        """Get attribute from Python module"""
+        if name in self._attr_cache:
+            return self._attr_cache[name]
+
+        if not hasattr(self.py_module, name):
+            raise AttributeError(f"Module '{self.module_name}' has no attribute '{name}'")
+
+        attr = getattr(self.py_module, name)
+
+        # Wrap classes and functions
+        if isclass(attr):
+            wrapped = PythonClass(name, attr, self.module_name)
+        elif isfunction(attr) or ismethod(attr):
+            wrapped = PythonFunction(name, attr, self.module_name)
+        else:
+            # Direct value (constant, etc.)
+            wrapped = attr
+
+        self._attr_cache[name] = wrapped
+        return wrapped
+
+    def __repr__(self) -> str:
+        return f"<PythonModule '{self.module_name}'>"
+
+
+class PythonClass:
+    """Wrapper for Python classes to enable instantiation from EL"""
+
+    def __init__(self, class_name: str, py_class: type, module_name: str = ""):
+        self.class_name = class_name
+        self.py_class = py_class
+        self.module_name = module_name
+
+    def __call__(self, interp: Any, args: List[Any], kwargs: dict | None = None) -> Any:
+        """Instantiate Python class with EL arguments"""
+        # Convert EL arguments to Python
+        py_args = [el_to_python(arg) for arg in args]
+        py_kwargs = {k: el_to_python(v) for k, v in (kwargs or {}).items()}
+
+        try:
+            # Create instance
+            instance = self.py_class(*py_args, **py_kwargs)
+            # Wrap the instance
+            return PythonObject(instance, self.class_name)
+        except Exception as e:
+            from .interpreter import RuntimeErrorEL
+            raise RuntimeErrorEL(f"Error creating {self.class_name}: {e}")
+
+    def __repr__(self) -> str:
+        return f"<PythonClass '{self.class_name}'>"
+
+
+class PythonObject:
+    """Wrapper for Python object instances"""
+
+    def __init__(self, py_obj: Any, class_name: str = ""):
+        self.py_obj = py_obj
+        self.class_name = class_name or type(py_obj).__name__
+
+    def get_attr(self, name: str) -> Any:
+        """Get attribute/method from Python object"""
+        if not hasattr(self.py_obj, name):
+            raise AttributeError(f"Object '{self.class_name}' has no attribute '{name}'")
+
+        attr = getattr(self.py_obj, name)
+
+        # Wrap methods
+        if callable(attr):
+            return PythonMethod(name, attr, self)
+        else:
+            # Convert Python value to EL
+            return python_to_el(attr)
+
+    def set_attr(self, name: str, value: Any) -> None:
+        """Set attribute on Python object"""
+        py_value = el_to_python(value)
+        setattr(self.py_obj, name, py_value)
+
+    def __repr__(self) -> str:
+        return f"<PythonObject '{self.class_name}' at {id(self.py_obj)}>"
+
+
+class PythonFunction:
+    """Wrapper for Python functions"""
+
+    def __init__(self, func_name: str, py_func: Any, module_name: str = ""):
+        self.func_name = func_name
+        self.py_func = py_func
+        self.module_name = module_name
+
+    def __call__(self, interp: Any, args: List[Any], kwargs: dict | None = None) -> Any:
+        """Call Python function with EL arguments"""
+        # Convert EL arguments to Python
+        py_args = [el_to_python(arg) for arg in args]
+        py_kwargs = {k: el_to_python(v) for k, v in (kwargs or {}).items()}
+
+        try:
+            # Call Python function
+            result = self.py_func(*py_args, **py_kwargs)
+            # Convert result back to EL
+            return python_to_el(result)
+        except Exception as e:
+            from .interpreter import RuntimeErrorEL
+            raise RuntimeErrorEL(f"Error calling {self.func_name}: {e}")
+
+    def __repr__(self) -> str:
+        return f"<PythonFunction '{self.func_name}'>"
+
+
+class PythonMethod:
+    """Wrapper for Python methods (bound to an object)"""
+
+    def __init__(self, method_name: str, py_method: Any, owner: PythonObject):
+        self.method_name = method_name
+        self.py_method = py_method
+        self.owner = owner
+
+    def __call__(self, interp: Any, args: List[Any], kwargs: dict | None = None) -> Any:
+        """Call Python method with EL arguments"""
+        # Convert EL arguments to Python
+        py_args = [el_to_python(arg) for arg in args]
+        py_kwargs = {k: el_to_python(v) for k, v in (kwargs or {}).items()}
+
+        try:
+            # Call Python method
+            result = self.py_method(*py_args, **py_kwargs)
+            # Convert result back to EL
+            return python_to_el(result)
+        except Exception as e:
+            from .interpreter import RuntimeErrorEL
+            raise RuntimeErrorEL(f"Error calling {self.method_name}: {e}")
+
+    def __repr__(self) -> str:
+        return f"<PythonMethod '{self.method_name}'>"
+
+
+# Type conversion functions
+
+def el_to_python(value: Any) -> Any:
+    """Convert EL value to Python value"""
+    # None/null
+    if value is None:
+        return None
+
+    # Primitives (int, float, str, bool) pass through
+    if isinstance(value, (int, float, str, bool)):
+        return value
+
+    # Lists
+    if isinstance(value, list):
+        return [el_to_python(item) for item in value]
+
+    # Dicts
+    if isinstance(value, dict):
+        # Check if it's a module dict (has __name__)
+        if '__name__' in value and '__file__' in value:
+            # It's an EL module, not a regular dict
+            return value
+        return {k: el_to_python(v) for k, v in value.items()}
+
+    # Tuples
+    if isinstance(value, tuple):
+        return tuple(el_to_python(item) for item in value)
+
+    # Sets
+    if isinstance(value, set):
+        return {el_to_python(item) for item in value}
+
+    # Python objects already wrapped
+    if isinstance(value, PythonObject):
+        return value.py_obj
+
+    # EL class instances - convert fields to dict
+    from .interpreter import ELInstance
+    if isinstance(value, ELInstance):
+        if value.fields:
+            return {k: el_to_python(v) for k, v in value.fields.items()}
+        return {}
+
+    # Default: pass through
+    return value
+
+
+def python_to_el(value: Any) -> Any:
+    """Convert Python value to EL value"""
+    # None
+    if value is None:
+        return None
+
+    # Primitives (int, float, str, bool) pass through
+    if isinstance(value, (int, float, str, bool)):
+        return value
+
+    # Lists
+    if isinstance(value, list):
+        return [python_to_el(item) for item in value]
+
+    # Tuples -> EL lists (EL doesn't distinguish tuple from list in some contexts)
+    if isinstance(value, tuple):
+        return [python_to_el(item) for item in value]
+
+    # Dicts
+    if isinstance(value, dict):
+        return {k: python_to_el(v) for k, v in value.items()}
+
+    # Sets
+    if isinstance(value, set):
+        return {python_to_el(item) for item in value}
+
+    # Functions and methods - wrap them
+    if isfunction(value) or ismethod(value) or callable(value):
+        return PythonFunction(getattr(value, '__name__', 'anonymous'), value)
+
+    # Coroutines - pass through for async/await support
+    if hasattr(value, '__await__'):
+        return value
+
+    # Python objects - wrap them
+    if hasattr(value, '__class__') and not isinstance(value, type):
+        # It's an instance of some Python class
+        return PythonObject(value)
+
+    # Default: pass through
+    return value
+
+
+def import_python_module(module_name: str) -> PythonModule:
+    """
+    Import a Python module and return a wrapped version.
+
+    Args:
+        module_name: Dotted module name (e.g., 'json', 'os.path', 'collections.abc')
+
+    Returns:
+        PythonModule wrapper
+
+    Raises:
+        ImportError: If module cannot be imported
+    """
+    try:
+        py_module = importlib.import_module(module_name)
+        return PythonModule(module_name, py_module)
+    except ImportError as e:
+        raise ImportError(f"Cannot import Python module '{module_name}': {e}")
+    except Exception as e:
+        raise RuntimeError(f"Error importing Python module '{module_name}': {e}")
+
+
+# Builtin FFI functions for EL
+
+def ffi_import(interp: Any, args: List[Any], kwargs: Dict[str, Any]) -> Any:
+    """
+    Builtin function: py_import(module_name)
+
+    Import a Python module and return it.
+    """
+    if len(args) != 1:
+        from .interpreter import RuntimeErrorEL
+        raise RuntimeErrorEL("py_import() takes exactly 1 argument")
+
+    module_name = args[0]
+    if not isinstance(module_name, str):
+        from .interpreter import RuntimeErrorEL
+        raise RuntimeErrorEL("py_import() requires a string argument")
+
+    try:
+        return import_python_module(module_name)
+    except Exception as e:
+        from .interpreter import RuntimeErrorEL
+        raise RuntimeErrorEL(str(e))
+
+
+def ffi_type(interp: Any, args: List[Any], kwargs: Dict[str, Any]) -> Any:
+    """
+    Builtin function: py_type(obj)
+
+    Get the Python type of an object.
+    """
+    if len(args) != 1:
+        from .interpreter import RuntimeErrorEL
+        raise RuntimeErrorEL("py_type() takes exactly 1 argument")
+
+    obj = el_to_python(args[0])
+    return str(type(obj).__name__)
+
+
+def ffi_isinstance(interp: Any, args: List[Any], kwargs: Dict[str, Any]) -> Any:
+    """
+    Builtin function: py_isinstance(obj, type_name)
+
+    Check if an object is an instance of a type.
+    """
+    if len(args) != 2:
+        from .interpreter import RuntimeErrorEL
+        raise RuntimeErrorEL("py_isinstance() takes exactly 2 arguments")
+
+    obj = el_to_python(args[0])
+    type_name = args[1]
+
+    if not isinstance(type_name, str):
+        from .interpreter import RuntimeErrorEL
+        raise RuntimeErrorEL("py_isinstance() requires type_name as string")
+
+    # Map common type names
+    type_map = {
+        'int': int,
+        'float': float,
+        'str': str,
+        'bool': bool,
+        'list': list,
+        'dict': dict,
+        'tuple': tuple,
+        'set': set,
+        'NoneType': type(None),
+    }
+
+    if type_name in type_map:
+        return isinstance(obj, type_map[type_name])
+
+    # Try to get the type from builtins or sys.modules
+    try:
+        if hasattr(__builtins__, type_name):
+            py_type = getattr(__builtins__, type_name)
+            return isinstance(obj, py_type)
+    except:
+        pass
+
+    return False
+
+
+def ffi_dir(interp: Any, args: List[Any], kwargs: Dict[str, Any]) -> Any:
+    """
+    Builtin function: py_dir(obj)
+
+    Get list of attributes on a Python object.
+    """
+    if len(args) != 1:
+        from .interpreter import RuntimeErrorEL
+        raise RuntimeErrorEL("py_dir() takes exactly 1 argument")
+
+    obj = args[0]
+
+    # Unwrap if it's a Python wrapper
+    if isinstance(obj, PythonObject):
+        obj = obj.py_obj
+    elif isinstance(obj, PythonModule):
+        obj = obj.py_module
+
+    try:
+        return dir(obj)
+    except Exception as e:
+        from .interpreter import RuntimeErrorEL
+        raise RuntimeErrorEL(f"Error calling dir(): {e}")

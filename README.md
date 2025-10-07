@@ -1,6 +1,27 @@
 <div align="center">
 
 <h1>EL — Easy Language</h1>
+<p>Compact, readable syntax with practical tooling to help you write clear, correct code. Functions, classes (single inheritance, implicit self, super()), exceptions, with‑statements, comprehensions, and pattern matching.</p>
+<p><b>Project state:</b> Maturing language with real tooling and <b>1045+ passing tests</b>. Aims for Python‑level ergonomics with a simpler surface; APIs may evolve before 1.0.</p>
+
+## 🎉 Recent Updates
+
+**Core Interpreter Feature-Complete!** All core tests passing with zero failures.
+
+**New Python 3.8+ Features:**
+- ✅ **Walrus operator (`:=`)** - Assignment expressions with proper function-scope semantics (PEP 572)
+- ✅ **Positional-only parameters** - Function parameters before `/` are positional-only (PEP 570)
+- ✅ **Extended unpacking** - `[first, *middle, last] = sequence` patterns (PEP 3132)
+- ✅ **Property decorators** - Full support for `@property`, `@staticmethod`, `@classmethod` with setters/deleters
+- ✅ **Async enhancements** - Fixed async comprehensions, async context managers, async generators with while/await
+- ✅ **Python exception handling** - Catch native Python exceptions (e.g., `except asyncio.TimeoutError as e:`)
+- ✅ **Dotted exception types** - Full support for `except module.ExceptionClass:` syntax
+
+**Architecture Improvements:**
+- 🔧 **Simplified scoping** - if/while/try/except/match/with blocks no longer create separate scopes (matches Python semantics)
+- 🔧 **Proper walrus scoping** - Assignment expressions create variables in function scope, not block scope
+- 🔧 **Binary expressions in async** - `and`/`or` operators properly handled in async comprehension conditions
+- 🔧 **While loops in async generators** - Full async support for while loops containing await expressionsLanguage</h1>
 
 <p><b>Modern, Python‑inspired language with a practical toolchain (interpreter, REPL, linter with auto‑fixes, formatter, optimizer) and a roadmap toward Python‑level sophistication.</b></p>
 
@@ -31,22 +52,36 @@
 
 ---
 
-EL combines a compact, readable syntax with practical tooling to help you write clear, correct code. It supports functions, classes (single inheritance, implicit self, super()), exceptions, with‑statements, comprehensions, and pattern matching.
-
-> Project state: EL has grown beyond a teaching toy. It’s a maturing language with real tooling and 500+ tests. While not yet at Python’s breadth or performance, its goal is to approach Python‑level ergonomics with a simpler surface and conservative semantics. APIs may evolve before 1.0.
 
 ## ✨ Features at a glance
 
 - 🧭 Clean, indentation‑based syntax (if/elif/else, while, for‑in)
-- 🧩 Rich data model: lists, dicts, tuples, sets; slicing and destructuring with a single rest pattern
-- 🧪 Functions: defaults (evaluated at call time), keyword args, *varargs, **kwargs; call‑site * / ** unpacking
-- 🏷️ Classes and objects: single inheritance, implicit self, __init__, attribute access, and super()
-- 🧯 Exceptions: try/except[/else][/finally], typed exceptions, and raise/re‑raise
+- 💬 **Enhanced REPL**: Multi-line editing, persistent history, tab completion, REPL commands (`:help`, `:vars`, `:functions`)
+- 📁 **Standard Library** (Python FFI - transitioning to pure EL): 
+  - `fs` module with 25+ file operations (read, write, copy, move, glob, walk, etc.)
+  - `http` module with complete HTTP client (GET/POST/PUT/DELETE/PATCH/HEAD/OPTIONS, sessions, JSON, auth, SSL/TLS)
+  - `datetime` module with 38 date/time functions (parsing, formatting, arithmetic, timezones, calendar operations)
+  - `regex` module with 19+ regex functions (match, search, findall, sub, split, compile, flags)
+  - `math` module with 50+ functions and constants (trig, hyperbolic, exp/log, rounding, combinatorics, special functions)
+  - **Note**: Current modules use Python FFI for rapid development. Roadmap includes migration to pure EL implementations for Python independence.
+- 🧩 Rich data model: lists, dicts, tuples, sets; slicing and destructuring with extended unpacking `[*first, last]`
+- 🧪 Functions: defaults (evaluated at call time), keyword args, *varargs, **kwargs; call‑site * / ** unpacking; positional-only params (PEP 570)
+- 🏷️ Classes and objects: single inheritance, implicit self, __init__, attribute access, super(), @property/@staticmethod/@classmethod decorators
+- 🧯 Exceptions: try/except[/else][/finally], typed exceptions, raise/re‑raise, dotted exception types, Python exception compatibility
+- 🔄 Generators: synchronous generators (yield) and generator expressions ((expr for x in iter))
+- ⚡ Async/await: async functions, async generators, async comprehensions, async context managers, async for/while
+- 🎯 Walrus operator: assignment expressions (`:=`) with proper function-scope semantics (PEP 572)
 - 🧰 Pattern matching: match/case with literals, tuples, dicts, OR‑patterns, tuple rest, and basic class patterns
 - 🔌 Imports: dotted and relative, packages with __init__.el, star‑import, configurable search path (EL_PATH, -I)
 - 🔧 Tooling: formatter (whitespace normalization), rule‑rich linter with auto‑fixes, and an optional optimizer
 
-Full documentation lives in <code>docs/README.md</code> (usage guide) and <code>docs/language.md</code> (language spec).
+## 📚 Documentation
+
+**Core Documentation:**
+- **[docs/README.md](docs/README.md)** - User guide and tutorials
+- **[docs/language.md](docs/language.md)** - Complete language specification
+- **[docs/api/interpreter-api.md](docs/api/interpreter-api.md)** - Interpreter API reference
+- **[docs/api/builtins-api.md](docs/api/builtins-api.md)** - Built-in functions reference
 
 ## 🚀 Installation
 
@@ -60,7 +95,26 @@ pip install -e .
 ## 🧑‍💻 Quick start
 
 ```powershell
-# REPL
+# Enhanced REPL (with multi-line editing, history, tab completion)
+el
+
+# In the REPL:
+el> def greet(name):
+...     return f"Hello, {name}!"
+... 
+el> greet("World")
+'Hello, World!'
+
+# REPL commands:
+el> :help         # Show available commands
+el> :vars         # List all variables
+el> :functions    # List all functions
+el> :history      # Show command history
+el> :clear        # Clear screen
+el> :exit         # Exit REPL
+
+# Force basic REPL (no prompt_toolkit features)
+set EL_BASIC_REPL=1
 el
 
 # Run a file
@@ -105,6 +159,9 @@ el run --engine vm --debug --break :10 --debug-json --debug-json-verbose --debug
 # - Non-interactive: Prefer --debug-json with --debug-commands (or --debug-commands-file). Set --debug-json-paths posix or
 #   EL_DEBUG_JSON_PATHS=posix for stable paths across OS. VM text-mode defaults to continue (no prompt) when stdin/stderr aren’t TTY.
 # - Optional: In JSON mode, you can add --debug-commands-wait (VM) to read a line of commands from stdin at each pause when TTYs, for ad-hoc control.
+
+# Profiler (interpreter hot spots via cProfile)
+python scripts/run_profiler.py examples\hello.el --iterations 10
 
 # Note on CLI strictness
 # Subcommands are strict about their flags by default (e.g., `fmt` won't accept `lint`-only flags).
@@ -178,6 +235,10 @@ el run --opt path\to\program.el
  - Trace predicate cookbook: docs/trace_predicates.md
  - RFCs: docs/rfcs/
 
+Examples
+- Top-level `examples/` are `.el` programs only.
+- Historical Python demo scripts have been archived under `docs/examples/python/` for reference.
+
 ## 🧪 Experimental VM
 
 Status: Experimental — the VM/IR exists today for exploration and performance work; the interpreter remains the default and most complete runtime.
@@ -214,16 +275,16 @@ python -m el.lsp_server
 
 - **Capabilities**:
   - **Diagnostics & Fixes**: Full-sync (`didOpen`/`didChange`/`didSave`), `textDocument/publishDiagnostics` from the EL linter, `textDocument/codeAction` quick fixes
-  - **Navigation**: `textDocument/definition` for local defs/imports with cross-file resolution, multi-hop module alias chains; `textDocument/references` with **scope-awareness and cross-file support** (local variables scoped to functions, global symbols searched across workspace), `textDocument/documentHighlight`; **`textDocument/prepareCallHierarchy`** and **call hierarchy** (incoming/outgoing calls) for analyzing function call relationships
+  - **Navigation**: `textDocument/definition` for local defs/imports with cross-file resolution, multi-hop module alias chains; `textDocument/references` with **scope-awareness and cross-file support** (local variables scoped to functions, global symbols searched across workspace), `textDocument/documentHighlight`; **`textDocument/prepareCallHierarchy`** and **call hierarchy** (incoming/outgoing calls) for analyzing function call relationships — ✅ Completed
   - **Refactoring**: `textDocument/rename` with **scope-aware cross-file support** (renames local variables within scope, global symbols across workspace), `textDocument/prepareRename` for validation
   - **Symbols**: `textDocument/documentSymbol` (flat list), `workspace/symbol` across open docs and workspace roots with **fast index-based lookup**
-  - **Editing Assistance**: `textDocument/completion` with **intelligent ranking** (locals > functions/classes > imports > builtins), attribute completions, keyword-argument suggestions; `textDocument/signatureHelp` with active parameter tracking; `textDocument/foldingRange` for **code folding** (functions, classes, blocks, imports); **`textDocument/semanticTokens/full`** for **semantic syntax highlighting** (23 token types including variables, functions, classes, parameters, keywords, with 10 modifiers for declaration, definition, readonly, etc.)
+  - **Editing Assistance**: `textDocument/completion` with **intelligent ranking** (locals > functions/classes > imports > builtins), attribute completions, keyword-argument suggestions; `textDocument/signatureHelp` with active parameter tracking; `textDocument/foldingRange` for **code folding** (functions, classes, blocks, imports); **`textDocument/semanticTokens/full`** for **semantic syntax highlighting** (23 token types including variables, functions, classes, parameters, keywords, with 10 modifiers for declaration, definition, readonly, etc.) — ✅ Completed
   - **Hover Information**: `textDocument/hover` showing rule details, symbol signatures, and type information
-  - **Performance**: **Background workspace indexing** automatically indexes all `.el` files in workspace roots (up to 1000 files), with incremental updates on file save and file system changes. Index-based lookups provide fast symbol search, cross-file references, and **call hierarchy analysis**. **Persistent index caching** stores the workspace index to disk, providing 5-15x faster server restarts (instant index availability instead of 5-30 second reindexing).
+  - **Performance**: **Background workspace indexing** automatically indexes all `.el` files in workspace roots (up to 1000 files), with incremental updates on file save and file system changes. Index-based lookups provide fast symbol search, cross-file references, and **call hierarchy analysis**. **Persistent index caching** stores the workspace index to disk (JSON; optional SQLite with `EL_LSP_SQLITE_CACHE=1`), providing 5-15x faster server restarts (instant index availability instead of 5-30 second reindexing). — ✅ Completed
 - No external dependencies. Set `EL_LSP_DEBUG=1` to print basic server logs to stderr.
 - Editor integration: configure your client to launch `python -m el.lsp_server` and communicate over stdio.
 
-The server captures workspace roots during initialize (`rootUri`/`workspaceFolders`) and immediately starts a background thread to index all `.el` files. The index is automatically updated when files are saved (`textDocument/didSave`) or changed on disk (`workspace/didChangeWatchedFiles`). For workspace symbol search and cross-file references, the server uses the pre-built index when available for fast lookups, with automatic fallback to on-demand scanning if the index is not ready. Tune with `EL_LSP_WS_SYMBOL_MAX` or via settings:
+The server captures workspace roots during initialize (`rootUri`/`workspaceFolders`) and immediately starts a background thread to index all `.el` files. The index is automatically updated when files are saved (`textDocument/didSave`) or changed on disk (`workspace/didChangeWatchedFiles`). For workspace symbol search and cross-file references, the server uses the pre-built index when available for fast lookups, with automatic fallback to on-demand scanning if the index is not ready. Persistent cache is loaded on startup when available. Tune with `EL_LSP_WS_SYMBOL_MAX` or via settings:
 
 ```jsonc
 // Workspace settings example
@@ -267,9 +328,9 @@ Milestone 2 — Ecosystem and tooling depth
 - [x] Language Server Protocol (LSP) for editor features — **PRODUCTION READY**
   - [x] Phase 0: Diagnostics, hover, code actions, document sync
   - [x] Navigation: Go to definition, find references, document/workspace symbols, call hierarchy, document highlights
-  - [x] Editing: Smart completions with ranking, signature help, code folding, semantic tokens (syntax highlighting)
+  - [x] Editing: Smart completions with ranking, signature help, code folding, semantic tokens (syntax highlighting with range support - 76x faster)
   - [x] Refactoring: Scope-aware rename with cross-file support
-  - [x] Performance: Background workspace indexing (1000 files), persistent disk cache (5-15x faster restarts)
+  - [x] Performance: Background workspace indexing (1000 files), persistent disk cache with gzip compression (68% smaller) and SQLite backend (4x faster updates), progress notifications ($/progress), cache management commands (el.cacheStats, el.clearCache, el.rebuildIndex)
   - [ ] Type story: Optional annotations + static checks (requires language design work)
 - [ ] Type story (optional annotations + static checks) and hints in tooling
 - [x] Packaging: build/publish workflow, module bundling, dependency metadata (packaging via pyproject + console scripts; bundling TBD)
@@ -279,20 +340,40 @@ Milestone 2 — Ecosystem and tooling depth
  - [x] Trace analytics and schemas: grep/stats percent and sum-percent, sort-by for aggregated outputs, provenance metadata (generated_by), wrapper with totals via `--stats-tag` or `--wrap`, and published JSON Schemas for grep/stats/tail/VM outputs
 
 Milestone 3 — Language and interop
-- [ ] Async I/O model and/or threads; timers and basic networking APIs
-- [ ] FFI/interop with Python for gradual ecosystem access
-- [~] Richer pattern matching (class patterns, guards), iterators/generators (initial class patterns and guards exist; generators TBD)
+- [x] Async I/O model: async/await fully implemented — **PRODUCTION READY**
+  - [x] Syntax: async def, await expressions, async for, async with
+  - [x] Execution: Nested awaits, proper async context tracking
+  - [x] Exception handling: Full try/except/else/finally support in async context
+  - [x] Concurrency: gather() builtin for running multiple coroutines
+  - [x] Testing: 21 comprehensive async tests, all passing
+  - [ ] Async stdlib: HTTP client, WebSockets, file I/O, timers
+- [x] FFI/interop with Python for gradual ecosystem access (py_import, py_type, py_isinstance, py_dir builtins; full Python library access via el/ffi.py module)
+- [x] Decorators: Full decorator support for functions and classes (@decorator syntax) — **PRODUCTION READY**
+- [x] Generators: Full synchronous generator support (yield) and generator expressions ((expr for x in iter)) — **PRODUCTION READY**
+  - [x] Syntax: yield statements in functions, generator expression syntax
+  - [x] Execution: Proper generator state management, lazy evaluation
+  - [x] Testing: 37 comprehensive tests (17 generators + 20 generator expressions), all passing
+  - [ ] Async generators: async def with yield
+- [~] Richer pattern matching (class patterns, guards) — initial class patterns and guards exist
 
-Milestone 4 — Standard library growth
-- [~] Filesystem, subprocess, JSON, basic time; YAML/http/datetime-tz/random/hashing TBD
-- [ ] Data structures (deque, heap, OrderedMap), text utilities, math/stats helpers
+Milestone 4 — Standard library growth (Two-Phase Strategy)
+- [~] **Phase 1 - Python FFI Scaffolding** (Current - Rapid Development):
+  - [x] Core modules: asyncio, json, time, math, random, os, sys, collections, functools (9 modules)
+  - [x] fs module: 25+ file operations (read, write, glob, walk, etc.) — **63 tests passing**
+  - [x] http module: Complete HTTP client with sessions — **55 tests passing**
+  - [x] datetime module: 38 date/time functions with timezone support — **63 tests passing**
+  - [x] regex module: 19+ regex functions (match, search, sub, compile, flags) — **49 tests passing**
+  - [x] math module: Extended mathematical operations and statistics — **10 tests passing**
+- [~] **Phase 2 - Pure EL Native Modules** (Starting):
+  - [ ] Rewrite fs, http, datetime, regex, math in pure EL
+  - [ ] Additional pure EL modules: subprocess, YAML, hashing, CSV
+  - [ ] Data structures (deque, heap, OrderedMap), text utilities
+  - [ ] Goal: EL language independent from Python runtime
 
 Design principles
 - Simplicity first: fewer foot‑guns; predictable behavior
 - Conservative transformations: formatter/linter/fixers avoid risky rewrites
 - Observability: JSON outputs with schemas; CLI flags and docs for automation
-
-<!-- Contributing section removed per project policy: this is a personal project. -->
 
 ## 📄 License
 
