@@ -888,7 +888,19 @@ class Interpreter:
         # Add stdlib directory to module search path
         import os
         stdlib_path = os.path.join(os.path.dirname(__file__), 'stdlib')
-        self.module_search_path: list[str] = ['.', stdlib_path]
+        # Optional: pure stdlib overlays for Phase 2 (pure EL implementations)
+        pure_stdlib_path = os.path.join(os.path.dirname(__file__), 'pure_stdlib')
+
+        # Default search path keeps original behavior
+        default_paths: list[str] = ['.', stdlib_path]
+
+        # If EL_PURE_STDLIB=1, prefer pure_stdlib overlay before stdlib
+        import os as _os
+        if _os.getenv('EL_PURE_STDLIB', '0') in ('1', 'true', 'True', 'yes', 'on') and \
+                _os.path.isdir(pure_stdlib_path):
+            self.module_search_path = ['.', pure_stdlib_path, stdlib_path]
+        else:
+            self.module_search_path = default_paths
 
         self.current_exception = None
         self._install_exception_classes()
@@ -4076,13 +4088,30 @@ class Interpreter:
         if name in self.module_cache:
             return self.module_cache[name]
         import os
+        import os as _os
         # Support dotted modules: pkg.mod -> base/pkg/mod.el or base/pkg/mod/__init__.el
         parts = name.split('.')
         path_found = None
         base_found = None
         is_python_module = False
 
-        for base in self.module_search_path:
+        # Build candidate base search paths for this specific import.
+        # Default: use interpreter-level search path.
+        bases_to_search = list(self.module_search_path)
+
+        # Per-module pure overlay opt-in: EL_PURE_STD_<TOPLEVEL>=1
+        # Example: EL_PURE_STD_MATH=1 will prefer el/pure_stdlib/math.el
+        pure_stdlib_path = os.path.join(os.path.dirname(__file__), 'pure_stdlib')
+        if _os.path.isdir(pure_stdlib_path):
+            top = parts[0].upper() if parts else ''
+            if top:
+                key = f'EL_PURE_STD_{top}'
+                if _os.getenv(key, '0') in ('1', 'true', 'True', 'yes', 'on'):
+                    # Prepend pure_stdlib so it’s preferred for this import
+                    # Avoid duplicates while preserving order
+                    bases_to_search = ['.'] + [b for b in [pure_stdlib_path] if b not in bases_to_search] + [b for b in bases_to_search if b != '.']
+
+        for base in bases_to_search:
             pkg_path = os.path.join(base, *parts)
 
             # Try .el file first

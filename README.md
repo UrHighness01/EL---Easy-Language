@@ -234,10 +234,13 @@ el run --opt path\to\program.el
  - Tracing the VM and tools (grep/cat/tail, rotation, gzip, time filters): docs/trace.md
  - Trace predicate cookbook: docs/trace_predicates.md
  - RFCs: docs/rfcs/
+ - Pure stdlib overlay (opt-in): docs/pure-stdlib.md
 
 Examples
 - Top-level `examples/` are `.el` programs only.
 - Historical Python demo scripts have been archived under `docs/examples/python/` for reference.
+ - Pure stdlib overlay (Phase 2): Set `EL_PURE_STDLIB=1` to prefer `el/pure_stdlib/` modules when present. See `examples/pure_math_demo.el`.
+  - Per-module: `EL_PURE_STD_<MODULE>=1` (e.g., `EL_PURE_STD_MATH=1`, `EL_PURE_STD_FS=1`). Try `examples/pure_fs_demo.el`.
 
 ## 🧪 Experimental VM
 
@@ -346,14 +349,19 @@ Milestone 3 — Language and interop
   - [x] Exception handling: Full try/except/else/finally support in async context
   - [x] Concurrency: gather() builtin for running multiple coroutines
   - [x] Testing: 21 comprehensive async tests, all passing
-  - [ ] Async stdlib: HTTP client, WebSockets, file I/O, timers
+  - [~] Async stdlib: HTTP client, WebSockets, file I/O, timers
+  - HTTP client: ahttp (async wrappers over http) — non-blocking via thread offloading
+  - File I/O: afs (async wrappers over fs) — non-blocking via thread offloading
+  - Timers: timers.sleep/set_timeout/set_interval/clear_timer — asyncio-based
+  - WebSockets: optional via `el/stdlib/websockets.py` (requires `pip install websockets`); zero-deps default remains
 - [x] FFI/interop with Python for gradual ecosystem access (py_import, py_type, py_isinstance, py_dir builtins; full Python library access via el/ffi.py module)
 - [x] Decorators: Full decorator support for functions and classes (@decorator syntax) — **PRODUCTION READY**
 - [x] Generators: Full synchronous generator support (yield) and generator expressions ((expr for x in iter)) — **PRODUCTION READY**
   - [x] Syntax: yield statements in functions, generator expression syntax
   - [x] Execution: Proper generator state management, lazy evaluation
   - [x] Testing: 37 comprehensive tests (17 generators + 20 generator expressions), all passing
-  - [ ] Async generators: async def with yield
+  - [x] Async generators: async def with yield
+    - Limitations: yields are collected upfront (no truly streaming or infinite async generators yet); running multiple async generators concurrently (e.g., via gather) is not supported; these will be addressed in a later streaming implementation.
 - [~] Richer pattern matching (class patterns, guards) — initial class patterns and guards exist
 
 Milestone 4 — Standard library growth (Two-Phase Strategy)

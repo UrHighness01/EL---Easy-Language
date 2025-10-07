@@ -485,12 +485,11 @@ r1, r2 = await gather(fetch(url1), fetch(url2))
 - ✅ Top-level await
 
 **In Development:**
-- ⏳ async for runtime support (parsing complete)
-- ⏳ async with runtime support (parsing complete)
 - ⏳ Async standard library (HTTP, WebSockets, files)
 
-**Planned:**
-- ⏳ Async generators (async def with yield)
+**Implemented:**
+- ✅ Async generators (async def with yield)
+    - Note: current implementation collects yields upfront to keep execution simple and deterministic; this means infinite async generators and concurrent iteration over multiple async generators aren't supported yet. Future work will add streaming behavior.
 - ⏳ AsyncIO event loop configuration
 - ⏳ Async debugging enhancements
 

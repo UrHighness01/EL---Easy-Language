@@ -100,14 +100,10 @@ Outside lock
 ### What's NOT Implemented (Stage 1.2 Required)
 
 #### Async Generators
-- **Missing**: `yield` in `async def` functions
-- **Impact**: Cannot create async iterators in pure EL
-- **Workaround**: Use Python async generators via FFI
-- **Implementation Required**:
-  1. Detect `yield` in async function bodies
-  2. Return async generator object instead of coroutine
-  3. Implement `__aiter__` and `__anext__` protocols
-  4. Handle `StopAsyncIteration` exception
+- **Status**: Implemented
+- **Notes**:
+   - Yields are currently collected upfront to simplify runtime guarantees; infinite/long-running streaming generators and concurrent async generators via gather are not supported yet.
+   - EL async for works with EL async generators and Python async generators via FFI.
 
 #### Example That Doesn't Work Yet
 ```el
@@ -126,28 +122,8 @@ async def main():
 
 ### Remaining Work for Full Async Iteration
 
-#### Stage 1.2: Async Generators (HIGH PRIORITY)
-**Estimated Time**: 3-4 hours
-
-1. **Parser Changes**:
-   - Detect `yield` in async function bodies
-   - Mark function as async generator
-
-2. **AST Changes**:
-   - Add `Yield` expression node (might already exist for sync generators)
-   - Add async generator flag to `FuncDef`
-
-3. **Interpreter Changes**:
-   - Create `AsyncGenerator` class with `__aiter__` and `__anext__`
-   - Implement async generator execution
-   - Handle `yield` in async context
-   - Manage async generator state
-
-4. **Tests**:
-   - Test async generators with `yield`
-   - Test `async for` with EL async generators
-   - Test nested async generators
-   - Test async generator expressions
+#### Stage 1.2: Async Generators — COMPLETE
+Implemented in interpreter with `AsyncGeneratorFunction` and `AsyncGenerator` types, async for integration, and a dedicated test suite. Follow-ups will focus on streaming behavior and concurrency support.
 
 #### Stage 1.3: Async Comprehensions (MEDIUM PRIORITY)
 **Estimated Time**: 2-3 hours
