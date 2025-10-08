@@ -1,0 +1,370 @@
+# Pure EL JSON module
+# JSON parsing and encoding without Python dependencies
+
+def skip_whitespace(s, pos):
+    while pos < len(s):
+        ch = s[pos]
+        if ch == " " or ch == "\t" or ch == "\n" or ch == "\r":
+            pos = pos + 1
+        else:
+            break
+    return pos
+
+def parse_string(s, pos):
+    if pos >= len(s) or s[pos] != "\"":
+        return [null, pos, "Expected quote"]
+
+    pos = pos + 1
+    result = ""
+
+    while pos < len(s):
+        ch = s[pos]
+
+        if ch == "\"":
+            return [result, pos + 1, null]
+        elif ch == "\\":
+            if pos + 1 >= len(s):
+                return [null, pos, "Incomplete escape"]
+
+            next_ch = s[pos + 1]
+            if next_ch == "\"":
+                result = result + "\""
+            elif next_ch == "\\":
+                result = result + "\\"
+            elif next_ch == "/":
+                result = result + "/"
+            elif next_ch == "n":
+                result = result + "\n"
+            elif next_ch == "r":
+                result = result + "\r"
+            elif next_ch == "t":
+                result = result + "\t"
+            elif next_ch == "b":
+                result = result + "\b"
+            elif next_ch == "f":
+                result = result + "\f"
+            else:
+                result = result + next_ch
+
+            pos = pos + 2
+        else:
+            result = result + ch
+            pos = pos + 1
+
+    return [null, pos, "Unterminated string"]
+
+def parse_number(s, pos):
+    start = pos
+
+    if pos < len(s) and s[pos] == "-":
+        pos = pos + 1
+
+    if pos >= len(s):
+        return [null, pos, "Invalid number"]
+
+    if s[pos] == "0":
+        pos = pos + 1
+    else:
+        if s[pos] < "0" or s[pos] > "9":
+            return [null, pos, "Invalid number"]
+        while pos < len(s) and s[pos] >= "0" and s[pos] <= "9":
+            pos = pos + 1
+
+    has_decimal = false
+    if pos < len(s) and s[pos] == ".":
+        has_decimal = true
+        pos = pos + 1
+        if pos >= len(s) or s[pos] < "0" or s[pos] > "9":
+            return [null, pos, "Invalid decimal"]
+        while pos < len(s) and s[pos] >= "0" and s[pos] <= "9":
+            pos = pos + 1
+
+    if pos < len(s):
+        ch = s[pos]
+        if ch == "e" or ch == "E":
+            pos = pos + 1
+            if pos < len(s):
+                sign = s[pos]
+                if sign == "+" or sign == "-":
+                    pos = pos + 1
+            if pos >= len(s) or s[pos] < "0" or s[pos] > "9":
+                return [null, pos, "Invalid exponent"]
+            while pos < len(s) and s[pos] >= "0" and s[pos] <= "9":
+                pos = pos + 1
+
+    num_str = s[start:pos]
+
+    if has_decimal or "e" in num_str or "E" in num_str:
+        num = float(num_str)
+    else:
+        num = int(num_str)
+
+    return [num, pos, null]
+
+def parse_value(s, pos):
+    pos = skip_whitespace(s, pos)
+
+    if pos >= len(s):
+        return [null, pos, "Unexpected end"]
+
+    ch = s[pos]
+
+    if ch == "\"":
+        return parse_string(s, pos)
+    elif ch == "{":
+        return parse_object(s, pos)
+    elif ch == "[":
+        return parse_array(s, pos)
+    elif ch == "t":
+        if pos + 4 <= len(s) and s[pos:pos + 4] == "true":
+            return [true, pos + 4, null]
+        return [null, pos, "Invalid literal"]
+    elif ch == "f":
+        if pos + 5 <= len(s) and s[pos:pos + 5] == "false":
+            return [false, pos + 5, null]
+        return [null, pos, "Invalid literal"]
+    elif ch == "n":
+        if pos + 4 <= len(s) and s[pos:pos + 4] == "null":
+            return [null, pos + 4, null]
+        return [null, pos, "Invalid literal"]
+    elif ch == "-" or (ch >= "0" and ch <= "9"):
+        return parse_number(s, pos)
+    else:
+        return [null, pos, "Unexpected character"]
+
+def parse_array(s, pos):
+    if pos >= len(s) or s[pos] != "[":
+        return [null, pos, "Expected ["]
+
+    pos = pos + 1
+    arr = []
+
+    pos = skip_whitespace(s, pos)
+
+    if pos < len(s) and s[pos] == "]":
+        return [arr, pos + 1, null]
+
+    while pos < len(s):
+        result = parse_value(s, pos)
+        value = result[0]
+        pos = result[1]
+        err = result[2]
+
+        if err:
+            return [null, pos, err]
+
+        arr = append(arr, value)
+
+        pos = skip_whitespace(s, pos)
+
+        if pos >= len(s):
+            return [null, pos, "Unexpected end in array"]
+
+        if s[pos] == "]":
+            return [arr, pos + 1, null]
+        elif s[pos] == ",":
+            pos = pos + 1
+            pos = skip_whitespace(s, pos)
+        else:
+            return [null, pos, "Expected , or ]"]
+
+    return [null, pos, "Unterminated array"]
+
+def parse_object(s, pos):
+    if pos >= len(s) or s[pos] != "{":
+        return [null, pos, "Expected {"]
+
+    pos = pos + 1
+    obj = {}
+
+    pos = skip_whitespace(s, pos)
+
+    if pos < len(s) and s[pos] == "}":
+        return [obj, pos + 1, null]
+
+    while pos < len(s):
+        pos = skip_whitespace(s, pos)
+
+        if pos >= len(s):
+            return [null, pos, "Unexpected end in object"]
+
+        if s[pos] != "\"":
+            return [null, pos, "Expected string key"]
+
+        result = parse_string(s, pos)
+        key = result[0]
+        pos = result[1]
+        err = result[2]
+
+        if err:
+            return [null, pos, err]
+
+        pos = skip_whitespace(s, pos)
+
+        if pos >= len(s) or s[pos] != ":":
+            return [null, pos, "Expected :"]
+
+        pos = pos + 1
+
+        result = parse_value(s, pos)
+        value = result[0]
+        pos = result[1]
+        err = result[2]
+
+        if err:
+            return [null, pos, err]
+
+        obj[key] = value
+
+        pos = skip_whitespace(s, pos)
+
+        if pos >= len(s):
+            return [null, pos, "Unexpected end in object"]
+
+        if s[pos] == "}":
+            return [obj, pos + 1, null]
+        elif s[pos] == ",":
+            pos = pos + 1
+        else:
+            return [null, pos, "Expected , or }"]
+
+    return [null, pos, "Unterminated object"]
+
+def loads(s):
+    result = parse_value(s, 0)
+    value = result[0]
+    pos = result[1]
+    err = result[2]
+
+    if err:
+        error("JSON parse error: " + err)
+
+    pos = skip_whitespace(s, pos)
+    if pos < len(s):
+        error("Extra data after JSON")
+
+    return value
+
+def escape_string(s):
+    result = "\""
+    i = 0
+    while i < len(s):
+        ch = s[i]
+        if ch == "\"":
+            result = result + "\\\""
+        elif ch == "\\":
+            result = result + "\\\\"
+        elif ch == "\n":
+            result = result + "\\n"
+        elif ch == "\r":
+            result = result + "\\r"
+        elif ch == "\t":
+            result = result + "\\t"
+        elif ch == "\b":
+            result = result + "\\b"
+        elif ch == "\f":
+            result = result + "\\f"
+        else:
+            result = result + ch
+        i = i + 1
+    result = result + "\""
+    return result
+
+def dumps_value(value, indent, current_indent):
+    vtype = type(value)
+
+    if vtype == "str":
+        return escape_string(value)
+    elif vtype == "int" or vtype == "float":
+        return str(value)
+    elif vtype == "bool":
+        if value:
+            return "true"
+        else:
+            return "false"
+    elif vtype == "NoneType":
+        return "null"
+    elif vtype == "list":
+        if len(value) == 0:
+            return "[]"
+
+        if indent:
+            result = "["
+            i = 0
+            while i < len(value):
+                if i > 0:
+                    result = result + ","
+                result = result + "\n"
+                j = 0
+                while j < current_indent + indent:
+                    result = result + " "
+                    j = j + 1
+                result = result + dumps_value(value[i], indent, current_indent + indent)
+                i = i + 1
+            result = result + "\n"
+            j = 0
+            while j < current_indent:
+                result = result + " "
+                j = j + 1
+            result = result + "]"
+            return result
+        else:
+            result = "["
+            i = 0
+            while i < len(value):
+                if i > 0:
+                    result = result + ","
+                result = result + dumps_value(value[i], 0, 0)
+                i = i + 1
+            return result + "]"
+    elif vtype == "dict":
+        ks = keys(value)
+        if len(ks) == 0:
+            return "{}"
+
+        if indent:
+            result = "{"
+            i = 0
+            while i < len(ks):
+                key = ks[i]
+                if i > 0:
+                    result = result + ","
+                result = result + "\n"
+                j = 0
+                while j < current_indent + indent:
+                    result = result + " "
+                    j = j + 1
+                result = result + escape_string(key) + ": "
+                result = result + dumps_value(value[key], indent, current_indent + indent)
+                i = i + 1
+            result = result + "\n"
+            j = 0
+            while j < current_indent:
+                result = result + " "
+                j = j + 1
+            result = result + "}"
+            return result
+        else:
+            result = "{"
+            i = 0
+            while i < len(ks):
+                key = ks[i]
+                if i > 0:
+                    result = result + ","
+                result = result + escape_string(key) + ":"
+                result = result + dumps_value(value[key], 0, 0)
+                i = i + 1
+            return result + "}"
+    else:
+        error("Cannot serialize type: " + vtype)
+
+def dumps(value, indent):
+    if not indent:
+        indent = 0
+    return dumps_value(value, indent, 0)
+
+def dump(value, indent):
+    return dumps(value, indent)
+
+def load(s):
+    return loads(s)

@@ -1,0 +1,322 @@
+# Statistics Module
+# Statistical functions for data analysis
+
+def mean(data):
+    if len(data) == 0:
+        return null
+
+    total = 0
+    i = 0
+    while i < len(data):
+        total = total + data[i]
+        i = i + 1
+
+    return total / len(data)
+
+def median(data):
+    if len(data) == 0:
+        return null
+
+    sorted_data = sorted(data)
+    n = len(sorted_data)
+    mid = int(n / 2)
+
+    if n % 2 == 0:
+        return (sorted_data[mid - 1] + sorted_data[mid]) / 2
+    else:
+        return sorted_data[mid]
+
+def mode(data):
+    if len(data) == 0:
+        return null
+
+    counts = {}
+    i = 0
+    while i < len(data):
+        elem = str(data[i])
+        if elem in keys(counts):
+            counts[elem] = counts[elem] + 1
+        else:
+            counts[elem] = 1
+        i = i + 1
+
+    max_count = 0
+    mode_val = null
+    for key in keys(counts):
+        if counts[key] > max_count:
+            max_count = counts[key]
+            mode_val = key
+
+    i = 0
+    while i < len(data):
+        if str(data[i]) == mode_val:
+            return data[i]
+        i = i + 1
+
+    return null
+
+def variance(data, sample=true):
+    if len(data) == 0:
+        return null
+
+    m = mean(data)
+    if m == null:
+        return null
+
+    sum_sq_diff = 0
+    i = 0
+    while i < len(data):
+        diff = data[i] - m
+        sum_sq_diff = sum_sq_diff + (diff * diff)
+        i = i + 1
+
+    if sample:
+        if len(data) <= 1:
+            return null
+        return sum_sq_diff / (len(data) - 1)
+    else:
+        return sum_sq_diff / len(data)
+
+def stdev(data, sample=true):
+    var = variance(data, sample)
+    if var == null:
+        return null
+
+    return sqrt_newton(var)
+
+def sqrt_newton(x):
+    if x < 0:
+        return null
+    if x == 0:
+        return 0
+
+    guess = x / 2
+    i = 0
+    while i < 20:
+        next_guess = (guess + x / guess) / 2
+        if abs(next_guess - guess) < 0.000001:
+            return next_guess
+        guess = next_guess
+        i = i + 1
+
+    return guess
+
+def quantile(data, q):
+    if len(data) == 0 or q < 0 or q > 1:
+        return null
+
+    sorted_data = sorted(data)
+    n = len(sorted_data)
+
+    if q == 0:
+        return sorted_data[0]
+    if q == 1:
+        return sorted_data[n - 1]
+
+    pos = q * (n - 1)
+    lower_idx = int(pos)
+    upper_idx = lower_idx + 1
+
+    if upper_idx >= n:
+        return sorted_data[n - 1]
+
+    fraction = pos - lower_idx
+    return sorted_data[lower_idx] + fraction * (sorted_data[upper_idx] - sorted_data[lower_idx])
+
+def correlation(x, y):
+    if len(x) != len(y) or len(x) == 0:
+        return null
+
+    n = len(x)
+    mean_x = mean(x)
+    mean_y = mean(y)
+
+    if mean_x == null or mean_y == null:
+        return null
+
+    sum_xy = 0
+    sum_xx = 0
+    sum_yy = 0
+
+    i = 0
+    while i < n:
+        dx = x[i] - mean_x
+        dy = y[i] - mean_y
+        sum_xy = sum_xy + (dx * dy)
+        sum_xx = sum_xx + (dx * dx)
+        sum_yy = sum_yy + (dy * dy)
+        i = i + 1
+
+    denom = sqrt_newton(sum_xx * sum_yy)
+    if denom == null or denom == 0:
+        return null
+
+    return sum_xy / denom
+
+def covariance(x, y, sample=true):
+    if len(x) != len(y) or len(x) == 0:
+        return null
+
+    n = len(x)
+    mean_x = mean(x)
+    mean_y = mean(y)
+
+    if mean_x == null or mean_y == null:
+        return null
+
+    sum_prod = 0
+    i = 0
+    while i < n:
+        sum_prod = sum_prod + ((x[i] - mean_x) * (y[i] - mean_y))
+        i = i + 1
+
+    if sample:
+        if n <= 1:
+            return null
+        return sum_prod / (n - 1)
+    else:
+        return sum_prod / n
+
+def linear_regression(x, y):
+    if len(x) != len(y) or len(x) < 2:
+        return null
+
+    n = len(x)
+    mean_x = mean(x)
+    mean_y = mean(y)
+
+    if mean_x == null or mean_y == null:
+        return null
+
+    sum_xy = 0
+    sum_xx = 0
+
+    i = 0
+    while i < n:
+        dx = x[i] - mean_x
+        dy = y[i] - mean_y
+        sum_xy = sum_xy + (dx * dy)
+        sum_xx = sum_xx + (dx * dx)
+        i = i + 1
+
+    if sum_xx == 0:
+        return null
+
+    slope = sum_xy / sum_xx
+    intercept = mean_y - (slope * mean_x)
+
+    result = {}
+    result["slope"] = slope
+    result["intercept"] = intercept
+    return result
+
+def min_value(data):
+    if len(data) == 0:
+        return null
+
+    min_val = data[0]
+    i = 1
+    while i < len(data):
+        if data[i] < min_val:
+            min_val = data[i]
+        i = i + 1
+
+    return min_val
+
+def max_value(data):
+    if len(data) == 0:
+        return null
+
+    max_val = data[0]
+    i = 1
+    while i < len(data):
+        if data[i] > max_val:
+            max_val = data[i]
+        i = i + 1
+
+    return max_val
+
+def range_value(data):
+    if len(data) == 0:
+        return null
+
+    min_val = min_value(data)
+    max_val = max_value(data)
+
+    if min_val == null or max_val == null:
+        return null
+
+    return max_val - min_val
+
+def sum_values(data):
+    total = 0
+    i = 0
+    while i < len(data):
+        total = total + data[i]
+        i = i + 1
+
+    return total
+
+def product_values(data):
+    if len(data) == 0:
+        return 1
+
+    result = 1
+    i = 0
+    while i < len(data):
+        result = result * data[i]
+        i = i + 1
+
+    return result
+
+def harmonic_mean(data):
+    if len(data) == 0:
+        return null
+
+    sum_reciprocals = 0
+    i = 0
+    while i < len(data):
+        if data[i] == 0:
+            return null
+        sum_reciprocals = sum_reciprocals + (1 / data[i])
+        i = i + 1
+
+    return len(data) / sum_reciprocals
+
+def geometric_mean(data):
+    if len(data) == 0:
+        return null
+
+    prod = product_values(data)
+    if prod <= 0:
+        return null
+
+    n = len(data)
+    return nth_root(prod, n)
+
+def nth_root(x, n):
+    if x <= 0 or n <= 0:
+        return null
+
+    guess = x / n
+    i = 0
+    while i < 50:
+        next_guess = ((n - 1) * guess + x / pow(guess, n - 1)) / n
+        if abs(next_guess - guess) < 0.000001:
+            return next_guess
+        guess = next_guess
+        i = i + 1
+
+    return guess
+
+def pow(base, exp):
+    if exp == 0:
+        return 1
+
+    result = 1
+    i = 0
+    while i < exp:
+        result = result * base
+        i = i + 1
+
+    return result

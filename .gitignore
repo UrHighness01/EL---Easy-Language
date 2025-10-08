@@ -136,6 +136,8 @@ artifacts/
 
 # EL language caches
 __elcache__/
+__test_nested__/
+__test_temp_dir__/
 *.elc
 *.elbc
 
@@ -177,7 +179,18 @@ SESSION_SUMMARY.md
 QUICK_REFERENCE.md
 MIGRATION_GUIDE.md
 ROADMAP.md
+PUSH_READY.md
 
+# Development and planning documents (not for GitHub)
+docs/development/session-*.md
+docs/development/SESSION_*.md
+docs/development/*-summary.md
+docs/development/*-plan*.md
+docs/development/*-progress.md
+docs/development/*-verification.md
+docs/development/*-complete.md
+docs/development/PROJECT_STATUS.md
+docs/development/pure-stdlib-next-steps.md
 
 # LSP session documentation
 docs/lsp-session-summary.md
@@ -198,3 +211,4 @@ docs/development/
 docs/sessions/**
 docs/archive/**
 docs/implementation/**
+

@@ -14,10 +14,16 @@ def _abs(x):
         return -x
     return x
 
+
+def _floor(x):
+    i = int(x)
+    if x >= i:
+        return i
+    return i - 1
+
 # Basic integer operations (pure EL)
 
-def gcd(a, b):
-    # Euclidean algorithm
+def gcd(a, b):  # Euclidean algorithm
     a = int(a)
     b = int(b)
     while b != 0:
@@ -43,11 +49,10 @@ def clamp(x, lo, hi):
     return x
 
 
-def isclose(a, b, rel_tol=1e-09, abs_tol=0.0):
-    # Approximate PEP 485 behavior for non-NaN finite values
-    diff = _abs(a - b)
+def isclose(a, b, rel_tol=0.000000001, abs_tol=0.0):
+    diff = _abs(a - b)  # Approximate PEP 485 behavior for non-NaN finite values
     if diff <= abs_tol:
-        return True
+        return true
     # max(|a|, |b|) * rel_tol
     m = _abs(a)
     if _abs(b) > m:
@@ -56,12 +61,227 @@ def isclose(a, b, rel_tol=1e-09, abs_tol=0.0):
 
 # Simple aggregations
 
-def fsum(iterable):
-    # Kahan summation would be more accurate; simple sum here for bootstrap
+def fsum(iterable):  # Kahan summation for improved numeric stability
     total = 0.0
+    c = 0.0
+    for v in iterable:
+        x = float(v) - c
+        t = total + x
+        c = (t - total) - x
+        total = t
+    return total
+
+
+def mean(iterable):
+    total = 0.0
+    count = 0
     for v in iterable:
         total = total + float(v)
-    return total
+        count = count + 1
+    if count == 0:
+        raise ValueError('mean() of empty iterable')
+    return total / count
+
+
+def sign(x):
+    if x > 0:
+        return 1
+    if x < 0:
+        return -1
+    return 0
+
+
+def clamp01(x):
+    if x < 0:
+        return 0
+    if x > 1:
+        return 1
+    return x
+
+
+def lerp(a, b, t):  # Linear interpolation without clamping
+    return a + (b - a) * t
+
+
+def map_range(value, in_min, in_max, out_min, out_max):
+    if in_max == in_min:
+        raise ValueError('map_range(): in_min and in_max must differ')
+    # Normalize to 0..1 then scale to out range
+    t = (value - in_min) / (in_max - in_min)
+    return out_min + (out_max - out_min) * t
+
+
+def ipow(base, exp):  # Integer power by squaring for exp >= 0
+    b = int(base)
+    e = int(exp)
+    if e < 0:
+        raise ValueError('ipow() exponent must be >= 0')
+    result = 1
+    while e > 0:
+        if (e % 2) == 1:
+            result = result * b
+        b = b * b
+        e = e // 2
+    return result
+
+
+def median(iterable):  # Selection sort then median
+    vals = []
+    for v in iterable:
+        vals.append(float(v))
+    n = len(vals)
+    if n == 0:
+        raise ValueError('median() of empty iterable')
+    i = 0
+    while i < n - 1:
+        min_i = i
+        j = i + 1
+        while j < n:
+            if vals[j] < vals[min_i]:
+                min_i = j
+            j = j + 1
+        if min_i != i:
+            tmp = vals[i]
+            vals[i] = vals[min_i]
+            vals[min_i] = tmp
+        i = i + 1
+    mid = n // 2
+    if (n % 2) == 1:
+        return vals[mid]
+    return (vals[mid - 1] + vals[mid]) / 2.0
+
+
+# Median, choosing the lower of the two middle values for even-length data
+def median_low(iterable):
+    vals = []
+    for v in iterable:
+        vals.append(float(v))
+    n = len(vals)
+    if n == 0:
+        raise ValueError('median_low() of empty iterable')
+    # selection sort
+    i = 0
+    while i < n - 1:
+        min_i = i
+        j = i + 1
+        while j < n:
+            if vals[j] < vals[min_i]:
+                min_i = j
+            j = j + 1
+        if min_i != i:
+            tmp = vals[i]
+            vals[i] = vals[min_i]
+            vals[min_i] = tmp
+        i = i + 1
+    mid = n // 2
+    if (n % 2) == 1:
+        return vals[mid]
+    return vals[mid - 1]
+
+
+# Median, choosing the higher of the two middle values for even-length data
+def median_high(iterable):
+    vals = []
+    for v in iterable:
+        vals.append(float(v))
+    n = len(vals)
+    if n == 0:
+        raise ValueError('median_high() of empty iterable')
+    # selection sort
+    i = 0
+    while i < n - 1:
+        min_i = i
+        j = i + 1
+        while j < n:
+            if vals[j] < vals[min_i]:
+                min_i = j
+            j = j + 1
+        if min_i != i:
+            tmp = vals[i]
+            vals[i] = vals[min_i]
+            vals[min_i] = tmp
+        i = i + 1
+    mid = n // 2
+    if (n % 2) == 1:
+        return vals[mid]
+    return vals[mid]
+
+
+def mode(iterable):  # First-wins deterministic mode with linear scans
+    vals = []
+    counts = []
+    for x in iterable:
+        i = 0
+        found = -1
+        while i < len(vals):
+            if vals[i] == x:
+                found = i
+                break
+            i = i + 1
+        if found == -1:
+            vals.append(x)
+            counts.append(1)
+        else:
+            counts[found] = counts[found] + 1
+    # find max count; on ties, earliest encountered wins
+    max_i = 0
+    j = 1
+    while j < len(counts):
+        if counts[j] > counts[max_i]:
+            max_i = j
+        j = j + 1
+    return vals[max_i]
+
+
+def round_even(x):  # Banker's rounding: ties (.5) go to even
+    f = _floor(x)
+    frac = x - f
+    if frac < 0.5:
+        return f
+    if frac > 0.5:
+        return f + 1
+    # exactly .5
+    if (f % 2) == 0:
+        return f
+    return f + 1
+
+
+# One-pass for mean, then second pass for sum of squares; simple and stable
+def variance(iterable, sample=false):
+    vals = []
+    n = 0
+    total = 0.0
+    for v in iterable:
+        fv = float(v)
+        vals.append(fv)
+        total = total + fv
+        n = n + 1
+    if n == 0:
+        raise ValueError('variance() of empty iterable')
+    if sample and n < 2:
+        raise ValueError('sample variance requires at least two data points')
+    mu = total / n
+    ss = 0.0
+    i = 0
+    while i < len(vals):
+        d = vals[i] - mu
+        ss = ss + d * d
+        i = i + 1
+    denom = (n - 1) if sample else n
+    return ss / denom
+
+
+def stdev(iterable, sample=false):
+    v = variance(iterable, sample)
+    # simple sqrt via Newton iterations
+    if v == 0:
+        return 0.0
+    x = v
+    i = 0
+    while i < 12:  # few iterations suffice
+        x = 0.5 * (x + v / x)
+        i = i + 1
+    return x
 
 # Integer math extensions
 
@@ -77,9 +297,9 @@ def factorial(n):
     return result
 
 
-def perm(n, k=None):
+def perm(n, k=null):
     n = int(n)
-    if k is None:
+    if k == null:
         k = n
     else:
         k = int(k)
@@ -113,9 +333,302 @@ def comb(n, k):
     # integer division exact for integers
     return num // den
 
+
+# Trigonometric functions (Taylor series approximations)
+
+def _normalize_angle(x):
+    """Normalize angle to [-PI, PI] range."""
+    while x > PI:
+        x = x - TAU
+    while x < -PI:
+        x = x + TAU
+    return x
+
+
+def sin(x):
+    """Sine function using Taylor series."""
+    x = _normalize_angle(x)
+    # sin(x) = x - x^3/3! + x^5/5! - x^7/7! + ...
+    result = 0.0
+    term = x
+    i = 1
+    while _abs(term) > 0.00000000001:  # 1e-11 precision
+        result = result + term
+        term = -term * x * x / ((2 * i) * (2 * i + 1))
+        i = i + 1
+        if i > 50:  # safety limit
+            break
+    return result
+
+
+def cos(x):
+    """Cosine function using Taylor series."""
+    x = _normalize_angle(x)
+    # cos(x) = 1 - x^2/2! + x^4/4! - x^6/6! + ...
+    result = 0.0
+    term = 1.0
+    i = 1
+    while _abs(term) > 0.00000000001:
+        result = result + term
+        term = -term * x * x / ((2 * i - 1) * (2 * i))
+        i = i + 1
+        if i > 50:
+            break
+    return result
+
+
+def tan(x):
+    """Tangent function."""
+    c = cos(x)
+    if _abs(c) < 0.00000000001:
+        raise ValueError('tan() undefined at this point')
+    return sin(x) / c
+
+
+def asin(x):
+    """Arcsine using Newton-Raphson method."""
+    if x < -1.0 or x > 1.0:
+        raise ValueError('asin() domain error')
+    if x == 1.0:
+        return PI / 2
+    if x == -1.0:
+        return -PI / 2
+    # Newton-Raphson: guess iteratively
+    guess = x
+    i = 0
+    while i < 20:
+        s = sin(guess)
+        c = cos(guess)
+        if _abs(c) < 0.00000000001:
+            break
+        guess = guess - (s - x) / c
+        i = i + 1
+    return guess
+
+
+def acos(x):
+    """Arccosine."""
+    return PI / 2 - asin(x)
+
+
+def atan(x):
+    """Arctangent using Taylor series for small x, reduction for large x."""
+    if x > 1.0:
+        return PI / 2 - atan(1.0 / x)
+    if x < -1.0:
+        return -PI / 2 - atan(1.0 / x)
+    # atan(x) = x - x^3/3 + x^5/5 - x^7/7 + ... for |x| <= 1
+    result = 0.0
+    term = x
+    x_sq = x * x
+    i = 1
+    while _abs(term) > 0.00000000001:
+        result = result + term / (2 * i - 1)
+        term = -term * x_sq
+        i = i + 1
+        if i > 100:
+            break
+    return result
+
+
+def atan2(y, x):
+    """Two-argument arctangent."""
+    if x > 0:
+        return atan(y / x)
+    if x < 0:
+        if y >= 0:
+            return atan(y / x) + PI
+        return atan(y / x) - PI
+    # x == 0
+    if y > 0:
+        return PI / 2
+    if y < 0:
+        return -PI / 2
+    raise ValueError('atan2(0, 0) is undefined')
+
+
+def degrees(x):
+    """Convert radians to degrees."""
+    return x * 180.0 / PI
+
+
+def radians(x):
+    """Convert degrees to radians."""
+    return x * PI / 180.0
+
+
+# Exponential and logarithmic functions
+
+def exp(x):
+    """Exponential function e^x using Taylor series."""
+    if x > 700:  # prevent overflow
+        raise OverflowError('exp() overflow')
+    if x < -700:
+        return 0.0
+    # exp(x) = 1 + x + x^2/2! + x^3/3! + ...
+    result = 1.0
+    term = 1.0
+    i = 1
+    while _abs(term) > 0.00000000001 and i < 100:
+        term = term * x / i
+        result = result + term
+        i = i + 1
+    return result
+
+
+def log(x, base=null):
+    """Natural logarithm (or log to given base) using Newton-Raphson."""
+    if x <= 0:
+        raise ValueError('log() domain error')
+    if x == 1.0:
+        return 0.0
+    # Newton-Raphson: solve exp(y) = x
+    # y_new = y_old - (exp(y_old) - x) / exp(y_old)
+    # y_new = y_old - 1 + x / exp(y_old)
+    # For better convergence, use initial guess
+    if x > 1.0:
+        guess = 0.0
+        # rough estimate
+        temp = x
+        while temp > E:
+            temp = temp / E
+            guess = guess + 1.0
+    else:
+        guess = 0.0
+        temp = x
+        while temp < 1.0:
+            temp = temp * E
+            guess = guess - 1.0
+
+    i = 0
+    while i < 50:
+        e_guess = exp(guess)
+        if e_guess == 0:
+            break
+        new_guess = guess + (x - e_guess) / e_guess
+        if _abs(new_guess - guess) < 0.00000000001:
+            break
+        guess = new_guess
+        i = i + 1
+
+    if base == null:
+        return guess
+    return guess / log(base)
+
+
+def log10(x):
+    """Base-10 logarithm."""
+    return log(x, 10.0)
+
+
+def log2(x):
+    """Base-2 logarithm."""
+    return log(x, 2.0)
+
+
+def sqrt(x):
+    """Square root using Newton-Raphson method."""
+    if x < 0:
+        raise ValueError('sqrt() domain error')
+    if x == 0:
+        return 0.0
+    # Newton-Raphson: y_new = (y_old + x/y_old) / 2
+    guess = x
+    i = 0
+    while i < 50:
+        new_guess = (guess + x / guess) / 2.0
+        if _abs(new_guess - guess) < 0.00000000001:
+            break
+        guess = new_guess
+        i = i + 1
+    return guess
+
+
+def pow(x, y):
+    """Power function x^y."""
+    if x == 0:
+        if y > 0:
+            return 0.0
+        raise ValueError('pow(0, negative) is undefined')
+    if x < 0 and int(y) != y:
+        raise ValueError('pow(negative, non-integer) is complex')
+
+    # For integer exponents, use repeated multiplication for accuracy
+    if int(y) == y:
+        return ipow(x, int(y))
+
+    # For non-integer exponents: x^y = exp(y * log(x))
+    return exp(y * log(x))
+
+
+# Hyperbolic functions
+
+def sinh(x):
+    """Hyperbolic sine."""
+    # sinh(x) = (e^x - e^(-x)) / 2
+    return (exp(x) - exp(-x)) / 2.0
+
+
+def cosh(x):
+    """Hyperbolic cosine."""
+    # cosh(x) = (e^x + e^(-x)) / 2
+    return (exp(x) + exp(-x)) / 2.0
+
+
+def tanh(x):
+    """Hyperbolic tangent."""
+    # tanh(x) = sinh(x) / cosh(x)
+    e_pos = exp(x)
+    e_neg = exp(-x)
+    return (e_pos - e_neg) / (e_pos + e_neg)
+
+
+# Rounding and special functions
+
+def ceil(x):
+    """Ceiling function."""
+    i = int(x)
+    if x > i:
+        return i + 1
+    return i
+
+
+def floor(x):
+    """Floor function."""
+    return _floor(x)
+
+
+def trunc(x):
+    """Truncate to integer."""
+    return int(x)
+
+
+def fabs(x):
+    """Absolute value (floating point)."""
+    return _abs(x)
+
+
+def copysign(x, y):
+    """Return x with the sign of y."""
+    abs_x = _abs(x)
+    if y < 0:
+        return -abs_x
+    return abs_x
+
+
+def fmod(x, y):
+    """Floating-point remainder."""
+    if y == 0:
+        raise ValueError('fmod() division by zero')
+    return x - trunc(x / y) * y
+
+
+def modf(x):
+    """Return fractional and integer parts of x."""
+    i = trunc(x)
+    return [x - i, i]
+
+
 # Expose names
-__all__ = [
-    'PI', 'E', 'TAU',
-    'gcd', 'lcm', 'clamp', 'isclose', 'fsum',
-    'factorial', 'perm', 'comb'
-]
+__all__ = ['PI', 'E', 'TAU', 'gcd', 'lcm', 'clamp', 'isclose', 'fsum', 'mean', 'sign', 'clamp01', 'lerp', 'map_range', 'ipow', 'median', 'median_low', 'median_high', 'mode', 'round_even', 'variance', 'stdev', 'factorial', 'perm', 'comb', 'sin', 'cos', 'tan', 'asin', 'acos', 'atan', 'atan2', 'degrees', 'radians', 'exp', 'log', 'log10', 'log2', 'sqrt', 'pow', 'sinh', 'cosh', 'tanh', 'ceil', 'floor', 'trunc', 'fabs', 'copysign', 'fmod', 'modf']
+

@@ -2,7 +2,7 @@
 
 <h1>EL — Easy Language</h1>
 <p>Compact, readable syntax with practical tooling to help you write clear, correct code. Functions, classes (single inheritance, implicit self, super()), exceptions, with‑statements, comprehensions, and pattern matching.</p>
-<p><b>Project state:</b> Maturing language with real tooling and <b>1045+ passing tests</b>. Aims for Python‑level ergonomics with a simpler surface; APIs may evolve before 1.0.</p>
+<p><b>Project state:</b> Maturing language with real tooling and <b>1046 passing tests</b>. Aims for Python‑level ergonomics with a simpler surface; APIs may evolve before 1.0.</p>
 
 ## 🎉 Recent Updates
 
@@ -57,13 +57,14 @@
 
 - 🧭 Clean, indentation‑based syntax (if/elif/else, while, for‑in)
 - 💬 **Enhanced REPL**: Multi-line editing, persistent history, tab completion, REPL commands (`:help`, `:vars`, `:functions`)
-- 📁 **Standard Library** (Python FFI - transitioning to pure EL): 
-  - `fs` module with 25+ file operations (read, write, copy, move, glob, walk, etc.)
-  - `http` module with complete HTTP client (GET/POST/PUT/DELETE/PATCH/HEAD/OPTIONS, sessions, JSON, auth, SSL/TLS)
-  - `datetime` module with 38 date/time functions (parsing, formatting, arithmetic, timezones, calendar operations)
-  - `regex` module with 19+ regex functions (match, search, findall, sub, split, compile, flags)
-  - `math` module with 50+ functions and constants (trig, hyperbolic, exp/log, rounding, combinatorics, special functions)
-  - **Note**: Current modules use Python FFI for rapid development. Roadmap includes migration to pure EL implementations for Python independence.
+- 📁 **Standard Library** (Python FFI + Pure EL): 
+  - **Python FFI modules**: fs, http, datetime, regex, math (rapid development)
+  - **Pure EL modules**: 17 modules, 204 functions — 100% Python-independent
+    - regex, heap, deque, counter, csv, text_extra, pure_json, yaml, toml
+    - tree, graph, bloom_filter, sorting, searching, pure_itertools, functools, statistics
+  - **Opt-in overlay**: Set `EL_PURE_STDLIB=1` to use pure EL implementations
+  - **Per-module control**: `EL_PURE_STD_<MODULE>=1` (e.g., `EL_PURE_STD_MATH=1`)
+  - **See**: `docs/pure-stdlib-complete-summary.md` for complete documentation
 - 🧩 Rich data model: lists, dicts, tuples, sets; slicing and destructuring with extended unpacking `[*first, last]`
 - 🧪 Functions: defaults (evaluated at call time), keyword args, *varargs, **kwargs; call‑site * / ** unpacking; positional-only params (PEP 570)
 - 🏷️ Classes and objects: single inheritance, implicit self, __init__, attribute access, super(), @property/@staticmethod/@classmethod decorators
@@ -239,8 +240,10 @@ el run --opt path\to\program.el
 Examples
 - Top-level `examples/` are `.el` programs only.
 - Historical Python demo scripts have been archived under `docs/examples/python/` for reference.
- - Pure stdlib overlay (Phase 2): Set `EL_PURE_STDLIB=1` to prefer `el/pure_stdlib/` modules when present. See `examples/pure_math_demo.el`.
-  - Per-module: `EL_PURE_STD_<MODULE>=1` (e.g., `EL_PURE_STD_MATH=1`, `EL_PURE_STD_FS=1`). Try `examples/pure_fs_demo.el`.
+ - Pure stdlib overlay (Phase 2): Set `EL_PURE_STDLIB=1` to prefer `el/pure_stdlib/` modules when present.
+  - Per-module: `EL_PURE_STD_<MODULE>=1` (e.g., `EL_PURE_STD_MATH=1`, `EL_PURE_STD_FS=1`).
+  - Examples: `examples/pure_math_demo.el`, `examples/pure_fs_demo.el`, `examples/pure_datetime_demo.el`, `examples/pure_text_demo.el`, `examples/pure_regex_demo.el`, `examples/pure_overlay_showcase.el`.
+    - Recent additions: math median_low/median_high; fs splitdrive/with_suffix/with_stem; datetime date_diff_ymd and ISO week start/end; text partition/rpartition.
 
 ## 🧪 Experimental VM
 
@@ -372,11 +375,62 @@ Milestone 4 — Standard library growth (Two-Phase Strategy)
   - [x] datetime module: 38 date/time functions with timezone support — **63 tests passing**
   - [x] regex module: 19+ regex functions (match, search, sub, compile, flags) — **49 tests passing**
   - [x] math module: Extended mathematical operations and statistics — **10 tests passing**
-- [~] **Phase 2 - Pure EL Native Modules** (Starting):
-  - [ ] Rewrite fs, http, datetime, regex, math in pure EL
-  - [ ] Additional pure EL modules: subprocess, YAML, hashing, CSV
-  - [ ] Data structures (deque, heap, OrderedMap), text utilities
-  - [ ] Goal: EL language independent from Python runtime
+  - [x] **Phase 2 - Pure EL Native Modules** (91% complete - 204 functions implemented):
+  - [x] **Completed Modules** (17 modules, 204 functions):
+    - **Stage 1: Regular Expressions** (9 functions)
+      - regex: NFA-based pattern matching engine — **100% Python-independent**
+        - Patterns: ., *, +, ?, ^, $, character classes [abc], ranges [a-z], negation [^abc]
+        - Functions: compile, rematch, fullmatch, search, findall, split, sub, subn, escape
+        - Flags: IGNORECASE, MULTILINE, DOTALL, VERBOSE, ASCII, LOCALE
+    - **Stage 3: Data Structures** (34 functions)
+      - heap: Min/max heap with heapsort, nsmallest/nlargest (15 functions)
+      - deque: Double-ended queue with O(1) operations (10 functions)
+      - counter: Frequency counting and multiset operations (9 functions)
+    - **Stage 4: Utilities** (28 functions)
+      - csv: Full CSV parser/writer with dialects (14 functions)
+      - text_extra: Advanced text utilities (14 functions)
+    - **Stage 6: Data Formats** (26 functions)
+      - pure_json: JSON parser/encoder (7 functions)
+      - yaml: YAML parser (12 functions)
+      - toml: TOML parser (7 functions)
+    - **Stage 7: Advanced Data Structures** (45 functions)
+      - tree: Binary tree, BST, AVL tree (19 functions)
+      - graph: Graph algorithms (DFS, BFS, dijkstra, etc.) (18 functions)
+      - bloom_filter: Probabilistic set membership (8 functions)
+    - **Stage 8: Algorithms** (19 functions)
+      - sorting: 11 sorting algorithms (quicksort, mergesort, timsort, etc.)
+      - searching: 8 search algorithms (binary, interpolation, jump, etc.)
+    - **Stage 9: Collections** (22 functions)
+      - pure_itertools: Iterator utilities (14 functions) — renamed from collections.el to avoid Python stdlib collision
+      - functools: Functional programming utilities (8 functions)
+    - **Stage 10: Statistics** (18 functions)
+      - statistics: Comprehensive statistical analysis (mean, median, mode, variance, stdev, correlation, linear_regression, etc.)
+    - **Core Pure Modules** (previously delivered):
+      - math: Complete math library with 49 functions — **100% Python-independent**
+        - Constants: PI, E, TAU
+        - Basic: gcd, lcm, clamp, isclose, fsum, mean, sign, clamp01, lerp, map_range, ipow
+        - Statistics: median, median_low, median_high, mode, variance, stdev
+        - Combinatorics: factorial, perm, comb
+        - Trigonometry: sin, cos, tan, asin, acos, atan, atan2, degrees, radians (Taylor series)
+        - Exponential/Log: exp, log, log10, log2, sqrt, pow (Newton-Raphson)
+        - Hyperbolic: sinh, cosh, tanh
+        - Rounding: ceil, floor, trunc, round_even, fabs, copysign, fmod, modf
+      - fs: path ops including join/normalize/relpath/common{path,prefix}, splitdrive, with_suffix, with_stem (17 functions) — **100% Python-independent** (uses os_sep() builtin)
+      - datetime: deterministic helpers + ISO week, date_add_ymd/date_diff_ymd, iso_week_start/end (19 functions) — **100% Python-independent**
+      - text: utilities including split/find/count/title and partition/rpartition (18 functions) — **100% Python-independent**
+  - [x] **Documentation**: Complete reference documentation for all 204 functions (docs/pure-stdlib-complete-summary.md)
+  - [x] **Testing**: All 1046 tests passing, including 14 pure_itertools tests
+  - [ ] **Remaining Stages** (blocked by language features - see docs/pure-stdlib-remaining-stages.md):
+    - Stage 5: Platform Extensions (subprocess, http) — requires FFI/OS APIs
+    - Stage 11: Cryptography (hash, AES, RSA) — requires ord()/chr() builtins, bitwise operators
+    - Stage 12: Compression (huffman, lzw) — requires bitwise operators, bytes type
+    - Stage 13: Encoding (base64, URL encoding) — requires ord()/chr() builtins
+    - Stage 14: Binary Protocols (struct, msgpack) — requires bytes type
+  - [x] **Builtins added**: 
+    - os_sep() for OS-agnostic path separator access
+    - file_exists(), file_size(), is_file(), is_dir(), list_dir(), mkdir(), remove_file() for file I/O
+  - [x] **Bug fixes**: Module naming collision with Python stdlib (collections.el → pure_itertools.el)
+  - [ ] **Goal**: Complete pure EL implementation after language enhancements (ord/chr, bytes type, bitwise operators)
 
 Design principles
 - Simplicity first: fewer foot‑guns; predictable behavior

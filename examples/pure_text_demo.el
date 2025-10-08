@@ -1,0 +1,23 @@
+# Demonstration of pure stdlib text overlay
+
+s = '  hello  WORLD  '
+print('lower:', lower(s))
+print('upper:', upper(s))
+print('strip:', strip(s))
+print('lstrip:', lstrip(s))
+print('rstrip:', rstrip(s))
+print('split(None):', split('a   b\t c\n d'))
+print('split(,):', split('a,b,,c', ','))
+print('join:', join(['a', 'b', 'c'], '-'))
+print('replace:', replace('banana', 'na', ''))
+print('title:', title('hello    world\nthis is EL'))
+print('startswith("  he"):', startswith(s, '  he'))
+print('endswith("  "):', endswith(s, '  '))
+print('find("WORLD"):', find(s, 'WORLD'))
+print('rfind("  "):', rfind(s, '  '))
+print('count("l"):', count(s, 'l'))
+print('partition(":"):', partition('key:value:rest', ':'))
+print('rpartition(":"):', rpartition('key:value:rest', ':'))
+print('ljust("hi", 5, "."):', ljust('hi', 5, '.'))
+print('rjust("hi", 5, "."):', rjust('hi', 5, '.'))
+print('center("hi", 6, "-"):', center('hi', 6, '-'))

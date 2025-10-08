@@ -1,18 +1,33 @@
-# Demo for pure stdlib fs overlay
-# Run with EL_PURE_STD_FS=1 (or EL_PURE_STDLIB=1) to use el/pure_stdlib/fs.el helpers
+# Demonstration of pure stdlib fs overlay (path helpers)
+# Run with EL_PURE_STD_FS=1 (or EL_PURE_STDLIB=1) to prefer el/pure_stdlib/fs.el
 
-import fs
+sep = '/'
+try:
+    sep = get_os_sep()
+except:
+    sep = '/'
 
+p = join('a', 'b', 'c.txt')
+print('join:', p)
+print('basename:', basename(p))
+print('dirname:', dirname(p))
+print('ext:', ext(p))
+print('split:', split(p))
+print('splitext:', splitext(p))
+print('stem:', stem(p))
+print('isabs("' + p + '"):', isabs(p))
 
-def show(title, value):
-    print(title, '=', value)
+dupe = sep + sep + 'root' + sep + sep + 'file.txt'
+print('normalize("' + dupe + '"):', normalize(dupe))
 
+list1 = 'a' + sep + 'b' + sep + 'c'
+list2 = 'a' + sep + 'b' + sep + 'd'
+print('commonprefix([list1, list2]) =', commonprefix([list1, list2]))
+print('commonpath([list1, list2]) =', commonpath([list1, list2]))
+print('relpath(list1, a/b) =', relpath(list1, 'a' + sep + 'b'))
 
-def main():
-    show('join(a,b,c)', fs.join('a', 'b', 'c'))
-    show('join(/a/,/b,c)', fs.join('/a/', '/b', 'c'))
-    show('basename(/a/b/c.txt)', fs.basename('/a/b/c.txt'))
-    show('dirname(/a/b/c.txt)', fs.dirname('/a/b/c.txt'))
-    show('ext(file.tar.gz)', fs.ext('file.tar.gz'))
+print('normalize(a/./b/../c) =', normalize('a' + sep + '.' + sep + 'b' + sep + '..' + sep + 'c'))
 
-main()
+print('splitdrive("C:' + sep + 'a' + sep + 'b") =', splitdrive('C:' + sep + 'a' + sep + 'b'))
+print('with_suffix("a' + sep + 'b' + sep + 'c.txt", ".md") =', with_suffix('a' + sep + 'b' + sep + 'c.txt', '.md'))
+print('with_stem("a' + sep + 'b' + sep + 'c.txt", "name") =', with_stem('a' + sep + 'b' + sep + 'c.txt', 'name'))

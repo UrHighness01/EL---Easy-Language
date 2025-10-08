@@ -356,6 +356,46 @@ def install_builtins(env):
     def getenv(name: Any, default: Any = None) -> Any:
         return os.getenv(str(name), default)
 
+    def os_sep() -> str:
+        r"""Return the OS path separator (\ on Windows, / on Unix)."""
+        return os.sep
+
+    # File system helpers
+    def file_exists(path: Any) -> bool:
+        """Check if a file or directory exists."""
+        from pathlib import Path
+        return Path(str(path)).exists()
+
+    def file_size(path: Any) -> int:
+        """Get the size of a file in bytes."""
+        from pathlib import Path
+        return Path(str(path)).stat().st_size
+
+    def is_file(path: Any) -> bool:
+        """Check if path is a file."""
+        from pathlib import Path
+        return Path(str(path)).is_file()
+
+    def is_dir(path: Any) -> bool:
+        """Check if path is a directory."""
+        from pathlib import Path
+        return Path(str(path)).is_dir()
+
+    def list_dir(path: Any = ".") -> list:
+        """List contents of a directory."""
+        from pathlib import Path
+        return [str(p.name) for p in Path(str(path)).iterdir()]
+
+    def mkdir(path: Any, parents: bool = False, exist_ok: bool = False) -> None:
+        """Create a directory."""
+        from pathlib import Path
+        Path(str(path)).mkdir(parents=parents, exist_ok=exist_ok)
+
+    def remove_file(path: Any) -> None:
+        """Remove a file."""
+        from pathlib import Path
+        Path(str(path)).unlink()
+
     env.define("print", builtin_print)
     env.define("len", builtin_len)
     env.define("range", builtin_range)
@@ -451,6 +491,14 @@ def install_builtins(env):
     env.define("sleep", sleep)
     env.define("time_now", time_now)
     env.define("getenv", getenv)
+    env.define("os_sep", os_sep)
+    env.define("file_exists", file_exists)
+    env.define("file_size", file_size)
+    env.define("is_file", is_file)
+    env.define("is_dir", is_dir)
+    env.define("list_dir", list_dir)
+    env.define("mkdir", mkdir)
+    env.define("remove_file", remove_file)
     env.define("startswith", startswith)
     env.define("endswith", endswith)
 

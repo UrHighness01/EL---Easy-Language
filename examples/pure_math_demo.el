@@ -1,19 +1,30 @@
-# Demo for pure stdlib math overlay
-# Run with EL_PURE_STDLIB=1 (or EL_PURE_STD_MATH=1) to use el/pure_stdlib/math.el instead of FFI math.
+# Demonstration of pure stdlib math overlay
 
-import math
+print('PI =', PI)
+print('E =', E)
+print('TAU =', TAU)
 
-def main():
-    print('PI =', math.PI)
-    print('E =', math.E)
-    print('TAU =', math.TAU)
-    print('gcd(54, 24) =', math.gcd(54, 24))
-    print('lcm(6, 8) =', math.lcm(6, 8))
-    print('clamp(10, 0, 5) =', math.clamp(10, 0, 5))
-    print('isclose(1.000000001, 1.0) =', math.isclose(1.000000001, 1.0))
-    print('fsum([0.1, 0.2, 0.3]) =', math.fsum([0.1, 0.2, 0.3]))
-    print('factorial(6) =', math.factorial(6))
-    print('perm(5, 3) =', math.perm(5, 3))
-    print('comb(5, 2) =', math.comb(5, 2))
+print('gcd(54, 24) =', gcd(54, 24))
+print('lcm(12, 18) =', lcm(12, 18))
+print('clamp(10, 0, 5) =', clamp(10, 0, 5))
+print('isclose(1.0, 1.0 + 1e-10) =', isclose(1.0, 1.0 + 1e-10))
+print('fsum([0.1, 0.2, 0.3]) =', fsum([0.1, 0.2, 0.3]))
+print('mean([1, 2, 3, 4]) =', mean([1, 2, 3, 4]))
 
-main()
+print('sign(-3) =', sign(-3))
+print('clamp01(1.5) =', clamp01(1.5))
+print('lerp(0, 10, 0.25) =', lerp(0, 10, 0.25))
+print('map_range(5, 0, 10, 0, 100) =', map_range(5, 0, 10, 0, 100))
+print('ipow(2, 10) =', ipow(2, 10))
+print('median([1, 3, 2, 4]) =', median([1, 3, 2, 4]))
+print('median_low([1, 3, 2, 4]) =', median_low([1, 3, 2, 4]))
+print('median_high([1, 3, 2, 4]) =', median_high([1, 3, 2, 4]))
+print('mode([1, 2, 2, 3]) =', mode([1, 2, 2, 3]))
+print('round_even(2.5) =', round_even(2.5))
+print('round_even(3.5) =', round_even(3.5))
+print('variance([1,2,3,4]) =', variance([1, 2, 3, 4]))
+print('stdev([1,2,3,4]) =', stdev([1, 2, 3, 4]))
+
+print('factorial(5) =', factorial(5))
+print('perm(5, 2) =', perm(5, 2))
+print('comb(5, 2) =', comb(5, 2))
