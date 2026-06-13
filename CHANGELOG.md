@@ -4,6 +4,7 @@ All notable changes to this project will be documented in this file.
 
 ## Unreleased
 
+- **Pure stdlib tests** (`statistics`, `text`, `functools`, `graph`): 40 new tests covering statistical functions (mean, median, mode, variance, stdev, correlation), text utilities (upper/lower/strip/split/join/replace/find/count/title), higher-order functions (map/filter/reduce/partial/compose/identity/constant/apply), and graph primitives (nodes, directed/undirected edges, BFS, neighbor lookup).
 - **Pure stdlib algorithm tests** (`heap`, `sorting`, `searching`, `deque`): 20 new tests covering min-heap push/pop/heapify/nsmallest/nlargest, quicksort/mergesort/heapsort/insertion_sort/bubble_sort/is_sorted, binary/linear/exponential search, first/last occurrence, and deque append/pop/peek operations.
 - **Pure stdlib tests** (`pure_json`, `math`, `csv`): 39 new tests exercising pure EL implementations; `pure_json.loads`/`dumps` round-trip; `math.gcd`, `lcm`, `clamp`, `mean`, `sign`, `lerp`, `ipow`, `median`, `isclose`, `fsum`, `map_range`; `csv.reader`/`writer`, quoted fields, custom delimiter, `count_columns`/`count_rows`/`get_column`.
 - **`time` stdlib tests**: 5 new tests covering `time.time()`, `time.sleep()`, `time.now()`, `time.perf_counter()`, `time.monotonic()`.
