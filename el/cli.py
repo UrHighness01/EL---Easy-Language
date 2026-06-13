@@ -22,8 +22,11 @@ from typing import Any, Dict
 import concurrent.futures as _fut
 try:
     import tomllib  # Python 3.11+
-except Exception:  # pragma: no cover
-    tomllib = None  # type: ignore
+except ImportError:
+    try:
+        import tomli as tomllib  # type: ignore  # pip install tomli for 3.9/3.10
+    except ImportError:
+        tomllib = None  # type: ignore
 import fnmatch
 
 

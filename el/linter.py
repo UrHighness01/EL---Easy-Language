@@ -1770,85 +1770,82 @@ def lint_block(block: Block, filename: str, builtins: Set[str] | None = None) ->
                             if sig is not None:
                                 min_pos, max_pos, req_kw, opt_kw = sig
                                 def _fmt_builtin_sig(name: str) -> str:
-                                    # Provide a compact human-readable signature for selected builtins
-                                    match name:
-                                        case 'sorted':
-                                            return 'sorted(iterable, key=None, reverse=False)'
-                                        case 'range':
-                                            return 'range(start[, stop[, step]])'
-                                        case 'len':
-                                            return 'len(obj)'
-                                        case 'super':
-                                            return 'super()'
-                                        case 'input':
-                                            return 'input([prompt])'
-                                        case 'int' | 'float' | 'str':
-                                            return f'{name}(x)'
-                                        case 'sum':
-                                            return 'sum(iterable)'
-                                        case 'min' | 'max':
-                                            return f"{name}(a, [b, ...]) or {name}(iterable)"
-                                        case 'map':
-                                            return 'map(func, iterable)'
-                                        case 'filter':
-                                            return 'filter(func, iterable)'
-                                        case 'reduce':
-                                            return 'reduce(func, iterable[, initial])'
-                                        case 'set':
-                                            return 'set([iterable])'
-                                        case 'bool':
-                                            return 'bool(x)'
-                                        case 'abs':
-                                            return 'abs(x)'
-                                        case 'enumerate':
-                                            return 'enumerate(iterable)'
-                                        case 'zip':
-                                            return 'zip(a, b)'
-                                        case 'type':
-                                            return 'type(x)'
-                                        case 'reversed':
-                                            return 'reversed(seq)'
-                                        case 'any' | 'all':
-                                            return f'{name}(iterable)'
-                                        case 'join':
-                                            return 'join(sep, items)'
-                                        case 'split':
-                                            return 'split(s[, sep])'
-                                        case 'replace':
-                                            return 'replace(s, old, new)'
-                                        case 'strip' | 'lstrip' | 'rstrip' | 'upper' | 'lower' | 'title' | 'splitlines' | 'isdigit' | 'isalpha' | 'isspace':
-                                            return f'{name}(s)'
-                                        case 'keys' | 'values' | 'items':
-                                            return f'{name}(d)'
-                                        case 'get':
-                                            return 'get(d, key[, default])'
-                                        case 'union' | 'intersection' | 'difference':
-                                            return f'{name}(a, b)'
-                                        case 'startswith':
-                                            return 'startswith(s, prefix)'
-                                        case 'endswith':
-                                            return 'endswith(s, suffix)'
-                                        case 'read_text':
-                                            return 'read_text(path[, encoding])'
-                                        case 'write_text':
-                                            return 'write_text(path, data[, encoding])'
-                                        case 'json_loads':
-                                            return 'json_loads(s)'
-                                        case 'json_dumps':
-                                            return 'json_dumps(x)'
-                                        case 'read_json':
-                                            return 'read_json(path[, encoding])'
-                                        case 'write_json':
-                                            return 'write_json(path, data[, indent])'
-                                        case 'sleep':
-                                            return 'sleep(seconds)'
-                                        case 'time_now':
-                                            return 'time_now()'
-                                        case 'getenv':
-                                            return 'getenv(name[, default])'
-                                        case 'math_pi':
-                                            return 'math_pi'
-                                    # fallback to name(...) if we don't have an explicit pretty form
+                                    if name == 'sorted':
+                                        return 'sorted(iterable, key=None, reverse=False)'
+                                    elif name == 'range':
+                                        return 'range(start[, stop[, step]])'
+                                    elif name == 'len':
+                                        return 'len(obj)'
+                                    elif name == 'super':
+                                        return 'super()'
+                                    elif name == 'input':
+                                        return 'input([prompt])'
+                                    elif name in ('int', 'float', 'str'):
+                                        return f'{name}(x)'
+                                    elif name == 'sum':
+                                        return 'sum(iterable)'
+                                    elif name in ('min', 'max'):
+                                        return f"{name}(a, [b, ...]) or {name}(iterable)"
+                                    elif name == 'map':
+                                        return 'map(func, iterable)'
+                                    elif name == 'filter':
+                                        return 'filter(func, iterable)'
+                                    elif name == 'reduce':
+                                        return 'reduce(func, iterable[, initial])'
+                                    elif name == 'set':
+                                        return 'set([iterable])'
+                                    elif name == 'bool':
+                                        return 'bool(x)'
+                                    elif name == 'abs':
+                                        return 'abs(x)'
+                                    elif name == 'enumerate':
+                                        return 'enumerate(iterable)'
+                                    elif name == 'zip':
+                                        return 'zip(a, b)'
+                                    elif name == 'type':
+                                        return 'type(x)'
+                                    elif name == 'reversed':
+                                        return 'reversed(seq)'
+                                    elif name in ('any', 'all'):
+                                        return f'{name}(iterable)'
+                                    elif name == 'join':
+                                        return 'join(sep, items)'
+                                    elif name == 'split':
+                                        return 'split(s[, sep])'
+                                    elif name == 'replace':
+                                        return 'replace(s, old, new)'
+                                    elif name in ('strip', 'lstrip', 'rstrip', 'upper', 'lower', 'title', 'splitlines', 'isdigit', 'isalpha', 'isspace'):
+                                        return f'{name}(s)'
+                                    elif name in ('keys', 'values', 'items'):
+                                        return f'{name}(d)'
+                                    elif name == 'get':
+                                        return 'get(d, key[, default])'
+                                    elif name in ('union', 'intersection', 'difference'):
+                                        return f'{name}(a, b)'
+                                    elif name == 'startswith':
+                                        return 'startswith(s, prefix)'
+                                    elif name == 'endswith':
+                                        return 'endswith(s, suffix)'
+                                    elif name == 'read_text':
+                                        return 'read_text(path[, encoding])'
+                                    elif name == 'write_text':
+                                        return 'write_text(path, data[, encoding])'
+                                    elif name == 'json_loads':
+                                        return 'json_loads(s)'
+                                    elif name == 'json_dumps':
+                                        return 'json_dumps(x)'
+                                    elif name == 'read_json':
+                                        return 'read_json(path[, encoding])'
+                                    elif name == 'write_json':
+                                        return 'write_json(path, data[, indent])'
+                                    elif name == 'sleep':
+                                        return 'sleep(seconds)'
+                                    elif name == 'time_now':
+                                        return 'time_now()'
+                                    elif name == 'getenv':
+                                        return 'getenv(name[, default])'
+                                    elif name == 'math_pi':
+                                        return 'math_pi'
                                     return name + '(...)'
                                 if pos_count < min_pos:
                                     needed = min_pos
