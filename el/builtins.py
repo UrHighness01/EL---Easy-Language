@@ -550,9 +550,9 @@ def install_builtins(env):
     env.define("print", builtin_print)
     env.define("len", builtin_len)
     env.define("range", builtin_range)
-    env.define("int", builtin_int)
-    env.define("float", builtin_float)
-    env.define("str", builtin_str)
+    env.define("int", int)
+    env.define("float", float)
+    env.define("str", str)
     env.define("input", builtin_input)
     env.define("math_pi", math.pi)
     env.define("sum", builtin_sum)
@@ -588,7 +588,7 @@ def install_builtins(env):
     env.define("type", builtin_type)
     env.define("set", builtin_set)
     env.define("list", builtin_list)
-    env.define("bool", builtin_bool)
+    env.define("bool", bool)
     env.define("reversed", builtin_reversed)
     env.define("any", builtin_any)
     env.define("all", builtin_all)
@@ -697,6 +697,74 @@ def install_builtins(env):
         env.define("getattr", _BuiltinFunction('getattr', _getattr_impl))
         env.define("setattr", _BuiltinFunction('setattr', _setattr_impl))
         env.define("delattr", _BuiltinFunction('delattr', _delattr_impl))
+
+        from .interpreter import Function as _ELFunction, AsyncFunction as _ELAsync
+
+        def _el_is_callable(obj):
+            if isinstance(obj, (_ELFunction, _ELAsync, _BuiltinFunction, _ELClass)):
+                return True
+            if isinstance(obj, _ELInstance):
+                try:
+                    obj.get_attr('__call__')
+                    return True
+                except _RTE:
+                    return False
+            return callable(obj)
+
+        def _el_isinstance_check(obj, cls):
+            if isinstance(cls, tuple):
+                return any(_el_isinstance_check(obj, c) for c in cls)
+            if isinstance(cls, _ELClass):
+                if not isinstance(obj, _ELInstance):
+                    return False
+                cur = obj.cls
+                while cur is not None:
+                    if cur is cls:
+                        return True
+                    cur = cur.base
+                return False
+            if isinstance(cls, type):
+                return isinstance(obj, cls)
+            raise _RTE(f"isinstance() arg 2 must be a class or tuple of classes")
+
+        def _el_issubclass_check(cls, parent):
+            if isinstance(parent, tuple):
+                return any(_el_issubclass_check(cls, p) for p in parent)
+            if isinstance(cls, _ELClass) and isinstance(parent, _ELClass):
+                cur = cls
+                while cur is not None:
+                    if cur is parent:
+                        return True
+                    cur = cur.base
+                return False
+            if isinstance(cls, type) and isinstance(parent, type):
+                return issubclass(cls, parent)
+            raise _RTE(f"issubclass() arg 1 must be a class")
+
+        def _callable_impl(interp, args, kwargs):
+            if len(args) != 1:
+                raise RuntimeError("callable() takes exactly 1 argument")
+            return _el_is_callable(args[0])
+
+        def _isinstance_impl(interp, args, kwargs):
+            if len(args) != 2:
+                raise RuntimeError("isinstance() takes exactly 2 arguments")
+            obj, cls = args[0], args[1]
+            if isinstance(cls, _ELInstance):
+                raise _RTE("isinstance() arg 2 must be a class or tuple of classes, not an instance")
+            return _el_isinstance_check(obj, cls)
+
+        def _issubclass_impl(interp, args, kwargs):
+            if len(args) != 2:
+                raise RuntimeError("issubclass() takes exactly 2 arguments")
+            cls, parent = args[0], args[1]
+            if not isinstance(cls, (_ELClass, type)):
+                raise _RTE(f"issubclass() arg 1 must be a class, not {type(cls).__name__}")
+            return _el_issubclass_check(cls, parent)
+
+        env.define("callable", _BuiltinFunction('callable', _callable_impl))
+        env.define("isinstance", _BuiltinFunction('isinstance', _isinstance_impl))
+        env.define("issubclass", _BuiltinFunction('issubclass', _issubclass_impl))
     else:
         # Fallback (should not happen in normal interpreter usage)
         env.define("sorted", lambda seq, key=None, reverse=False: el_sorted(None, seq, key, reverse))
