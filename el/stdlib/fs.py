@@ -11,6 +11,7 @@ Provides comprehensive file system functionality:
 All functions handle errors gracefully and work cross-platform.
 """
 
+import os
 from pathlib import Path
 from typing import Optional, List, Union, Any
 import shutil
@@ -535,7 +536,7 @@ class FSModule:
         result = []
         root_path = Path(path)
 
-        for dirpath, dirnames, filenames in root_path.walk():
+        for dirpath, dirnames, filenames in os.walk(str(root_path)):
             result.append({
                 'dir': str(dirpath),
                 'dirs': dirnames,
