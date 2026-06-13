@@ -601,7 +601,9 @@ class Parser:
         handlers: List[tuple[Optional[str], Optional[str], Block]] = []
         else_block = None
         finally_block = None
+        except_star_handlers = []
         while self.match(TokenType.EXCEPT):
+            is_star = self.match(TokenType.STAR)
             type_name = None
             var_name = None
             if self.peek().type == TokenType.IDENT:
@@ -623,7 +625,11 @@ class Parser:
             self.consume(TokenType.NEWLINE, "Expected newline")
             self.skip_newlines()
             self.consume(TokenType.INDENT, "Expected indented block")
-            handlers.append((type_name, var_name, self.block()))
+            blk = self.block()
+            if is_star:
+                except_star_handlers.append((type_name or '', var_name, blk))
+            else:
+                handlers.append((type_name, var_name, blk))
         if self.match(TokenType.ELSE):
             self.consume(TokenType.COLON, "Expected ':'")
             self.consume(TokenType.NEWLINE, "Expected newline")
@@ -636,9 +642,12 @@ class Parser:
             self.skip_newlines()
             self.consume(TokenType.INDENT, "Expected indented block")
             finally_block = self.block()
-        if not handlers and not finally_block:
+        if not handlers and not finally_block and not except_star_handlers:
             raise ParseError("'try' requires at least one except or finally")
-        return TryExcept(try_block, handlers, else_block, finally_block, line=self.peek().line)
+        node = TryExcept(try_block, handlers, else_block, finally_block, line=self.peek().line)
+        if except_star_handlers:
+            node.except_star_handlers = except_star_handlers
+        return node
 
     def import_stmt(self) -> ImportStmt:
         self.consume(TokenType.IMPORT, "Expected 'import'")

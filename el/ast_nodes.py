@@ -319,6 +319,7 @@ class TryExcept(Stmt):
     else_block: Optional[Block]
     finally_block: Optional[Block]
     line: int = 0
+    except_star_handlers: Optional[List[tuple[str, Optional[str], Block]]] = None  # except* handlers
 
 @dataclass
 class ImportStmt(Stmt):

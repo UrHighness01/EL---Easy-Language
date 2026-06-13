@@ -4,6 +4,7 @@ All notable changes to this project will be documented in this file.
 
 ## Unreleased
 
+- **Exception groups / `except*`**: `ExceptionGroup(msg, [e1, e2])` builtin creates a group object; `except* TypeError as eg:` syntax partitions the group by type, executing matched blocks with a sub-group and re-raising unmatched members; multiple `except*` branches supported; `ELExceptionGroup` class in interpreter; `TryExcept.except_star_handlers` field; 6 new tests.
 - **`raise from`** (`raise X from Y`): `raise X from Y` stores cause in `__cause__` on the exception dict; `raise X from null` sets `__suppress_context__`; parser updated to consume optional `from expr`; `RaiseStmt.cause` field added; 5 new tests.
 - **`global` / `nonlocal` statements**: `global x, y` directs assignments to root scope; `nonlocal x` directs to nearest enclosing scope defining the name; `Env.assign` and `Env.get` check `_global_names` / `_nonlocal_names` sets; `GLOBAL` and `NONLOCAL` tokens added; `GlobalStmt` / `NonlocalStmt` AST nodes; 9 new tests.
 - **`del` statement**: `del x` (variable), `del lst[i]` / `del d[k]` (subscript), `del obj.attr` (instance attribute); `DEL` token added to lexer; `DelStmt` AST node; 11 new tests.

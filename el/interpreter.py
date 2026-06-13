@@ -70,6 +70,19 @@ _MISSING = object()  # sentinel for dunder dispatch fallback
 class RuntimeErrorEL(Exception):
     pass
 
+class ELExceptionGroup:
+    """EL implementation of ExceptionGroup — a container of multiple exceptions."""
+    def __init__(self, message: str, exceptions: list):
+        self.message = message
+        self.exceptions = list(exceptions)
+
+    def get_attr(self, name: str):
+        if name == 'message':
+            return self.message
+        if name == 'exceptions':
+            return self.exceptions
+        raise RuntimeErrorEL(f"ExceptionGroup has no attribute '{name}'")
+
 class UserExceptionEL(Exception):
     def __init__(self, value):
         self.value = value
@@ -1017,6 +1030,12 @@ class Interpreter:
         self.globals.define('AssertionError', AssertionError)
         self.globals.define('NameError', NameError)
         self.globals.define('RecursionError', RecursionError)
+        # ExceptionGroup factory
+        def _eg_factory(interp, args, kw):
+            if len(args) < 2:
+                raise RuntimeErrorEL("ExceptionGroup(message, exceptions) requires 2 arguments")
+            return ELExceptionGroup(str(args[0]), list(args[1]))
+        self.globals.define('ExceptionGroup', BuiltinFunction('ExceptionGroup', _eg_factory))
 
     def install_builtins(self):
         from .builtins import install_builtins as _install
@@ -2870,7 +2889,9 @@ class Interpreter:
                 raise UserExceptionEL(self.current_exception)
             value = self.eval_expr(stmt.expr)
             # Normalize: if already exception instance dict keep; if ExceptionClass produce instance
-            if isinstance(value, ExceptionClass):
+            if isinstance(value, ELExceptionGroup):
+                pass  # raise as-is; TryExcept handler will recognize it
+            elif isinstance(value, ExceptionClass):
                 value = value()
             elif not (isinstance(value, dict) and '__type__' in value):
                 # wrap generic value
@@ -2887,6 +2908,53 @@ class Interpreter:
                     value['__cause__'] = cause_val
             raise UserExceptionEL(value)
         if isinstance(stmt, TryExcept):
+            # Handle except* (exception group) blocks
+            if stmt.except_star_handlers:
+                try:
+                    self.exec_block(stmt.try_block, self.env)
+                except UserExceptionEL as ue:
+                    exc_obj = ue.value
+                    # Flatten to ELExceptionGroup
+                    if isinstance(exc_obj, ELExceptionGroup):
+                        group = exc_obj
+                    else:
+                        group = ELExceptionGroup('', [exc_obj])
+                    unhandled = list(group.exceptions)
+                    for type_name, var_name, block in stmt.except_star_handlers:
+                        # Find matching exceptions
+                        matched = []
+                        remaining = []
+                        for ex in unhandled:
+                            try:
+                                cls = self.env.get(type_name) if type_name else None
+                            except RuntimeErrorEL:
+                                cls = None
+                            ex_matches = False
+                            if cls is None:
+                                ex_matches = True
+                            elif isinstance(cls, type) and issubclass(cls, BaseException):
+                                ex_matches = isinstance(ex, cls)
+                            elif isinstance(cls, ExceptionClass):
+                                ex_matches = (isinstance(ex, dict) and
+                                              isinstance(ex.get('__type__'), ExceptionClass) and
+                                              ex['__type__'].name == cls.name)
+                            if ex_matches:
+                                matched.append(ex)
+                            else:
+                                remaining.append(ex)
+                        if matched:
+                            sub_group = ELExceptionGroup(group.message, matched)
+                            if var_name:
+                                self.env.define(var_name, sub_group)
+                            self.exec_block(block, self.env)
+                            unhandled = remaining
+                    if unhandled:
+                        remaining_group = ELExceptionGroup(group.message, unhandled)
+                        raise UserExceptionEL(remaining_group)
+                finally:
+                    if stmt.finally_block:
+                        self.exec_block(stmt.finally_block, self.env)
+                return
             try:
                 self.exec_block(stmt.try_block, self.env)
             except UserExceptionEL as ue:
