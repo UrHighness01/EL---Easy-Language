@@ -14,6 +14,8 @@ jobs:
       fail-fast: false
       matrix:
         python-version: ["3.9", "3.10", "3.11", "3.12", "3.13"]
+    outputs:
+      failure_reason: ${{ steps.failure_context.outputs.failure_reason }}
 
     steps:
       - uses: actions/checkout@v4
@@ -24,15 +26,41 @@ jobs:
           python-version: ${{ matrix.python-version }}
 
       - name: Install package and test deps
+        id: install_deps
         run: |
           pip install -e .
           pip install pytest jsonschema pytest-asyncio
 
       - name: Run test suite
+        id: run_tests
         env:
           EL_PURE_STDLIB: "1"
         run: |
-          python -m pytest tests/ -q --tb=short
+          python -m pytest tests/ -q --tb=short 2>&1 | tee /tmp/pytest-output.txt
+          exit ${PIPESTATUS[0]}
+
+      - name: Capture failure context
+        id: failure_context
+        if: always()
+        run: |
+          failure_reason=""
+          if [ "${{ steps.install_deps.conclusion }}" = "failure" ]; then
+            failure_reason="Dependency installation failed on Python ${{ matrix.python-version }}."
+          elif [ "${{ steps.run_tests.conclusion }}" = "failure" ]; then
+            failure_reason="$(
+              awk '/FAILURES|ERRORS/{found=1} found{print}' /tmp/pytest-output.txt 2>/dev/null \
+              | head -c 1800 \
+              || echo "Tests failed on Python ${{ matrix.python-version }}."
+            )"
+            if [ -z "$failure_reason" ]; then
+              failure_reason="$(tail -n 30 /tmp/pytest-output.txt 2>/dev/null || echo "Tests failed on Python ${{ matrix.python-version }}.")"
+            fi
+          fi
+          {
+            echo "failure_reason<<EOF"
+            echo "$failure_reason"
+            echo "EOF"
+          } >> "$GITHUB_OUTPUT"
 
   lint-self:
     name: Lint EL examples with EL linter
@@ -51,3 +79,112 @@ jobs:
       - name: Run EL linter on examples
         run: |
           el lint examples/ || true
+
+  notify:
+    name: Notify CI Result
+    runs-on: ubuntu-latest
+    needs: [test]
+    if: always()
+
+    steps:
+      - name: Send Discord CI report
+        continue-on-error: true
+        env:
+          DISCORD_WEBHOOK: ${{ secrets.DISCORD_DEPLOY_FAIL_WEBHOOK }}
+          CI_RESULT: ${{ needs.test.result }}
+          FAILURE_REASON: ${{ needs.test.outputs.failure_reason }}
+          SHA: ${{ github.sha }}
+          ACTOR: ${{ github.actor }}
+          COMMIT_MESSAGE: ${{ github.event.head_commit.message || '' }}
+        run: |
+          set -euo pipefail
+
+          if [ -z "${DISCORD_WEBHOOK:-}" ]; then
+            echo "DISCORD_DEPLOY_FAIL_WEBHOOK not set; skipping Discord notification."
+            exit 0
+          fi
+
+          case "$CI_RESULT" in
+            success)
+              TITLE="✅ EL CI passed!"
+              SUMMARY="All tests green."
+              COLOR="5763719"
+              ;;
+            failure)
+              TITLE="🚨 EL CI failed!"
+              SUMMARY="One or more test matrix versions failed."
+              COLOR="15548997"
+              ;;
+            cancelled)
+              TITLE="⏹️ EL CI was cancelled"
+              SUMMARY="The CI run was cancelled."
+              COLOR="9807270"
+              ;;
+            *)
+              TITLE="ℹ️ EL CI finished"
+              SUMMARY="CI run completed with status: $CI_RESULT."
+              COLOR="3447003"
+              ;;
+          esac
+
+          COMMIT_TITLE="$(printf '%s' "$COMMIT_MESSAGE" | head -n1)"
+          COMMIT_BODY="$(printf '%s' "$COMMIT_MESSAGE" | sed -n '2,$p')"
+          SHORT_SHA="${SHA::7}"
+
+          if [ -z "$COMMIT_TITLE" ]; then
+            COMMIT_TITLE="No commit message provided"
+          fi
+
+          COMMIT_BODY="$(printf '%s' "$COMMIT_BODY" | sed '/^[[:space:]]*$/d' | head -c 1000)"
+          FAILURE_REASON="$(printf '%s' "${FAILURE_REASON:-}" | head -c 1000)"
+          TIMESTAMP="$(date -u +%Y-%m-%dT%H:%M:%SZ)"
+
+          if [ -z "$COMMIT_BODY" ]; then
+            COMMIT_BODY="No description provided"
+          fi
+
+          payload="$(jq -nc \
+            --arg title "$TITLE" \
+            --arg summary "$SUMMARY" \
+            --arg failure_reason "$FAILURE_REASON" \
+            --arg sha "$SHORT_SHA" \
+            --arg commit_title "$COMMIT_TITLE" \
+            --arg commit_body "$COMMIT_BODY" \
+            --arg actor "$ACTOR" \
+            --arg timestamp "$TIMESTAMP" \
+            --argjson color "$COLOR" \
+            '{
+              username: "Major Pain",
+              allowed_mentions: { parse: [] },
+              embeds: [
+                {
+                  title: $title,
+                  color: $color,
+                  description: $summary,
+                  fields: (
+                    [
+                      { name: "Commit", value: ("`" + $sha + "`"), inline: true },
+                      { name: "Triggered by", value: $actor, inline: true },
+                      { name: "Title", value: $commit_title, inline: false },
+                      { name: "Description", value: $commit_body, inline: false }
+                    ]
+                    + (if $failure_reason != "" then [{ name: "Why it failed", value: $failure_reason, inline: false }] else [] end)
+                  ),
+                  footer: { text: "EL CI" },
+                  timestamp: $timestamp
+                }
+              ]
+            }')"
+
+          http_code="$(curl --silent --show-error --output /tmp/discord-webhook-response.txt --write-out '%{http_code}' \
+            -X POST \
+            -H 'Content-Type: application/json' \
+            -d "$payload" \
+            "$DISCORD_WEBHOOK" || true)"
+
+          echo "Discord webhook status: $http_code"
+
+          if [[ ! "$http_code" =~ ^2 ]]; then
+            echo "Discord webhook response:"
+            cat /tmp/discord-webhook-response.txt 2>/dev/null || true
+          fi
