@@ -1,0 +1,119 @@
+"""Tests for pure EL contextlib module (pure_stdlib/contextlib.el)."""
+from __future__ import annotations
+from el.interpreter import Interpreter
+from el.lexer import Lexer
+from el.parser import Parser
+
+
+def run(code: str, monkeypatch):
+    monkeypatch.setenv("EL_PURE_STDLIB", "1")
+    lexer = Lexer(code)
+    tokens = lexer.lex()
+    parser = Parser(tokens)
+    ast = parser.parse()
+    interp = Interpreter()
+    interp.exec(ast)
+    return interp.env.values
+
+
+# ── nullcontext ───────────────────────────────────────────────────────────────
+
+def test_nullcontext_enter(monkeypatch):
+    env = run("""
+import contextlib
+cm = contextlib.nullcontext("hello")
+with cm as val:
+    result = val
+""", monkeypatch)
+    assert env["result"] == "hello"
+
+
+def test_nullcontext_default(monkeypatch):
+    env = run("""
+import contextlib
+cm = contextlib.nullcontext(null)
+with cm as val:
+    result = val
+""", monkeypatch)
+    assert env["result"] is None
+
+
+# ── closing ───────────────────────────────────────────────────────────────────
+
+def test_closing_calls_close(monkeypatch):
+    env = run("""
+import contextlib
+obj = {}
+obj["closed"] = false
+def mock_close():
+    obj["closed"] = true
+
+obj["close"] = mock_close
+with contextlib.closing(obj) as res:
+    pass
+
+closed = obj["closed"]
+""", monkeypatch)
+    assert env["closed"] is True
+
+
+# ── suppress ──────────────────────────────────────────────────────────────────
+
+def test_suppress_specific(monkeypatch):
+    env = run("""
+import contextlib
+result = "no_error"
+with contextlib.suppress("ValueError"):
+    raise "ValueError"
+""", monkeypatch)
+    assert True  # no error means suppress worked
+
+
+def test_suppress_other_error(monkeypatch):
+    env = run("""
+import contextlib
+error = null
+try:
+    with contextlib.suppress("ValueError"):
+        raise "TypeError"
+except e:
+    error = e
+""", monkeypatch)
+    assert env["error"] is not None  # TypeError should propagate
+
+
+# ── ExitStack ─────────────────────────────────────────────────────────────────
+
+def test_exitstack_push(monkeypatch):
+    env = run("""
+import contextlib
+cm = contextlib.ExitStack()
+closed = false
+def closer():
+    closed = true
+
+cm.push(closer)
+cm.close()
+""", monkeypatch)
+    assert True  # no error
+
+
+def test_exitstack_push_cm(monkeypatch):
+    env = run("""
+import contextlib
+cm = contextlib.ExitStack()
+nc = contextlib.nullcontext(42)
+val = cm.enter_context(nc)
+""", monkeypatch)
+    assert env["val"] == 42
+
+
+def test_exitstack_enter_context(monkeypatch):
+    env = run("""
+import contextlib
+cm = contextlib.ExitStack()
+nc = contextlib.nullcontext("test_val")
+val = cm.enter_context(nc)
+result = cm.close()
+""", monkeypatch)
+    assert env["val"] == "test_val"
