@@ -1,0 +1,234 @@
+# Pure EL Pathlib Module
+# Object-oriented filesystem paths without Python FFI
+
+# Alias builtins to avoid name shadowing inside class methods
+_builtin_file_exists = file_exists
+_builtin_is_file = is_file
+_builtin_is_dir = is_dir
+_builtin_read_text = read_text
+_builtin_write_text = write_text
+_builtin_mkdir = mkdir
+_builtin_remove_file = remove_file
+_builtin_list_dir = list_dir
+_builtin_os_sep = os_sep
+
+def _basename(path_str):
+    sep = _builtin_os_sep()
+    p = str(path_str)
+    while len(p) > 1 and p[-1] == sep:
+        p = p[0:len(p)-1]
+    idx = -1
+    i = 0
+    while i < len(p):
+        if p[i] == sep:
+            idx = i
+        i = i + 1
+    if idx == -1:
+        return p
+    return p[idx+1:]
+
+def _dirname(path_str):
+    sep = _builtin_os_sep()
+    p = str(path_str)
+    while len(p) > 1 and p[-1] == sep:
+        p = p[0:len(p)-1]
+    idx = -1
+    i = 0
+    while i < len(p):
+        if p[i] == sep:
+            idx = i
+        i = i + 1
+    if idx == -1:
+        return "."
+    if idx == 0:
+        return sep
+    return p[0:idx]
+
+def _ext(path_str):
+    base = _basename(path_str)
+    dot = -1
+    i = 0
+    while i < len(base):
+        if base[i] == ".":
+            dot = i
+        i = i + 1
+    if dot <= 0:
+        return ""
+    return base[dot:]
+
+def _join_paths(a, b):
+    sep = _builtin_os_sep()
+    a_str = str(a)
+    b_str = str(b)
+    if len(b_str) > 0 and b_str[0] == sep:
+        return b_str
+    if a_str == "" or a_str == ".":
+        return b_str
+    if len(a_str) > 0 and a_str[-1] == sep:
+        return a_str + b_str
+    return a_str + sep + b_str
+
+def _splitall(path_str):
+    sep = _builtin_os_sep()
+    p = str(path_str)
+    parts = []
+    if len(p) > 0 and p[0] == sep:
+        parts = [sep]
+        p = p[1:]
+    current = ""
+    i = 0
+    while i < len(p):
+        ch = p[i]
+        if ch == sep:
+            if current != "":
+                parts = append(parts, current)
+                current = ""
+        else:
+            current = current + ch
+        i = i + 1
+    if current != "":
+        parts = append(parts, current)
+    return parts
+
+class _Path:
+    @property
+    def name():
+        return _basename(self._path)
+
+    @property
+    def stem():
+        b = _basename(self._path)
+        e = _ext(self._path)
+        if e == "":
+            return b
+        return b[0:len(b)-len(e)]
+
+    @property
+    def suffix():
+        return _ext(self._path)
+
+    @property
+    def parent():
+        return Path(_dirname(self._path))
+
+    @property
+    def parts():
+        return _splitall(self._path)
+
+    @property
+    def anchor():
+        sep = _builtin_os_sep()
+        if len(self._path) > 0 and self._path[0] == sep:
+            return sep
+        if len(self._path) >= 2 and self._path[1] == ":":
+            return self._path[0:3]
+        return ""
+
+    def __str__():
+        return self._path
+
+    def __eq__(other):
+        try:
+            return self._path == other._path
+        except e:
+            return false
+
+    def __truediv__(other):
+        return Path(_join_paths(self._path, str(other)))
+
+    def exists():
+        return _builtin_file_exists(self._path)
+
+    def is_file():
+        return _builtin_is_file(self._path)
+
+    def is_dir():
+        return _builtin_is_dir(self._path)
+
+    def is_absolute():
+        sep = _builtin_os_sep()
+        if len(self._path) > 0 and self._path[0] == sep:
+            return true
+        if len(self._path) >= 2 and self._path[1] == ":":
+            return true
+        return false
+
+    def read_text():
+        return _builtin_read_text(self._path)
+
+    def write_text(content):
+        _builtin_write_text(self._path, str(content))
+
+    def mkdir(mode=null):
+        _builtin_mkdir(self._path)
+
+    def rmdir():
+        _os = py_import("os")
+        _os.rmdir(self._path)
+
+    def glob(pattern):
+        matches = []
+        all_items = _builtin_list_dir(self._path)
+        i = 0
+        while i < len(all_items):
+            item = all_items[i]
+            matches = append(matches, Path(self._path + "/" + item))
+            i = i + 1
+        return matches
+
+    def iterdir():
+        items = _builtin_list_dir(self._path)
+        result = []
+        i = 0
+        while i < len(items):
+            result = append(result, Path(self._path + "/" + items[i]))
+            i = i + 1
+        return result
+
+    def with_suffix(new_suffix):
+        b = _basename(self._path)
+        d = _dirname(self._path)
+        e = _ext(self._path)
+        if e == "":
+            new_name = b + str(new_suffix)
+        else:
+            new_name = b[0:len(b)-len(e)] + str(new_suffix)
+        sep = _builtin_os_sep()
+        if d == "." or d == "":
+            return Path(new_name)
+        if d == sep:
+            return Path(sep + new_name)
+        return Path(d + sep + new_name)
+
+    def with_name(new_name):
+        d = _dirname(self._path)
+        sep = _builtin_os_sep()
+        if d == "." or d == "":
+            return Path(str(new_name))
+        if d == sep:
+            return Path(sep + str(new_name))
+        return Path(d + sep + str(new_name))
+
+    def joinpath(a, b=null, c=null):
+        result = self._path
+        args = [a]
+        if b != null:
+            args = append(args, b)
+        if c != null:
+            args = append(args, c)
+        i = 0
+        while i < len(args):
+            result = _join_paths(result, args[i])
+            i = i + 1
+        return Path(result)
+
+def Path(path_str):
+    p = _Path()
+    p._path = str(path_str)
+    return p
+
+def cwd():
+    return Path(".")
+
+def home():
+    return Path("/home/jmax")
