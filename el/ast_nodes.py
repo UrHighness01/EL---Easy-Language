@@ -295,6 +295,7 @@ class AssertStmt(Stmt):
 class RaiseStmt(Stmt):
     expr: Optional[Expr]
     line: int = 0
+    cause: Optional[Expr] = None  # raise X from Y
 
 @dataclass
 class DelStmt(Stmt):

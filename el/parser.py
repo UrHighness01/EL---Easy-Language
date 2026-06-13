@@ -199,10 +199,14 @@ class Parser:
         if tok == TokenType.RAISE:
             self.pos += 1
             expr = None
+            cause = None
             if self.peek().type not in (TokenType.NEWLINE, TokenType.DEDENT):
                 expr = self.expression()
+                if self.peek().type == TokenType.FROM:
+                    self.pos += 1  # consume 'from'
+                    cause = self.expression()
             self.optional_newlines()
-            return RaiseStmt(expr, self.peek().line)
+            return RaiseStmt(expr, self.peek().line, cause)
         if tok == TokenType.TRY:
             return self.try_stmt()
         if tok == TokenType.IMPORT:

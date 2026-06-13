@@ -4,6 +4,7 @@ All notable changes to this project will be documented in this file.
 
 ## Unreleased
 
+- **`raise from`** (`raise X from Y`): `raise X from Y` stores cause in `__cause__` on the exception dict; `raise X from null` sets `__suppress_context__`; parser updated to consume optional `from expr`; `RaiseStmt.cause` field added; 5 new tests.
 - **`global` / `nonlocal` statements**: `global x, y` directs assignments to root scope; `nonlocal x` directs to nearest enclosing scope defining the name; `Env.assign` and `Env.get` check `_global_names` / `_nonlocal_names` sets; `GLOBAL` and `NONLOCAL` tokens added; `GlobalStmt` / `NonlocalStmt` AST nodes; 9 new tests.
 - **`del` statement**: `del x` (variable), `del lst[i]` / `del d[k]` (subscript), `del obj.attr` (instance attribute); `DEL` token added to lexer; `DelStmt` AST node; 11 new tests.
 - **Multiple inheritance**: `class C(A, B, ...)` now accepted; C3 linearization MRO used for method resolution in both `ELClass.get_attr` and `ELInstance.get_attr`; `isinstance()` and `issubclass()` search full MRO; ClassDef exec resolves all base classes; 9 new tests including diamond inheritance.

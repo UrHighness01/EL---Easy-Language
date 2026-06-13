@@ -2876,6 +2876,15 @@ class Interpreter:
                 # wrap generic value
                 base = self.globals.get('BaseException')
                 value = base(value)
+            # Handle 'raise X from Y'
+            if stmt.cause is not None:
+                cause_val = self.eval_expr(stmt.cause)
+                if cause_val is None:
+                    value['__suppress_context__'] = True
+                else:
+                    if isinstance(cause_val, ExceptionClass):
+                        cause_val = cause_val()
+                    value['__cause__'] = cause_val
             raise UserExceptionEL(value)
         if isinstance(stmt, TryExcept):
             try:
