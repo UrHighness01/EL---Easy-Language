@@ -1,0 +1,176 @@
+"""Tests for pure EL io module (pure_stdlib/io.el)."""
+from __future__ import annotations
+from el.interpreter import Interpreter
+from el.lexer import Lexer
+from el.parser import Parser
+
+
+def run(code: str, monkeypatch):
+    monkeypatch.setenv("EL_PURE_STDLIB", "1")
+    lexer = Lexer(code); tokens = lexer.lex()
+    parser = Parser(tokens); ast = parser.parse()
+    interp = Interpreter(); interp.exec(ast)
+    return interp.env.values
+
+
+# ── StringIO ──────────────────────────────────────────────────────────────────
+
+def test_write_and_getvalue(monkeypatch):
+    env = run("""
+import io
+buf = io.StringIO("")
+buf.write("hello")
+buf.write(" world")
+result = buf.getvalue()
+""", monkeypatch)
+    assert env["result"] == "hello world"
+
+
+def test_read_all(monkeypatch):
+    env = run("""
+import io
+buf = io.StringIO("hello world")
+content = buf.read()
+""", monkeypatch)
+    assert env["content"] == "hello world"
+
+
+def test_readline(monkeypatch):
+    env = run("""
+import io
+buf = io.StringIO("line1\\nline2\\nline3")
+l1 = buf.readline()
+l2 = buf.readline()
+l3 = buf.readline()
+l4 = buf.readline()
+""", monkeypatch)
+    assert env["l1"] == "line1\n"
+    assert env["l2"] == "line2\n"
+    assert env["l3"] == "line3"
+    assert env["l4"] == ""
+
+
+def test_read_with_size(monkeypatch):
+    env = run("""
+import io
+buf = io.StringIO("hello world")
+part = buf.read(5)
+rest = buf.read()
+""", monkeypatch)
+    assert env["part"] == "hello"
+    assert env["rest"] == " world"
+
+
+def test_seek_tell(monkeypatch):
+    env = run("""
+import io
+buf = io.StringIO("hello world")
+buf.seek(6)
+pos = buf.tell()
+rest = buf.read()
+""", monkeypatch)
+    assert env["pos"] == 6
+    assert env["rest"] == "world"
+
+
+def test_truncate(monkeypatch):
+    env = run("""
+import io
+buf = io.StringIO("hello world")
+buf.truncate(5)
+result = buf.getvalue()
+""", monkeypatch)
+    assert env["result"] == "hello"
+
+
+def test_writelines(monkeypatch):
+    env = run("""
+import io
+buf = io.StringIO("")
+buf.writelines(["a", "b", "c"])
+result = buf.getvalue()
+""", monkeypatch)
+    assert env["result"] == "abc"
+
+
+def test_empty(monkeypatch):
+    env = run("""
+import io
+buf = io.StringIO("")
+content = buf.read()
+""", monkeypatch)
+    assert env["content"] == ""
+
+
+def test_write_then_read(monkeypatch):
+    env = run("""
+import io
+buf = io.StringIO("")
+buf.write("stored data")
+buf.seek(0)
+result = buf.read()
+""", monkeypatch)
+    assert env["result"] == "stored data"
+
+
+def test_readlines(monkeypatch):
+    env = run("""
+import io
+buf = io.StringIO("a\\nb\\nc")
+lines = buf.readlines()
+count = len(lines)
+""", monkeypatch)
+    assert env["count"] == 3
+
+
+def test_len(monkeypatch):
+    env = run("""
+import io
+buf = io.StringIO("hello")
+n = len(buf)
+""", monkeypatch)
+    assert env["n"] == 5
+
+
+def test_str(monkeypatch):
+    env = run("""
+import io
+buf = io.StringIO("hello")
+s = str(buf)
+""", monkeypatch)
+    assert env["s"] == "hello"
+
+
+def test_closed_property(monkeypatch):
+    env = run("""
+import io
+buf = io.StringIO("test")
+c1 = buf.closed
+buf.close()
+c2 = buf.closed
+""", monkeypatch)
+    assert env["c1"] is False
+    assert env["c2"] is True
+
+
+def test_context_manager(monkeypatch):
+    env = run("""
+import io
+with io.StringIO("ctx data") as f:
+    content = f.read()
+    c1 = f.closed
+c2 = f.closed
+""", monkeypatch)
+    assert env["content"] == "ctx data"
+    assert env["c1"] is False
+    assert env["c2"] is True
+
+
+def test_flush(monkeypatch):
+    env = run("""
+import io
+buf = io.StringIO("hello")
+buf.flush()
+result = buf.getvalue()
+""", monkeypatch)
+    assert env["result"] == "hello"

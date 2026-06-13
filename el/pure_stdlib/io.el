@@ -1,0 +1,127 @@
+# Pure EL IO Module
+# In-memory stream I/O without Python FFI
+#
+# API:
+#   io.StringIO(initial="") -> writable/readable string buffer
+#   buf.write(text) -> null
+#   buf.read(size=null) -> string
+#   buf.readline() -> string
+#   buf.readlines() -> list
+#   buf.seek(pos) -> null
+#   buf.tell() -> int
+#   buf.truncate(size=null) -> null
+#   buf.getvalue() -> string
+#   buf.writelines(lines) -> null
+#   buf.flush() -> null
+#   buf.close() -> null
+#   buf.closed -> bool
+#   buf.__len__() -> int
+#   buf.__str__() -> string
+#   str(buf) -> string
+#   len(buf) -> int
+
+class _StringIO:
+    def __str__():
+        return self._buf
+
+    def __len__():
+        return len(self._buf)
+
+    @property
+    def closed():
+        return self._closed
+
+    def read(size=null):
+        if self._closed:
+            raise ValueError("I/O operation on closed file")
+        if size == null or size < 0:
+            result = self._buf[self._pos:]
+            self._pos = len(self._buf)
+            return result
+        result = self._buf[self._pos:self._pos + int(size)]
+        self._pos = self._pos + int(size)
+        return result
+
+    def readline():
+        if self._closed:
+            raise ValueError("I/O operation on closed file")
+        if self._pos >= len(self._buf):
+            return ""
+        i = self._pos
+        while i < len(self._buf):
+            if self._buf[i] == "\n":
+                result = self._buf[self._pos:i + 1]
+                self._pos = i + 1
+                return result
+            i = i + 1
+        result = self._buf[self._pos:]
+        self._pos = len(self._buf)
+        return result
+
+    def readlines():
+        lines = []
+        while true:
+            line = self.readline()
+            if line == "":
+                break
+            lines = append(lines, line)
+        return lines
+
+    def write(text):
+        if self._closed:
+            raise ValueError("I/O operation on closed file")
+        s = str(text)
+        if self._pos >= len(self._buf):
+            self._buf = self._buf + s
+        else:
+            before = self._buf[0:self._pos]
+            after = self._buf[self._pos + len(s):]
+            self._buf = before + s + after
+        self._pos = self._pos + len(s)
+
+    def writelines(lines):
+        i = 0
+        while i < len(lines):
+            self.write(str(lines[i]))
+            i = i + 1
+
+    def seek(pos):
+        if self._closed:
+            raise ValueError("I/O operation on closed file")
+        self._pos = int(pos)
+
+    def tell():
+        if self._closed:
+            raise ValueError("I/O operation on closed file")
+        return self._pos
+
+    def truncate(size=null):
+        if self._closed:
+            raise ValueError("I/O operation on closed file")
+        if size == null:
+            self._buf = self._buf[0:self._pos]
+        else:
+            self._buf = self._buf[0:int(size)]
+
+    def getvalue():
+        return self._buf
+
+    def flush():
+        pass
+
+    def close():
+        self._closed = true
+
+    def __enter__():
+        return self
+
+    def __exit__(exc):
+        self.close()
+        return false
+
+def StringIO(initial=""):
+    buf = _StringIO()
+    buf._buf = str(initial)
+    buf._pos = 0
+    buf._closed = false
+    return buf
