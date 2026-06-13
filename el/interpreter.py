@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, Dict, Iterable, List, Optional, cast, Callable, TYPE_CHECKING
 import asyncio
@@ -467,11 +467,43 @@ class Generator:
             raise
 
 
+def _c3_mro(cls: 'ELClass') -> List['ELClass']:
+    """Compute C3 linearization MRO for an ELClass."""
+    if not cls.extra_bases:
+        # Fast path: single or no inheritance
+        result = [cls]
+        b = cls.base
+        while b is not None:
+            result.append(b)
+            b = b.base
+        return result
+    bases = [cls.base] + cls.extra_bases if cls.base else cls.extra_bases
+    seqs = [_c3_mro(b) for b in bases] + [list(bases)]
+    result = [cls]
+    while True:
+        seqs = [s for s in seqs if s]
+        if not seqs:
+            break
+        for seq in seqs:
+            candidate = seq[0]
+            # candidate is good if it doesn't appear in any tail
+            if not any(candidate in s[1:] for s in seqs):
+                result.append(candidate)
+                for s in seqs:
+                    if s and s[0] is candidate:
+                        s.pop(0)
+                break
+        else:
+            raise RuntimeErrorEL("Cannot create a consistent MRO")
+    return result
+
+
 @dataclass
 class ELClass:
     name: str
     base: 'ELClass | None'
     attrs: Dict[str, Any]
+    extra_bases: 'List[ELClass]' = field(default_factory=list)
 
     def __call__(self, interp: "Interpreter", args: List[Any]):
         # Constructor protocol: if __init__ exists, call it with (self, *args)
@@ -496,14 +528,12 @@ class ELClass:
         return instance
 
     def get_attr(self, name: str):
-        # Look up the attribute value (possibly from base classes)
-        # Need to get the raw value, not processed through descriptors
+        # Look up the attribute value using MRO (handles multiple inheritance)
         val = None
-        if name in self.attrs:
-            val = self.attrs[name]
-        elif self.base is not None:
-            # Look up in base class, but get the raw value without descriptor processing
-            val = self.base._get_raw_attr(name)
+        for cls in _c3_mro(self):
+            if name in cls.attrs:
+                val = cls.attrs[name]
+                break
 
         if val is None:
             raise RuntimeErrorEL(f"Attribute '{name}' not found on class '{self.name}'")
@@ -547,11 +577,10 @@ class ELClass:
         return val
 
     def _get_raw_attr(self, name: str):
-        """Get raw attribute value without descriptor processing."""
-        if name in self.attrs:
-            return self.attrs[name]
-        if self.base is not None:
-            return self.base._get_raw_attr(name)
+        """Get raw attribute value without descriptor processing, searching MRO."""
+        for cls in _c3_mro(self):
+            if name in cls.attrs:
+                return cls.attrs[name]
         return None
 
 
@@ -584,16 +613,14 @@ class ELInstance:
         if self.fields and name in self.fields:
             return self.fields[name]
 
-        # Manual resolution over MRO to retain origin class for super()
-        cur: Optional[ELClass] = self.cls
+        # Resolution over MRO (C3) to retain origin class for super()
         origin: Optional[ELClass] = None
         val: Any = None
-        while cur is not None:
+        for cur in _c3_mro(self.cls):
             if name in cur.attrs:
                 val = cur.attrs[name]
                 origin = cur
                 break
-            cur = cur.base
 
         if origin is None:
             raise RuntimeErrorEL(f"Attribute '{name}' not found on instance of '{self.cls.name}'")
@@ -2426,7 +2453,18 @@ class Interpreter:
         if isinstance(stmt, ClassDef):
             # Create class environment for methods/attrs
             base_cls = None
-            if stmt.base is not None:
+            extra_bases: List[ELClass] = []
+            if stmt.bases is not None and len(stmt.bases) > 0:
+                # Multiple inheritance path
+                for i, base_var in enumerate(stmt.bases):
+                    bv = self.env.get(base_var.name)
+                    if not isinstance(bv, ELClass):
+                        raise RuntimeErrorEL(f"Base class '{base_var.name}' must be a class")
+                    if i == 0:
+                        base_cls = bv
+                    else:
+                        extra_bases.append(bv)
+            elif stmt.base is not None:
                 base_val = self.env.get(stmt.base.name)
                 if not isinstance(base_val, ELClass):
                     raise RuntimeErrorEL("Base class must be a class")
@@ -2443,7 +2481,7 @@ class Interpreter:
             attrs: Dict[str, Any] = {}
             for k, v in class_env.values.items():
                 attrs[k] = v
-            elcls = ELClass(stmt.name, base_cls, attrs)
+            elcls = ELClass(stmt.name, base_cls, attrs, extra_bases)
 
             # Apply decorators if any (bottom-to-top order)
             if stmt.decorators:

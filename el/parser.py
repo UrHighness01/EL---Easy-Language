@@ -544,17 +544,28 @@ class Parser:
         self.consume(TokenType.CLASS, "Expected 'class'")
         name_tok = self.consume(TokenType.IDENT, "Expected class name")
         base: _Var | None = None
+        bases_list: list[_Var] = []
         if self.match(TokenType.LPAREN):
             if self.peek().type != TokenType.RPAREN:
                 ident_tok = self.consume(TokenType.IDENT, "Expected base class name")
-                base = _Var(ident_tok.lexeme)
+                bases_list.append(_Var(ident_tok.lexeme))
+                while self.match(TokenType.COMMA):
+                    if self.peek().type == TokenType.RPAREN:
+                        break
+                    ident_tok2 = self.consume(TokenType.IDENT, "Expected base class name")
+                    bases_list.append(_Var(ident_tok2.lexeme))
             self.consume(TokenType.RPAREN, "Expected ')' after base list")
+        if bases_list:
+            base = bases_list[0]
         self.consume(TokenType.COLON, "Expected ':' after class header")
         self.consume(TokenType.NEWLINE, "Expected newline")
         self.skip_newlines()
         self.consume(TokenType.INDENT, "Expected indented block")
         body = self.block()
-        return ClassDef(name_tok.lexeme, base, body, line=name_tok.line)
+        node = ClassDef(name_tok.lexeme, base, body, line=name_tok.line)
+        if len(bases_list) > 1:
+            node.bases = bases_list
+        return node
 
     def optional_newlines(self):
         while self.match(TokenType.NEWLINE):

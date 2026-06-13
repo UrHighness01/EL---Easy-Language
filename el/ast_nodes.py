@@ -257,10 +257,11 @@ class FuncDef(Stmt):
 @dataclass
 class ClassDef(Stmt):
     name: str
-    base: Optional[Var]
+    base: Optional[Var]         # single-base compat (first of bases, or None)
     body: Block
     line: int = 0
     decorators: Optional[List[Expr]] = None  # Decorator expressions
+    bases: Optional[List[Var]] = None        # all bases for multiple inheritance
 
 
 @dataclass

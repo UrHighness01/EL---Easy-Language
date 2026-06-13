@@ -718,34 +718,26 @@ def install_builtins(env):
             return cls
 
         def _el_isinstance_check(obj, cls):
+            from .interpreter import _c3_mro as _mro
             cls = _unwrap_type(cls)
             if isinstance(cls, tuple):
                 return any(_el_isinstance_check(obj, c) for c in cls)
             if isinstance(cls, _ELClass):
                 if not isinstance(obj, _ELInstance):
                     return False
-                cur = obj.cls
-                while cur is not None:
-                    if cur is cls:
-                        return True
-                    cur = cur.base
-                return False
+                return any(c is cls for c in _mro(obj.cls))
             if isinstance(cls, type):
                 return isinstance(obj, cls)
             raise _RTE(f"isinstance() arg 2 must be a class or tuple of classes")
 
         def _el_issubclass_check(cls, parent):
+            from .interpreter import _c3_mro as _mro
             cls = _unwrap_type(cls)
             parent = _unwrap_type(parent)
             if isinstance(parent, tuple):
                 return any(_el_issubclass_check(cls, p) for p in parent)
             if isinstance(cls, _ELClass) and isinstance(parent, _ELClass):
-                cur = cls
-                while cur is not None:
-                    if cur is parent:
-                        return True
-                    cur = cur.base
-                return False
+                return any(c is parent for c in _mro(cls))
             if isinstance(cls, type) and isinstance(parent, type):
                 return issubclass(cls, parent)
             raise _RTE(f"issubclass() arg 1 must be a class")
