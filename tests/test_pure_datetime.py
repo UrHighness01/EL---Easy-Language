@@ -98,3 +98,245 @@ later = datetime.compare_ymd(2024, 1, 1, 2023, 1, 1)
     assert env["earlier"] == -1
     assert env["equal"] == 0
     assert env["later"] == 1
+
+
+# ── timedelta class ───────────────────────────────────────────────────────────
+
+def test_timedelta_days(monkeypatch):
+    env = run("""
+import datetime
+td = datetime.timedelta(5)
+d = td._days
+""", monkeypatch)
+    assert env["d"] == 5
+
+
+def test_timedelta_zero(monkeypatch):
+    env = run("""
+import datetime
+td = datetime.timedelta(0)
+d = td._days
+""", monkeypatch)
+    assert env["d"] == 0
+
+
+def test_timedelta_sub_days(monkeypatch):
+    env = run("""
+import datetime
+td = datetime.timedelta(-3)
+d = td._days
+""", monkeypatch)
+    assert env["d"] == -3
+
+
+def test_timedelta_total_seconds(monkeypatch):
+    env = run("""
+import datetime
+td = datetime.timedelta(2)
+ts = td.total_seconds()
+""", monkeypatch)
+    assert env["ts"] == 172800
+
+
+# ── Date class ────────────────────────────────────────────────────────────────
+
+def test_date_creation(monkeypatch):
+    env = run("""
+import datetime
+d = datetime.Date(2024, 3, 15)
+y = d.year
+m = d.month
+dy = d.day
+""", monkeypatch)
+    assert env["y"] == 2024
+    assert env["m"] == 3
+    assert env["dy"] == 15
+
+
+def test_date_str(monkeypatch):
+    env = run("""
+import datetime
+d = datetime.Date(2024, 3, 15)
+s = str(d)
+""", monkeypatch)
+    assert env["s"] == "2024-03-15"
+
+
+def test_date_weekday(monkeypatch):
+    env = run("""
+import datetime
+d = datetime.Date(2023, 1, 2)
+wd = d.weekday()
+""", monkeypatch)
+    # 2023-01-02 is Monday = 0
+    assert env["wd"] == 0
+
+
+def test_date_add_days(monkeypatch):
+    env = run("""
+import datetime
+d = datetime.Date(2023, 12, 25)
+d2 = d.add_days(7)
+y = d2.year
+m = d2.month
+dy = d2.day
+""", monkeypatch)
+    assert env["y"] == 2024
+    assert env["m"] == 1
+    assert env["dy"] == 1
+
+
+def test_date_sub_days(monkeypatch):
+    env = run("""
+import datetime
+d = datetime.Date(2024, 1, 1)
+d2 = d.sub_days(1)
+y = d2.year
+m = d2.month
+dy = d2.day
+""", monkeypatch)
+    assert env["y"] == 2023
+    assert env["m"] == 12
+    assert env["dy"] == 31
+
+
+def test_date_diff(monkeypatch):
+    env = run("""
+import datetime
+d1 = datetime.Date(2024, 1, 10)
+d2 = datetime.Date(2024, 1, 1)
+diff = d1.diff_days(d2)
+""", monkeypatch)
+    assert env["diff"] == 9
+
+
+def test_date_eq(monkeypatch):
+    env = run("""
+import datetime
+d1 = datetime.Date(2024, 1, 1)
+d2 = datetime.Date(2024, 1, 1)
+d3 = datetime.Date(2024, 1, 2)
+eq = d1 == d2
+neq = d1 == d3
+""", monkeypatch)
+    assert env["eq"] is True
+    assert env["neq"] is False
+
+
+def test_date_isoformat(monkeypatch):
+    env = run("""
+import datetime
+d = datetime.Date(2024, 3, 15)
+s = d.isoformat()
+""", monkeypatch)
+    assert env["s"] == "2024-03-15"
+
+
+def test_date_today(monkeypatch):
+    env = run("""
+import datetime
+d = datetime.Date_today()
+y = d.year
+""", monkeypatch)
+    assert env["y"] >= 2024
+
+
+# ── Time class ────────────────────────────────────────────────────────────────
+
+def test_time_creation(monkeypatch):
+    env = run("""
+import datetime
+t = datetime.Time(14, 30, 45)
+h = t.hour
+m = t.minute
+s = t.second
+""", monkeypatch)
+    assert env["h"] == 14
+    assert env["m"] == 30
+    assert env["s"] == 45
+
+
+def test_time_str(monkeypatch):
+    env = run("""
+import datetime
+t = datetime.Time(9, 5, 3)
+s = str(t)
+""", monkeypatch)
+    assert env["s"] == "09:05:03"
+
+
+def test_time_midnight(monkeypatch):
+    env = run("""
+import datetime
+t = datetime.Time(0, 0, 0)
+s = str(t)
+""", monkeypatch)
+    assert env["s"] == "00:00:00"
+
+
+def test_time_eq(monkeypatch):
+    env = run("""
+import datetime
+t1 = datetime.Time(10, 30, 0)
+t2 = datetime.Time(10, 30, 0)
+t3 = datetime.Time(10, 31, 0)
+eq = t1 == t2
+neq = t1 == t3
+""", monkeypatch)
+    assert env["eq"] is True
+    assert env["neq"] is False
+
+
+# ── datetime combine ──────────────────────────────────────────────────────────
+
+def test_datetime_combine(monkeypatch):
+    env = run("""
+import datetime
+d = datetime.Date(2024, 6, 13)
+t = datetime.Time(14, 30, 0)
+dt = datetime.datetime_combine(d, t)
+has_date = "date" in dt
+has_time = "time" in dt
+""", monkeypatch)
+    assert env["has_date"] is True
+    assert env["has_time"] is True
+
+
+# ── strptime-like ─────────────────────────────────────────────────────────────
+
+def test_strptime_iso(monkeypatch):
+    env = run("""
+import datetime
+parts = datetime.strptime_ymd("2024-03-15")
+y = parts[0]
+m = parts[1]
+d = parts[2]
+""", monkeypatch)
+    assert env["y"] == 2024
+    assert env["m"] == 3
+    assert env["d"] == 15
+
+
+def test_strptime_us(monkeypatch):
+    env = run("""
+import datetime
+parts = datetime.strptime_us("03/15/2024")
+y = parts[0]
+m = parts[1]
+d = parts[2]
+""", monkeypatch)
+    assert env["y"] == 2024
+    assert env["m"] == 3
+    assert env["d"] == 15
+
+
+def test_strptime_uk(monkeypatch):
+    env = run("""
+import datetime
+parts = datetime.strptime_uk("15/03/2024")
+y = parts[0]
+m = parts[1]
+d = parts[2]
+""", monkeypatch)
+    assert env["m"] == 3
+    assert env["d"] == 15

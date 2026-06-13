@@ -248,5 +248,203 @@ def date_range_ymd(y_start, m_start, d_start, y_end, m_end, d_end, step_days=1, 
         return out
 
 
+# ── timedelta class ─────────────────────────────────────────────────────
+
+# Alias module functions to avoid name clashes with class methods
+_mod_weekday = weekday
+_mod_isoweekday = isoweekday
+_mod_date_add_ymd = date_add_ymd
+_mod_date_diff_ymd = date_diff_ymd
+_mod_ymd_to_ordinal = ymd_to_ordinal
+_mod_ordinal_to_ymd = ordinal_to_ymd
+_mod_iso_weekdate = iso_weekdate
+_mod_is_valid_date = is_valid_date
+_mod_is_leap_year = is_leap_year
+_mod_days_in_month = days_in_month
+_mod_iso_date = iso_date
+_mod_parse_iso_date = parse_iso_date
+
+def timedelta(days):
+    td = _Timedelta()
+    td._days = int(days)
+    return td
+
+class _Timedelta:
+    def total_seconds():
+        return self._days * 86400
+
+    def __str__():
+        return str(self._days) + " day(s)"
+
+    def __neg__():
+        return timedelta(-self._days)
+
+    def __add__(other):
+        return timedelta(self._days + other._days)
+
+    def __sub__(other):
+        return timedelta(self._days - other._days)
+
+
+# ── Date class ──────────────────────────────────────────────────────────
+
+def _zero_pad(n, width):
+    s = str(n)
+    while len(s) < width:
+        s = "0" + s
+    return s
+
+class _Date:
+    @property
+    def year():
+        return self._y
+
+    @property
+    def month():
+        return self._m
+
+    @property
+    def day():
+        return self._d
+
+    def __str__():
+        return _zero_pad(self._y, 4) + "-" + _zero_pad(self._m, 2) + "-" + _zero_pad(self._d, 2)
+
+    def __eq__(other):
+        try:
+            return self._y == other._y and self._m == other._m and self._d == other._d
+        except e:
+            return false
+
+    def isoformat():
+        return str(self)
+
+    def weekday():
+        return _mod_weekday(self._y, self._m, self._d)
+
+    def isoweekday():
+        return _mod_isoweekday(self._y, self._m, self._d)
+
+    def add_days(n):
+        result = _mod_date_add_ymd(self._y, self._m, self._d, int(n))
+        return Date(result[0], result[1], result[2])
+
+    def sub_days(n):
+        result = _mod_date_add_ymd(self._y, self._m, self._d, -int(n))
+        return Date(result[0], result[1], result[2])
+
+    def diff_days(other):
+        return _mod_date_diff_ymd(other._y, other._m, other._d, self._y, self._m, self._d)
+
+    def ordinal():
+        return _mod_ymd_to_ordinal(self._y, self._m, self._d)
+
+    def iso_week():
+        return _mod_iso_weekdate(self._y, self._m, self._d)
+
+    def strftime(fmt):
+        result = fmt
+        result = replace(result, "%Y", _zero_pad(self._y, 4))
+        result = replace(result, "%y", _zero_pad(self._y % 100, 2))
+        result = replace(result, "%m", _zero_pad(self._m, 2))
+        result = replace(result, "%d", _zero_pad(self._d, 2))
+        result = replace(result, "%j", _zero_pad(self.ordinal() - _mod_ymd_to_ordinal(self._y, 1, 1) + 1, 3))
+        wd = self.weekday()
+        wd_names = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"]
+        wd_short = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"]
+        result = replace(result, "%A", wd_names[wd])
+        result = replace(result, "%a", wd_short[wd])
+        return result
+
+def Date(year, month, day):
+    d = _Date()
+    d._y = int(year)
+    d._m = int(month)
+    d._d = int(day)
+    if not _mod_is_valid_date(d._y, d._m, d._d):
+        raise ValueError("invalid date")
+    return d
+
+def _Date_from_ordinal(ord):
+    ymd = _mod_ordinal_to_ymd(int(ord))
+    return Date(ymd[0], ymd[1], ymd[2])
+
+
+# ── Time class ──────────────────────────────────────────────────────────
+
+class _Time:
+    @property
+    def hour():
+        return self._h
+
+    @property
+    def minute():
+        return self._m
+
+    @property
+    def second():
+        return self._s
+
+    def __str__():
+        return _zero_pad(self._h, 2) + ":" + _zero_pad(self._m, 2) + ":" + _zero_pad(self._s, 2)
+
+    def __eq__(other):
+        try:
+            return self._h == other._h and self._m == other._m and self._s == other._s
+        except e:
+            return false
+
+    def isoformat():
+        return str(self)
+
+def Time(hour, minute, second):
+    t = _Time()
+    t._h = int(hour)
+    t._m = int(minute)
+    t._s = int(second)
+    return t
+
+def Time_from_iso(s):
+    parts = split(str(s), ":")
+    h = int(parts[0])
+    m = int(parts[1])
+    s2 = int(parts[2])
+    return Time(h, m, s2)
+
+
+# ── datetime_combine ────────────────────────────────────────────────────
+
+def datetime_combine(date_obj, time_obj):
+    dt = {}
+    dt["date"] = date_obj
+    dt["time"] = time_obj
+    return dt
+
+def Date_today():
+    py_time = py_import("time")
+    lt = py_time.localtime(time_now())
+    return Date(lt.tm_year, lt.tm_mon, lt.tm_mday)
+
+
+# ── strptime-like helpers ───────────────────────────────────────────────
+
+def strptime_ymd(s):
+    return _mod_parse_iso_date(str(s))
+
+def strptime_us(s):
+    parts = split(str(s), "/")
+    m = int(parts[0])
+    d = int(parts[1])
+    y = int(parts[2])
+    return (y, m, d)
+
+def strptime_uk(s):
+    parts = split(str(s), "/")
+    d = int(parts[0])
+    m = int(parts[1])
+    y = int(parts[2])
+    return (y, m, d)
+
+
 __all__ = ['is_leap_year', 'days_in_month', 'ymd_to_ordinal', 'ordinal_to_ymd', 'is_valid_date', 'iso_date', 'parse_iso_date', 'weekday', 'isoweekday', 'iso_year', 'iso_week', 'iso_weekdate', 'date_add_ymd', 'date_diff_ymd', 'iso_year_start_ordinal', 'iso_year_end_ordinal', 'compare_ymd', 'in_range_ymd', 'iso_week_start_ymd', 'iso_week_end_ymd', 'date_range_ymd']
 
