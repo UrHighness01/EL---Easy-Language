@@ -16,9 +16,6 @@ def handle_cache(ns: Any, version: str) -> None:
     import json as _json
 
     targets: list[Path] = []
-    # Compat: if user provided a single positional after 'cache', argparse captured it as 'file'
-    if (not getattr(ns, 'paths', None)) and getattr(ns, 'file', None):
-        ns.paths = [ns.file]
     if getattr(ns, 'paths', None):
         for spec in ns.paths:
             p = Path(spec)

@@ -16,10 +16,11 @@ def handle_run(ns, cfg: Dict[str, Any], provided_args: list[str], version: str) 
 
     Preserves config/CLI precedence and behavior from the monolithic CLI.
     """
-    if not ns.file:
+    run_file = getattr(ns, 'file', None) or (ns.paths[0] if getattr(ns, 'paths', None) else None)
+    if not run_file:
         print("Usage: el run <file>", file=sys.stderr)
         sys.exit(2)
-    path = Path(ns.file)
+    path = Path(run_file)
     try:
         src = path.read_text(encoding="utf-8")
     except FileNotFoundError:

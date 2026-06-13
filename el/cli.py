@@ -382,7 +382,6 @@ def main(argv: list[str] | None = None):
         ),
     )
     parser.add_argument("command", nargs="?", help="Command to run: run|fmt|lint|cache. Empty for REPL.")
-    parser.add_argument("file", nargs="?", help="Source file to run")
     parser.add_argument("--version", action="version", version=VERSION)
     parser.add_argument("--version-json", action="store_true", help="Print version details as JSON and exit")
     parser.add_argument("--print-config", action="store_true", help="Print loaded config and environment as JSON and exit")
@@ -696,12 +695,10 @@ def main(argv: list[str] | None = None):
         print(_json.dumps(out, ensure_ascii=False))
         return
 
-    # Compat shim: the global positional 'file' is intended for 'run' but argparse
-    # captures it for other commands too. If command is 'fmt' or 'lint' and no
-    # paths were provided but 'file' was, treat 'file' as a single path.
-    if ns.command in ("fmt", "lint"):
-        if (not ns.paths) and getattr(ns, 'file', None):
-            ns.paths = [ns.file]
+    # 'file' positional was removed to fix Python 3.9 argparse nargs distribution bug.
+    # Ensure ns.file is always set from paths[0] for commands that use it (run, lint, fmt).
+    if not getattr(ns, 'file', None) and ns.paths:
+        ns.file = ns.paths[0]
 
     if ns.command == "run":
         from .cli_run import handle_run
