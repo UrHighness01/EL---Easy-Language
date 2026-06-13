@@ -405,6 +405,8 @@ class VM:
             'len': lambda x: len(x),
             'print': print,
             'range': range,
+            'ord': ord,
+            'chr': chr,
         }
         # Trace session metadata
         self.trace_schema_version: int = 1
@@ -2247,6 +2249,22 @@ class VM:
                     a = pop(); stack.append(-a)
                 elif op is Op.NOT:
                     a = pop(); stack.append(not a)
+                elif op is Op.AND:
+                    b = pop(); a = pop(); stack.append(a & b)
+                elif op is Op.OR:
+                    b = pop(); a = pop()
+                    if isinstance(a, dict) and isinstance(b, dict):
+                        r = a.copy(); r.update(b); stack.append(r)
+                    else:
+                        stack.append(a | b)
+                elif op is Op.XOR:
+                    b = pop(); a = pop(); stack.append(a ^ b)
+                elif op is Op.NOT_BITWISE:
+                    a = pop(); stack.append(~a)
+                elif op is Op.SHL:
+                    b = pop(); a = pop(); stack.append(a << b)
+                elif op is Op.SHR:
+                    b = pop(); a = pop(); stack.append(a >> b)
                 elif op is Op.MAKE_LIST:
                     n = int(arg or 0)
                     vals = [pop() for _ in range(n)][::-1]

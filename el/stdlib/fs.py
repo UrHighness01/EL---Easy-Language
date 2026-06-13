@@ -382,7 +382,12 @@ class FSModule:
         Examples:
             >>> fs.basename('/home/user/data.txt')  # 'data.txt'
         """
-        return Path(path).name
+        # Handle both POSIX and Windows path separators
+        import ntpath
+        name = ntpath.basename(path)
+        if not name:
+            name = Path(path).name
+        return name
 
     @staticmethod
     def dirname(path: str) -> str:

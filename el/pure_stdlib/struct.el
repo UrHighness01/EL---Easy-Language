@@ -1,0 +1,553 @@
+# Binary data packing/unpacking (struct module).
+# Implements pack/unpack for converting between Python values and binary strings.
+# All implementations are pure EL with no Python dependencies.
+# Reference: Python struct module, C struct layout
+
+
+# ============================================================================
+# FORMAT PARSING
+# ============================================================================
+
+def _parse_format(fmt):
+    # Parse a format string into (byte_order, format_chars)
+    # Format: [byte_order]<type><type>...
+    # Byte orders: @ (native), = (native), < (little), > (big), ! (network/big)
+    # Types: b/B (byte), h/H (short), i/I (int), f (float), d (double), s (string), x (pad)
+
+    if fmt == "":
+        return ("@", [])
+
+    first_char = fmt[0]
+
+    # Check for byte order prefix
+    if first_char in "@=<>!":
+        byte_order = first_char
+        format_chars = []
+        i = 1
+        while i < len(fmt):
+            format_chars = format_chars + [fmt[i]]
+            i = i + 1
+        return (byte_order, format_chars)
+    else:
+        # Default to native byte order
+        byte_order = "@"
+        format_chars = []
+        i = 0
+        while i < len(fmt):
+            format_chars = format_chars + [fmt[i]]
+            i = i + 1
+        return (byte_order, format_chars)
+
+def _get_type_size(type_char):
+    # Return size in bytes for each type
+    if type_char == "b" or type_char == "B" or type_char == "x":
+        return 1  # byte (signed/unsigned/pad)
+    if type_char == "h" or type_char == "H":
+        return 2  # short
+    if type_char == "i" or type_char == "I":
+        return 4  # int
+    if type_char == "f":
+        return 4  # float
+    if type_char == "d":
+        return 8  # double
+    # 's' requires count prefix, handled separately
+    return 1
+
+def calcsize(fmt):
+    # Calculate size of binary data for format string.
+    #
+    # Args:
+    #   fmt: Format string (e.g., "!HI" for network byte order, short + int)
+    #
+    # Returns:
+    #   Size in bytes
+    #
+    # Example:
+    #   size = calcsize("!HI")  # Returns 6 (2 + 4 bytes)
+
+    parsed = _parse_format(fmt)
+    byte_order = parsed[0]
+    format_chars = parsed[1]
+
+    total_size = 0
+    i = 0
+
+    while i < len(format_chars):
+        char = format_chars[i]
+
+        # Check for count prefix (e.g., "4s" for 4-byte string)
+        if char >= "0" and char <= "9":
+            count_str = ""
+            while i < len(format_chars) and format_chars[i] >= "0" and format_chars[i] <= "9":
+                count_str = count_str + format_chars[i]
+                i = i + 1
+
+            if i < len(format_chars):
+                count = int(count_str)
+                type_char = format_chars[i]
+
+                if type_char == "s" or type_char == "x":
+                    total_size = total_size + count
+                else:
+                    # Repeat type count times
+                    total_size = total_size + (count * _get_type_size(type_char))
+        else:
+            total_size = total_size + _get_type_size(char)
+
+        i = i + 1
+
+    return total_size
+
+
+# ============================================================================
+# INTEGER PACKING/UNPACKING
+# ============================================================================
+
+def _pack_byte(value, signed):
+    # Pack a byte (1 byte)
+    if signed:
+        # Signed byte: -128 to 127
+        if value < -128 or value > 127:
+            value = value % 256
+            if value > 127:
+                value = value - 256
+        if value < 0:
+            value = value + 256
+    else:
+        # Unsigned byte: 0 to 255
+        value = value % 256
+
+    return chr(value)
+
+def _unpack_byte(data, offset, signed):
+    # Unpack a byte
+    byte_val = ord(data[offset])
+
+    if signed and byte_val >= 128:
+        return byte_val - 256
+    return byte_val
+
+def _pack_short(value, byte_order, signed):
+    # Pack a short (2 bytes)
+    if signed:
+        # Signed short: -32768 to 32767
+        if value < -32768 or value > 32767:
+            value = value % 65536
+            if value > 32767:
+                value = value - 65536
+        if value < 0:
+            value = value + 65536
+    else:
+        # Unsigned short: 0 to 65535
+        value = value % 65536
+
+    # Split into bytes
+    if byte_order == "<":
+        # Little endian (LSB first)
+        byte1 = value % 256
+        byte2 = (value // 256) % 256
+    else:
+        # Big endian (MSB first) - includes "!", ">", "@", "="
+        byte2 = value % 256
+        byte1 = (value // 256) % 256
+
+    return chr(byte1) + chr(byte2)
+
+def _unpack_short(data, offset, byte_order, signed):
+    # Unpack a short
+    byte1 = ord(data[offset])
+    byte2 = ord(data[offset + 1])
+
+    if byte_order == "<":
+        # Little endian
+        value = byte1 + (byte2 * 256)
+    else:
+        # Big endian
+        value = byte2 + (byte1 * 256)
+
+    if signed and value >= 32768:
+        return value - 65536
+    return value
+
+def _pack_int(value, byte_order, signed):
+    # Pack an int (4 bytes)
+    if signed:
+        # Signed int: -2147483648 to 2147483647
+        if value < 0:
+            value = value + 4294967296
+        value = value % 4294967296
+    else:
+        # Unsigned int: 0 to 4294967295
+        value = value % 4294967296
+
+    # Split into bytes
+    if byte_order == "<":
+        # Little endian
+        byte1 = value % 256
+        byte2 = (value // 256) % 256
+        byte3 = (value // 65536) % 256
+        byte4 = (value // 16777216) % 256
+    else:
+        # Big endian
+        byte4 = value % 256
+        byte3 = (value // 256) % 256
+        byte2 = (value // 65536) % 256
+        byte1 = (value // 16777216) % 256
+
+    return chr(byte1) + chr(byte2) + chr(byte3) + chr(byte4)
+
+def _unpack_int(data, offset, byte_order, signed):
+    # Unpack an int
+    byte1 = ord(data[offset])
+    byte2 = ord(data[offset + 1])
+    byte3 = ord(data[offset + 2])
+    byte4 = ord(data[offset + 3])
+
+    if byte_order == "<":
+        # Little endian
+        value = byte1 + (byte2 * 256) + (byte3 * 65536) + (byte4 * 16777216)
+    else:
+        # Big endian
+        value = byte4 + (byte3 * 256) + (byte2 * 65536) + (byte1 * 16777216)
+
+    if signed and value >= 2147483648:
+        return value - 4294967296
+    return value
+
+
+# ============================================================================
+# FLOAT PACKING/UNPACKING (IEEE 754)
+# ============================================================================
+
+def _pack_float(value, byte_order):
+    # Pack a float (4 bytes, IEEE 754 single precision)
+    # Simplified implementation for common values
+
+    # Handle special cases
+    if value == 0.0:
+        return chr(0) + chr(0) + chr(0) + chr(0)
+
+    # Determine sign
+    if value < 0:
+        sign = 1
+        value = -value
+    else:
+        sign = 0
+
+    # Find exponent and mantissa (simplified)
+    # IEEE 754: sign (1 bit) + exponent (8 bits) + mantissa (23 bits)
+    exponent = 0
+    mantissa = value
+
+    # Normalize mantissa to 1.xxx range
+    while mantissa >= 2.0:
+        mantissa = mantissa / 2.0
+        exponent = exponent + 1
+
+    while mantissa < 1.0 and mantissa != 0.0:
+        mantissa = mantissa * 2.0
+        exponent = exponent - 1
+
+    # Bias exponent (127 for single precision)
+    exponent = exponent + 127
+
+    # Extract mantissa bits (23 bits, remove leading 1)
+    mantissa = mantissa - 1.0
+    mantissa_bits = int(mantissa * 8388608)  # 2^23
+
+    # Pack into 4 bytes
+    # Bit layout: SEEEEEEE EMMMMMMM MMMMMMMM MMMMMMMM
+    byte1 = (sign * 128) + (exponent // 2)
+    byte2 = ((exponent % 2) * 128) + (mantissa_bits // 65536)
+    byte3 = (mantissa_bits // 256) % 256
+    byte4 = mantissa_bits % 256
+
+    if byte_order == "<":
+        return chr(byte4) + chr(byte3) + chr(byte2) + chr(byte1)
+    else:
+        return chr(byte1) + chr(byte2) + chr(byte3) + chr(byte4)
+
+def _unpack_float(data, offset, byte_order):
+    # Unpack a float (4 bytes, IEEE 754 single precision)
+
+    if byte_order == "<":
+        byte4 = ord(data[offset])
+        byte3 = ord(data[offset + 1])
+        byte2 = ord(data[offset + 2])
+        byte1 = ord(data[offset + 3])
+    else:
+        byte1 = ord(data[offset])
+        byte2 = ord(data[offset + 1])
+        byte3 = ord(data[offset + 2])
+        byte4 = ord(data[offset + 3])
+
+    # Extract sign, exponent, mantissa
+    sign = byte1 // 128
+    exponent = ((byte1 % 128) * 2) + (byte2 // 128)
+    mantissa_bits = ((byte2 % 128) * 65536) + (byte3 * 256) + byte4
+
+    # Handle special cases
+    if exponent == 0 and mantissa_bits == 0:
+        return 0.0
+
+    # Reconstruct value
+    mantissa = 1.0 + (mantissa_bits / 8388608.0)  # 2^23
+    exponent = exponent - 127
+
+    # Calculate value
+    value = mantissa
+    if exponent > 0:
+        i = 0
+        while i < exponent:
+            value = value * 2.0
+            i = i + 1
+    else:
+        i = 0
+        while i < -exponent:
+            value = value / 2.0
+            i = i + 1
+
+    if sign == 1:
+        value = -value
+
+    return value
+
+
+# ============================================================================
+# PACK/UNPACK FUNCTIONS
+# ============================================================================
+
+def pack(fmt, *values):
+    # Pack values into binary string according to format.
+    #
+    # Args:
+    #   fmt: Format string (e.g., "!HI" for big-endian short + int)
+    #   *values: Values to pack
+    #
+    # Returns:
+    #   Binary string (using chr() to simulate bytes)
+    #
+    # Format characters:
+    #   Byte order: @ = < > ! (native, little, big, network)
+    #   Types: b/B (byte), h/H (short), i/I (int), f (float), s (string), x (pad)
+    #
+    # Example:
+    #   data = pack("!HI", 1, 2)  # Pack short=1, int=2 in network byte order
+
+    parsed = _parse_format(fmt)
+    byte_order = parsed[0]
+    format_chars = parsed[1]
+
+    # Convert to little-endian for @ and =
+    if byte_order == "@" or byte_order == "=":
+        byte_order = ">"  # Use big-endian as default
+
+    result = ""
+    value_idx = 0
+    i = 0
+
+    while i < len(format_chars):
+        char = format_chars[i]
+
+        # Check for count prefix
+        if char >= "0" and char <= "9":
+            count_str = ""
+            while i < len(format_chars) and format_chars[i] >= "0" and format_chars[i] <= "9":
+                count_str = count_str + format_chars[i]
+                i = i + 1
+
+            if i < len(format_chars):
+                count = int(count_str)
+                type_char = format_chars[i]
+
+                if type_char == "x":
+                    # Padding bytes
+                    j = 0
+                    while j < count:
+                        result = result + chr(0)
+                        j = j + 1
+                elif type_char == "s":
+                    # String
+                    if value_idx < len(values):
+                        string_val = values[value_idx]
+                        # Pad or truncate to count bytes
+                        j = 0
+                        while j < count:
+                            if j < len(string_val):
+                                result = result + string_val[j]
+                            else:
+                                result = result + chr(0)
+                            j = j + 1
+                        value_idx = value_idx + 1
+                else:
+                    # Repeated type
+                    j = 0
+                    while j < count:
+                        if value_idx < len(values):
+                            val = values[value_idx]
+                            if type_char == "b":
+                                result = result + _pack_byte(val, true)
+                            elif type_char == "B":
+                                result = result + _pack_byte(val, false)
+                            elif type_char == "h":
+                                result = result + _pack_short(val, byte_order, true)
+                            elif type_char == "H":
+                                result = result + _pack_short(val, byte_order, false)
+                            elif type_char == "i":
+                                result = result + _pack_int(val, byte_order, true)
+                            elif type_char == "I":
+                                result = result + _pack_int(val, byte_order, false)
+                            elif type_char == "f":
+                                result = result + _pack_float(val, byte_order)
+                            value_idx = value_idx + 1
+                        j = j + 1
+        else:
+            # Single type
+            if char == "x":
+                result = result + chr(0)
+            elif char == "b":
+                if value_idx < len(values):
+                    result = result + _pack_byte(values[value_idx], true)
+                    value_idx = value_idx + 1
+            elif char == "B":
+                if value_idx < len(values):
+                    result = result + _pack_byte(values[value_idx], false)
+                    value_idx = value_idx + 1
+            elif char == "h":
+                if value_idx < len(values):
+                    result = result + _pack_short(values[value_idx], byte_order, true)
+                    value_idx = value_idx + 1
+            elif char == "H":
+                if value_idx < len(values):
+                    result = result + _pack_short(values[value_idx], byte_order, false)
+                    value_idx = value_idx + 1
+            elif char == "i":
+                if value_idx < len(values):
+                    result = result + _pack_int(values[value_idx], byte_order, true)
+                    value_idx = value_idx + 1
+            elif char == "I":
+                if value_idx < len(values):
+                    result = result + _pack_int(values[value_idx], byte_order, false)
+                    value_idx = value_idx + 1
+            elif char == "f":
+                if value_idx < len(values):
+                    result = result + _pack_float(values[value_idx], byte_order)
+                    value_idx = value_idx + 1
+
+        i = i + 1
+
+    return result
+
+def unpack(fmt, data):
+    # Unpack binary string according to format.
+    #
+    # Args:
+    #   fmt: Format string
+    #   data: Binary string to unpack
+    #
+    # Returns:
+    #   Tuple of unpacked values
+    #
+    # Example:
+    #   values = unpack("!HI", data)  # Returns (short_val, int_val)
+
+    parsed = _parse_format(fmt)
+    byte_order = parsed[0]
+    format_chars = parsed[1]
+
+    # Convert to little-endian for @ and =
+    if byte_order == "@" or byte_order == "=":
+        byte_order = ">"
+
+    result = []
+    offset = 0
+    i = 0
+
+    while i < len(format_chars):
+        char = format_chars[i]
+
+        # Check for count prefix
+        if char >= "0" and char <= "9":
+            count_str = ""
+            while i < len(format_chars) and format_chars[i] >= "0" and format_chars[i] <= "9":
+                count_str = count_str + format_chars[i]
+                i = i + 1
+
+            if i < len(format_chars):
+                count = int(count_str)
+                type_char = format_chars[i]
+
+                if type_char == "x":
+                    # Skip padding bytes
+                    offset = offset + count
+                elif type_char == "s":
+                    # String
+                    string_val = ""
+                    j = 0
+                    while j < count and offset < len(data):
+                        string_val = string_val + data[offset]
+                        offset = offset + 1
+                        j = j + 1
+                    result = result + [string_val]
+                else:
+                    # Repeated type
+                    j = 0
+                    while j < count and offset < len(data):
+                        if type_char == "b":
+                            result = result + [_unpack_byte(data, offset, true)]
+                            offset = offset + 1
+                        elif type_char == "B":
+                            result = result + [_unpack_byte(data, offset, false)]
+                            offset = offset + 1
+                        elif type_char == "h":
+                            result = result + [_unpack_short(data, offset, byte_order, true)]
+                            offset = offset + 2
+                        elif type_char == "H":
+                            result = result + [_unpack_short(data, offset, byte_order, false)]
+                            offset = offset + 2
+                        elif type_char == "i":
+                            result = result + [_unpack_int(data, offset, byte_order, true)]
+                            offset = offset + 4
+                        elif type_char == "I":
+                            result = result + [_unpack_int(data, offset, byte_order, false)]
+                            offset = offset + 4
+                        elif type_char == "f":
+                            result = result + [_unpack_float(data, offset, byte_order)]
+                            offset = offset + 4
+                        j = j + 1
+        else:
+            # Single type
+            if char == "x":
+                offset = offset + 1
+            elif char == "b":
+                if offset < len(data):
+                    result = result + [_unpack_byte(data, offset, true)]
+                    offset = offset + 1
+            elif char == "B":
+                if offset < len(data):
+                    result = result + [_unpack_byte(data, offset, false)]
+                    offset = offset + 1
+            elif char == "h":
+                if offset + 1 < len(data):
+                    result = result + [_unpack_short(data, offset, byte_order, true)]
+                    offset = offset + 2
+            elif char == "H":
+                if offset + 1 < len(data):
+                    result = result + [_unpack_short(data, offset, byte_order, false)]
+                    offset = offset + 2
+            elif char == "i":
+                if offset + 3 < len(data):
+                    result = result + [_unpack_int(data, offset, byte_order, true)]
+                    offset = offset + 4
+            elif char == "I":
+                if offset + 3 < len(data):
+                    result = result + [_unpack_int(data, offset, byte_order, false)]
+                    offset = offset + 4
+            elif char == "f":
+                if offset + 3 < len(data):
+                    result = result + [_unpack_float(data, offset, byte_order)]
+                    offset = offset + 4
+
+        i = i + 1
+
+    return result

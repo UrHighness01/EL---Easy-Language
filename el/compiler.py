@@ -530,7 +530,18 @@ class Compiler:
                     # emit NOT around its result as usual.
                     c.emit(Op.NOT)
                     return
+                if node.op == '~':
+                    emit_expr(node.right)
+                    c.emit(Op.NOT_BITWISE)
+                    return
                 raise CompileError(f"Unsupported unary op: {node.op}")
+            # Bitwise binary ops
+            if isinstance(node, Binary) and node.op in ('&', '^', '|', '<<', '>>'):
+                emit_expr(node.left)
+                emit_expr(node.right)
+                op_map = {'&': Op.AND, '|': Op.OR, '^': Op.XOR, '<<': Op.SHL, '>>': Op.SHR}
+                c.emit(op_map[node.op])
+                return
             raise CompileError(f"Unsupported expression node: {type(node).__name__}")
 
         def emit_stmt(stmt: Stmt):

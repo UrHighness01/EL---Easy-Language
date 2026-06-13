@@ -81,6 +81,15 @@ class TokenType(Enum):
     PIPE = auto()
     PIPEEQ = auto()  # |= (dict union assignment)
     AT = auto()  # @ for decorators
+    AMPERSAND = auto()  # & (bitwise AND)
+    AMPERSANDEQ = auto()  # &=
+    CARET = auto()  # ^ (bitwise XOR)
+    CARETEQ = auto()  # ^=
+    TILDE = auto()  # ~ (bitwise NOT)
+    LSHIFT = auto()  # << (left shift)
+    LSHIFTEQ = auto()  # <<=
+    RSHIFT = auto()  # >> (right shift)
+    RSHIFTEQ = auto()  # >>=
 
 
 KEYWORDS = {

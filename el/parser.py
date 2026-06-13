@@ -96,6 +96,11 @@ class Parser:
     def at_end(self) -> bool:
         return self.peek().type == TokenType.EOF
 
+    def skip_newlines(self):
+        """Skip any newline tokens (for handling blank lines and comments)."""
+        while self.peek().type == TokenType.NEWLINE:
+            self.pos += 1
+
     def parse(self) -> Block:
         stmts: List[Stmt] = []
         while not self.at_end():
@@ -261,6 +266,10 @@ class Parser:
                 TokenType.PERCENTEQ: "%",
                 TokenType.POWEQ: "**",
                 TokenType.PIPEEQ: "|",
+                TokenType.AMPERSANDEQ: "&",
+                TokenType.CARETEQ: "^",
+                TokenType.LSHIFTEQ: "<<",
+                TokenType.RSHIFTEQ: ">>",
             }
             for ttype, op in op_map.items():
                 if self.match(ttype):
@@ -410,6 +419,7 @@ class Parser:
         self.consume(TokenType.RPAREN, "Expected ')'")
         self.consume(TokenType.COLON, "Expected ':' after function header")
         self.consume(TokenType.NEWLINE, "Expected newline after ':'")
+        self.skip_newlines()
         self.consume(TokenType.INDENT, "Expected indented block")
         body = self.block()
         # Attach defaults onto FuncDef via monkey patch attribute (keeps AST stable)
@@ -431,6 +441,7 @@ class Parser:
         cond = self.expression()
         self.consume(TokenType.COLON, "Expected ':'")
         self.consume(TokenType.NEWLINE, "Expected newline")
+        self.skip_newlines()
         self.consume(TokenType.INDENT, "Expected indented block")
         then_b = self.block()
         elifs: List[tuple[Expr, Block]] = []
@@ -439,12 +450,14 @@ class Parser:
             ec = self.expression()
             self.consume(TokenType.COLON, "Expected ':'")
             self.consume(TokenType.NEWLINE, "Expected newline")
+            self.skip_newlines()
             self.consume(TokenType.INDENT, "Expected indented block")
             eb = self.block()
             elifs.append((ec, eb))
         if self.match(TokenType.ELSE):
             self.consume(TokenType.COLON, "Expected ':'")
             self.consume(TokenType.NEWLINE, "Expected newline")
+            self.skip_newlines()
             self.consume(TokenType.INDENT, "Expected indented block")
             else_b = self.block()
         return If(cond, then_b, elifs, else_b)
@@ -454,6 +467,7 @@ class Parser:
         cond = self.expression()
         self.consume(TokenType.COLON, "Expected ':'")
         self.consume(TokenType.NEWLINE, "Expected newline")
+        self.skip_newlines()
         self.consume(TokenType.INDENT, "Expected indented block")
         body = self.block()
         return While(cond, body, line=wtok.line)
@@ -510,6 +524,7 @@ class Parser:
         iterable = self.expression()
         self.consume(TokenType.COLON, "Expected ':'")
         self.consume(TokenType.NEWLINE, "Expected newline")
+        self.skip_newlines()
         self.consume(TokenType.INDENT, "Expected indented block")
         body = self.block()
         return For(var, iterable, body, line=ftok.line, is_async=is_async)
@@ -535,6 +550,7 @@ class Parser:
             self.consume(TokenType.RPAREN, "Expected ')' after base list")
         self.consume(TokenType.COLON, "Expected ':' after class header")
         self.consume(TokenType.NEWLINE, "Expected newline")
+        self.skip_newlines()
         self.consume(TokenType.INDENT, "Expected indented block")
         body = self.block()
         return ClassDef(name_tok.lexeme, base, body, line=name_tok.line)
@@ -547,6 +563,7 @@ class Parser:
         self.consume(TokenType.TRY, "Expected 'try'")
         self.consume(TokenType.COLON, "Expected ':'")
         self.consume(TokenType.NEWLINE, "Expected newline")
+        self.skip_newlines()
         self.consume(TokenType.INDENT, "Expected indented block")
         try_block = self.block()
         handlers: List[tuple[Optional[str], Optional[str], Block]] = []
@@ -572,16 +589,19 @@ class Parser:
                         var_name = self.consume(TokenType.IDENT, "Expected variable name").lexeme
             self.consume(TokenType.COLON, "Expected ':'")
             self.consume(TokenType.NEWLINE, "Expected newline")
+            self.skip_newlines()
             self.consume(TokenType.INDENT, "Expected indented block")
             handlers.append((type_name, var_name, self.block()))
         if self.match(TokenType.ELSE):
             self.consume(TokenType.COLON, "Expected ':'")
             self.consume(TokenType.NEWLINE, "Expected newline")
+            self.skip_newlines()
             self.consume(TokenType.INDENT, "Expected indented block")
             else_block = self.block()
         if self.match(TokenType.FINALLY):
             self.consume(TokenType.COLON, "Expected ':'")
             self.consume(TokenType.NEWLINE, "Expected newline")
+            self.skip_newlines()
             self.consume(TokenType.INDENT, "Expected indented block")
             finally_block = self.block()
         if not handlers and not finally_block:
@@ -658,6 +678,7 @@ class Parser:
             var = self.consume(TokenType.IDENT, "Expected variable name after 'as'").lexeme
         self.consume(TokenType.COLON, "Expected ':'")
         self.consume(TokenType.NEWLINE, "Expected newline")
+        self.skip_newlines()
         self.consume(TokenType.INDENT, "Expected indented block")
         body = self.block()
         return With(expr, var, body, is_async=is_async)
@@ -667,6 +688,7 @@ class Parser:
         target = self.expression()
         self.consume(TokenType.COLON, "Expected ':'")
         self.consume(TokenType.NEWLINE, "Expected newline")
+        self.skip_newlines()
         self.consume(TokenType.INDENT, "Expected indented block")
         cases: list[Case] = []
         while self.peek().type == TokenType.CASE:
@@ -677,6 +699,7 @@ class Parser:
                 guard = self.expression()
             self.consume(TokenType.COLON, "Expected ':'")
             self.consume(TokenType.NEWLINE, "Expected newline")
+            self.skip_newlines()
             self.consume(TokenType.INDENT, "Expected indented block")
             body = self.block()
             cases.append(Case(pat, guard, body))
@@ -833,29 +856,38 @@ class Parser:
         return expr
 
     def equality(self) -> Expr:
-        expr = self.comparison()
+        expr = self.not_expr()
         while True:
             if self.match(TokenType.EQEQ):
-                expr = Binary(expr, "==", self.comparison())
+                expr = Binary(expr, "==", self.not_expr())
             elif self.match(TokenType.BANGEQ):
-                expr = Binary(expr, "!=", self.comparison())
+                expr = Binary(expr, "!=", self.not_expr())
             # membership: 'in' and 'not in'
             elif self.match(TokenType.IN):
-                right = self.comparison()
+                right = self.not_expr()
                 expr = Binary(expr, "in", right)
             elif self.match(TokenType.NOT):
                 # check for 'not in'
                 if self.match(TokenType.IN):
-                    right = self.comparison()
-                    # Represent 'not in' as Unary(not, Binary(in)) for reuse
+                    right = self.not_expr()
                     inner = Binary(expr, "in", right)
                     expr = Unary("not", inner)
                 else:
-                    # Fallback: treat as generic unary not; backtrack not feasible easily, raise clarity error
                     raise ParseError("'not' must be followed by 'in' in this context")
             else:
                 break
         return expr
+
+    def not_expr(self) -> Expr:
+        """Handle 'not' operator (logical negation)"""
+        if self.match(TokenType.NOT):
+            if self.peek().type == TokenType.IN:
+                self.pos -= 1
+                return self.comparison()
+            else:
+                expr = self.not_expr()
+                return Unary("not", expr)
+        return self.comparison()
 
     def comparison(self) -> Expr:
         expr = self.bitwise_or()
@@ -873,11 +905,39 @@ class Parser:
         return expr
 
     def bitwise_or(self) -> Expr:
-        """Parse bitwise OR (|) operator - used for dict union in EL"""
-        expr = self.term()
+        """Parse bitwise OR (|) operator"""
+        expr = self.bitwise_xor()
         while self.match(TokenType.PIPE):
-            right = self.term()
+            right = self.bitwise_xor()
             expr = Binary(expr, "|", right)
+        return expr
+
+    def bitwise_xor(self) -> Expr:
+        """Parse bitwise XOR (^) operator"""
+        expr = self.bitwise_and()
+        while self.match(TokenType.CARET):
+            right = self.bitwise_and()
+            expr = Binary(expr, "^", right)
+        return expr
+
+    def bitwise_and(self) -> Expr:
+        """Parse bitwise AND (&) operator"""
+        expr = self.shift_expr()
+        while self.match(TokenType.AMPERSAND):
+            right = self.shift_expr()
+            expr = Binary(expr, "&", right)
+        return expr
+
+    def shift_expr(self) -> Expr:
+        """Parse bit shift operators (<< and >>)"""
+        expr = self.term()
+        while True:
+            if self.match(TokenType.LSHIFT):
+                expr = Binary(expr, "<<", self.term())
+            elif self.match(TokenType.RSHIFT):
+                expr = Binary(expr, ">>", self.term())
+            else:
+                break
         return expr
 
     def term(self) -> Expr:
@@ -928,6 +988,8 @@ class Parser:
             return Unary("not", self.unary())
         if self.match(TokenType.MINUS):
             return Unary("-", self.unary())
+        if self.match(TokenType.TILDE):
+            return Unary("~", self.unary())
         return self.call()
 
     def call(self) -> Expr:
@@ -1059,7 +1121,7 @@ class Parser:
             self.pos += 1
             if "." in tok.lexeme:
                 return Literal(float(tok.lexeme))
-            return Literal(int(tok.lexeme))
+            return Literal(int(tok.lexeme, 0))
         if tok.type == TokenType.STRING:
             self.pos += 1
             return Literal(tok.lexeme)

@@ -14,3 +14,5 @@ def pytest_sessionstart(session):  # called before tests are collected
     paths = [p for p in cur.split(os.pathsep) if p]
     if rstr not in paths:
         os.environ['PYTHONPATH'] = (rstr + (os.pathsep + cur if cur else ''))
+    # Enable pure-EL stdlib overlays (struct, crypto, encoding, compression, etc.)
+    os.environ.setdefault('EL_PURE_STDLIB', '1')

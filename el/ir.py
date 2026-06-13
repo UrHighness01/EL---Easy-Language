@@ -62,6 +62,12 @@ class Op(IntEnum):
     STORE_UPVALUE = 48     # (reserved) store value into an upvalue slot at effective local index
     CAPTURE_UPVALUE = 49   # (reserved) convert a local to a capture cell and push it
     CLOSURE = 50           # build a runtime closure: stack [..., fn, up1, up2, ...]; arg = nup
+    AND = 51               # bitwise AND: pop b, a; push a & b
+    OR = 52                # bitwise OR: pop b, a; push a | b
+    XOR = 53               # bitwise XOR: pop b, a; push a ^ b
+    NOT_BITWISE = 54       # bitwise NOT: pop a; push ~a
+    SHL = 55               # left shift: pop b, a; push a << b
+    SHR = 56               # right shift: pop b, a; push a >> b
 
 
 @dataclass

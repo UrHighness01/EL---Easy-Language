@@ -42,7 +42,7 @@ def _first_pause(stderr_text: str):
 @pytest.mark.parametrize("mode", ["none", "flag_posix", "env_posix"])
 def test_pause_event_schema_validates_with_paths_modes(engine: str, mode: str, tmp_path: Path):
     jsonschema = _maybe_get_validator()
-    schema_path = Path(__file__).resolve().parents[2] / 'docs' / 'schemas' / 'debugger_pause_event.schema.json'
+    schema_path = Path(__file__).resolve().parents[1] / 'docs' / 'schemas' / 'debugger_pause_event.schema.json'
     schema = json.loads(schema_path.read_text(encoding='utf-8'))
 
     src = tmp_path / 'p.el'

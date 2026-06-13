@@ -148,16 +148,70 @@ class Lexer:
                 self.tokens.append(Token(TokenType.STRING, "".join(val), start_line, start_col))
                 continue
 
-            # Numbers (int or float)
+            # Numbers (int, float, binary, octal, hex)
             if ch.isdigit():
                 start_line, start_col = self.line, self.col
                 num = []
-                while self.peek().isdigit():
-                    num.append(self.advance())
+
+                # Check for special number prefixes (0b, 0o, 0x)
+                if ch == "0" and self.pos + 1 < len(self.source):
+                    next_ch = self.source[self.pos + 1].lower()
+
+                    # Binary literal: 0b1010
+                    if next_ch == "b":
+                        num.append(self.advance())  # '0'
+                        num.append(self.advance())  # 'b'
+                        if not self.peek() in "01":
+                            raise LexError(f"Invalid binary literal at {start_line}:{start_col}")
+                        while self.peek() in "01_":
+                            if self.peek() != "_":
+                                num.append(self.advance())
+                            else:
+                                self.advance()
+                        self.tokens.append(Token(TokenType.NUMBER, "".join(num), start_line, start_col))
+                        continue
+
+                    # Octal literal: 0o755
+                    elif next_ch == "o":
+                        num.append(self.advance())  # '0'
+                        num.append(self.advance())  # 'o'
+                        if not self.peek() in "01234567":
+                            raise LexError(f"Invalid octal literal at {start_line}:{start_col}")
+                        while self.peek() in "01234567_":
+                            if self.peek() != "_":
+                                num.append(self.advance())
+                            else:
+                                self.advance()
+                        self.tokens.append(Token(TokenType.NUMBER, "".join(num), start_line, start_col))
+                        continue
+
+                    # Hexadecimal literal: 0xFF
+                    elif next_ch == "x":
+                        num.append(self.advance())  # '0'
+                        num.append(self.advance())  # 'x'
+                        if not self.peek().lower() in "0123456789abcdef":
+                            raise LexError(f"Invalid hexadecimal literal at {start_line}:{start_col}")
+                        while self.peek().lower() in "0123456789abcdef_":
+                            if self.peek() != "_":
+                                num.append(self.advance())
+                            else:
+                                self.advance()
+                        self.tokens.append(Token(TokenType.NUMBER, "".join(num), start_line, start_col))
+                        continue
+
+                # Regular decimal number (int or float) with optional underscore separators
+                while self.peek().isdigit() or self.peek() == "_":
+                    if self.peek() != "_":
+                        num.append(self.advance())
+                    else:
+                        self.advance()
                 if self.peek() == "." and self.source[self.pos + 1 : self.pos + 2].isdigit():
                     num.append(self.advance())
-                    while self.peek().isdigit():
-                        num.append(self.advance())
+                    while self.peek().isdigit() or self.peek() == "_":
+                        if self.peek() != "_":
+                            num.append(self.advance())
+                        else:
+                            self.advance()
                 self.tokens.append(Token(TokenType.NUMBER, "".join(num), start_line, start_col))
                 continue
 
@@ -237,14 +291,26 @@ class Lexer:
                 continue
             if ch == "<":
                 self.advance()
-                if self.peek() == "=":
+                if self.peek() == "<":
+                    self.advance()
+                    if self.peek() == "=":
+                        self.advance(); self.tokens.append(Token(TokenType.LSHIFTEQ, "<<=", start_line, start_col))
+                    else:
+                        self.tokens.append(Token(TokenType.LSHIFT, "<<", start_line, start_col))
+                elif self.peek() == "=":
                     self.advance(); self.tokens.append(Token(TokenType.LTE, "<=", start_line, start_col))
                 else:
                     self.tokens.append(Token(TokenType.LT, "<", start_line, start_col))
                 continue
             if ch == ">":
                 self.advance()
-                if self.peek() == "=":
+                if self.peek() == ">":
+                    self.advance()
+                    if self.peek() == "=":
+                        self.advance(); self.tokens.append(Token(TokenType.RSHIFTEQ, ">>=", start_line, start_col))
+                    else:
+                        self.tokens.append(Token(TokenType.RSHIFT, ">>", start_line, start_col))
+                elif self.peek() == "=":
                     self.advance(); self.tokens.append(Token(TokenType.GTE, ">=", start_line, start_col))
                 else:
                     self.tokens.append(Token(TokenType.GT, ">", start_line, start_col))
@@ -282,6 +348,22 @@ class Lexer:
                 continue
             if ch == "@":
                 self.advance(); self.tokens.append(Token(TokenType.AT, "@", start_line, start_col)); continue
+            if ch == "&":
+                self.advance()
+                if self.peek() == "=":
+                    self.advance(); self.tokens.append(Token(TokenType.AMPERSANDEQ, "&=", start_line, start_col))
+                else:
+                    self.tokens.append(Token(TokenType.AMPERSAND, "&", start_line, start_col))
+                continue
+            if ch == "^":
+                self.advance()
+                if self.peek() == "=":
+                    self.advance(); self.tokens.append(Token(TokenType.CARETEQ, "^=", start_line, start_col))
+                else:
+                    self.tokens.append(Token(TokenType.CARET, "^", start_line, start_col))
+                continue
+            if ch == "~":
+                self.advance(); self.tokens.append(Token(TokenType.TILDE, "~", start_line, start_col)); continue
 
             raise LexError(f"Unexpected character {ch!r} at {start_line}:{start_col}")
 

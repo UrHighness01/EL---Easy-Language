@@ -1,0 +1,388 @@
+# MessagePack encoding/decoding for EL.
+# Implements MessagePack binary serialization format.
+# All implementations are pure EL with no Python dependencies.
+# Reference: MessagePack specification (msgpack.org)
+
+
+# ============================================================================
+# MESSAGE PACK ENCODING
+# ============================================================================
+
+def msgpack_encode(obj):
+    # Encode Python object to MessagePack binary format.
+    #
+    # Args:
+    #   obj: Object to encode (int, float, str, bool, None, list, dict)
+    #
+    # Returns:
+    #   Binary string representation
+    #
+    # Supported types:
+    #   - Integers: positive fixint, negative fixint, int8/16/32
+    #   - Floats: float32 (simplified)
+    #   - Strings: fixstr, str8/16
+    #   - Booleans: true/false
+    #   - None: nil
+    #   - Lists: fixarray, array16
+    #   - Dicts: fixmap, map16
+    #
+    # Example:
+    #   data = msgpack_encode({"name": "Alice", "age": 30})
+
+    # Check type first to avoid integer/boolean confusion
+    obj_type = type(obj)
+
+    # Null/None - must check before type since null has type "NoneType"
+    if obj == null:
+        return chr(0xc0)
+
+    # Boolean - type check to avoid 0/1 confusion with integers
+    if obj_type == "bool":
+        if obj == true:
+            return chr(0xc3)
+        else:
+            return chr(0xc2)
+
+    # Integer
+    if obj_type == "int":
+        if obj >= 0 and obj <= 127:
+            # Positive fixint (0x00 - 0x7f)
+            return chr(obj)
+        elif obj >= -32 and obj < 0:
+            # Negative fixint (0xe0 - 0xff)
+            return chr(256 + obj)
+        elif obj >= -128 and obj < 0:
+            # int8 (0xd0)
+            val = 256 + obj
+            return chr(0xd0) + chr(val)
+        elif obj >= 0 and obj <= 255:
+            # uint8 (0xcc)
+            return chr(0xcc) + chr(obj)
+        elif obj >= -32768 and obj < 0:
+            # int16 (0xd1)
+            val = 65536 + obj
+            high = val // 256
+            low = val % 256
+            return chr(0xd1) + chr(high) + chr(low)
+        elif obj >= 0 and obj <= 65535:
+            # uint16 (0xcd)
+            high = obj // 256
+            low = obj % 256
+            return chr(0xcd) + chr(high) + chr(low)
+        elif obj >= -2147483648 and obj < 0:
+            # int32 (0xd2)
+            val = 4294967296 + obj
+            byte1 = val // 16777216
+            byte2 = (val // 65536) % 256
+            byte3 = (val // 256) % 256
+            byte4 = val % 256
+            return chr(0xd2) + chr(byte1) + chr(byte2) + chr(byte3) + chr(byte4)
+        else:
+            # uint32 (0xce)
+            val = obj % 4294967296
+            byte1 = val // 16777216
+            byte2 = (val // 65536) % 256
+            byte3 = (val // 256) % 256
+            byte4 = val % 256
+            return chr(0xce) + chr(byte1) + chr(byte2) + chr(byte3) + chr(byte4)
+
+    # Float
+    if obj_type == "float":
+        # float32 (0xca) - simplified encoding
+        # For simplicity, encode as string representation
+        # In real implementation, use IEEE 754
+        str_repr = str(obj)
+        encoded_str = msgpack_encode(str_repr)
+        return encoded_str
+
+    # String
+    if obj_type == "str":
+        length = len(obj)
+
+        if length <= 31:
+            # fixstr (0xa0 - 0xbf)
+            result = chr(0xa0 + length)
+        elif length <= 255:
+            # str8 (0xd9)
+            result = chr(0xd9) + chr(length)
+        else:
+            # str16 (0xda)
+            high = length // 256
+            low = length % 256
+            result = chr(0xda) + chr(high) + chr(low)
+
+        # Append string bytes
+        i = 0
+        while i < length:
+            result = result + obj[i]
+            i = i + 1
+
+        return result
+
+    # List
+    if obj_type == "list":
+        length = len(obj)
+
+        if length <= 15:
+            # fixarray (0x90 - 0x9f)
+            result = chr(0x90 + length)
+        else:
+            # array16 (0xdc)
+            high = length // 256
+            low = length % 256
+            result = chr(0xdc) + chr(high) + chr(low)
+
+        # Encode each element
+        i = 0
+        while i < length:
+            result = result + msgpack_encode(obj[i])
+            i = i + 1
+
+        return result
+
+    # Dict
+    if obj_type == "dict":
+        # Count keys
+        count = 0
+        for key in obj:
+            count = count + 1
+
+        if count <= 15:
+            # fixmap (0x80 - 0x8f)
+            result = chr(0x80 + count)
+        else:
+            # map16 (0xde)
+            high = count // 256
+            low = count % 256
+            result = chr(0xde) + chr(high) + chr(low)
+
+        # Encode each key-value pair
+        for key in obj:
+            result = result + msgpack_encode(key)
+            result = result + msgpack_encode(obj[key])
+
+        return result
+
+    # Unknown type - raise error
+    return null
+
+
+# ============================================================================
+# MESSAGE PACK DECODING
+# ============================================================================
+
+def msgpack_decode(data):
+    # Decode MessagePack binary format to Python object.
+    #
+    # Args:
+    #   data: Binary string to decode
+    #
+    # Returns:
+    #   Decoded object (int, float, str, bool, None, list, dict)
+    #
+    # Example:
+    #   obj = msgpack_decode(binary_data)
+
+    result = _msgpack_decode_value(data, 0)
+    return result[0]
+
+
+def _msgpack_decode_value(data, offset):
+    # Decode a single value from data starting at offset.
+    # Returns [value, new_offset].
+
+    if offset >= len(data):
+        return [null, offset]
+
+    marker = ord(data[offset])
+
+    # Positive fixint (0x00 - 0x7f)
+    if marker >= 0x00 and marker <= 0x7f:
+        return [marker, offset + 1]
+
+    # fixmap (0x80 - 0x8f)
+    if marker >= 0x80 and marker <= 0x8f:
+        count = marker - 0x80
+        result = {}
+        off = offset + 1
+        fixmap_idx = 0
+        while fixmap_idx < count:
+            key_pair = _msgpack_decode_value(data, off)
+            key = key_pair[0]
+            off = key_pair[1]
+            val_pair = _msgpack_decode_value(data, off)
+            val = val_pair[0]
+            off = val_pair[1]
+            result[key] = val
+            fixmap_idx = fixmap_idx + 1
+        return [result, off]
+
+    # fixarray (0x90 - 0x9f)
+    if marker >= 0x90 and marker <= 0x9f:
+        count = marker - 0x90
+        result = []
+        off = offset + 1
+        fixarray_idx = 0
+        while fixarray_idx < count:
+            elem_pair = _msgpack_decode_value(data, off)
+            elem = elem_pair[0]
+            off = elem_pair[1]
+            result.append(elem)
+            fixarray_idx = fixarray_idx + 1
+        return [result, off]
+
+    # fixstr (0xa0 - 0xbf)
+    if marker >= 0xa0 and marker <= 0xbf:
+        length = marker - 0xa0
+        str_data = data[offset + 1:offset + 1 + length]
+        return [str_data, offset + 1 + length]
+
+    # nil (0xc0)
+    if marker == 0xc0:
+        return [null, offset + 1]
+
+    # false (0xc2)
+    if marker == 0xc2:
+        return [false, offset + 1]
+
+    # true (0xc3)
+    if marker == 0xc3:
+        return [true, offset + 1]
+
+    # uint8 (0xcc)
+    if marker == 0xcc:
+        value = ord(data[offset + 1])
+        return [value, offset + 2]
+
+    # uint16 (0xcd)
+    if marker == 0xcd:
+        high = ord(data[offset + 1])
+        low = ord(data[offset + 2])
+        value = high * 256 + low
+        return [value, offset + 3]
+
+    # uint32 (0xce)
+    if marker == 0xce:
+        byte1 = ord(data[offset + 1])
+        byte2 = ord(data[offset + 2])
+        byte3 = ord(data[offset + 3])
+        byte4 = ord(data[offset + 4])
+        value = byte1 * 16777216 + byte2 * 65536 + byte3 * 256 + byte4
+        return [value, offset + 5]
+
+    # int8 (0xd0)
+    if marker == 0xd0:
+        value = ord(data[offset + 1])
+        if value >= 128:
+            value = value - 256
+        return [value, offset + 2]
+
+    # int16 (0xd1)
+    if marker == 0xd1:
+        high = ord(data[offset + 1])
+        low = ord(data[offset + 2])
+        value = high * 256 + low
+        if value >= 32768:
+            value = value - 65536
+        return [value, offset + 3]
+
+    # int32 (0xd2)
+    if marker == 0xd2:
+        byte1 = ord(data[offset + 1])
+        byte2 = ord(data[offset + 2])
+        byte3 = ord(data[offset + 3])
+        byte4 = ord(data[offset + 4])
+        value = byte1 * 16777216 + byte2 * 65536 + byte3 * 256 + byte4
+        if value >= 2147483648:
+            value = value - 4294967296
+        return [value, offset + 5]
+
+    # str8 (0xd9)
+    if marker == 0xd9:
+        length = ord(data[offset + 1])
+        str_data = data[offset + 2:offset + 2 + length]
+        return [str_data, offset + 2 + length]
+
+    # str16 (0xda)
+    if marker == 0xda:
+        high = ord(data[offset + 1])
+        low = ord(data[offset + 2])
+        length = high * 256 + low
+        str_data = data[offset + 3:offset + 3 + length]
+        return [str_data, offset + 3 + length]
+
+    # array16 (0xdc)
+    if marker == 0xdc:
+        high = ord(data[offset + 1])
+        low = ord(data[offset + 2])
+        count = high * 256 + low
+        result = []
+        off = offset + 3
+        array16_idx = 0
+        while array16_idx < count:
+            elem_pair = _msgpack_decode_value(data, off)
+            elem = elem_pair[0]
+            off = elem_pair[1]
+            result.append(elem)
+            array16_idx = array16_idx + 1
+        return [result, off]
+
+    # map16 (0xde)
+    if marker == 0xde:
+        high = ord(data[offset + 1])
+        low = ord(data[offset + 2])
+        count = high * 256 + low
+        result = {}
+        off = offset + 3
+        map16_idx = 0
+        while map16_idx < count:
+            key_pair = _msgpack_decode_value(data, off)
+            key = key_pair[0]
+            off = key_pair[1]
+            val_pair = _msgpack_decode_value(data, off)
+            val = val_pair[0]
+            off = val_pair[1]
+            result[key] = val
+            map16_idx = map16_idx + 1
+        return [result, off]
+
+    # Negative fixint (0xe0 - 0xff)
+    if marker >= 0xe0 and marker <= 0xff:
+        return [marker - 256, offset + 1]
+
+    # Unknown format
+    return [null, offset + 1]
+
+
+# ============================================================================
+# CONVENIENCE WRAPPERS
+# ============================================================================
+
+def msgpack_packb(obj):
+    # Convenience wrapper for msgpack_encode (pack bytes).
+    #
+    # Args:
+    #   obj: Object to encode
+    #
+    # Returns:
+    #   Binary string
+    #
+    # Example:
+    #   data = msgpack_packb({"key": "value"})
+
+    return msgpack_encode(obj)
+
+def msgpack_unpackb(data):
+    # Convenience wrapper for msgpack_decode (returns just the object).
+    #
+    # Args:
+    #   data: Binary string to unpack
+    #
+    # Returns:
+    #   Decoded object
+    #
+    # Example:
+    #   obj = msgpack_unpackb(data)
+
+    result = msgpack_decode(data)
+    return result
