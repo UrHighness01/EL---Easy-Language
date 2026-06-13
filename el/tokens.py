@@ -33,6 +33,7 @@ class TokenType(Enum):
     PASS = auto()
     ASSERT = auto()
     RAISE = auto()
+    DEL = auto()
     TRY = auto()
     EXCEPT = auto()
     FINALLY = auto()
@@ -109,6 +110,7 @@ KEYWORDS = {
     "pass": TokenType.PASS,
     "assert": TokenType.ASSERT,
     "raise": TokenType.RAISE,
+    "del": TokenType.DEL,
     "try": TokenType.TRY,
     "except": TokenType.EXCEPT,
     "finally": TokenType.FINALLY,

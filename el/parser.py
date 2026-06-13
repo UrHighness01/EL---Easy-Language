@@ -180,6 +180,12 @@ class Parser:
             self.optional_newlines()
             from .ast_nodes import AssertStmt  # local import to avoid circular earlier
             return AssertStmt(expr, msg, self.peek().line)
+        if tok == TokenType.DEL:
+            from .ast_nodes import DelStmt as _DelStmt
+            self.pos += 1
+            target = self.expression()
+            self.optional_newlines()
+            return _DelStmt(target, getattr(target, 'line', 0))
         if tok == TokenType.RAISE:
             self.pos += 1
             expr = None
@@ -1075,7 +1081,7 @@ class Parser:
                 if name_tok.type == TokenType.IDENT:
                     self.pos += 1
                     attr_name = name_tok.lexeme
-                elif name_tok.type.name in ['MATCH', 'ASYNC', 'AWAIT', 'CLASS', 'DEF', 'IF', 'ELSE', 'ELIF', 'WHILE', 'FOR', 'IN', 'RETURN', 'BREAK', 'CONTINUE', 'PASS', 'TRY', 'EXCEPT', 'FINALLY', 'RAISE', 'WITH', 'AS', 'IMPORT', 'FROM', 'AND', 'OR', 'NOT', 'IS', 'TRUE', 'FALSE', 'NULL']:
+                elif name_tok.type.name in ['MATCH', 'ASYNC', 'AWAIT', 'CLASS', 'DEF', 'IF', 'ELSE', 'ELIF', 'WHILE', 'FOR', 'IN', 'RETURN', 'BREAK', 'CONTINUE', 'PASS', 'TRY', 'EXCEPT', 'FINALLY', 'RAISE', 'DEL', 'WITH', 'AS', 'IMPORT', 'FROM', 'AND', 'OR', 'NOT', 'IS', 'TRUE', 'FALSE', 'NULL']:
                     # Allow keywords as attribute names
                     self.pos += 1
                     attr_name = name_tok.lexeme

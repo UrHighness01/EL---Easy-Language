@@ -297,6 +297,11 @@ class RaiseStmt(Stmt):
     line: int = 0
 
 @dataclass
+class DelStmt(Stmt):
+    target: Expr  # Var, Subscript, or Attribute access expr
+    line: int = 0
+
+@dataclass
 class TryExcept(Stmt):
     try_block: Block
     handlers: List[tuple[Optional[str], Optional[str], Block]]  # (type_name, var_name, block)

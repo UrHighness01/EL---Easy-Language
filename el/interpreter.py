@@ -40,6 +40,7 @@ from .ast_nodes import (
     PassStmt,
     AssertStmt,
     RaiseStmt,
+    DelStmt,
     TryExcept,
     ImportStmt,
     FromImportStmt,
@@ -2782,6 +2783,41 @@ class Interpreter:
             if not self.truthy(cond):
                 msg = self.eval_expr(stmt.message) if stmt.message is not None else "Assertion failed"
                 raise RuntimeErrorEL(str(msg), getattr(stmt, 'line', None))
+            return
+        if isinstance(stmt, DelStmt):
+            from .ast_nodes import Index as _Index, Binary as _BinDel, Var as _Var, Literal as _Lit
+            target = stmt.target
+            if isinstance(target, _Var):
+                try:
+                    del self.env.values[target.name]
+                except KeyError:
+                    raise RuntimeErrorEL(f"name '{target.name}' is not defined")
+            elif isinstance(target, _Index):
+                obj = self.eval_expr(target.sequence)
+                idx = self.eval_expr(target.index)
+                try:
+                    del obj[idx]
+                except KeyError as e:
+                    raise KeyError(str(e)) from e
+                except IndexError as e:
+                    raise IndexError(str(e)) from e
+            elif isinstance(target, _BinDel) and target.op == 'attr':
+                obj = self.eval_expr(target.left)
+                attr = target.right.value if isinstance(target.right, _Lit) else str(self.eval_expr(target.right))
+                if isinstance(obj, ELInstance):
+                    if obj.fields and attr in obj.fields:
+                        del obj.fields[attr]
+                    else:
+                        raise RuntimeErrorEL(f"Attribute '{attr}' not found on instance")
+                elif hasattr(obj, '__dict__'):
+                    try:
+                        delattr(obj, attr)
+                    except AttributeError:
+                        raise RuntimeErrorEL(f"Attribute '{attr}' not found")
+                else:
+                    raise RuntimeErrorEL(f"Cannot delete attribute '{attr}' on {type(obj).__name__}")
+            else:
+                raise RuntimeErrorEL("del: invalid target")
             return
         if isinstance(stmt, RaiseStmt):
             if stmt.expr is None:
