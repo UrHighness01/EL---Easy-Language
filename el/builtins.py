@@ -4,6 +4,81 @@ from typing import Any, List, cast
 import json
 import time
 import os
+import io
+
+
+class ELFile:
+    """File object returned by EL's open(). Wraps Python's file/BytesIO/StringIO.
+
+    Supports context manager protocol (__enter__/__exit__) compatible with EL's
+    with-statement, which calls __enter__() and __exit__(exc_or_none) as plain
+    Python callables.
+    """
+
+    def __init__(self, path: str, mode: str, encoding: str):
+        self._path = path
+        self._mode = mode
+        self._encoding = encoding
+        binary = "b" in mode
+        if binary:
+            self._file = open(path, mode)
+        else:
+            self._file = open(path, mode, encoding=encoding)
+        self._binary = binary
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, exc_or_none=None):
+        self.close()
+        return False
+
+    def read(self, size=-1):
+        if size == -1:
+            return self._file.read()
+        return self._file.read(size)
+
+    def readline(self):
+        return self._file.readline()
+
+    def readlines(self):
+        return self._file.readlines()
+
+    def write(self, data):
+        return self._file.write(data)
+
+    def writelines(self, lines):
+        return self._file.writelines(lines)
+
+    def close(self):
+        if not self._file.closed:
+            self._file.close()
+
+    def seek(self, offset, whence=0):
+        return self._file.seek(offset, whence)
+
+    def tell(self):
+        return self._file.tell()
+
+    def flush(self):
+        return self._file.flush()
+
+    @property
+    def closed(self):
+        return self._file.closed
+
+    @property
+    def name(self):
+        return self._path
+
+    def __iter__(self):
+        return self._file.__iter__()
+
+    def __next__(self):
+        return self._file.__next__()
+
+    def __repr__(self):
+        return f"<ELFile '{self._path}' mode='{self._mode}'>"
 
 
 # Descriptor protocol support - property, staticmethod, classmethod
@@ -295,6 +370,9 @@ def install_builtins(env):
     def builtin_str_encode(s: Any, encoding: Any = "utf-8") -> bytes:
         return str(s).encode(str(encoding))
 
+    def builtin_open(path: Any, mode: Any = "r", encoding: Any = "utf-8") -> ELFile:
+        return ELFile(str(path), str(mode), str(encoding))
+
     # Higher-level utilities
     def _call1(interp, fn, arg):
         try:
@@ -583,3 +661,4 @@ def install_builtins(env):
     env.define("bytearray", builtin_bytearray)
     env.define("bytes_fromhex", builtin_bytes_fromhex)
     env.define("str_encode", builtin_str_encode)
+    env.define("open", builtin_open)

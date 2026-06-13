@@ -3051,69 +3051,45 @@ class Interpreter:
                 if isinstance(obj, dict):
                     if name in obj:
                         return obj[name]
+                if hasattr(obj, name):
+                    return getattr(obj, name)
                 raise RuntimeErrorEL("Object used in 'with' must define __enter__ and __exit__")
+
+            def _call_cm_fn(fn, args):
+                if isinstance(fn, (Function, BuiltinFunction)):
+                    return fn(self, args)
+                if callable(fn):
+                    return fn(*args)
+                raise RuntimeErrorEL(f"Context manager method is not callable: {type(fn).__name__}")
+
             try:
                 enter_fn = _get_attr(mgr, '__enter__')
                 exit_fn = _get_attr(mgr, '__exit__')
             except RuntimeErrorEL:
                 raise
             # Call __enter__
-            if isinstance(enter_fn, Function):
-                enter_val = enter_fn(self, [])
-            elif isinstance(enter_fn, BuiltinFunction):
-                enter_val = enter_fn(self, [])
-            else:
-                raise RuntimeErrorEL("__enter__ is not callable")
+            enter_val = _call_cm_fn(enter_fn, [])
             # Bind the variable in current environment
             if stmt.var is not None:
                 self.env.define(stmt.var, enter_val)
             try:
                 self.exec_block(stmt.body, self.env)
             except UserExceptionEL as ue:
-                # On EL exception, pass the exception value to __exit__ and possibly suppress
-                if isinstance(exit_fn, Function):
-                    res = exit_fn(self, [ue.value])
-                elif isinstance(exit_fn, BuiltinFunction):
-                    res = exit_fn(self, [ue.value])
-                else:
-                    raise RuntimeErrorEL("__exit__ is not callable")
+                res = _call_cm_fn(exit_fn, [ue.value])
                 if self.truthy(res):
                     return
                 raise
             except ReturnSignal:
-                # Ensure __exit__(None) is called on returns from within the block
-                if isinstance(exit_fn, Function):
-                    exit_fn(self, [None])
-                elif isinstance(exit_fn, BuiltinFunction):
-                    exit_fn(self, [None])
-                else:
-                    raise RuntimeErrorEL("__exit__ is not callable")
-                # Re-raise to unwind
+                _call_cm_fn(exit_fn, [None])
                 raise
             except BreakSignal:
-                if isinstance(exit_fn, Function):
-                    exit_fn(self, [None])
-                elif isinstance(exit_fn, BuiltinFunction):
-                    exit_fn(self, [None])
-                else:
-                    raise RuntimeErrorEL("__exit__ is not callable")
+                _call_cm_fn(exit_fn, [None])
                 raise
             except ContinueSignal:
-                if isinstance(exit_fn, Function):
-                    exit_fn(self, [None])
-                elif isinstance(exit_fn, BuiltinFunction):
-                    exit_fn(self, [None])
-                else:
-                    raise RuntimeErrorEL("__exit__ is not callable")
+                _call_cm_fn(exit_fn, [None])
                 raise
             else:
-                # Normal path
-                if isinstance(exit_fn, Function):
-                    exit_fn(self, [None])
-                elif isinstance(exit_fn, BuiltinFunction):
-                    exit_fn(self, [None])
-                else:
-                    raise RuntimeErrorEL("__exit__ is not callable")
+                _call_cm_fn(exit_fn, [None])
             return
         if isinstance(stmt, Match):
             value = self.eval_expr(stmt.expr)
