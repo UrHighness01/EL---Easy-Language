@@ -6,6 +6,8 @@ import time
 import os
 import io
 
+_MISSING = object()  # sentinel for getattr default
+
 
 class ELFile:
     """File object returned by EL's open(). Wraps Python's file/BytesIO/StringIO.
@@ -625,6 +627,76 @@ def install_builtins(env):
                 return el_reduce(interp, fn, seq, initial)
             return el_reduce(interp, fn, seq)
         env.define("reduce", _BuiltinFunction('reduce', _reduce_impl))
+
+        from .interpreter import ELInstance as _ELInstance, ELClass as _ELClass, RuntimeErrorEL as _RTE
+
+        def _el_get_attr(obj, name):
+            if isinstance(obj, (_ELInstance, _ELClass)):
+                try:
+                    return obj.get_attr(name)
+                except _RTE:
+                    raise AttributeError(name)
+            if isinstance(obj, dict) and name in obj:
+                return obj[name]
+            return getattr(obj, name)
+
+        def _el_set_attr(obj, name, value):
+            if isinstance(obj, _ELInstance):
+                obj.set_attr(name, value)
+            elif hasattr(obj, '__dict__'):
+                setattr(obj, name, value)
+            else:
+                raise _RTE(f"Cannot set attribute '{name}' on {type(obj).__name__}")
+
+        def _el_del_attr(obj, name):
+            if isinstance(obj, _ELInstance):
+                fields = obj.fields if obj.fields is not None else {}
+                if name not in fields:
+                    raise _RTE(f"Attribute '{name}' not found")
+                del fields[name]
+            elif hasattr(obj, name):
+                delattr(obj, name)
+            else:
+                raise _RTE(f"Attribute '{name}' not found on {type(obj).__name__}")
+
+        def _hasattr_impl(interp, args, kwargs):
+            if len(args) < 2:
+                raise RuntimeError("hasattr(obj, name) expects 2 arguments")
+            obj, name = args[0], str(args[1])
+            try:
+                _el_get_attr(obj, name)
+                return True
+            except (AttributeError, KeyError, _RTE):
+                return False
+
+        def _getattr_impl(interp, args, kwargs):
+            if len(args) < 2:
+                raise RuntimeError("getattr(obj, name[, default]) expects 2 or 3 arguments")
+            obj, name = args[0], str(args[1])
+            default = args[2] if len(args) > 2 else _MISSING
+            try:
+                return _el_get_attr(obj, name)
+            except (AttributeError, KeyError, _RTE):
+                if default is _MISSING:
+                    raise _RTE(f"Attribute '{name}' not found")
+                return default
+
+        def _setattr_impl(interp, args, kwargs):
+            if len(args) < 3:
+                raise RuntimeError("setattr(obj, name, value) expects 3 arguments")
+            obj, name, value = args[0], str(args[1]), args[2]
+            _el_set_attr(obj, name, value)
+
+        def _delattr_impl(interp, args, kwargs):
+            if len(args) < 2:
+                raise RuntimeError("delattr(obj, name) expects 2 arguments")
+            obj, name = args[0], str(args[1])
+            _el_del_attr(obj, name)
+
+        env.define("hasattr", _BuiltinFunction('hasattr', _hasattr_impl))
+        env.define("getattr", _BuiltinFunction('getattr', _getattr_impl))
+        env.define("setattr", _BuiltinFunction('setattr', _setattr_impl))
+        env.define("delattr", _BuiltinFunction('delattr', _delattr_impl))
     else:
         # Fallback (should not happen in normal interpreter usage)
         env.define("sorted", lambda seq, key=None, reverse=False: el_sorted(None, seq, key, reverse))

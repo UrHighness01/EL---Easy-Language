@@ -4,6 +4,7 @@ All notable changes to this project will be documented in this file.
 
 ## Unreleased
 
+- **`hasattr()`, `getattr()`, `setattr()`, `delattr()`**: added all four reflection builtins; work on EL instances, EL classes, dicts (module namespaces), and Python objects; `getattr` supports a default value; `delattr` removes instance fields; 17 new tests.
 - **`round()`, `divmod()`, `pow(x, y, mod)`**: added three math builtins; `round(x, ndigits)` with banker's rounding; `divmod(a, b)` returning a tuple (works with destructuring); `pow(base, exp)` and `pow(base, exp, mod)` for modular exponentiation; 21 new tests.
 - **`format()` / f-string format specs**: added `format(value, spec='')` builtin; f-strings now support `{expr:spec}` syntax (e.g. `f"{pi:.2f}"`, `f"{n:08x}"`, `f"{name:>20}"`); top-level `:` detection in f-string parser handles slices/dicts inside expressions correctly; `FormattedValue` AST node; 25 new tests.
 - **`open()` / file I/O**: added `open(path, mode, encoding)` builtin returning an `ELFile` context manager; supports text modes (`r`, `w`, `a`) and binary modes (`rb`, `wb`); methods: `read()`, `readline()`, `readlines()`, `write()`, `writelines()`, `seek()`, `tell()`, `flush()`, `close()`; iteration over lines; `.name` and `.closed` attributes; extended `with` statement to support plain Python callables as `__enter__`/`__exit__` (enables all Python context managers in EL); 13 new tests.
