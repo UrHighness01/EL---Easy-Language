@@ -302,6 +302,16 @@ class DelStmt(Stmt):
     line: int = 0
 
 @dataclass
+class GlobalStmt(Stmt):
+    names: List[str]
+    line: int = 0
+
+@dataclass
+class NonlocalStmt(Stmt):
+    names: List[str]
+    line: int = 0
+
+@dataclass
 class TryExcept(Stmt):
     try_block: Block
     handlers: List[tuple[Optional[str], Optional[str], Block]]  # (type_name, var_name, block)

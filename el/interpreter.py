@@ -41,6 +41,8 @@ from .ast_nodes import (
     AssertStmt,
     RaiseStmt,
     DelStmt,
+    GlobalStmt,
+    NonlocalStmt,
     TryExcept,
     ImportStmt,
     FromImportStmt,
@@ -786,6 +788,8 @@ class Env:
         self.parent = parent
         self.values: Dict[str, Any] = {}
         self.is_block_scope = is_block_scope
+        self._global_names: set = set()
+        self._nonlocal_names: set = set()
 
     def define(self, name: str, value: Any):
         """Define a new variable in the current scope.
@@ -814,6 +818,23 @@ class Env:
             name: Variable name
             value: Value to assign
         """
+        # global/nonlocal overrides — delegate immediately to the right scope
+        if name in self._global_names:
+            # Write to the root (global) scope
+            e: Optional[Env] = self
+            while e.parent is not None:
+                e = e.parent
+            e.values[name] = value
+            return
+        if name in self._nonlocal_names:
+            # Write to the nearest enclosing scope that defines name
+            p = self.parent
+            while p is not None:
+                if name in p.values:
+                    p.values[name] = value
+                    return
+                p = p.parent
+            raise RuntimeErrorEL(f"nonlocal: name '{name}' not found in enclosing scope")
         if name in self.values:
             # Variable exists in current scope - update it
             self.values[name] = value
@@ -871,6 +892,20 @@ class Env:
         Raises:
             RuntimeErrorEL: If the variable is not defined in any scope
         """
+        if name in self._global_names:
+            e: Optional[Env] = self
+            while e.parent is not None:
+                e = e.parent
+            if name in e.values:
+                return e.values[name]
+            raise RuntimeErrorEL(f"Undefined variable '{name}'")
+        if name in self._nonlocal_names:
+            p = self.parent
+            while p is not None:
+                if name in p.values:
+                    return p.values[name]
+                p = p.parent
+            raise RuntimeErrorEL(f"Undefined variable '{name}'")
         if name in self.values:
             return self.values[name]
         if self.parent:
@@ -2783,6 +2818,14 @@ class Interpreter:
             if not self.truthy(cond):
                 msg = self.eval_expr(stmt.message) if stmt.message is not None else "Assertion failed"
                 raise RuntimeErrorEL(str(msg), getattr(stmt, 'line', None))
+            return
+        if isinstance(stmt, GlobalStmt):
+            for name in stmt.names:
+                self.env._global_names.add(name)
+            return
+        if isinstance(stmt, NonlocalStmt):
+            for name in stmt.names:
+                self.env._nonlocal_names.add(name)
             return
         if isinstance(stmt, DelStmt):
             from .ast_nodes import Index as _Index, Binary as _BinDel, Var as _Var, Literal as _Lit

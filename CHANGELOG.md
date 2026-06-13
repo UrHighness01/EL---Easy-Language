@@ -4,6 +4,7 @@ All notable changes to this project will be documented in this file.
 
 ## Unreleased
 
+- **`global` / `nonlocal` statements**: `global x, y` directs assignments to root scope; `nonlocal x` directs to nearest enclosing scope defining the name; `Env.assign` and `Env.get` check `_global_names` / `_nonlocal_names` sets; `GLOBAL` and `NONLOCAL` tokens added; `GlobalStmt` / `NonlocalStmt` AST nodes; 9 new tests.
 - **`del` statement**: `del x` (variable), `del lst[i]` / `del d[k]` (subscript), `del obj.attr` (instance attribute); `DEL` token added to lexer; `DelStmt` AST node; 11 new tests.
 - **Multiple inheritance**: `class C(A, B, ...)` now accepted; C3 linearization MRO used for method resolution in both `ELClass.get_attr` and `ELInstance.get_attr`; `isinstance()` and `issubclass()` search full MRO; ClassDef exec resolves all base classes; 9 new tests including diamond inheritance.
 - **Dunder operator dispatch** (`__add__`, `__sub__`, `__mul__`, `__truediv__`, `__floordiv__`, `__mod__`, `__pow__`, `__eq__`, `__ne__`, `__lt__`, `__gt__`, `__le__`, `__ge__`, `__len__`, `__contains__`, `__str__`): arithmetic / comparison / membership operators on `ELInstance` now dispatch to user-defined dunder methods; `__ne__` falls back to `not __eq__`; reflected operators (`__radd__` etc.) tried when left side has no method; `len()` and `str()` dispatch `__len__` / `__str__` on EL instances; `isinstance` / `issubclass` updated to unwrap BuiltinFunction wrappers over Python types; 14 new tests.

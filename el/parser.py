@@ -180,6 +180,16 @@ class Parser:
             self.optional_newlines()
             from .ast_nodes import AssertStmt  # local import to avoid circular earlier
             return AssertStmt(expr, msg, self.peek().line)
+        if tok in (TokenType.GLOBAL, TokenType.NONLOCAL):
+            from .ast_nodes import GlobalStmt as _GlobalStmt, NonlocalStmt as _NonlocalStmt
+            is_global = (tok == TokenType.GLOBAL)
+            line = self.tokens[self.pos].line
+            self.pos += 1
+            names = [self.consume(TokenType.IDENT, "Expected name").lexeme]
+            while self.match(TokenType.COMMA):
+                names.append(self.consume(TokenType.IDENT, "Expected name").lexeme)
+            self.optional_newlines()
+            return _GlobalStmt(names, line) if is_global else _NonlocalStmt(names, line)
         if tok == TokenType.DEL:
             from .ast_nodes import DelStmt as _DelStmt
             self.pos += 1

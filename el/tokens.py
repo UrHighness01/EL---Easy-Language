@@ -34,6 +34,8 @@ class TokenType(Enum):
     ASSERT = auto()
     RAISE = auto()
     DEL = auto()
+    GLOBAL = auto()
+    NONLOCAL = auto()
     TRY = auto()
     EXCEPT = auto()
     FINALLY = auto()
@@ -111,6 +113,8 @@ KEYWORDS = {
     "assert": TokenType.ASSERT,
     "raise": TokenType.RAISE,
     "del": TokenType.DEL,
+    "global": TokenType.GLOBAL,
+    "nonlocal": TokenType.NONLOCAL,
     "try": TokenType.TRY,
     "except": TokenType.EXCEPT,
     "finally": TokenType.FINALLY,
