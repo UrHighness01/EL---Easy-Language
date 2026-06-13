@@ -1,0 +1,177 @@
+"""Tests for format() builtin and f-string format specs in EL."""
+import pytest
+from el.interpreter import Interpreter
+from el.lexer import Lexer
+from el.parser import Parser
+
+
+def run(code: str):
+    lexer = Lexer(code)
+    tokens = lexer.lex()
+    parser = Parser(tokens)
+    ast = parser.parse()
+    interp = Interpreter()
+    interp.exec(ast)
+    return interp.env.values
+
+
+def run_expr(expr: str):
+    return run(f"__result__ = {expr}")["__result__"]
+
+
+# ── format() builtin ──────────────────────────────────────────────────────────
+
+def test_format_float_2f():
+    v = run_expr('format(3.14159, ".2f")')
+    assert v == "3.14"
+
+
+def test_format_float_4f():
+    v = run_expr('format(1.0, ".4f")')
+    assert v == "1.0000"
+
+
+def test_format_int_hex():
+    v = run_expr('format(255, "x")')
+    assert v == "ff"
+
+
+def test_format_int_hex_upper():
+    v = run_expr('format(255, "X")')
+    assert v == "FF"
+
+
+def test_format_int_octal():
+    v = run_expr('format(8, "o")')
+    assert v == "10"
+
+
+def test_format_int_binary():
+    v = run_expr('format(10, "b")')
+    assert v == "1010"
+
+
+def test_format_int_width():
+    v = run_expr('format(42, "8d")')
+    assert v == "      42"
+
+
+def test_format_str_right_align():
+    v = run_expr('format("hi", ">10")')
+    assert v == "        hi"
+
+
+def test_format_str_left_align():
+    v = run_expr('format("hi", "<10")')
+    assert v == "hi        "
+
+
+def test_format_str_center():
+    v = run_expr('format("hi", "^10")')
+    assert v == "    hi    "
+
+
+def test_format_no_spec():
+    v = run_expr('format(42)')
+    assert v == "42"
+
+
+def test_format_zero_pad():
+    v = run_expr('format(7, "05d")')
+    assert v == "00007"
+
+
+def test_format_thousands_sep():
+    v = run_expr('format(1000000, ",")')
+    assert v == "1,000,000"
+
+
+def test_format_percent():
+    v = run_expr('format(0.75, ".1%")')
+    assert v == "75.0%"
+
+
+def test_format_scientific():
+    v = run_expr('format(12345.6789, ".2e")')
+    assert v == "1.23e+04"
+
+
+# ── f-string format specs ─────────────────────────────────────────────────────
+
+def test_fstring_float_spec():
+    env = run("""
+pi = 3.14159
+result = f"{pi:.2f}"
+""")
+    assert env["result"] == "3.14"
+
+
+def test_fstring_int_width():
+    env = run("""
+n = 42
+result = f"{n:8d}"
+""")
+    assert env["result"] == "      42"
+
+
+def test_fstring_hex():
+    env = run("""
+v = 255
+result = f"{v:x}"
+""")
+    assert env["result"] == "ff"
+
+
+def test_fstring_str_align():
+    env = run("""
+name = "EL"
+result = f"{name:>10}"
+""")
+    assert env["result"] == "        EL"
+
+
+def test_fstring_zero_pad():
+    env = run("""
+n = 7
+result = f"{n:05d}"
+""")
+    assert env["result"] == "00007"
+
+
+def test_fstring_mixed_parts():
+    env = run("""
+x = 3.14159
+result = f"value={x:.3f}!"
+""")
+    assert env["result"] == "value=3.142!"
+
+
+def test_fstring_no_spec_still_works():
+    env = run("""
+x = 42
+result = f"x is {x}"
+""")
+    assert env["result"] == "x is 42"
+
+
+def test_fstring_expression_no_spec():
+    env = run("""
+result = f"{1 + 2}"
+""")
+    assert env["result"] == "3"
+
+
+def test_fstring_expression_with_spec():
+    env = run("""
+result = f"{1.0 / 3:.4f}"
+""")
+    assert env["result"] == "0.3333"
+
+
+def test_fstring_multiple_specs():
+    env = run("""
+a = 3.14
+b = 255
+result = f"{a:.1f} and {b:x}"
+""")
+    assert env["result"] == "3.1 and ff"

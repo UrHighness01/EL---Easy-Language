@@ -373,6 +373,12 @@ def install_builtins(env):
     def builtin_open(path: Any, mode: Any = "r", encoding: Any = "utf-8") -> ELFile:
         return ELFile(str(path), str(mode), str(encoding))
 
+    def builtin_format(value: Any, spec: Any = "") -> str:
+        try:
+            return format(value, str(spec))
+        except (ValueError, TypeError) as e:
+            raise ValueError(f"Invalid format spec '{spec}': {e}")
+
     # Higher-level utilities
     def _call1(interp, fn, arg):
         try:
@@ -662,3 +668,4 @@ def install_builtins(env):
     env.define("bytes_fromhex", builtin_bytes_fromhex)
     env.define("str_encode", builtin_str_encode)
     env.define("open", builtin_open)
+    env.define("format", builtin_format)

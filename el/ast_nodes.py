@@ -80,7 +80,12 @@ class SetLiteral(Expr):
 
 @dataclass
 class InterpString(Expr):
-    parts: List[Expr]  # sequence of Literal(str) and arbitrary expressions
+    parts: List[Expr]  # sequence of Literal(str), arbitrary expressions, or FormattedValue
+
+@dataclass
+class FormattedValue(Expr):
+    value: Expr    # the expression to format
+    spec: str      # the format spec string (e.g. ".2f", ">10", "x")
 
 @dataclass
 class CompClause:

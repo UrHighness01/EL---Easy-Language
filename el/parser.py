@@ -7,6 +7,7 @@ from .ast_nodes import (
     Expr,
     Literal,
     InterpString,
+    FormattedValue,
     Var,
     Unary,
     Binary,
@@ -1103,13 +1104,32 @@ class Parser:
                     if j >= len(raw) or raw[j] != '}':
                         raise ParseError("Unclosed { in interpolated string")
                     expr_src = raw[i+1:j]
+                    # Detect a top-level ':' that separates expression from format spec.
+                    # Top-level means not inside (), [], or {}.
+                    fmt_spec: str = ""
+                    colon_pos = -1
+                    _depth = 0
+                    for _k, _ch in enumerate(expr_src):
+                        if _ch in "([{":
+                            _depth += 1
+                        elif _ch in ")]}":
+                            _depth -= 1
+                        elif _ch == ":" and _depth == 0:
+                            colon_pos = _k
+                            break
+                    if colon_pos != -1:
+                        fmt_spec = expr_src[colon_pos + 1:]
+                        expr_src = expr_src[:colon_pos]
                     # Parse inner expression
                     from .lexer import Lexer as _L
                     inner_tokens = _L(expr_src).lex()
                     # Create a tiny parser to parse a single expression
                     inner_p = Parser(inner_tokens)
                     inner_expr = inner_p.expression()
-                    parts.append(inner_expr)
+                    if fmt_spec:
+                        parts.append(FormattedValue(inner_expr, fmt_spec))
+                    else:
+                        parts.append(inner_expr)
                     i = j + 1
                 else:
                     buf.append(raw[i])

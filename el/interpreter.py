@@ -32,6 +32,7 @@ from .ast_nodes import (
     GeneratorExpression,
     StarPattern,
     InterpString,
+    FormattedValue,
     Literal,
     Return,
     Break,
@@ -3741,8 +3742,15 @@ class Interpreter:
         if isinstance(expr, InterpString):
             out_parts: list[str] = []
             for part in expr.parts:
-                val = self.eval_expr(part)
-                out_parts.append(str(val))
+                if isinstance(part, FormattedValue):
+                    val = self.eval_expr(part.value)
+                    try:
+                        out_parts.append(format(val, part.spec))
+                    except (ValueError, TypeError) as e:
+                        raise RuntimeErrorEL(f"Invalid format spec '{part.spec}': {e}")
+                else:
+                    val = self.eval_expr(part)
+                    out_parts.append(str(val))
             return "".join(out_parts)
         if isinstance(expr, ListComprehension):  # type: ignore[misc]
             # Check if this is an async comprehension
