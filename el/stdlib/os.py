@@ -1,3 +1,4 @@
+from __future__ import annotations
 """
 EL OS Standard Library Module
 

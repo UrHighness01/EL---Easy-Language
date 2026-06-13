@@ -1,3 +1,4 @@
+from __future__ import annotations
 r"""
 EL Math Standard Library Module
 

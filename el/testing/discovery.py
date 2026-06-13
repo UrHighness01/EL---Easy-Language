@@ -1,3 +1,4 @@
+from __future__ import annotations
 """
 Test discovery for EL testing framework
 """

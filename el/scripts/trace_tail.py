@@ -27,8 +27,11 @@ from datetime import datetime, timezone
 from el.cli import VERSION as _CLI_VERSION  # provenance version
 try:
     import tomllib  # Python 3.11+
-except Exception:
-    tomllib = None  # type: ignore
+except ImportError:
+    try:
+        import tomli as tomllib  # type: ignore
+    except ImportError:
+        tomllib = None  # type: ignore
 from collections import deque
 
 from el.trace_predicate import compile_trace_predicate

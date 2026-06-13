@@ -1,3 +1,4 @@
+from __future__ import annotations
 """
 EL Random Standard Library Module
 
