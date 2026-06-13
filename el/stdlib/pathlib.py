@@ -19,6 +19,9 @@ Example:
 
 import pathlib as _pathlib_module
 
+# Expose Path directly so EL can do: p = pathlib.Path('/tmp'); p2 = p / 'sub'
+Path = _pathlib_module.Path
+
 def create_path(*args):
     """
     Create a Path object.

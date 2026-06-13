@@ -103,6 +103,39 @@ class PythonObject:
     def __repr__(self) -> str:
         return f"<PythonObject '{self.class_name}' at {id(self.py_obj)}>"
 
+    def __truediv__(self, other: Any) -> Any:
+        result = self.py_obj / (other.py_obj if isinstance(other, PythonObject) else other)
+        return python_to_el(result)
+
+    def __rtruediv__(self, other: Any) -> Any:
+        result = (other.py_obj if isinstance(other, PythonObject) else other) / self.py_obj
+        return python_to_el(result)
+
+    def __add__(self, other: Any) -> Any:
+        result = self.py_obj + (other.py_obj if isinstance(other, PythonObject) else other)
+        return python_to_el(result)
+
+    def __str__(self) -> str:
+        return str(self.py_obj)
+
+    def __eq__(self, other: Any) -> bool:
+        if isinstance(other, PythonObject):
+            return self.py_obj == other.py_obj
+        return self.py_obj == other
+
+    def __hash__(self) -> int:
+        return hash(self.py_obj)
+
+    def __iter__(self):
+        for item in self.py_obj:
+            yield python_to_el(item)
+
+    def __len__(self) -> int:
+        return len(self.py_obj)
+
+    def __bool__(self) -> bool:
+        return bool(self.py_obj)
+
 
 class PythonFunction:
     """Wrapper for Python functions"""

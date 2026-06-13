@@ -4,6 +4,7 @@ All notable changes to this project will be documented in this file.
 
 ## Unreleased
 
+- **`pathlib.Path` OOP interface**: `pathlib.Path(x)` constructor exposed in EL pathlib stdlib; `Path(x) / y` path-joining via `/` operator; `.name`, `.stem`, `.suffix`, `.parent`, `.parts` attributes; `.exists()`, `.is_file()`, `.is_dir()`, `.glob()`, `.read_text()`, `.write_text()`, `.mkdir()`, `.rmdir()`, `.with_suffix()`, `.with_name()` methods; `PythonObject` in FFI now supports `__truediv__`, `__add__`, `__str__`, `__eq__`, `__iter__`, `__len__`, `__bool__` so wrapped Python objects participate in EL operators; 17 new tests.
 - **Exception groups / `except*`**: `ExceptionGroup(msg, [e1, e2])` builtin creates a group object; `except* TypeError as eg:` syntax partitions the group by type, executing matched blocks with a sub-group and re-raising unmatched members; multiple `except*` branches supported; `ELExceptionGroup` class in interpreter; `TryExcept.except_star_handlers` field; 6 new tests.
 - **`raise from`** (`raise X from Y`): `raise X from Y` stores cause in `__cause__` on the exception dict; `raise X from null` sets `__suppress_context__`; parser updated to consume optional `from expr`; `RaiseStmt.cause` field added; 5 new tests.
 - **`global` / `nonlocal` statements**: `global x, y` directs assignments to root scope; `nonlocal x` directs to nearest enclosing scope defining the name; `Env.assign` and `Env.get` check `_global_names` / `_nonlocal_names` sets; `GLOBAL` and `NONLOCAL` tokens added; `GlobalStmt` / `NonlocalStmt` AST nodes; 9 new tests.
