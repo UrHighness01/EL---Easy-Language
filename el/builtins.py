@@ -765,6 +765,22 @@ def install_builtins(env):
         env.define("callable", _BuiltinFunction('callable', _callable_impl))
         env.define("isinstance", _BuiltinFunction('isinstance', _isinstance_impl))
         env.define("issubclass", _BuiltinFunction('issubclass', _issubclass_impl))
+
+        def _repr_impl(interp, args, kwargs):
+            if len(args) != 1:
+                raise RuntimeError("repr() takes exactly 1 argument")
+            obj = args[0]
+            if isinstance(obj, _ELInstance):
+                try:
+                    repr_method = obj.get_attr('__repr__')
+                    return repr_method(interp, [])
+                except _RTE:
+                    return f"<{obj.cls.name} object at {hex(id(obj))}>"
+            if isinstance(obj, _ELClass):
+                return f"<class '{obj.name}'>"
+            return repr(obj)
+
+        env.define("repr", _BuiltinFunction('repr', _repr_impl))
     else:
         # Fallback (should not happen in normal interpreter usage)
         env.define("sorted", lambda seq, key=None, reverse=False: el_sorted(None, seq, key, reverse))
