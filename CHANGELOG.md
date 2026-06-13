@@ -4,6 +4,8 @@ All notable changes to this project will be documented in this file.
 
 ## Unreleased
 
+- **`bytes` / `bytearray` types**: added `bytes()` and `bytearray()` builtins (construct from int, list, string, or bytes); full support for indexing, slicing, iteration, concatenation, repetition, membership (`in`), and method access (`.hex()`, `.decode()`, `.append()`); `bytearray` index assignment (`ba[0] = 99`); `bytes_fromhex()` and `str_encode()` helpers; 34 new tests.
+
 - Debugger: VM now has an interactive text-mode debugger with command parity to the interpreter (c/n/s, bt, l, p, watches, b/bl/bd/bc). Non-interactive JSON mode supports evaluated watches and conditional breakpoints with `condition_error` on failures. Pause events include `engine` and `schema_version` metadata. Docs updated (docs/debugger.md, docs/debugger-json.md) and tests added; full suite remains green.
  - VM JSON debugger: added `--debug-json-names` to include named locals and upvalues in verbose pause events (when available).
  - Debugger ergonomics: `--debug-commands-file` to source scripted sessions from a file; `--debug-json-out` to tee JSON pause events to a file while preserving stderr.

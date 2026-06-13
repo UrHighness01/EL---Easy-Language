@@ -246,6 +246,55 @@ def install_builtins(env):
             except Exception:
                 raise RuntimeError("Object is not reversible")
 
+    def builtin_ord(char: Any) -> int:
+        s = str(char)
+        if len(s) != 1:
+            raise ValueError(f"ord() expected a character, but string of length {len(s)} found")
+        return ord(s)
+
+    def builtin_chr(codepoint: Any) -> str:
+        try:
+            cp = int(codepoint)
+        except (ValueError, TypeError):
+            raise TypeError("an integer is required")
+        if cp < 0 or cp > 0x10FFFF:
+            raise ValueError(f"chr() arg not in valid Unicode range (0x0 to 0x10FFFF)")
+        return chr(cp)
+
+    def builtin_bytes(x: Any = None, encoding: Any = "utf-8") -> bytes:
+        if x is None:
+            return b""
+        if isinstance(x, str):
+            return x.encode(str(encoding))
+        if isinstance(x, int):
+            return bytes(x)
+        if isinstance(x, (bytes, bytearray)):
+            return bytes(x)
+        try:
+            return bytes(list(x))
+        except Exception as e:
+            raise TypeError(f"cannot convert {type(x).__name__} to bytes: {e}")
+
+    def builtin_bytearray(x: Any = None, encoding: Any = "utf-8") -> bytearray:
+        if x is None:
+            return bytearray()
+        if isinstance(x, str):
+            return bytearray(x, str(encoding))
+        if isinstance(x, int):
+            return bytearray(x)
+        if isinstance(x, (bytes, bytearray)):
+            return bytearray(x)
+        try:
+            return bytearray(list(x))
+        except Exception as e:
+            raise TypeError(f"cannot convert {type(x).__name__} to bytearray: {e}")
+
+    def builtin_bytes_fromhex(s: Any) -> bytes:
+        return bytes.fromhex(str(s))
+
+    def builtin_str_encode(s: Any, encoding: Any = "utf-8") -> bytes:
+        return str(s).encode(str(encoding))
+
     # Higher-level utilities
     def _call1(interp, fn, arg):
         try:
@@ -528,3 +577,9 @@ def install_builtins(env):
     env.define("property", property_factory)
     env.define("staticmethod", staticmethod_factory)
     env.define("classmethod", classmethod_factory)
+    env.define("ord", builtin_ord)
+    env.define("chr", builtin_chr)
+    env.define("bytes", builtin_bytes)
+    env.define("bytearray", builtin_bytearray)
+    env.define("bytes_fromhex", builtin_bytes_fromhex)
+    env.define("str_encode", builtin_str_encode)

@@ -2534,8 +2534,8 @@ class Interpreter:
             target = self.eval_expr(stmt.sequence)
             index = self.eval_expr(stmt.index)
             value = self.eval_expr(stmt.value)
-            # Type guard: only list, dict support subscript assignment
-            if not isinstance(target, (list, dict)):
+            # Type guard: only list, dict, bytearray support subscript assignment
+            if not isinstance(target, (list, dict, bytearray)):
                 raise RuntimeErrorEL(f"Cannot assign to index on type {type(target).__name__}")
             try:
                 target[index] = value  # type: ignore[index]
@@ -3239,6 +3239,10 @@ class Interpreter:
                 return -r
             if expr.op == "not":
                 return not self.truthy(r)
+            if expr.op == "~":
+                if not isinstance(r, int):
+                    raise RuntimeErrorEL(f"unsupported operand type for ~: '{type(r).__name__}'")
+                return ~r
             raise RuntimeErrorEL(f"Unknown unary operator {expr.op}")
         if isinstance(expr, Binary):
             # Special-case attr to avoid evaluating right as normal expression beyond literal extraction
@@ -3387,11 +3391,34 @@ class Interpreter:
                     result = l.copy()
                     result.update(r)
                     return result
+                # Bitwise OR for integers
+                if isinstance(l, int) and isinstance(r, int):
+                    return l | r
                 # Fallback for other types (e.g., sets)
                 try:
                     return l | r
                 except TypeError:
                     raise RuntimeErrorEL(f"unsupported operand type(s) for |: '{type(l).__name__}' and '{type(r).__name__}'")
+            if op == "&":
+                if not isinstance(l, int) or not isinstance(r, int):
+                    raise RuntimeErrorEL(f"unsupported operand type(s) for &: '{type(l).__name__}' and '{type(r).__name__}'")
+                return l & r
+            if op == "^":
+                if not isinstance(l, int) or not isinstance(r, int):
+                    raise RuntimeErrorEL(f"unsupported operand type(s) for ^: '{type(l).__name__}' and '{type(r).__name__}'")
+                return l ^ r
+            if op == "<<":
+                if not isinstance(l, int) or not isinstance(r, int):
+                    raise RuntimeErrorEL(f"unsupported operand type(s) for <<: '{type(l).__name__}' and '{type(r).__name__}'")
+                if r < 0:
+                    raise RuntimeErrorEL("negative shift count")
+                return l << r
+            if op == ">>":
+                if not isinstance(l, int) or not isinstance(r, int):
+                    raise RuntimeErrorEL(f"unsupported operand type(s) for >>: '{type(l).__name__}' and '{type(r).__name__}'")
+                if r < 0:
+                    raise RuntimeErrorEL("negative shift count")
+                return l >> r
             if op == "in":
                 try:
                     return l in r
