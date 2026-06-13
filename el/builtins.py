@@ -373,6 +373,22 @@ def install_builtins(env):
     def builtin_open(path: Any, mode: Any = "r", encoding: Any = "utf-8") -> ELFile:
         return ELFile(str(path), str(mode), str(encoding))
 
+    def builtin_round(x: Any, ndigits: Any = None) -> Any:
+        if ndigits is None:
+            return round(x)
+        return round(x, int(ndigits))
+
+    def builtin_divmod(a: Any, b: Any):
+        try:
+            return divmod(a, b)
+        except ZeroDivisionError:
+            raise ZeroDivisionError("divmod() integer division or modulo by zero")
+
+    def builtin_pow(base: Any, exp: Any, mod: Any = None) -> Any:
+        if mod is None:
+            return base ** exp
+        return pow(int(base), int(exp), int(mod))
+
     def builtin_format(value: Any, spec: Any = "") -> str:
         try:
             return format(value, str(spec))
@@ -669,3 +685,6 @@ def install_builtins(env):
     env.define("str_encode", builtin_str_encode)
     env.define("open", builtin_open)
     env.define("format", builtin_format)
+    env.define("round", builtin_round)
+    env.define("divmod", builtin_divmod)
+    env.define("pow", builtin_pow)
