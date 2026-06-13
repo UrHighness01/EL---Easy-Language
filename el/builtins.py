@@ -711,7 +711,14 @@ def install_builtins(env):
                     return False
             return callable(obj)
 
+        def _unwrap_type(cls):
+            """Unwrap a BuiltinFunction that wraps a Python type (e.g. str)."""
+            if isinstance(cls, _BuiltinFunction) and hasattr(cls, '_python_type'):
+                return cls._python_type
+            return cls
+
         def _el_isinstance_check(obj, cls):
+            cls = _unwrap_type(cls)
             if isinstance(cls, tuple):
                 return any(_el_isinstance_check(obj, c) for c in cls)
             if isinstance(cls, _ELClass):
@@ -728,6 +735,8 @@ def install_builtins(env):
             raise _RTE(f"isinstance() arg 2 must be a class or tuple of classes")
 
         def _el_issubclass_check(cls, parent):
+            cls = _unwrap_type(cls)
+            parent = _unwrap_type(parent)
             if isinstance(parent, tuple):
                 return any(_el_issubclass_check(cls, p) for p in parent)
             if isinstance(cls, _ELClass) and isinstance(parent, _ELClass):
@@ -758,7 +767,8 @@ def install_builtins(env):
             if len(args) != 2:
                 raise RuntimeError("issubclass() takes exactly 2 arguments")
             cls, parent = args[0], args[1]
-            if not isinstance(cls, (_ELClass, type)):
+            cls_unwrapped = _unwrap_type(cls)
+            if not isinstance(cls_unwrapped, (_ELClass, type)):
                 raise _RTE(f"issubclass() arg 1 must be a class, not {type(cls).__name__}")
             return _el_issubclass_check(cls, parent)
 
@@ -781,6 +791,32 @@ def install_builtins(env):
             return repr(obj)
 
         env.define("repr", _BuiltinFunction('repr', _repr_impl))
+
+        from .interpreter import _MISSING as _INTERP_MISSING
+
+        def _len_impl(interp, args, kwargs):
+            if len(args) != 1:
+                raise RuntimeError("len() takes exactly 1 argument")
+            obj = args[0]
+            r = interp._try_dunder(obj, '__len__', [])
+            if r is not _INTERP_MISSING:
+                return int(r)
+            return len(obj)
+
+        env.define("len", _BuiltinFunction('len', _len_impl))
+
+        def _str_impl(interp, args, kwargs):
+            if len(args) != 1:
+                raise RuntimeError("str() takes exactly 1 argument")
+            obj = args[0]
+            r = interp._try_dunder(obj, '__str__', [])
+            if r is not _INTERP_MISSING:
+                return str(r)
+            return str(obj)
+
+        _str_bf = _BuiltinFunction('str', _str_impl)
+        _str_bf._python_type = str  # type: ignore[attr-defined]
+        env.define("str", _str_bf)
 
         def _is_stop_iteration(exc_obj):
             """True if a UserExceptionEL value represents StopIteration."""

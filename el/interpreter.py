@@ -62,6 +62,8 @@ from .ast_nodes import (
 )
 
 
+_MISSING = object()  # sentinel for dunder dispatch fallback
+
 class RuntimeErrorEL(Exception):
     pass
 
@@ -3196,6 +3198,19 @@ class Interpreter:
                 left = self.eval_expr(expr.left)  # type: ignore[attr-defined]
                 right = self.eval_expr(expr.right)  # type: ignore[attr-defined]
 
+                if isinstance(left, ELInstance) or isinstance(right, ELInstance):
+                    _OP_DUNDER = {'+': '__add__', '-': '__sub__', '*': '__mul__',
+                                  '/': '__truediv__', '//': '__floordiv__',
+                                  '%': '__mod__', '**': '__pow__'}
+                    r = self._try_dunder(left, _OP_DUNDER[op], [right])
+                    if r is not _MISSING:
+                        return r
+                    r = self._try_dunder(right, {'__add__': '__radd__', '__sub__': '__rsub__',
+                        '__mul__': '__rmul__', '__truediv__': '__rtruediv__',
+                        '__floordiv__': '__rfloordiv__', '__mod__': '__rmod__',
+                        '__pow__': '__rpow__'}[_OP_DUNDER[op]], [left])
+                    if r is not _MISSING:
+                        return r
                 if op == '+': return left + right
                 if op == '-': return left - right
                 if op == '*': return left * right
@@ -3209,6 +3224,18 @@ class Interpreter:
                 left = self.eval_expr(expr.left)  # type: ignore[attr-defined]
                 right = self.eval_expr(expr.right)  # type: ignore[attr-defined]
 
+                if isinstance(left, ELInstance) or isinstance(right, ELInstance):
+                    _CMP_DUNDER = {'==': '__eq__', '!=': '__ne__', '<': '__lt__',
+                                   '>': '__gt__', '<=': '__le__', '>=': '__ge__'}
+                    dname = _CMP_DUNDER[op]
+                    r = self._try_dunder(left, dname, [right])
+                    if r is not _MISSING:
+                        return r
+                    # __ne__ fallback: not __eq__
+                    if op == '!=' and isinstance(left, ELInstance):
+                        r2 = self._try_dunder(left, '__eq__', [right])
+                        if r2 is not _MISSING:
+                            return not r2
                 if op == '==': return left == right
                 if op == '!=': return left != right
                 if op == '<': return left < right
@@ -3427,6 +3454,10 @@ class Interpreter:
                     raise RuntimeErrorEL("negative shift count")
                 return l >> r
             if op == "in":
+                # dispatch __contains__ on the right operand
+                _r = self._try_dunder(r, '__contains__', [l])
+                if _r is not _MISSING:
+                    return _r
                 try:
                     return l in r
                 except Exception as e:
@@ -4036,6 +4067,16 @@ class Interpreter:
         if isinstance(expr, TupleLiteral):
             return tuple(self.eval_expr(e) for e in expr.elements)
         raise RuntimeErrorEL(f"Unknown expression {expr}")
+
+    def _try_dunder(self, obj: Any, name: str, args: List[Any]) -> Any:
+        """Call obj.__<name>__ with args if it exists; return _MISSING sentinel otherwise."""
+        if not isinstance(obj, ELInstance):
+            return _MISSING
+        try:
+            method = obj.get_attr(name)
+        except RuntimeErrorEL:
+            return _MISSING
+        return method(self, args)
 
     def _to_iterable(self, obj: Any) -> Any:
         """Convert an ELInstance with __iter__ to a Python iterable; pass-through otherwise."""
