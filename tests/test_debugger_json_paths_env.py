@@ -1,3 +1,4 @@
+from __future__ import annotations
 import json, os, sys, subprocess
 from pathlib import Path
 
