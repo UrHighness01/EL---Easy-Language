@@ -136,6 +136,27 @@ class PythonObject:
     def __bool__(self) -> bool:
         return bool(self.py_obj)
 
+    def __getitem__(self, key: Any) -> Any:
+        key = key.py_obj if isinstance(key, PythonObject) else key
+        result = self.py_obj[key]
+        # Return mutable containers raw so in-place mutations affect the parent
+        if type(result) in (list, dict):
+            return result
+        return python_to_el(result)
+
+    def __setitem__(self, key: Any, value: Any) -> None:
+        key = key.py_obj if isinstance(key, PythonObject) else key
+        value = value.py_obj if isinstance(value, PythonObject) else value
+        self.py_obj[key] = value
+
+    def __delitem__(self, key: Any) -> None:
+        key = key.py_obj if isinstance(key, PythonObject) else key
+        del self.py_obj[key]
+
+    def __contains__(self, item: Any) -> bool:
+        item = item.py_obj if isinstance(item, PythonObject) else item
+        return item in self.py_obj
+
 
 class PythonFunction:
     """Wrapper for Python functions"""
@@ -256,8 +277,8 @@ def python_to_el(value: Any) -> Any:
     if isinstance(value, tuple):
         return [python_to_el(item) for item in value]
 
-    # Dicts
-    if isinstance(value, dict):
+    # Dicts (plain only — subclasses like Counter/defaultdict become PythonObject)
+    if type(value) is dict:
         return {k: python_to_el(v) for k, v in value.items()}
 
     # Sets

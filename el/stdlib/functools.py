@@ -8,43 +8,88 @@ Provides higher-order functions and operations on callable objects.
 import functools as _functools_module
 
 
+def _is_el_callable(f):
+    """Check if f is an EL-native callable (Function, BuiltinFunction, etc.)."""
+    type_name = type(f).__name__
+    return type_name in ('Function', 'AsyncFunction', 'GeneratorFunction',
+                         'BuiltinFunction', 'PythonFunction', 'PythonMethod')
+
+
+def _el_call(interp, f, args):
+    """Call f with EL calling convention."""
+    if _is_el_callable(f):
+        # EL Function.__call__(self, interp, args) — pass interp + args
+        try:
+            return f(interp, args)
+        except TypeError:
+            return f(interp, args, {})
+    return f(*args)
+
+
+# _interp_ref is injected by the EL module loader when available
+_interp_ref = None
+
+
 def reduce(function, iterable, initializer=None):
     """
     Apply a function of two arguments cumulatively to items of an iterable.
 
-    Args:
-        function: Binary function to apply
-        iterable: Iterable to reduce
-        initializer: Optional starting value
-
-    Returns:
-        Final reduced value
-
     Example:
-        result = reduce(lambda x, y: x + y, [1, 2, 3, 4])  # 10
+        result = functools.reduce(add, [1, 2, 3, 4])  # 10
     """
-    if initializer is not None:
-        return _functools_module.reduce(function, iterable, initializer)
-    return _functools_module.reduce(function, iterable)
+    it = iter(iterable)
+    if initializer is None:
+        try:
+            acc = next(it)
+        except StopIteration:
+            raise TypeError("reduce() of empty iterable with no initial value")
+    else:
+        acc = initializer
+    for item in it:
+        if _is_el_callable(function) and _interp_ref is not None:
+            acc = _el_call(_interp_ref, function, [acc, item])
+        else:
+            acc = function(acc, item)
+    return acc
+
+
+class _ELPartial:
+    """Partial application wrapper that works with EL callables.
+
+    When python_to_el wraps this as PythonFunction, it will be called as
+    a plain Python callable: _ELPartial(arg1, arg2, ...).
+    """
+
+    def __init__(self, func, frozen_args, frozen_kwargs):
+        self.func = func
+        self.frozen_args = list(frozen_args)
+        self.frozen_kwargs = dict(frozen_kwargs)
+        self.__name__ = getattr(func, '__name__', '<partial>')
+
+    def __call__(self, *args, **kwargs):
+        all_args = self.frozen_args + list(args)
+        all_kwargs = {**self.frozen_kwargs, **kwargs}
+        if _is_el_callable(self.func) and _interp_ref is not None:
+            # EL Function uses _pending_kw_values for keyword arguments
+            if all_kwargs:
+                self.func._pending_kw_values = all_kwargs
+            try:
+                return self.func(_interp_ref, all_args)
+            except TypeError:
+                return self.func(_interp_ref, all_args, all_kwargs)
+        return self.func(*all_args, **all_kwargs)
 
 
 def partial(func, *args, **kwargs):
     """
-    Return a new partial object which when called will behave like func
-    called with the positional arguments args and keyword arguments kwargs.
-
-    Args:
-        func: Function to partially apply
-        *args: Positional arguments to fix
-        **kwargs: Keyword arguments to fix
-
-    Returns:
-        Partial function object
+    Return a partial that works with both Python and EL callables.
 
     Example:
-        add5 = partial(lambda x, y: x + y, 5)
+        add5 = functools.partial(add, 5)
         result = add5(10)  # 15
     """
+    if _is_el_callable(func):
+        return _ELPartial(func, args, kwargs)
     return _functools_module.partial(func, *args, **kwargs)
 
 

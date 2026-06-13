@@ -1,0 +1,118 @@
+"""Tests for json stdlib module."""
+from __future__ import annotations
+import pytest
+from el.interpreter import Interpreter, RuntimeErrorEL
+from el.lexer import Lexer
+from el.parser import Parser
+
+
+def run(code: str):
+    lexer = Lexer(code)
+    tokens = lexer.lex()
+    parser = Parser(tokens)
+    ast = parser.parse()
+    interp = Interpreter()
+    interp.exec(ast)
+    return interp.env.values
+
+
+def test_dumps_dict():
+    env = run("""
+import json
+s = json.dumps({'a': 1, 'b': 2})
+""")
+    import json
+    assert json.loads(env["s"]) == {"a": 1, "b": 2}
+
+
+def test_loads_dict():
+    env = run("""
+import json
+d = json.loads('{"x": 10, "y": 20}')
+v = d['x']
+""")
+    assert env["v"] == 10
+
+
+def test_dumps_list():
+    env = run("""
+import json
+s = json.dumps([1, 2, 3])
+""")
+    assert env["s"] == "[1, 2, 3]"
+
+
+def test_loads_list():
+    env = run("""
+import json
+lst = json.loads('[10, 20, 30]')
+first = lst[0]
+""")
+    assert env["first"] == 10
+
+
+def test_dumps_null():
+    env = run("""
+import json
+s = json.dumps(null)
+""")
+    assert env["s"] == "null"
+
+
+def test_loads_null():
+    env = run("""
+import json
+v = json.loads('null')
+is_null = v == null
+""")
+    assert env["is_null"] is True
+
+
+def test_dumps_bool():
+    env = run("""
+import json
+t = json.dumps(true)
+f = json.dumps(false)
+""")
+    assert env["t"] == "true"
+    assert env["f"] == "false"
+
+
+def test_dumps_nested():
+    env = run("""
+import json
+obj = {'nums': [1, 2, 3], 'inner': {'key': 'val'}}
+s = json.dumps(obj)
+d = json.loads(s)
+k = d['inner']['key']
+""")
+    assert env["k"] == "val"
+
+
+def test_loads_invalid_raises():
+    with pytest.raises(Exception):
+        run("""
+import json
+json.loads('not json {{{')
+""")
+
+
+def test_dumps_string():
+    env = run("""
+import json
+s = json.dumps('hello world')
+""")
+    assert env["s"] == '"hello world"'
+
+
+def test_round_trip():
+    env = run("""
+import json
+original = {'name': 'EL', 'version': 1, 'active': true, 'data': null}
+serialized = json.dumps(original)
+parsed = json.loads(serialized)
+name = parsed['name']
+ver = parsed['version']
+""")
+    assert env["name"] == "EL"
+    assert env["ver"] == 1

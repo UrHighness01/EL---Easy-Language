@@ -2647,8 +2647,9 @@ class Interpreter:
             target = self.eval_expr(stmt.sequence)
             index = self.eval_expr(stmt.index)
             value = self.eval_expr(stmt.value)
-            # Type guard: only list, dict, bytearray support subscript assignment
-            if not isinstance(target, (list, dict, bytearray)):
+            # Type guard: list, dict, bytearray, and PythonObject support subscript assignment
+            from .ffi import PythonObject as _PO
+            if not isinstance(target, (list, dict, bytearray, _PO)):
                 raise RuntimeErrorEL(f"Cannot assign to index on type {type(target).__name__}")
             try:
                 target[index] = value  # type: ignore[index]
@@ -4476,6 +4477,10 @@ class Interpreter:
                 # Wrap Python objects using FFI
                 from .ffi import python_to_el
                 module_dict[attr_name] = python_to_el(attr)
+
+            # Inject interpreter reference for stdlib modules that need it (e.g. functools)
+            if hasattr(py_module, '_interp_ref'):
+                py_module._interp_ref = self
 
             self.module_cache[name] = module_dict
             return module_dict
