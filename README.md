@@ -7,7 +7,7 @@
 <p>
   <img alt="Python 3.9+" src="https://img.shields.io/badge/Python-3.9%2B-blue?style=flat-square" />
   <img alt="License: MIT" src="https://img.shields.io/badge/License-MIT-green?style=flat-square" />
-  <img alt="Tests" src="https://img.shields.io/badge/Tests-1373%20passing-brightgreen?style=flat-square" />
+  <img alt="Tests" src="https://img.shields.io/badge/Tests-2062%20passing-brightgreen?style=flat-square" />
   <img alt="CI" src="https://img.shields.io/badge/CI-GitHub%20Actions-blue?style=flat-square" />
 </p>
 
@@ -25,7 +25,7 @@
 
 ---
 
-> **Status:** Actively developed. Core language is feature-complete with 1 373 passing tests. Standard library is growing. APIs may evolve before 1.0.
+> **Status:** Actively developed. Core language is feature-complete with 2 062 passing tests. Standard library is growing. APIs may evolve before 1.0.
 
 ---
 
@@ -349,14 +349,21 @@ CI runs on Python 3.9–3.13 via GitHub Actions (see [`.github/workflows/ci.yml`
 | Linter + formatter | ✅ Complete |
 | LSP server | ✅ Complete |
 | Debugger (interpreter + VM) | ✅ Complete |
-| Pure EL stdlib (17 modules) | ✅ Complete |
-| `bytes` / `bytearray` type | 📋 Planned |
-| `del` statement | 📋 Planned |
-| `global` / `nonlocal` | 📋 Planned |
-| Multiple inheritance | 📋 Planned |
+| Pure EL stdlib (20 modules) | ✅ Complete |
+| `bytes` / `bytearray` type | ✅ Complete |
+| `del` statement | ✅ Complete |
+| `global` / `nonlocal` | ✅ Complete |
+| Multiple inheritance + dunder dispatch | ✅ Complete |
+| Exception groups / `raise from` | ✅ Complete |
+| `open()` / file I/O | ✅ Complete |
+| `format()` / f-string format specs | ✅ Complete |
+| Reflection builtins (`hasattr`, `getattr`, `setattr`, `delattr`) | ✅ Complete |
+| `iter()` / `next()` iterator protocol | ✅ Complete |
+| Pure EL argparse module | ✅ Complete |
+| Pure EL logging module | ✅ Complete |
+| Pure EL unittest module | ✅ Complete |
 | Type annotations (parse + lint) | 📋 Planned |
 | VM: `try/except`, classes, `with` | 📋 Planned |
-| `el test` — native EL test runner | 📋 Planned |
 | Self-hosting (EL written in EL) | 🔭 Long-term |
 
 ---
