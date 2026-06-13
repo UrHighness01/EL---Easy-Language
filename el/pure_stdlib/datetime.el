@@ -60,17 +60,18 @@ def ordinal_to_ymd(ordinal):      # Convert proleptic Gregorian ordinal (1 = 000
     n = int(ordinal)
     if n < 1:
         raise ValueError('ordinal must be >= 1')
-    z = n - 1
+    z = n + 305
     era = z // 146097
     doe = z - era * 146097                    # day-of-era [0, 146096]
     yoe = (doe - doe // 1460 + doe // 36524 - doe // 146096) // 365  # year-of-era [0,399]
-    y = yoe + era * 400 + 1                   # 1-based year
+    y = yoe + era * 400
     doy = doe - (365 * yoe + yoe // 4 - yoe // 100)  # day-of-year [0, 365]
     mp = (5 * doy + 2) // 153                 # month prime [0,11]
     d = doy - (153 * mp + 2) // 5 + 1         # day [1,31]
-    m = mp + 3
-    if m > 12:
-        m = m - 12
+    if mp < 10:
+        m = mp + 3
+    else:
+        m = mp - 9
         y = y + 1
     return (y, m, d)
 

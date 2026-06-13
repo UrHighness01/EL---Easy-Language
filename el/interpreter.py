@@ -3812,6 +3812,7 @@ class Interpreter:
                     self.call_stack.append((fn_name, call_line, self.current_file_name))
                     try:
                         return cal(self, positional)
+                    except UserExceptionEL: raise
                     except RuntimeErrorEL as e:
                         raise self._augment_error(e)
                     except Exception as e:
@@ -3860,6 +3861,7 @@ class Interpreter:
                     try:
                         coro = cal(self, positional)
                         return coro
+                    except UserExceptionEL: raise
                     except RuntimeErrorEL as e:
                         raise self._augment_error(e)
                     except Exception as e:
@@ -3893,6 +3895,7 @@ class Interpreter:
                     try:
                         gen = cal(self, positional)
                         return gen
+                    except UserExceptionEL: raise
                     except RuntimeErrorEL as e:
                         raise self._augment_error(e)
                     except Exception as e:
@@ -3926,6 +3929,7 @@ class Interpreter:
                     try:
                         gen = cal(self, positional)
                         return gen
+                    except UserExceptionEL: raise
                     except RuntimeErrorEL as e:
                         raise self._augment_error(e)
                     except Exception as e:
@@ -3942,6 +3946,7 @@ class Interpreter:
                             TypeError, KeyError, IndexError, ValueError, AttributeError,
                             ZeroDivisionError, OverflowError, OSError, NotImplementedError):
                         raise
+                    except UserExceptionEL: raise
                     except RuntimeErrorEL as e:
                         raise self._augment_error(e)
                     except Exception as e:
@@ -3951,6 +3956,7 @@ class Interpreter:
                 if isinstance(cal, (PythonFunction, PythonMethod, PythonClass)):
                     try:
                         return cal(self, positional, kw_evaluated)
+                    except UserExceptionEL: raise
                     except RuntimeErrorEL as e:
                         raise self._augment_error(e)
                     except Exception as e:
@@ -3960,6 +3966,7 @@ class Interpreter:
                 if isinstance(cal, _ELClass):
                     try:
                         return cal(self, positional)
+                    except UserExceptionEL: raise
                     except RuntimeErrorEL as e:
                         raise self._augment_error(e)
                     except Exception as e:
