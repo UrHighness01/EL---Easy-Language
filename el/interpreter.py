@@ -932,9 +932,26 @@ class Interpreter:
         base = ExceptionClass('BaseException')
         value_err = ExceptionClass('ValueError', base)
         runtime_err = ExceptionClass('RuntimeError', base)
+        stop_iter = ExceptionClass('StopIteration', base)
         self.globals.define('BaseException', base)
         self.globals.define('ValueError', value_err)
         self.globals.define('RuntimeError', runtime_err)
+        self.globals.define('StopIteration', stop_iter)
+        # Register common Python exception types so EL code can catch them
+        self.globals.define('TypeError', TypeError)
+        self.globals.define('AttributeError', AttributeError)
+        self.globals.define('KeyError', KeyError)
+        self.globals.define('IndexError', IndexError)
+        self.globals.define('ZeroDivisionError', ZeroDivisionError)
+        self.globals.define('OverflowError', OverflowError)
+        self.globals.define('OSError', OSError)
+        self.globals.define('IOError', IOError)
+        self.globals.define('FileNotFoundError', FileNotFoundError)
+        self.globals.define('PermissionError', PermissionError)
+        self.globals.define('NotImplementedError', NotImplementedError)
+        self.globals.define('AssertionError', AssertionError)
+        self.globals.define('NameError', NameError)
+        self.globals.define('RecursionError', RecursionError)
 
     def install_builtins(self):
         from .builtins import install_builtins as _install
@@ -2628,7 +2645,20 @@ class Interpreter:
 
             # Regular synchronous for loop
             it = self.eval_expr(stmt.iterable)
-            if it is None or not hasattr(it, "__iter__"):
+            if isinstance(it, ELInstance):
+                make_iter = getattr(self.env, '_el_make_iterable', None)
+                if make_iter is None:
+                    # Search up to global env for the factory registered by builtins
+                    e = self.env
+                    while e is not None:
+                        if hasattr(e, '_el_make_iterable'):
+                            make_iter = e._el_make_iterable
+                            break
+                        e = getattr(e, 'parent', None)
+                if make_iter is None:
+                    raise RuntimeErrorEL("Object is not iterable in for-loop", getattr(stmt, 'line', None))
+                it = make_iter(it, self)
+            elif it is None or not hasattr(it, "__iter__"):
                 raise RuntimeErrorEL("Object is not iterable in for-loop", getattr(stmt, 'line', None))
             iterable = cast(Iterable[Any], it)
             for val in iterable:
@@ -3682,6 +3712,10 @@ class Interpreter:
                         setattr(cal, '_pending_kw_capture', kw_evaluated)
                     try:
                         return cal(self, positional)
+                    except (UserExceptionEL, ReturnSignal, BreakSignal, ContinueSignal,
+                            TypeError, KeyError, IndexError, ValueError, AttributeError,
+                            ZeroDivisionError, OverflowError, OSError, NotImplementedError):
+                        raise
                     except RuntimeErrorEL as e:
                         raise self._augment_error(e)
                     except Exception as e:
@@ -3762,6 +3796,8 @@ class Interpreter:
             def run_lclauses(idx: int) -> List[Any]:
                 if idx == -1:
                     iterable_val = self.eval_expr(list_comp.iterable)
+                    if isinstance(iterable_val, ELInstance):
+                        iterable_val = self._to_iterable(iterable_val)
                     if iterable_val is None or not hasattr(iterable_val, '__iter__'):
                         raise RuntimeErrorEL("Object is not iterable")
                     out: List[Any] = []
@@ -4000,6 +4036,21 @@ class Interpreter:
         if isinstance(expr, TupleLiteral):
             return tuple(self.eval_expr(e) for e in expr.elements)
         raise RuntimeErrorEL(f"Unknown expression {expr}")
+
+    def _to_iterable(self, obj: Any) -> Any:
+        """Convert an ELInstance with __iter__ to a Python iterable; pass-through otherwise."""
+        if isinstance(obj, ELInstance):
+            make_iter = None
+            e = self.env
+            while e is not None:
+                if hasattr(e, '_el_make_iterable'):
+                    make_iter = e._el_make_iterable
+                    break
+                e = getattr(e, 'parent', None)
+            if make_iter is None:
+                raise RuntimeErrorEL("Object is not iterable")
+            return make_iter(obj, self)
+        return obj
 
     @staticmethod
     def truthy(v: Any) -> bool:

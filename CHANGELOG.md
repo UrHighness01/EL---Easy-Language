@@ -4,6 +4,7 @@ All notable changes to this project will be documented in this file.
 
 ## Unreleased
 
+- **`iter()` / `next()` / iterator protocol**: added `iter()` and `next()` builtins; `for` loops and list comprehensions now dispatch `__iter__` / `__next__` on EL class instances; classes returning separate iterator objects work; `StopIteration` added as an EL `ExceptionClass`; common Python exception types (`TypeError`, `AttributeError`, `KeyError`, `IndexError`, `ZeroDivisionError`, `OSError`, etc.) registered in EL global env so EL code can catch them; 10 new tests.
 - **`repr()` / `__repr__`**: added `repr()` builtin; dispatches `__repr__` on EL instances (with inheritance); falls back to `<ClassName object at 0xADDR>` when no method defined; EL classes return `<class 'Name'>`; Python scalars/collections delegate to Python's `repr()`; 14 new tests.
 - **`hasattr()`, `getattr()`, `setattr()`, `delattr()`**: added all four reflection builtins; work on EL instances, EL classes, dicts (module namespaces), and Python objects; `getattr` supports a default value; `delattr` removes instance fields; 17 new tests.
 - **`round()`, `divmod()`, `pow(x, y, mod)`**: added three math builtins; `round(x, ndigits)` with banker's rounding; `divmod(a, b)` returning a tuple (works with destructuring); `pow(base, exp)` and `pow(base, exp, mod)` for modular exponentiation; 21 new tests.

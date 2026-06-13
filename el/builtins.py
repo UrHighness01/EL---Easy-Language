@@ -628,7 +628,7 @@ def install_builtins(env):
             return el_reduce(interp, fn, seq)
         env.define("reduce", _BuiltinFunction('reduce', _reduce_impl))
 
-        from .interpreter import ELInstance as _ELInstance, ELClass as _ELClass, RuntimeErrorEL as _RTE
+        from .interpreter import ELInstance as _ELInstance, ELClass as _ELClass, RuntimeErrorEL as _RTE, UserExceptionEL as _UExc
 
         def _el_get_attr(obj, name):
             if isinstance(obj, (_ELInstance, _ELClass)):
@@ -781,6 +781,100 @@ def install_builtins(env):
             return repr(obj)
 
         env.define("repr", _BuiltinFunction('repr', _repr_impl))
+
+        def _is_stop_iteration(exc_obj):
+            """True if a UserExceptionEL value represents StopIteration."""
+            return (isinstance(exc_obj, dict) and
+                    isinstance(exc_obj.get('__type__'), object) and
+                    getattr(exc_obj.get('__type__'), 'name', None) == 'StopIteration')
+
+        class _ELIteratorAdapter:
+            """Wraps an ELInstance iterator so Python for-loops can drive it."""
+            def __init__(self, el_iter, interp_ref):
+                self._el_iter = el_iter
+                self._interp = interp_ref
+
+            def __iter__(self):
+                return self
+
+            def __next__(self):
+                try:
+                    next_method = self._el_iter.get_attr('__next__')
+                except _RTE:
+                    raise TypeError(f"EL iterator has no __next__ method")
+                try:
+                    return next_method(self._interp, [])
+                except _UExc as ue:
+                    if _is_stop_iteration(ue.value):
+                        raise StopIteration
+                    raise
+
+        def _make_iterable(obj, interp_ref):
+            """Return a Python iterable for any EL object."""
+            if isinstance(obj, _ELInstance):
+                try:
+                    iter_method = obj.get_attr('__iter__')
+                except _RTE:
+                    raise TypeError(f"'{obj.cls.name}' object is not iterable")
+                el_iter_obj = iter_method(interp_ref, [])
+                if isinstance(el_iter_obj, _ELInstance):
+                    return _ELIteratorAdapter(el_iter_obj, interp_ref)
+                return el_iter_obj
+            if obj is None or not hasattr(obj, '__iter__'):
+                raise TypeError(f"object of type '{type(obj).__name__}' is not iterable")
+            return iter(obj)
+
+        def _raise_stop_iteration(interp):
+            """Raise EL StopIteration via the normal UserExceptionEL mechanism."""
+            stop_cls = interp.globals.get('StopIteration')
+            raise _UExc(stop_cls())
+
+        def _iter_impl(interp, args, kwargs):
+            if not (1 <= len(args) <= 2):
+                raise RuntimeError("iter() takes 1 or 2 arguments")
+            obj = args[0]
+            if len(args) == 2:
+                return iter(obj, args[1])
+            return _make_iterable(obj, interp)
+
+        def _next_impl(interp, args, kwargs):
+            if not (1 <= len(args) <= 2):
+                raise RuntimeError("next() takes 1 or 2 arguments")
+            it = args[0]
+            has_default = len(args) == 2
+            default = args[1] if has_default else None
+            if isinstance(it, _ELIteratorAdapter):
+                try:
+                    return next(it)
+                except StopIteration:
+                    if has_default:
+                        return default
+                    _raise_stop_iteration(interp)
+            if isinstance(it, _ELInstance):
+                try:
+                    next_method = it.get_attr('__next__')
+                except _RTE:
+                    raise _RTE(f"'{it.cls.name}' object is not an iterator")
+                try:
+                    return next_method(interp, [])
+                except _UExc as ue:
+                    if _is_stop_iteration(ue.value):
+                        if has_default:
+                            return default
+                        raise
+                    raise
+            try:
+                return next(it)
+            except StopIteration:
+                if has_default:
+                    return default
+                _raise_stop_iteration(interp)
+
+        env.define("iter", _BuiltinFunction('iter', _iter_impl))
+        env.define("next", _BuiltinFunction('next', _next_impl))
+
+        # Expose adapter factory for the interpreter's for-loop
+        env._el_make_iterable = _make_iterable  # type: ignore[attr-defined]
     else:
         # Fallback (should not happen in normal interpreter usage)
         env.define("sorted", lambda seq, key=None, reverse=False: el_sorted(None, seq, key, reverse))
