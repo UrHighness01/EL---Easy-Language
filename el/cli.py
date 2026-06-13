@@ -493,7 +493,10 @@ def main(argv: list[str] | None = None):
     parser.add_argument("--cache-clean", action="store_true", help="For 'cache': remove entire __elcache__ directories (default when not pruning)")
     parser.add_argument("--cache-exts", help="For 'cache': comma-separated list of cache extensions to target (e.g., elc,elbc). Default: both")
 
-    ns = parser.parse_args(argv)
+    # parse_intermixed_args (Python 3.7+) correctly handles positionals interleaved
+    # with option values — e.g. "run --engine vm ... --debug-commands c prog.el".
+    # Plain parse_args in Python 3.9 fails to assign the trailing positional.
+    ns = parser.parse_intermixed_args(argv)
     if _print_top_help:
         parser.print_help()
         return
