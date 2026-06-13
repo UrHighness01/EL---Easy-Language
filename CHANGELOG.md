@@ -4,6 +4,7 @@ All notable changes to this project will be documented in this file.
 
 ## Unreleased
 
+- **Pure stdlib tests** (`pure_json`, `math`, `csv`): 39 new tests exercising pure EL implementations; `pure_json.loads`/`dumps` round-trip; `math.gcd`, `lcm`, `clamp`, `mean`, `sign`, `lerp`, `ipow`, `median`, `isclose`, `fsum`, `map_range`; `csv.reader`/`writer`, quoted fields, custom delimiter, `count_columns`/`count_rows`/`get_column`.
 - **`time` stdlib tests**: 5 new tests covering `time.time()`, `time.sleep()`, `time.now()`, `time.perf_counter()`, `time.monotonic()`.
 - **Tier 3 stdlib tests** (`json`, `os`, `sys`, `collections`, `functools`, `itertools`, `random`): added test coverage for 7 existing-but-untested stdlib modules; fixed `functools.reduce` and `functools.partial` to call EL functions correctly via `_interp_ref` injection; fixed `PythonObject` to support subscript assignment (`od['k'] = v`, `dd['k'] = v`) and dict-subclass mutation; fixed `python_to_el` to not flatten dict subclasses (`Counter`, `defaultdict`, `OrderedDict`) to plain dicts; 62 new tests.
 - **`socket` FFI wrapper**: `socket.socket()` creates TCP socket; `.bind(host, port)`, `.listen(backlog)`, `.accept()` for servers; `.connect(host, port)`, `.sendall(data)`, `.recv(bufsize)` for clients; `.settimeout()`, `.setsockopt()`, `.setblocking()`, `.close()`; `gethostname()`, `gethostbyname()`; constants `AF_INET`, `SOCK_STREAM`, `SOL_SOCKET`, `SO_REUSEADDR`; string data auto-encoded/decoded; 8 new tests including loopback TCP echo.
