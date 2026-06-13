@@ -36,7 +36,7 @@ jobs:
         env:
           EL_PURE_STDLIB: "1"
         run: |
-          python -m pytest tests/ -q --tb=short 2>&1 | tee /tmp/pytest-output.txt
+          python -m pytest tests/ -q --tb=short -p no:header 2>&1 | tee /tmp/pytest-output.txt
           exit ${PIPESTATUS[0]}
 
       - name: Capture failure context
@@ -47,13 +47,17 @@ jobs:
           if [ "${{ steps.install_deps.conclusion }}" = "failure" ]; then
             failure_reason="Dependency installation failed on Python ${{ matrix.python-version }}."
           elif [ "${{ steps.run_tests.conclusion }}" = "failure" ]; then
+            # Extract: last 60 lines of output (captures actual error, not just usage strings)
+            # Plus first FAILED/ERROR line for context
             failure_reason="$(
-              awk '/FAILURES|ERRORS/{found=1} found{print}' /tmp/pytest-output.txt 2>/dev/null \
-              | head -c 1800 \
-              || echo "Tests failed on Python ${{ matrix.python-version }}."
+              {
+                grep -m1 'FAILED\|ERROR' /tmp/pytest-output.txt 2>/dev/null || true
+                echo "---"
+                tail -n 60 /tmp/pytest-output.txt 2>/dev/null
+              } | head -c 1800
             )"
             if [ -z "$failure_reason" ]; then
-              failure_reason="$(tail -n 30 /tmp/pytest-output.txt 2>/dev/null || echo "Tests failed on Python ${{ matrix.python-version }}.")"
+              failure_reason="Tests failed on Python ${{ matrix.python-version }}."
             fi
           fi
           {

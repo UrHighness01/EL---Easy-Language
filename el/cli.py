@@ -381,7 +381,7 @@ def main(argv: list[str] | None = None):
             "  - See docs: docs/README.md (Auto-fixes and Imports & search paths)."
         ),
     )
-    parser.add_argument("command", nargs="?", choices=["run", "fmt", "lint", "cache"], help="Command to run. Empty for REPL.")
+    parser.add_argument("command", nargs="?", help="Command to run: run|fmt|lint|cache. Empty for REPL.")
     parser.add_argument("file", nargs="?", help="Source file to run")
     parser.add_argument("--version", action="version", version=VERSION)
     parser.add_argument("--version-json", action="store_true", help="Print version details as JSON and exit")
@@ -498,6 +498,10 @@ def main(argv: list[str] | None = None):
     if _print_top_help:
         parser.print_help()
         return
+    # Validate command (done manually to avoid Python 3.9 nargs="?"+choices argparse bugs)
+    _valid_commands = {"run", "fmt", "lint", "cache"}
+    if ns.command is not None and ns.command not in _valid_commands:
+        parser.error(f"argument command: invalid choice: {ns.command!r} (choose from {', '.join(sorted(_valid_commands))})")
     # --dry-run is an alias for --fix-diff
     if getattr(ns, 'dry_run', False):
         ns.fix_diff = True
