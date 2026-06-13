@@ -21,7 +21,7 @@ def test_disasm_style_columns_from_config(tmp_path: Path):
     assert code == 0
     # Pick two lines with args and ensure arg starts at same column (alignment)
     ins_lines = [ln for ln in out.splitlines() if ln and ln[0].isdigit() and ':' in ln]
-    def extract_arg_token_segment(ln: str) -> tuple[int, str] | tuple[int, None]:
+    def extract_arg_token_segment(ln: str):  # -> tuple[int, str] | tuple[int, None]
         # Extract segment between ':' and the first occurrence of ' ;' (comment) or ' @' (loc)
         colon = ln.index(':')
         body = ln[colon+1:]
