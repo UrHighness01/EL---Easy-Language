@@ -1,0 +1,72 @@
+"""Tests for pure EL TOML module (toml.el) — loads/dumps."""
+from __future__ import annotations
+from el.interpreter import Interpreter
+from el.lexer import Lexer
+from el.parser import Parser
+
+
+def run(code: str, monkeypatch):
+    monkeypatch.setenv("EL_PURE_STDLIB", "1")
+    lexer = Lexer(code)
+    tokens = lexer.lex()
+    parser = Parser(tokens)
+    ast = parser.parse()
+    interp = Interpreter()
+    interp.exec(ast)
+    return interp.env.values
+
+
+def test_loads_string_key(monkeypatch):
+    env = run("""
+import toml
+data = toml.loads("name = \\"Alice\\"")
+v = data["name"]
+""", monkeypatch)
+    assert env["v"] == "Alice"
+
+
+def test_loads_integer(monkeypatch):
+    env = run("""
+import toml
+data = toml.loads("age = 30")
+v = data["age"]
+""", monkeypatch)
+    assert env["v"] == 30
+
+
+def test_loads_boolean(monkeypatch):
+    env = run("""
+import toml
+data = toml.loads("active = true")
+v = data["active"]
+""", monkeypatch)
+    assert env["v"] is True
+
+
+def test_loads_float(monkeypatch):
+    env = run("""
+import toml
+data = toml.loads("pi = 3.14")
+v = data["pi"]
+""", monkeypatch)
+    assert abs(env["v"] - 3.14) < 0.001
+
+
+def test_loads_array(monkeypatch):
+    env = run("""
+import toml
+data = toml.loads("nums = [1, 2, 3]")
+v = data["nums"]
+""", monkeypatch)
+    assert env["v"] == [1, 2, 3]
+
+
+def test_dumps_roundtrip(monkeypatch):
+    env = run("""
+import toml
+data = toml.loads("x = 42")
+s = toml.dumps(data)
+data2 = toml.loads(s)
+v = data2["x"]
+""", monkeypatch)
+    assert env["v"] == 42
