@@ -4,6 +4,7 @@ All notable changes to this project will be documented in this file.
 
 ## Unreleased
 
+- **Pure EL `mime` module** (`pure_stdlib/mime.el`): MIME type detection in pure EL. Supports `guess_type(filename)` (40+ common types), `guess_extension(mime_type)`, `types()`, `is_text()`/`is_image()`/`is_audio()`/`is_video()` classification helpers. 14 new tests. Full suite 2319 passed.
 - **Pure EL `dotenv` module** (`pure_stdlib/dotenv.el`): .env file parsing in pure EL. Supports `parse()` (KEY=val, quoted values, inline comments, blank lines, export prefix), `parse_file()`, `get()`/`set()` with global env accumulation. 9 new tests. Full suite 2305 passed.
 - **Pure EL `semver` module** (`pure_stdlib/semver.el`): Semantic versioning parsing, comparison, and manipulation in pure EL. Supports `parse()`, `compare()`/`gt()`/`lt()`/`eq()`, `valid()`, `satisfies()` (^, ~, >=, >, <=, < constraints), `inc_major()`/`inc_minor()`/`inc_patch()`, `format()`. Prerelease and build metadata support.
 - **Pure EL `cache` module** (`pure_stdlib/cache.el`): LRU (Least-Recently-Used) cache in pure EL. Supports `LRU(maxsize)`, `put(key, value)`, `get(key, default)`, `has(key)`, `size()`, `clear()`, `keys()`/`values()`/`items()`, automatic eviction of LRU items when at capacity, correct move-to-front on access. 13 new tests. Full suite 2271 passed.
