@@ -46,5 +46,5 @@ def test_metrics_reset(monkeypatch):
     assert env["v"] == 0
 
 def test_metrics_counters_list(monkeypatch):
-    env = run("import metrics\nm = metrics.create()\nmetrics.inc(m, \"a\")\nmetrics.inc(m, \"b\")\ncs = metrics.counters(m)\nka = \"a\" in cs\nkb = \"b\" in cs", monkeypatch)
+    env = run("import metrics\nm = metrics.create()\nmetrics.inc(m, \"a\")\nmetrics.inc(m, \"b\")\ncs = metrics.counters_list(m)\nka = \"a\" in cs\nkb = \"b\" in cs", monkeypatch)
     assert env["ka"] is True and env["kb"] is True
