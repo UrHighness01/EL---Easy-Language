@@ -4,6 +4,7 @@ All notable changes to this project will be documented in this file.
 
 ## Unreleased
 
+- **Pure EL `xml` module** (`pure_stdlib/xml.el`): XML generation and parsing in pure EL. Supports `element()` creation with attributes, `set_text()`/`get_text()` for text content, `add_child()`/`children()` for nesting, `tostring()` for serialization, `get()`/`findall()` for tree traversal, `get_attr()`/`set_attr()` for attribute access, `parse()` for basic XML parsing, automatic HTML entity escaping in output. 9 new tests. Full suite 2238 passed.
 - **Pure EL `json_tool` module** (`pure_stdlib/json_tool.el`): JSON manipulation utilities in pure EL including `merge()`, `flatten()` (with nested path keys), `keys_count()`, `validate()` (JSON validation via `pure_json`), and `search()` (recursive key search). 5 new tests. Full suite 2229 passed.
 - **Pure EL `stopwatch` module** (`pure_stdlib/stopwatch.el`): Performance timer class with start/stop/reset/restart/elapsed. 4 new tests. Full suite 2224 passed.
 - **Pure EL `uuid` module** (`pure_stdlib/uuid.el`): UUID v4 generation in pure EL. Supports `uuid4()`, `is_uuid()` validation. 7 new tests. Full suite 2220 passed.
