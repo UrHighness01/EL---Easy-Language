@@ -4,6 +4,7 @@ All notable changes to this project will be documented in this file.
 
 ## Unreleased
 
+- **Pure EL `humanize` module** (`pure_stdlib/humanize.el`): Human-readable formatting in pure EL. Supports `intcomma()` (1,234,567), `filesize()` (1.23 MB), `pluralize()` (2 items), `ordinal()` (1st, 2nd, 3rd, 4th, 11th), `naturalday()` (today, yesterday, in 3 days), `naturaltime()` (just now, 2 hours ago), `metric()` (1.2K, 4.5M), `apnumber()` (one, two). 20 new tests. Full suite 2258 passed.
 - **Pure EL `xml` module** (`pure_stdlib/xml.el`): XML generation and parsing in pure EL. Supports `element()` creation with attributes, `set_text()`/`get_text()` for text content, `add_child()`/`children()` for nesting, `tostring()` for serialization, `get()`/`findall()` for tree traversal, `get_attr()`/`set_attr()` for attribute access, `parse()` for basic XML parsing, automatic HTML entity escaping in output. 9 new tests. Full suite 2238 passed.
 - **Pure EL `json_tool` module** (`pure_stdlib/json_tool.el`): JSON manipulation utilities in pure EL including `merge()`, `flatten()` (with nested path keys), `keys_count()`, `validate()` (JSON validation via `pure_json`), and `search()` (recursive key search). 5 new tests. Full suite 2229 passed.
 - **Pure EL `stopwatch` module** (`pure_stdlib/stopwatch.el`): Performance timer class with start/stop/reset/restart/elapsed. 4 new tests. Full suite 2224 passed.
