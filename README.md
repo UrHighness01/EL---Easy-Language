@@ -7,7 +7,7 @@
 <p>
   <img alt="Python 3.9+" src="https://img.shields.io/badge/Python-3.9%2B-blue?style=flat-square" />
   <img alt="License: MIT" src="https://img.shields.io/badge/License-MIT-green?style=flat-square" />
-  <img alt="Tests" src="https://img.shields.io/badge/Tests-2062%20passing-brightgreen?style=flat-square" />
+  <img alt="Tests" src="https://img.shields.io/badge/Tests-2501%20passing-brightgreen?style=flat-square" />
   <img alt="CI" src="https://img.shields.io/badge/CI-GitHub%20Actions-blue?style=flat-square" />
 </p>
 
@@ -25,7 +25,7 @@
 
 ---
 
-> **Status:** Actively developed. Core language is feature-complete with 2 062 passing tests. Standard library is growing. APIs may evolve before 1.0.
+> **Status:** Actively developed. Core language is feature-complete with 2 501 passing tests. Standard library is growing (80+ pure EL modules with 50+ test files). APIs may evolve before 1.0.
 
 ---
 
@@ -164,24 +164,22 @@ Thin wrappers over Python's standard library for rapid development:
 
 ### Pure EL modules (`el/pure_stdlib/`)
 
-17 modules written entirely in EL — no Python dependency at runtime. Enabled by default (`EL_PURE_STDLIB=1`):
+**80+ modules** written entirely in EL — no Python dependency at runtime. Enabled by default (`EL_PURE_STDLIB=1`):
 
-| Stage | Modules | Functions |
-|-------|---------|-----------|
-| Regex engine | `regex` | 9 — NFA-based matching, full flag support |
-| Data structures | `heap`, `deque`, `counter` | 34 |
-| Utilities | `csv`, `text_extra` | 28 |
-| Data formats | `pure_json`, `yaml`, `toml` | 26 |
-| Advanced structures | `tree`, `graph`, `bloom_filter` | 45 |
-| Algorithms | `sorting`, `searching` | 19 |
-| Functional | `pure_itertools`, `functools` | 22 |
-| Statistics | `statistics` | 18 — mean, median, mode, variance, stdev, correlation, linear regression |
-| Math | `math` | 49 — constants, trig, exponential, combinatorics, rounding |
-| Filesystem | `fs` | 17 — path ops, join, normalize, relpath |
-| Date/time | `datetime` | 19 — ISO week, date arithmetic |
-| Text | `text` | 18 — split, find, count, partition, title |
-| Extended collections | `collections_extra` | OrderedDict, defaultdict, namedtuple |
-| Binary | `struct`, `encoding`, `compression`, `crypto`, `msgpack`, `url` | Protocol-level utilities |
+#### Core libraries (always loaded)
+`regex` (NFA matching, flags), `heap`/`deque`/`counter` (data structures), `csv`/`text_extra`, `pure_json`/`yaml`/`toml` (data formats), `tree`/`graph`/`bloom_filter` (advanced structures), `sorting`/`searching` (algorithms), `pure_itertools`/`functools` (functional), `statistics`/`math` (numerics), `fs` (filesystem), `datetime`/`text`/`collections_extra`, `struct`/`encoding`/`compression`/`crypto`/`msgpack`/`url`
+
+#### OOP & utilities added recently
+`pathlib` (Path class with `/` joining, `@property`, exists, read/write text), `io` (StringIO stream I/O), `contextlib` (nullcontext, suppress, ExitStack), `html` (HTML5 templating), `xml` (XML generation/parsing), `markdown` (MD-to-HTML converter), `pretty` (pretty-printing), `validate` (email, URL, IP, hex-color validation), `template` ({{ key }} substitution engine), `textwrap` (wrap/fill/shorten/dedent)
+
+#### Data & encoding
+`bencode` (BitTorrent encoding), `base62` (short IDs), `hashes` (DJB2, FNV-1a, CRC-8), `uuid` (UUID v4 generation), `mime` (MIME type detection), `url` (parse, quote, unquote, join), `diff` (LCS, similarity, ndiff, unified diff), `ini_parser` (INI config parse/stringify), `dotenv` (.env parsing), `slugify` (URL-safe slugs), `semver` (semantic versioning), `version` (version compare/sort), `crontab` (cron expression matching)
+
+#### Functional & concurrency
+`pipe` (pipe/compose/curry/tap), `queue` (Queue, Stack, PriorityQueue), `observer` (pub-sub), `lazy` (lazy evaluation), `option`/`result` (monads), `statemachine` (FSM), `perm` (bitfield permissions), `retry` (retry with backoff), `cache` (LRU cache), `cli` (status_ok/fail/ask/menu), `cmd` (color, table, progress), `ansi`/`console` (terminal control), `stopwatch` (performance timer)
+
+#### Data format generation
+`svg` (SVG image generation), `irc` (IRC message parsing/building), `humanize` (intcomma, filesize, ordinal, naturalday), `json_tool` (merge, flatten, search), `progress` (progress bar, ETA, bytes_bar), `system` (hostname, username, pid), `compat` (version info)
 
 See [`docs/pure-stdlib-complete-summary.md`](docs/pure-stdlib-complete-summary.md) for the full function reference.
 
@@ -349,7 +347,7 @@ CI runs on Python 3.9–3.13 via GitHub Actions (see [`.github/workflows/ci.yml`
 | Linter + formatter | ✅ Complete |
 | LSP server | ✅ Complete |
 | Debugger (interpreter + VM) | ✅ Complete |
-| Pure EL stdlib (20 modules) | ✅ Complete |
+| Pure EL stdlib (80+ modules) | ✅ Complete |
 | `bytes` / `bytearray` type | ✅ Complete |
 | `del` statement | ✅ Complete |
 | `global` / `nonlocal` | ✅ Complete |
@@ -365,6 +363,14 @@ CI runs on Python 3.9–3.13 via GitHub Actions (see [`.github/workflows/ci.yml`
 | Type annotations (parse + lint) | 📋 Planned |
 | VM: `try/except`, classes, `with` | 📋 Planned |
 | Self-hosting (EL written in EL) | 🔭 Long-term |
+| Pure EL `pathlib`, `datetime` OOP, `io`, `html`, `xml`, `markdown` | ✅ Complete |
+| Pure EL `contextlib`, `cache` (LRU), `semver`, `ini_parser` | ✅ Complete |
+| Pure EL `uuid`, `humanize`, `diff`, `pretty`, `validate` | ✅ Complete |
+| Pure EL `bencode`, `base62`, `cmd`, `hashes`, `mime`, `dotenv` | ✅ Complete |
+| Pure EL `pipe`, `queue`, `observer`, `statemachine`, `textwrap`, `svg` | ✅ Complete |
+| Pure EL `lazy`, `option`, `result` monads | ✅ Complete |
+| Pure EL `perm` (bitfield), `irc` (messaging), `slugify`, `dedup` | ✅ Complete |
+| Pure EL `ansi` / terminal control | ✅ Complete |
 
 ---
 
