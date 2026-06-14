@@ -4,6 +4,7 @@ All notable changes to this project will be documented in this file.
 
 ## Unreleased
 
+- **Pure EL `uuid` module** (`pure_stdlib/uuid.el`): UUID v4 generation in pure EL. Supports `uuid4()`, `is_uuid()` validation. 7 new tests. Full suite 2220 passed.
 - **Pure EL `ini_parser` module** (`pure_stdlib/ini_parser.el`): INI configuration file parsing in pure EL. Supports `parse()` (sections, key=value, comments # and ;, int/bool/float/string coercion), `get()`, `set()`, `has_section()`, `has_option()`, `sections()`, `options()`, `stringify()` round-trip, `remove_section()`, `remove_option()`. 19 new tests. Full suite 2213 passed.
 - **Pure EL `markdown` module** (`pure_stdlib/markdown.el`): Markdown-to-HTML converter in pure EL supporting h1-h6, bold/italic, inline code, links, images, ordered/unordered lists, fenced code blocks, blockquotes, horizontal rules, paragraphs, HTML entity escaping. 14 new tests.
 - **Pure EL `html` module** (`pure_stdlib/html.el`): HTML templating library in pure EL. Generates HTML5 via composable functions including `doctype()`, `html()`, `head()`, `body()`, `h1`-`h3`, `p`, `a`, `img`, `ul`/`ol`, `table`, `div`, `span`, `b`, `i`, `code`, `pre`, `br`, `hr`, `meta`, `link_css`, `script_src`, `comment`, and automatic HTML entity escaping. Built-in attribute support. 11 new tests. Full suite 2180 passed.
