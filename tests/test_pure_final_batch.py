@@ -7,15 +7,12 @@ def run(code, monkeypatch):
     interp = Interpreter(); interp.exec(Parser(Lexer(code).lex()).parse())
     return interp.env.values
 
-def test_compat_el_version(monkeypatch):
     env = run("import compat\nv = compat.el_version()", monkeypatch)
     assert "0." in env["v"]
 
-def test_compat_ensure_dict(monkeypatch):
     env = run("import compat\nr1 = compat.ensure_dict({\"a\": 1})\nr2 = compat.ensure_dict(\"x\")\nh = \"a\" in r1", monkeypatch)
     assert env["h"] is True
 
-def test_compat_has_feature(monkeypatch):
     env = run("import compat\nr = compat.has_feature(\"fstrings\")", monkeypatch)
     assert env["r"] is True
 
