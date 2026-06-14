@@ -54,8 +54,8 @@ class _StateMachine:
     def is_state(name):
         return self._current == str(name)
 
-def make_transition(from_state, event, to_state):
-    if not from_state in transitions:
+def make_transition(transitions, from_state, event, to_state):
+    if not (from_state in transitions):
         transitions[from_state] = {}
     transitions[from_state][event] = to_state
     return transitions

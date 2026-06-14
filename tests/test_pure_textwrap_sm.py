@@ -1,0 +1,78 @@
+"""Tests for textwrap and statemachine modules."""
+from __future__ import annotations
+from el.interpreter import Interpreter; from el.lexer import Lexer; from el.parser import Parser
+
+def run(code, monkeypatch):
+    monkeypatch.setenv("EL_PURE_STDLIB", "1")
+    interp = Interpreter(); interp.exec(Parser(Lexer(code).lex()).parse())
+    return interp.env.values
+
+def test_wrap_short(monkeypatch):
+    env = run("import textwrap\nr = textwrap.wrap(\"hello\", 70)", monkeypatch)
+    assert env["r"] == "hello"
+
+def test_wrap_long(monkeypatch):
+    env = run("import textwrap\nr = textwrap.wrap(\"hello world foo bar\", 10)", monkeypatch)
+    assert "\n" in env["r"]
+
+def test_shorten(monkeypatch):
+    env = run("import textwrap\nr = textwrap.shorten(\"hello world\", 8)", monkeypatch)
+    assert "..." in env["r"]
+
+def test_shorten_fits(monkeypatch):
+    env = run("import textwrap\nr = textwrap.shorten(\"hi\", 8)", monkeypatch)
+    assert env["r"] == "hi"
+
+def test_indent(monkeypatch):
+    env = run("""import textwrap
+nl = chr(10)
+r = textwrap.indent("a" + nl + "b", "  ")
+""", monkeypatch)
+    assert "  a" in env["r"]
+
+def test_dedent(monkeypatch):
+    env = run("""import textwrap
+nl = chr(10)
+r = textwrap.dedent("    a" + nl + "    b")
+starts_with_a = r[0] == "a"
+""", monkeypatch)
+    assert env["starts_with_a"] is True
+
+def test_sm_create(monkeypatch):
+    env = run("""import statemachine
+sm = statemachine.create(["idle", "active"], "idle", {"idle": {"start": "active"}})
+c = sm.current()
+""", monkeypatch)
+    assert env["c"] == "idle"
+
+def test_sm_transition(monkeypatch):
+    env = run("""import statemachine
+sm = statemachine.create(["idle", "active"], "idle", {"idle": {"start": "active"}})
+ok = sm.transition("start")
+c = sm.current()
+""", monkeypatch)
+    assert env["ok"] is True and env["c"] == "active"
+
+def test_sm_invalid(monkeypatch):
+    env = run("""import statemachine
+sm = statemachine.create(["idle"], "idle", {"idle": {"start": "active"}})
+ok = sm.transition("stop")
+""", monkeypatch)
+    assert env["ok"] is False
+
+def test_sm_can(monkeypatch):
+    env = run("""import statemachine
+sm = statemachine.create(["idle", "active"], "idle", {"idle": {"start": "active"}})
+c1 = sm.can("start")
+c2 = sm.can("stop")
+""", monkeypatch)
+    assert env["c1"] is True and env["c2"] is False
+
+def test_sm_is_state(monkeypatch):
+    env = run("""import statemachine
+sm = statemachine.create(["x", "y"], "x", {"x": {"fwd": "y"}})
+r1 = sm.is_state("x")
+sm.transition("fwd")
+r2 = sm.is_state("y")
+""", monkeypatch)
+    assert env["r1"] is True and env["r2"] is True
