@@ -17,8 +17,9 @@ def test_dict_to_pairs(monkeypatch):
 
 def test_merge(monkeypatch):
     env = run("""import pairing
-r = pairing.merge([{\"a\": 1}, {\"b\": 2}])
-v1 = r[\"a\"]; v2 = r[\"b\"]
+r = pairing.merge([{"a": 1}, {"b": 2}])
+v1 = r["a"]
+v2 = r["b"]
 """, monkeypatch)
     assert env["v1"] == 1 and env["v2"] == 2
 
