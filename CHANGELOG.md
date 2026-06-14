@@ -4,6 +4,7 @@ All notable changes to this project will be documented in this file.
 
 ## Unreleased
 
+- **Pure EL `dotenv` module** (`pure_stdlib/dotenv.el`): .env file parsing in pure EL. Supports `parse()` (KEY=val, quoted values, inline comments, blank lines, export prefix), `parse_file()`, `get()`/`set()` with global env accumulation. 9 new tests. Full suite 2305 passed.
 - **Pure EL `semver` module** (`pure_stdlib/semver.el`): Semantic versioning parsing, comparison, and manipulation in pure EL. Supports `parse()`, `compare()`/`gt()`/`lt()`/`eq()`, `valid()`, `satisfies()` (^, ~, >=, >, <=, < constraints), `inc_major()`/`inc_minor()`/`inc_patch()`, `format()`. Prerelease and build metadata support.
 - **Pure EL `cache` module** (`pure_stdlib/cache.el`): LRU (Least-Recently-Used) cache in pure EL. Supports `LRU(maxsize)`, `put(key, value)`, `get(key, default)`, `has(key)`, `size()`, `clear()`, `keys()`/`values()`/`items()`, automatic eviction of LRU items when at capacity, correct move-to-front on access. 13 new tests. Full suite 2271 passed.
 - **Pure EL `humanize` module** (`pure_stdlib/humanize.el`): Human-readable formatting in pure EL. Supports `intcomma()` (1,234,567), `filesize()` (1.23 MB), `pluralize()` (2 items), `ordinal()` (1st, 2nd, 3rd, 4th, 11th), `naturalday()` (today, yesterday, in 3 days), `naturaltime()` (just now, 2 hours ago), `metric()` (1.2K, 4.5M), `apnumber()` (one, two). 20 new tests. Full suite 2258 passed.
