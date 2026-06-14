@@ -1,0 +1,107 @@
+# Pure EL Queue Module
+# Thread-safe-like queue implementation without Python FFI
+
+def create():
+    q = _Queue()
+    q._items = []
+    return q
+
+class _Queue:
+    def put(item):
+        self._items = append(self._items, item)
+
+    def get():
+        if len(self._items) == 0:
+            return null
+        item = self._items[0]
+        self._items = self._items[1:]
+        return item
+
+    def peek():
+        if len(self._items) == 0:
+            return null
+        return self._items[0]
+
+    def size():
+        return len(self._items)
+
+    def empty():
+        return len(self._items) == 0
+
+    def clear():
+        self._items = []
+
+    def list():
+        return self._items
+
+    def put_front(item):
+        self._items = [item] + self._items
+
+    def remove(item):
+        new_items = []
+        i = 0
+        while i < len(self._items):
+            if self._items[i] != item:
+                new_items = append(new_items, self._items[i])
+            i = i + 1
+        self._items = new_items
+
+def PriorityQueue():
+    q = _PriorityQueue()
+    q._items = []
+    return q
+
+class _PriorityQueue:
+    def put(priority, item):
+        inserted = false
+        new_items = []
+        i = 0
+        while i < len(self._items):
+            if not inserted and priority < self._items[i]["pri"]:
+                new_items = append(new_items, {"pri": priority, "val": item})
+                inserted = true
+            new_items = append(new_items, self._items[i])
+            i = i + 1
+        if not inserted:
+            new_items = append(new_items, {"pri": priority, "val": item})
+        self._items = new_items
+
+    def get():
+        if len(self._items) == 0:
+            return null
+        item = self._items[0]["val"]
+        self._items = self._items[1:]
+        return item
+
+    def size():
+        return len(self._items)
+
+    def empty():
+        return len(self._items) == 0
+
+def Stack():
+    s = _Stack()
+    s._items = []
+    return s
+
+class _Stack:
+    def push(item):
+        self._items = append(self._items, item)
+
+    def pop():
+        if len(self._items) == 0:
+            return null
+        item = self._items[len(self._items) - 1]
+        self._items = self._items[0:len(self._items) - 1]
+        return item
+
+    def peek():
+        if len(self._items) == 0:
+            return null
+        return self._items[len(self._items) - 1]
+
+    def size():
+        return len(self._items)
+
+    def empty():
+        return len(self._items) == 0
