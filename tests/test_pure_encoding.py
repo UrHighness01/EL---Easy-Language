@@ -76,3 +76,28 @@ enc = encoding.base32_encode("hello")
 dec = encoding.base32_decode(enc)
 """, monkeypatch)
     assert env["dec"] == "hello"
+
+
+def test_base64_roundtrip_non_ascii(monkeypatch):
+    # base64_encode/decode used to treat ord(c) as a single raw byte,
+    # which is wrong for any non-ASCII character (more than one UTF-8
+    # byte) - this corrupted international text on encode/decode.
+    env = run('import encoding\nenc = encoding.base64_encode("na\u00efve")\ndec = encoding.base64_decode(enc)', monkeypatch)
+    assert env["dec"] == "na\u00efve"
+    assert env["enc"] == "bmHDr3Zl"  # verified against Python's real base64
+
+
+def test_base32_roundtrip_non_ascii(monkeypatch):
+    env = run('import encoding\nenc = encoding.base32_encode("na\u00efve")\ndec = encoding.base32_decode(enc)', monkeypatch)
+    assert env["dec"] == "na\u00efve"
+
+
+def test_url_encode_decode_roundtrip_non_ascii(monkeypatch):
+    env = run('import encoding\nenc = encoding.url_encode("na\u00efve")\ndec = encoding.url_decode(enc)', monkeypatch)
+    assert env["dec"] == "na\u00efve"
+    assert env["enc"] == "na%C3%AFve"
+
+
+def test_hex_encode_decode_roundtrip_non_ascii(monkeypatch):
+    env = run('import encoding\nenc = encoding.hex_encode("na\u00efve")\ndec = encoding.hex_decode(enc)', monkeypatch)
+    assert env["dec"] == "na\u00efve"

@@ -16,7 +16,10 @@ def base64_encode(input_text):
     if input_text == "":
         return ""
 
-    bytes_list = [ord(c) for c in input_text]
+    # Encode to real UTF-8 bytes first - using ord(c) directly treated
+    # each Unicode codepoint as a single byte, which is wrong for any
+    # non-ASCII character (e.g. "ï" is 2 UTF-8 bytes, "日" is 3).
+    bytes_list = list(input_text.encode("utf-8"))
     result = []
 
     # Process 3 bytes at a time
@@ -80,7 +83,7 @@ def base64_decode(encoded):
 
         i = i + 4
 
-    return "".join([chr(b) for b in bytes_list])
+    return bytes(bytes_list).decode("utf-8")
 
 
 # ============================================================================
@@ -95,7 +98,7 @@ def base32_encode(input_text):
     if input_text == "":
         return ""
 
-    bytes_list = [ord(c) for c in input_text]
+    bytes_list = list(input_text.encode("utf-8"))
     result = []
 
     # Process 5 bytes at a time (40 bits → 8 Base32 chars)
@@ -205,7 +208,7 @@ def base32_decode(encoded):
 
         i = i + 8
 
-    return "".join([chr(b) for b in bytes_list])
+    return bytes(bytes_list).decode("utf-8")
 
 
 # ============================================================================
@@ -243,6 +246,10 @@ def _hex_to_byte(hex_str):
 
 
 def url_encode(input_text):
+    # Percent-encode on UTF-8 bytes, not Unicode codepoints directly - a
+    # non-ASCII character is more than one UTF-8 byte (e.g. "ï" is 2
+    # bytes, "日" is 3), so %XX-encoding ord(char) straight produces
+    # invalid, non-roundtripping output for any non-ASCII text.
     result = []
     i = 0
     while i < len(input_text):
@@ -258,10 +265,12 @@ def url_encode(input_text):
         if safe == 1:
             result.append(char)
         else:
-            # Encode as %XX
-            code = ord(char)
-            hex_str = _byte_to_hex(code)
-            result.append("%" + hex_str)
+            encoded_bytes = char.encode("utf-8")
+            k = 0
+            while k < len(encoded_bytes):
+                hex_str = _byte_to_hex(encoded_bytes[k])
+                result.append("%" + hex_str)
+                k = k + 1
 
         i = i + 1
 
@@ -269,7 +278,7 @@ def url_encode(input_text):
 
 
 def url_decode(encoded):
-    result = []
+    byte_values = []
     i = 0
     while i < len(encoded):
         char = encoded[i]
@@ -277,18 +286,21 @@ def url_decode(encoded):
             # Decode %XX sequence
             if i + 2 < len(encoded):
                 hex_str = encoded[i + 1] + encoded[i + 2]
-                byte_val = _hex_to_byte(hex_str)
-                result.append(chr(byte_val))
+                byte_values.append(_hex_to_byte(hex_str))
                 i = i + 3
             else:
                 # Malformed encoding, just append %
-                result.append(char)
+                byte_values.append(ord(char))
                 i = i + 1
         else:
-            result.append(char)
+            encoded_char_bytes = char.encode("utf-8")
+            k = 0
+            while k < len(encoded_char_bytes):
+                byte_values.append(encoded_char_bytes[k])
+                k = k + 1
             i = i + 1
 
-    return "".join(result)
+    return bytes(byte_values).decode("utf-8")
 
 
 # ============================================================================
@@ -302,9 +314,10 @@ def hex_encode(input_text):
     hex_chars = "0123456789abcdef"
     result = []
 
+    bytes_list = list(input_text.encode("utf-8"))
     i = 0
-    while i < len(input_text):
-        byte_val = ord(input_text[i])
+    while i < len(bytes_list):
+        byte_val = bytes_list[i]
         high = (byte_val >> 4) & 0x0F
         low = byte_val & 0x0F
         result.append(hex_chars[high] + hex_chars[low])
@@ -326,14 +339,14 @@ def hex_decode(hex_str):
         decode_table[hex_digits[i].upper()] = i
         i = i + 1
 
-    result = []
+    byte_values = []
     i = 0
     while i + 1 < len(hex_str):
         high_val = decode_table[hex_str[i]]
         low_val = decode_table[hex_str[i + 1]]
         byte_val = (high_val << 4) | low_val
-        result.append(chr(byte_val))
+        byte_values.append(byte_val)
         i = i + 2
 
-    return "".join(result)
+    return bytes(byte_values).decode("utf-8")
 
