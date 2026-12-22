@@ -194,6 +194,29 @@ def install_builtins(env):
     def builtin_max(*args: Any) -> Any:
         return max(*args) if len(args) != 1 else max(args[0])
 
+    def _make_minmax_impl(python_func):
+        def impl(interp, args, kwargs):
+            if not args:
+                raise RuntimeError(f"{python_func.__name__}() expects at least 1 argument")
+            key = kwargs.get('key')
+            default_given = 'default' in kwargs
+            default = kwargs.get('default')
+            # Either multiple positional values (min(a, b, c)) or a single
+            # iterable (min([a, b, c])) -- 'default' only applies to the
+            # single-iterable form, matching Python.
+            if len(args) == 1:
+                items = list(args[0])
+                if not items:
+                    if default_given:
+                        return default
+                    raise RuntimeError(f"{python_func.__name__}() arg is an empty sequence")
+            else:
+                items = list(args)
+            if key is None:
+                return python_func(items)
+            return python_func(items, key=lambda x: _call1(interp, key, x))
+        return impl
+
     # List helpers (functional style to keep syntax simple)
     def builtin_append(lst: Any, item: Any) -> Any:
         lst.append(item)
@@ -576,8 +599,12 @@ def install_builtins(env):
     env.define("input", builtin_input)
     env.define("math_pi", math.pi)
     env.define("sum", builtin_sum)
-    env.define("min", builtin_min)
-    env.define("max", builtin_max)
+    if _BuiltinFunction is not None:
+        env.define("min", _BuiltinFunction('min', _make_minmax_impl(min)))
+        env.define("max", _BuiltinFunction('max', _make_minmax_impl(max)))
+    else:
+        env.define("min", builtin_min)
+        env.define("max", builtin_max)
     env.define("append", builtin_append)
     env.define("pop", builtin_pop)
     env.define("join", builtin_join)
