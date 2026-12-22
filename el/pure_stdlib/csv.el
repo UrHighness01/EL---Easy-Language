@@ -31,18 +31,54 @@ def parse_line(line, delimiter):
     return fields
 
 def reader(text, delimiter):
+    # Parses the whole text as one stream rather than pre-splitting into
+    # lines, since RFC 4180 allows a quoted field to contain a literal
+    # newline - splitting on newlines first (the previous approach) broke
+    # such fields across two rows and corrupted the data silently.
     if not delimiter:
         delimiter = ","
 
-    lines = splitlines(text)
     rows = []
+    fields = []
+    current = ""
+    in_quotes = false
+    row_has_content = false
     i = 0
-    while i < len(lines):
-        line = strip(lines[i])
-        if line:
-            row = parse_line(line, delimiter)
-            rows = append(rows, row)
+    n = len(text)
+
+    while i < n:
+        char = text[i]
+
+        if char == "\"":
+            if in_quotes and i + 1 < n and text[i + 1] == "\"":
+                current = current + "\""
+                i = i + 1
+            else:
+                in_quotes = not in_quotes
+            row_has_content = true
+        elif char == delimiter and not in_quotes:
+            fields = append(fields, current)
+            current = ""
+            row_has_content = true
+        elif (char == "\n" or char == "\r") and not in_quotes:
+            if char == "\r" and i + 1 < n and text[i + 1] == "\n":
+                i = i + 1
+            if row_has_content or len(fields) > 0 or current != "":
+                fields = append(fields, current)
+                rows = append(rows, fields)
+            fields = []
+            current = ""
+            row_has_content = false
+        else:
+            current = current + char
+            row_has_content = true
+
         i = i + 1
+
+    if row_has_content or len(fields) > 0 or current != "":
+        fields = append(fields, current)
+        rows = append(rows, fields)
+
     return rows
 
 def escape_field(field, delimiter):

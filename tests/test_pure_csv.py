@@ -104,3 +104,20 @@ text = 'a,b,c' + nl + '1,2,3' + nl + '4,5,6'
 col = csv.get_column(text, 1, ',')
 """, monkeypatch)
     assert env["col"] == ["b", "2", "5"]
+
+
+def test_reader_quoted_field_with_embedded_newline(monkeypatch):
+    # RFC 4180 allows a quoted field to contain a literal newline.
+    # reader() used to pre-split the text into lines with splitlines()
+    # before parsing quotes, so such a field got cut in half and the row
+    # was corrupted into two rows instead of staying one field.
+    env = run("""
+import csv
+nl = chr(10)
+text = '"multi' + nl + 'line",b' + nl + 'x,y'
+rows = csv.reader(text, ',')
+r0 = rows[0]
+r1 = rows[1]
+""", monkeypatch)
+    assert env["r0"] == ["multi\nline", "b"]
+    assert env["r1"] == ["x", "y"]
