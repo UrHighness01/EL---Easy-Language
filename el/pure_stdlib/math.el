@@ -23,7 +23,7 @@ def _floor(x):
 
 # Basic integer operations (pure EL)
 
-def gcd(a, b):  # Euclidean algorithm
+def _gcd2(a, b):  # Euclidean algorithm, two-argument form
     a = int(a)
     b = int(b)
     while b != 0:
@@ -33,12 +33,34 @@ def gcd(a, b):  # Euclidean algorithm
     return _abs(a)
 
 
-def lcm(a, b):
+def gcd(*args):
+    if len(args) == 0:
+        return 0
+    result = int(args[0])
+    i = 1
+    while i < len(args):
+        result = _gcd2(result, args[i])
+        i = i + 1
+    return _abs(result)
+
+
+def _lcm2(a, b):
     a = int(a)
     b = int(b)
     if a == 0 or b == 0:
         return 0
-    return _abs((a // gcd(a, b)) * b)
+    return _abs((a // _gcd2(a, b)) * b)
+
+
+def lcm(*args):
+    if len(args) == 0:
+        return 1
+    result = int(args[0])
+    i = 1
+    while i < len(args):
+        result = _lcm2(result, args[i])
+        i = i + 1
+    return _abs(result)
 
 
 def clamp(x, lo, hi):

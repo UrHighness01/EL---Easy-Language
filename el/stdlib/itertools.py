@@ -36,6 +36,28 @@ Examples:
 
 import itertools as _itertools_module
 
+# _interp_ref is injected by the EL module loader when available
+_interp_ref = None
+
+
+def _is_el_callable(f):
+    """Check if f is an EL-native callable (Function, BuiltinFunction, etc.)."""
+    type_name = type(f).__name__
+    return type_name in ('Function', 'AsyncFunction', 'GeneratorFunction',
+                         'BuiltinFunction', 'PythonFunction', 'PythonMethod')
+
+
+def _el_call(func, args):
+    """Call func with EL's (interp, args) calling convention if it's an EL
+    callable, otherwise call it as a plain Python callable. Needed because
+    functions like starmap() that star-unpack arguments (func(*args)) use
+    the plain-Python convention, which an EL Function object does not
+    natively accept."""
+    if _is_el_callable(func) and _interp_ref is not None:
+        return func(_interp_ref, list(args))
+    return func(*args)
+
+
 # Infinite iterators
 def count(start=0, step=1):
     """
@@ -182,6 +204,34 @@ def accumulate(iterable, func=None, initial=None):
     else:
         return _itertools_module.accumulate(iterable)
 
+def pairwise(iterable):
+    """
+    Return successive overlapping pairs from an iterable.
+
+    Args:
+        iterable: Input sequence
+
+    Returns:
+        Iterator of 2-tuples
+
+    Example:
+        list(itertools.pairwise([1, 2, 3, 4]))
+        # [(1, 2), (2, 3), (3, 4)]
+    """
+    if hasattr(_itertools_module, 'pairwise'):
+        return _itertools_module.pairwise(iterable)
+    return _pairwise_fallback(iterable)
+
+def _pairwise_fallback(iterable):
+    it = iter(iterable)
+    try:
+        prev = next(it)
+    except StopIteration:
+        return
+    for item in it:
+        yield (prev, item)
+        prev = item
+
 def chain(*iterables):
     """
     Chain multiple iterables into single iterator.
@@ -315,7 +365,7 @@ def starmap(func, iterable):
         list(itertools.starmap(pow, [(2, 3), (3, 2)]))
         # [8, 9]
     """
-    return _itertools_module.starmap(func, iterable)
+    return (_el_call(func, args) for args in iterable)
 
 def takewhile(predicate, iterable):
     """
@@ -377,5 +427,5 @@ __all__ = [
     # Terminating iterators
     'accumulate', 'chain', 'chain_from_iterable', 'compress',
     'dropwhile', 'filterfalse', 'groupby', 'islice',
-    'starmap', 'takewhile', 'tee', 'zip_longest'
+    'starmap', 'takewhile', 'tee', 'zip_longest', 'pairwise'
 ]

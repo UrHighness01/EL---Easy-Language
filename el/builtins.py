@@ -484,11 +484,14 @@ def install_builtins(env):
         try:
             # Late import to avoid cycles
             from .interpreter import Function as _ELF, BuiltinFunction as _EBF
+            from .ffi import PythonFunction as _PYF, PythonMethod as _PYM
         except Exception:
-            _ELF = _EBF = None  # type: ignore
+            _ELF = _EBF = _PYF = _PYM = None  # type: ignore
         if _ELF is not None and isinstance(fn, _ELF):
             return fn(interp, [arg])
         if _EBF is not None and isinstance(fn, _EBF):
+            return fn(interp, [arg])
+        if _PYF is not None and isinstance(fn, (_PYF, _PYM)):
             return fn(interp, [arg])
         if callable(fn):
             return fn(arg)
@@ -524,11 +527,14 @@ def install_builtins(env):
     def _call2(interp, fn, a, b):
         try:
             from .interpreter import Function as _ELF, BuiltinFunction as _EBF
+            from .ffi import PythonFunction as _PYF, PythonMethod as _PYM
         except Exception:
-            _ELF = _EBF = None  # type: ignore
+            _ELF = _EBF = _PYF = _PYM = None  # type: ignore
         if _ELF is not None and isinstance(fn, _ELF):
             return fn(interp, [a, b])
         if _EBF is not None and isinstance(fn, _EBF):
+            return fn(interp, [a, b])
+        if _PYF is not None and isinstance(fn, (_PYF, _PYM)):
             return fn(interp, [a, b])
         if callable(fn):
             return fn(a, b)

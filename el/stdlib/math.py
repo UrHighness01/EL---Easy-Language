@@ -174,14 +174,14 @@ def factorial(x: int) -> int:
     return _math_module.factorial(x)
 
 
-def gcd(a: int, b: int) -> int:
-    """Return the greatest common divisor of a and b."""
-    return _math_module.gcd(a, b)
+def gcd(*args: int) -> int:
+    """Return the greatest common divisor of the given integers."""
+    return _math_module.gcd(*args)
 
 
-def lcm(a: int, b: int) -> int:
-    """Return the least common multiple of a and b."""
-    return _math_module.lcm(a, b)
+def lcm(*args: int) -> int:
+    """Return the least common multiple of the given integers."""
+    return _math_module.lcm(*args)
 
 def isclose(a: float, b: float, *, rel_tol: float = 1e-09, abs_tol: float = 0.0) -> bool:
     """Return True if a is close in value to b."""
