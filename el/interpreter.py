@@ -3501,7 +3501,7 @@ class Interpreter:
             # Fall through to isinstance() chain for special operators (attr, in, is, etc.)
 
         # Import AST nodes at the top to avoid UnboundLocalError
-        from .ast_nodes import Yield, YieldFrom, ListComprehension, DictComprehension, SetComprehension, AssignExpr, ConditionalExpr
+        from .ast_nodes import Yield, YieldFrom, ListComprehension, DictComprehension, SetComprehension, AssignExpr, ConditionalExpr, Lambda
 
         if isinstance(expr, Literal):
             return expr.value
@@ -3733,6 +3733,15 @@ class Interpreter:
                 return self.eval_expr(expr.true_value)
             else:
                 return self.eval_expr(expr.false_value)
+
+        # Handle Lambda expression: build an anonymous Function closing over the current env
+        if isinstance(expr, Lambda):
+            from .ast_nodes import Return as _Return, Block as _Block
+            body_block = _Block([_Return(expr.body, expr.line)])
+            fn = Function(name="<lambda>", params=list(expr.params), body=body_block, closure=self.env)
+            fn.vararg = expr.vararg
+            fn.kwvar = expr.kwvar
+            return fn
 
         # Handle Yield expression
         if isinstance(expr, Yield):

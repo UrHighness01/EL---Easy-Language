@@ -170,6 +170,15 @@ class AssignExpr(Expr):
 
 
 @dataclass
+class Lambda(Expr):
+    params: List[str]
+    body: Expr
+    line: int = 0
+    vararg: Optional[str] = None
+    kwvar: Optional[str] = None
+
+
+@dataclass
 class ConditionalExpr(Expr):
     """Ternary/conditional expression: true_value if condition else false_value"""
     true_value: Expr

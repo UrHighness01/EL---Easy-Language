@@ -50,6 +50,7 @@ class TokenType(Enum):
     ASYNC = auto()
     AWAIT = auto()
     YIELD = auto()
+    LAMBDA = auto()
     # Operators and punctuators
     PLUS = auto()
     MINUS = auto()
@@ -130,6 +131,7 @@ KEYWORDS = {
     "async": TokenType.ASYNC,
     "await": TokenType.AWAIT,
     "yield": TokenType.YIELD,
+    "lambda": TokenType.LAMBDA,
     "true": TokenType.TRUE,
     "false": TokenType.FALSE,
     "null": TokenType.NULL,

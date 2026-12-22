@@ -939,6 +939,8 @@ class Parser:
 
     # Expressions with precedence
     def expression(self) -> Expr:
+        if self.peek().type == TokenType.LAMBDA:
+            return self.lambda_expr()
         # Check for walrus operator (assignment expression)
         # We need to check if this is a simple identifier followed by :=
         if self.peek().type == TokenType.IDENT:
@@ -955,6 +957,28 @@ class Parser:
                 # Not a walrus, restore position and continue normally
                 self.pos = saved_pos
         return self.conditional_expr()
+
+    def lambda_expr(self) -> Expr:
+        line = self.peek().line
+        self.consume(TokenType.LAMBDA, "Expected 'lambda'")
+        params: List[str] = []
+        vararg: Optional[str] = None
+        kwvar: Optional[str] = None
+        if self.peek().type != TokenType.COLON:
+            while True:
+                if self.match(TokenType.STAR):
+                    if self.match(TokenType.STAR):
+                        kwvar = self.consume(TokenType.IDENT, "Expected name after '**'").lexeme
+                    else:
+                        vararg = self.consume(TokenType.IDENT, "Expected name after '*'").lexeme
+                else:
+                    params.append(self.consume(TokenType.IDENT, "Expected parameter name").lexeme)
+                if not self.match(TokenType.COMMA):
+                    break
+        self.consume(TokenType.COLON, "Expected ':' after lambda parameters")
+        body = self.expression()
+        from .ast_nodes import Lambda
+        return Lambda(params, body, line, vararg, kwvar)
 
     def conditional_expr(self) -> Expr:
         """Parse ternary conditional: expr if condition else expr"""
