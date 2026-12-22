@@ -823,15 +823,30 @@ class Env:
         self.values[name] = value
 
     def assign(self, name: str, value: Any):
-        """Assign a value to a variable, searching up the scope chain.
+        """Assign a value to a variable.
 
-        Assignment semantics:
-        1. If variable exists in current scope, update it
-        2. If variable exists in any parent scope, update it there
-        3. If variable doesn't exist anywhere, create it in current scope
+        Matches Python's real scoping rule: a plain assignment (no `global`/
+        `nonlocal`) always lands in the nearest enclosing *real* scope --
+        the current function, class, or module body -- never reaching into
+        an outer function, class, or the builtins/module-global scope just
+        because a same-named variable happens to exist there.
 
-        This matches Python's assignment behavior where assignment can update
-        variables from outer scopes but creates new ones if they don't exist.
+        `if`/`while`/`for` bodies are *not* real scopes in Python (and
+        aren't here either): assigning inside one still has to be able to
+        update a variable that lives in the enclosing function, and a loop
+        body that creates a brand new variable must have it land in that
+        enclosing scope too (so it's visible after the loop, and across
+        iterations). Those bodies run in an Env with is_block_scope=True
+        for exactly this reason, so this walks up through any chain of
+        block-scope envs (self included) to find either an existing
+        binding, or the first non-block-scope env to create a new one in --
+        and stops there. It never climbs past that real-scope boundary.
+
+        Before this fix, assignment searched the *entire* chain regardless
+        of scope kind, so e.g. a local `sum = 0` inside one function would
+        find the builtin `sum` in the global/builtins scope and silently
+        overwrite it there instead of creating a real local -- corrupting
+        global state for the rest of the program.
 
         Args:
             name: Variable name
@@ -854,23 +869,18 @@ class Env:
                     return
                 p = p.parent
             raise RuntimeErrorEL(f"nonlocal: name '{name}' not found in enclosing scope")
-        if name in self.values:
-            # Variable exists in current scope - update it
-            self.values[name] = value
-            return
-        if self.parent:
-            # Check if variable exists in parent scopes
-            try:
-                # Try to get the variable to see if it exists
-                self.parent.get(name)
-                # If it exists, update it in the parent
-                self.parent.assign(name, value)
+        env: Env = self
+        while True:
+            if name in env.values:
+                env.values[name] = value
                 return
-            except RuntimeErrorEL:
-                # Variable doesn't exist in parent scopes
-                pass
-        # Variable doesn't exist anywhere - create it in current scope
-        self.values[name] = value
+            if env.is_block_scope and env.parent is not None:
+                env = env.parent
+                continue
+            break
+        # Not found anywhere within this real scope's chain of block
+        # scopes -- create it in the owning real scope, not beyond.
+        env.values[name] = value
 
     def assign_walrus(self, name: str, value: Any):
         """Assign for walrus operator (:=) - skips block scopes.
@@ -1829,7 +1839,7 @@ class Interpreter:
                                 getattr(stmt, 'line', None)
                             )
 
-                        loop_env = Env(self.env)
+                        loop_env = Env(self.env, is_block_scope=True)
                         # Handle tuple unpacking in loop variable
                         if isinstance(stmt.var, str):
                             loop_env.define(stmt.var, val)
@@ -1860,7 +1870,7 @@ class Interpreter:
                 # Restore environment after await
                 self.env = saved_env
 
-                loop_env = Env(self.env)
+                loop_env = Env(self.env, is_block_scope=True)
                 for val in iterable:
                     # Handle tuple unpacking in loop variable
                     if isinstance(stmt.var, str):
@@ -2126,7 +2136,7 @@ class Interpreter:
                                     except StopAsyncIteration:
                                         break
 
-                                    loop_env = Env(self.env)
+                                    loop_env = Env(self.env, is_block_scope=True)
                                     loop_env.define(expr.var, val)
                                     prev_env = self.env
                                     try:
@@ -2150,7 +2160,7 @@ class Interpreter:
                                     raise RuntimeErrorEL("Object is not iterable")
                                 out: List[Any] = []
                                 for val in cast(Iterable[Any], iter_expr_val):
-                                    loop_env = Env(self.env)
+                                    loop_env = Env(self.env, is_block_scope=True)
                                     loop_env.define(expr.var, val)
                                     prev_env = self.env
                                     try:
@@ -2183,7 +2193,7 @@ class Interpreter:
                                     except StopAsyncIteration:
                                         break
 
-                                    loop_env = Env(self.env)
+                                    loop_env = Env(self.env, is_block_scope=True)
                                     loop_env.define(clause.var, val)
                                     prev_env = self.env
                                     try:
@@ -2207,7 +2217,7 @@ class Interpreter:
                                     raise RuntimeErrorEL("Object is not iterable")
                                 out: List[Any] = []
                                 for val in cast(Iterable[Any], iter_expr_val):
-                                    loop_env = Env(self.env)
+                                    loop_env = Env(self.env, is_block_scope=True)
                                     loop_env.define(clause.var, val)
                                     prev_env = self.env
                                     try:
@@ -2247,7 +2257,7 @@ class Interpreter:
                                     except StopAsyncIteration:
                                         break
 
-                                    loop_env = Env(self.env)
+                                    loop_env = Env(self.env, is_block_scope=True)
                                     loop_env.define(expr.var, val)
                                     prev_env = self.env
                                     try:
@@ -2272,7 +2282,7 @@ class Interpreter:
                                     raise RuntimeErrorEL("Object is not iterable")
                                 out: Dict[Any, Any] = {}
                                 for val in cast(Iterable[Any], iter_expr_val):
-                                    loop_env = Env(self.env)
+                                    loop_env = Env(self.env, is_block_scope=True)
                                     loop_env.define(expr.var, val)
                                     prev_env = self.env
                                     try:
@@ -2306,7 +2316,7 @@ class Interpreter:
                                     except StopAsyncIteration:
                                         break
 
-                                    loop_env = Env(self.env)
+                                    loop_env = Env(self.env, is_block_scope=True)
                                     loop_env.define(clause.var, val)
                                     prev_env = self.env
                                     try:
@@ -2331,7 +2341,7 @@ class Interpreter:
                                     raise RuntimeErrorEL("Object is not iterable")
                                 out: Dict[Any, Any] = {}
                                 for val in cast(Iterable[Any], iter_expr_val):
-                                    loop_env = Env(self.env)
+                                    loop_env = Env(self.env, is_block_scope=True)
                                     loop_env.define(clause.var, val)
                                     prev_env = self.env
                                     try:
@@ -2372,7 +2382,7 @@ class Interpreter:
                                     except StopAsyncIteration:
                                         break
 
-                                    loop_env = Env(self.env)
+                                    loop_env = Env(self.env, is_block_scope=True)
                                     loop_env.define(expr.var, val)
                                     prev_env = self.env
                                     try:
@@ -2396,7 +2406,7 @@ class Interpreter:
                                     raise RuntimeErrorEL("Object is not iterable")
                                 out: set[Any] = set()
                                 for val in cast(Iterable[Any], iter_expr_val):
-                                    loop_env = Env(self.env)
+                                    loop_env = Env(self.env, is_block_scope=True)
                                     loop_env.define(expr.var, val)
                                     prev_env = self.env
                                     try:
@@ -2429,7 +2439,7 @@ class Interpreter:
                                     except StopAsyncIteration:
                                         break
 
-                                    loop_env = Env(self.env)
+                                    loop_env = Env(self.env, is_block_scope=True)
                                     loop_env.define(clause.var, val)
                                     prev_env = self.env
                                     try:
@@ -2453,7 +2463,7 @@ class Interpreter:
                                     raise RuntimeErrorEL("Object is not iterable")
                                 out: set[Any] = set()
                                 for val in cast(Iterable[Any], iter_expr_val):
-                                    loop_env = Env(self.env)
+                                    loop_env = Env(self.env, is_block_scope=True)
                                     loop_env.define(clause.var, val)
                                     prev_env = self.env
                                     try:
@@ -2715,7 +2725,7 @@ class Interpreter:
                                     getattr(stmt, 'line', None)
                                 )
 
-                            loop_env = Env(self.env)
+                            loop_env = Env(self.env, is_block_scope=True)
                             # Handle tuple unpacking in loop variable
                             if isinstance(stmt.var, str):
                                 loop_env.define(stmt.var, val)

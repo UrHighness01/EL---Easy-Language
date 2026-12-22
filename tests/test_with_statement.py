@@ -29,11 +29,17 @@ with Ctx() as x:
 
 
 def test_with_exception_suppressed():
+    # __exit__'s body is its own real scope, same as any function -- it
+    # must declare `global ok` to write the module-level `ok` rather than
+    # just creating its own local shadowing it (this is correct Python
+    # scoping; a previous interpreter bug let assignment climb into outer
+    # scopes implicitly without `global`, which this test used to rely on).
     code = """
 class Ctx:
     def __enter__():
         return 'res'
     def __exit__(exc):
+        global ok
         ok = exc['value']
         return true
 

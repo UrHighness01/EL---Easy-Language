@@ -285,7 +285,6 @@ result = msgpack.msgpack_unpackb(data)
     assert env["result"] == expected
 
 
-@pytest.mark.xfail(reason="EL variable scoping issue with nested recursive calls in while loops")
 def test_nested_array():
     """Test nested arrays."""
     code = """
@@ -391,7 +390,6 @@ result = msgpack.msgpack_unpackb(data)
 # COMPLEX STRUCTURES
 # ============================================================================
 
-@pytest.mark.xfail(reason="EL variable scoping issue with nested recursive calls in while loops")
 def test_array_of_maps():
     """Test array containing maps."""
     code = """
@@ -433,7 +431,6 @@ result = msgpack.msgpack_unpackb(data)
     assert env["result"]["level1"]["level2"]["level3"][2]["level4"] == "deep"
 
 
-@pytest.mark.xfail(reason="EL variable scoping issue with nested recursive calls in while loops")
 def test_user_data():
     """Test realistic user data structure."""
     code = """
