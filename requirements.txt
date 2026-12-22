@@ -5,5 +5,5 @@
 # colorama>=0.4.6 ; platform_system == "Windows"
 
 # Development/test dependencies
-pytest>=7.0
+pytest>=9.1.1
 jsonschema>=4.0  # optional: enables schema validation tests
