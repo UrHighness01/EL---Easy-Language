@@ -129,6 +129,18 @@ def test_satisfies_caret(monkeypatch):
     assert env["v"] is True
 
 
+def test_satisfies_caret_rejects_lower_patch_same_minor(monkeypatch):
+    # ^1.2.3 means >=1.2.3 <2.0.0 - 1.2.0 has the same major.minor but a
+    # lower patch, so it must NOT satisfy the constraint.
+    env = run("import semver\nv = semver.satisfies(\"1.2.0\", \"^1.2.3\")", monkeypatch)
+    assert env["v"] is False
+
+
+def test_satisfies_caret_rejects_next_major(monkeypatch):
+    env = run("import semver\nv = semver.satisfies(\"2.0.0\", \"^1.2.3\")", monkeypatch)
+    assert env["v"] is False
+
+
 def test_satisfies_tilde(monkeypatch):
     env = run("import semver\nv = semver.satisfies(\"1.2.5\", \"~1.2.0\")", monkeypatch)
     assert env["v"] is True

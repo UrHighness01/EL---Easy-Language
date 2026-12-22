@@ -145,8 +145,7 @@ def satisfies(version, constraint):
         p = parse(c[1:])
         v = parse(version)
         if v["major"] == p["major"]:
-            if v["minor"] >= p["minor"]:
-                return true
+            return compare(version, c[1:]) >= 0
         return false
     if c[0] == "~":
         p = parse(c[1:])
