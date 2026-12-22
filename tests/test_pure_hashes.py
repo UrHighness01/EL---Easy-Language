@@ -132,3 +132,25 @@ a = hashes.fnv1a("repeatme")
 b = hashes.fnv1a("repeatme")
 """, monkeypatch)
     assert env["a"] == env["b"]
+
+
+def test_fnv1a_non_ascii_matches_spec_over_utf8_bytes(monkeypatch):
+    # djb2/sdbm/fnv1a/crc8/sum32 are named after and documented as
+    # implementing specific standard byte-oriented algorithms, but used
+    # to hash ord(c) (the Unicode codepoint) directly instead of the
+    # string's real UTF-8 bytes - correct for ASCII, but wrong for any
+    # non-ASCII character, where it diverged from the real algorithm
+    # (verified against an independent FNV-1a-over-UTF8-bytes oracle:
+    # fnv1a("café") must be 2821410889, not a codepoint-based value).
+    env = run('import hashes\nr = hashes.fnv1a("caf\u00e9")', monkeypatch)
+    assert env["r"] == 2821410889
+
+
+def test_djb2_non_ascii_matches_spec_over_utf8_bytes(monkeypatch):
+    def djb2_oracle(s):
+        h = 5381
+        for b in s.encode('utf-8'):
+            h = ((h << 5) + h + b) % 2147483648
+        return h
+    env = run('import hashes\nr = hashes.djb2("caf\u00e9")', monkeypatch)
+    assert env["r"] == djb2_oracle("café")
