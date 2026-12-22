@@ -363,6 +363,18 @@ def install_builtins(env):
     def builtin_set(x: Any = None) -> Any:
         return set() if x is None else set(x)
 
+    def builtin_frozenset(x: Any = None) -> Any:
+        return frozenset() if x is None else frozenset(x)
+
+    def builtin_bin(x: Any) -> str:
+        return bin(int(x))
+
+    def builtin_hex(x: Any) -> str:
+        return hex(int(x))
+
+    def builtin_oct(x: Any) -> str:
+        return oct(int(x))
+
     def builtin_bool(x: Any) -> bool:
         return bool(x)
 
@@ -651,6 +663,10 @@ def install_builtins(env):
     env.define("zip", builtin_zip)
     env.define("type", builtin_type)
     env.define("set", builtin_set)
+    env.define("frozenset", builtin_frozenset)
+    env.define("bin", builtin_bin)
+    env.define("hex", builtin_hex)
+    env.define("oct", builtin_oct)
     env.define("list", builtin_list)
     env.define("bool", bool)
     env.define("reversed", builtin_reversed)
