@@ -9,7 +9,11 @@ on:
 jobs:
   test:
     name: Test (Python ${{ matrix.python-version }})
-    runs-on: ubuntu-latest
+    # actions/setup-python has no 3.9 build for the newer ubuntu-latest
+    # image (3.9 is EOL upstream); pin that one leg to ubuntu-22.04,
+    # which still has it, so the full 3.9-3.13 support matrix in
+    # pyproject.toml stays actually tested rather than silently dropped.
+    runs-on: ${{ matrix.python-version == '3.9' && 'ubuntu-22.04' || 'ubuntu-latest' }}
     strategy:
       fail-fast: false
       matrix:
