@@ -229,3 +229,29 @@ class TestEdgeCases:
         code = 'import url\nresult = url.url_encode("A=B")\n'
         env = run_el(code)
         assert env.get('result') == "A%3DB"
+
+    def test_encode_non_ascii_uses_utf8_bytes(self, monkeypatch):
+        # url_encode used to percent-encode ord(c) directly as a single
+        # %XX byte, which is wrong for any non-ASCII character (more than
+        # one UTF-8 byte) - e.g. "ï" (codepoint 239) must encode as the
+        # two UTF-8 bytes 0xC3 0xAF ("%C3%AF"), not "%EF".
+        monkeypatch.setenv('EL_PURE_STDLIB', '1')
+        code = 'import url\nresult = url.url_encode("na\u00efve")\n'
+        env = run_el(code)
+        assert env.get('result') == "na%C3%AFve"
+
+    def test_decode_non_ascii_utf8_roundtrip(self, monkeypatch):
+        monkeypatch.setenv('EL_PURE_STDLIB', '1')
+        code = 'import url\nresult = url.url_decode("na%C3%AFve")\n'
+        env = run_el(code)
+        assert env.get('result') == "na\u00efve"
+
+    def test_encode_decode_roundtrip_non_ascii(self, monkeypatch):
+        monkeypatch.setenv('EL_PURE_STDLIB', '1')
+        code = (
+            'import url\n'
+            's = url.url_encode("na\u00efve")\n'
+            'result = url.url_decode(s)\n'
+        )
+        env = run_el(code)
+        assert env.get('result') == "na\u00efve"

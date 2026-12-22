@@ -55,37 +55,49 @@ def _hex_to_int(hex_str):
     return result
 
 def url_encode(s, safe=""):
+    # Percent-encode on UTF-8 bytes, not on Unicode codepoints directly -
+    # a character outside ASCII (e.g. "ï", codepoint 239) is more than one
+    # UTF-8 byte (0xC3 0xAF), so encoding ord(c) straight to one %XX byte
+    # produces an invalid, non-roundtripping percent-encoding for any
+    # non-ASCII text.
     result = ""
     i = 0
     while i < len(s):
         c = s[i]
         if _should_encode(c, safe):
-            byte_val = ord(c)
-            hex_str = _int_to_hex(byte_val)
-            if len(hex_str) == 1:
-                hex_str = "0" + hex_str
-            result = result + "%" + hex_str
+            encoded_bytes = c.encode("utf-8")
+            j = 0
+            while j < len(encoded_bytes):
+                byte_val = encoded_bytes[j]
+                hex_str = _int_to_hex(byte_val)
+                if len(hex_str) == 1:
+                    hex_str = "0" + hex_str
+                result = result + "%" + hex_str
+                j = j + 1
         else:
             result = result + c
         i = i + 1
     return result
 
 def url_decode(s):
-    result = ""
+    byte_values = []
     i = 0
     while i < len(s):
         if s[i] == '%' and i + 2 < len(s):
             hex_str = s[i+1:i+3]
-            byte_val = _hex_to_int(hex_str)
-            result = result + chr(byte_val)
+            byte_values.append(_hex_to_int(hex_str))
             i = i + 3
         elif s[i] == '+':
-            result = result + ' '
+            byte_values.append(32)  # space
             i = i + 1
         else:
-            result = result + s[i]
+            encoded = s[i].encode("utf-8")
+            j = 0
+            while j < len(encoded):
+                byte_values.append(encoded[j])
+                j = j + 1
             i = i + 1
-    return result
+    return bytes(byte_values).decode("utf-8")
 
 def url_quote(s, safe="/"):
     return url_encode(s, safe)
