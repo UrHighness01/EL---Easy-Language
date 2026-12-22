@@ -76,3 +76,30 @@ s = xml.tostring(e)
 """, monkeypatch)
     assert "&lt;" in env["s"]
     assert "<script>" not in env["s"]
+
+
+def test_parse_decodes_entity_references(monkeypatch):
+    # parse() used to leave entity references (&amp;, &lt;, &gt;, &quot;)
+    # as literal text instead of decoding them back to the original
+    # characters, so parse(tostring(x)) never reproduced x - any XML
+    # containing escaped special characters got corrupted on parse.
+    env = run("""import xml
+e = xml.parse("<root name=\\"Tom &amp; Jerry\\">a &lt; b &amp; c &gt; d</root>")
+name = xml.get_attr(e, "name")
+text = xml.get_text(e)
+""", monkeypatch)
+    assert env["name"] == "Tom & Jerry"
+    assert env["text"] == "a < b & c > d"
+
+
+def test_tostring_parse_roundtrip(monkeypatch):
+    env = run("""import xml
+e = xml.element("root", {"name": "Tom & Jerry"})
+xml.set_text(e, "a < b & c > d")
+s = xml.tostring(e)
+e2 = xml.parse(s)
+name = xml.get_attr(e2, "name")
+text = xml.get_text(e2)
+""", monkeypatch)
+    assert env["name"] == "Tom & Jerry"
+    assert env["text"] == "a < b & c > d"

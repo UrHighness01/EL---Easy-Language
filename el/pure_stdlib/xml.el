@@ -9,6 +9,18 @@ def _escape(s):
     r = replace(r, "\"", "&quot;")
     return r
 
+def _unescape(s):
+    # Inverse of _escape(). Decode &amp; last so a decoded "&" from an
+    # earlier entity (e.g. "&amp;lt;" -> "&lt;") doesn't get mistaken
+    # for the start of a fresh entity reference.
+    r = str(s)
+    r = replace(r, "&lt;", "<")
+    r = replace(r, "&gt;", ">")
+    r = replace(r, "&quot;", "\"")
+    r = replace(r, "&apos;", "'")
+    r = replace(r, "&amp;", "&")
+    return r
+
 def _parse_attr(text, pos):
     pos = _skip_ws(text, pos)
     if pos >= len(text) or text[pos] != "\"":
@@ -165,7 +177,7 @@ def _parse_element(text, pos):
             pos = pos + 1
             val_result = _parse_attr(text, pos)
             if val_result[0] != null:
-                elem["attrs"][attr_name] = val_result[0]
+                elem["attrs"][attr_name] = _unescape(val_result[0])
                 pos = val_result[1]
 
     # Self-closing tag
@@ -206,6 +218,7 @@ def _parse_element(text, pos):
             t = text[t_start:pos]
             t = strip(t)
             if t != "":
+                t = _unescape(t)
                 if elem["text"] != "":
                     elem["text"] = elem["text"] + t
                 else:
