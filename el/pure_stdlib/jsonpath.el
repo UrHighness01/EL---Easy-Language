@@ -15,7 +15,15 @@ def compile(path):
                 while j < len(expr) and expr[j] != "." and expr[j] != "[" and expr[j] != " ":
                     name = name + expr[j]
                     j = j + 1
-                if name != "":
+                if name == "*":
+                    # Dot-wildcard (e.g. "$.*") means the same thing as
+                    # bracket-wildcard ("$[*]") - all values of the
+                    # current object/array - but the "*" character was
+                    # being collected as a literal child name instead of
+                    # recognized as a wildcard token at all.
+                    tokens = append(tokens, {"type": "wildcard"})
+                    i = j - 1
+                elif name != "":
                     tokens = append(tokens, {"type": "child", "name": name})
                     i = j - 1
         elif ch == "[":
@@ -64,6 +72,17 @@ def _query(data, parts, pos):
                 if v != null:
                     results = append(results, v)
                 i = i + 1
+            return results
+        if type(data) == "dict":
+            # $.* on an object means "all of its values", same as on a
+            # list - this used to only handle lists and returned null
+            # for any dict, even though wildcard-over-object-values is a
+            # core JSONPath feature.
+            results = []
+            for key in data:
+                v = _query(data[key], parts, pos + 1)
+                if v != null:
+                    results = append(results, v)
             return results
         return null
     return null
