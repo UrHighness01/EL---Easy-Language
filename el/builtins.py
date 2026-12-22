@@ -161,6 +161,11 @@ def install_builtins(env):
     def builtin_print(*args: Any) -> None:
         print(*args)
 
+    def _print_impl(interp, args, kwargs):
+        sep = kwargs.pop('sep', ' ')
+        end = kwargs.pop('end', '\n')
+        print(*args, sep=sep, end=end)
+
     def builtin_len(x: Any) -> int:
         return len(x)
 
@@ -559,7 +564,10 @@ def install_builtins(env):
         from pathlib import Path
         Path(str(path)).unlink()
 
-    env.define("print", builtin_print)
+    if _BuiltinFunction is not None:
+        env.define("print", _BuiltinFunction('print', _print_impl))
+    else:
+        env.define("print", builtin_print)
     env.define("len", builtin_len)
     env.define("range", builtin_range)
     env.define("int", int)
