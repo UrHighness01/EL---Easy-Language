@@ -27,6 +27,21 @@ def test_random_slug_len(monkeypatch):
     env = run("import slugify\nr = slugify.random_slug(12)\nl = len(r)", monkeypatch)
     assert env["l"] == 12
 
+def test_random_slug_batch_has_no_collisions(monkeypatch):
+    # random_slug() used to reseed from time_now() on every character
+    # inside a tight loop, producing correlated output with frequent
+    # collisions - same bug class as base62.random() and uuid.uuid4().
+    env = run("""import slugify
+results = []
+i = 0
+while i < 100:
+    append(results, slugify.random_slug(8))
+    i = i + 1
+r = results
+""", monkeypatch)
+    results = env["r"]
+    assert len(set(results)) == len(results)
+
 def test_dedup_unique(monkeypatch):
     env = run("import dedup\nr = dedup.unique([1, 2, 2, 3, 1, 4])\nc = len(r)", monkeypatch)
     assert env["c"] == 4

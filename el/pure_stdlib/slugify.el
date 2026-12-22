@@ -45,11 +45,19 @@ def truncate_slug(text, max_len=50):
         return slug
     return slug[0:max_len].rstrip("-")
 
+# Module-level LCG state, seeded once from the clock - see base62.el's
+# random() for why re-sampling time_now() per character is wrong.
+_rng_state = int(time_now() * 1000000) ^ 0x9E3779B97F4A7C15
+
+def _next_val():
+    global _rng_state
+    _rng_state = (_rng_state * 1103515245 + 12345) % 4294967296
+    return (_rng_state >> 16) % 36
+
 def random_slug(len=8):
     result = ""
     i = 0
     while i < int(len):
-        n = int(time_now() * 1000000) % 36
-        result = result + _CHARS[n]
+        result = result + _CHARS[_next_val()]
         i = i + 1
     return result

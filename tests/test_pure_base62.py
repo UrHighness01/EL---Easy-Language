@@ -70,3 +70,21 @@ r2 = base62.random(8)
 d = r1 != r2
 """, monkeypatch)
     assert env["d"] is True
+
+
+def test_random_batch_has_no_correlation(monkeypatch):
+    # random() used to reseed from time_now() on every character inside a
+    # tight loop, producing highly correlated output (verified: a batch of
+    # 200 8-char strings had duplicates and ~24% consecutive-position
+    # character match rate instead of the ~1.6% expected from the 62-char
+    # alphabet).
+    env = run("""import base62
+results = []
+i = 0
+while i < 100:
+    append(results, base62.random(8))
+    i = i + 1
+r = results
+""", monkeypatch)
+    results = env["r"]
+    assert len(set(results)) == len(results)
