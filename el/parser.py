@@ -271,6 +271,25 @@ class Parser:
                     break
             expr = TupleLiteral(elements)
 
+        # Augmented-assignment operator tokens, shared by all assignment
+        # target kinds below (plain name, attribute, and index/subscript --
+        # previously only plain names supported += etc. at all, so
+        # `self.count += 1` / `arr[i] += 1` / `d[k] += 1` failed to parse).
+        aug_op_map = {
+            TokenType.PLUSEQ: "+",
+            TokenType.MINUSEQ: "-",
+            TokenType.STAREQ: "*",
+            TokenType.SLASHEQ: "/",
+            TokenType.SLASH2EQ: "//",
+            TokenType.PERCENTEQ: "%",
+            TokenType.POWEQ: "**",
+            TokenType.PIPEEQ: "|",
+            TokenType.AMPERSANDEQ: "&",
+            TokenType.CARETEQ: "^",
+            TokenType.LSHIFTEQ: "<<",
+            TokenType.RSHIFTEQ: ">>",
+        }
+
         if isinstance(expr, Var):
             # Simple assignment
             if self.match(TokenType.EQ):
@@ -278,38 +297,41 @@ class Parser:
                 self.optional_newlines()
                 return Assign(expr.name, value, self.peek().line)
             # Augmented assignments: desugar to name = name OP expr
-            op_map = {
-                TokenType.PLUSEQ: "+",
-                TokenType.MINUSEQ: "-",
-                TokenType.STAREQ: "*",
-                TokenType.SLASHEQ: "/",
-                TokenType.SLASH2EQ: "//",
-                TokenType.PERCENTEQ: "%",
-                TokenType.POWEQ: "**",
-                TokenType.PIPEEQ: "|",
-                TokenType.AMPERSANDEQ: "&",
-                TokenType.CARETEQ: "^",
-                TokenType.LSHIFTEQ: "<<",
-                TokenType.RSHIFTEQ: ">>",
-            }
-            for ttype, op in op_map.items():
+            for ttype, op in aug_op_map.items():
                 if self.match(ttype):
                     rhs = self.expression()
                     self.optional_newlines()
                     return Assign(expr.name, Binary(Var(expr.name), op, rhs), self.peek().line)
         # Attribute assignment: (obj.attr) = expr
         from .ast_nodes import AttrAssign, Literal as _Lit, Binary as _Bin
-        if isinstance(expr, _Bin) and expr.op == 'attr' and self.match(TokenType.EQ):
-            value = self.expression()
-            self.optional_newlines()
-            if not isinstance(expr.right, _Lit) or not isinstance(expr.right.value, str):
-                raise ParseError("Invalid attribute name on left-hand side")
-            return AttrAssign(expr.left, expr.right.value, value, self.peek().line)
+        if isinstance(expr, _Bin) and expr.op == 'attr':
+            if self.match(TokenType.EQ):
+                value = self.expression()
+                self.optional_newlines()
+                if not isinstance(expr.right, _Lit) or not isinstance(expr.right.value, str):
+                    raise ParseError("Invalid attribute name on left-hand side")
+                return AttrAssign(expr.left, expr.right.value, value, self.peek().line)
+            for ttype, op in aug_op_map.items():
+                if self.match(ttype):
+                    rhs = self.expression()
+                    self.optional_newlines()
+                    if not isinstance(expr.right, _Lit) or not isinstance(expr.right.value, str):
+                        raise ParseError("Invalid attribute name on left-hand side")
+                    attr_name = expr.right.value
+                    current = _Bin(expr.left, 'attr', _Lit(attr_name))
+                    return AttrAssign(expr.left, attr_name, Binary(current, op, rhs), self.peek().line)
         # Index assignment: sequence[index] = value
-        if isinstance(expr, Index) and self.match(TokenType.EQ):
-            value = self.expression()
-            self.optional_newlines()
-            return IndexAssign(expr.sequence, expr.index, value, self.peek().line)
+        if isinstance(expr, Index):
+            if self.match(TokenType.EQ):
+                value = self.expression()
+                self.optional_newlines()
+                return IndexAssign(expr.sequence, expr.index, value, self.peek().line)
+            for ttype, op in aug_op_map.items():
+                if self.match(ttype):
+                    rhs = self.expression()
+                    self.optional_newlines()
+                    current = Index(expr.sequence, expr.index)
+                    return IndexAssign(expr.sequence, expr.index, Binary(current, op, rhs), self.peek().line)
         # Destructuring assignment: (a, b) = expr (flat) or nested like (a, (b, c)) = expr
         if isinstance(expr, TupleLiteral) and self.match(TokenType.EQ):
             value_expr = self.expression()
