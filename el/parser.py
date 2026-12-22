@@ -110,6 +110,22 @@ class Parser:
             stmts.append(self.statement())
         return Block(stmts)
 
+    def _parse_assignment_rhs(self) -> Expr:
+        # A bare comma-separated sequence on the right of "=" is an
+        # implicit tuple (Python convention), e.g. "a, b = b, a" (swap)
+        # or "x = 1, 2" -- previously only a *parenthesized* tuple worked
+        # on the right-hand side ("x = (1, 2)"), the bare form raised
+        # "Unexpected token COMMA".
+        value = self.expression()
+        if self.peek().type == TokenType.COMMA:
+            elements = [value]
+            while self.match(TokenType.COMMA):
+                if self.peek().type in (TokenType.NEWLINE, TokenType.EOF, TokenType.DEDENT):
+                    break
+                elements.append(self.expression())
+            value = TupleLiteral(elements)
+        return value
+
     # Statements
     def statement(self) -> Stmt:
         # Check for decorators first
@@ -293,7 +309,7 @@ class Parser:
         if isinstance(expr, Var):
             # Simple assignment
             if self.match(TokenType.EQ):
-                value = self.expression()
+                value = self._parse_assignment_rhs()
                 self.optional_newlines()
                 return Assign(expr.name, value, self.peek().line)
             # Augmented assignments: desugar to name = name OP expr
@@ -306,7 +322,7 @@ class Parser:
         from .ast_nodes import AttrAssign, Literal as _Lit, Binary as _Bin
         if isinstance(expr, _Bin) and expr.op == 'attr':
             if self.match(TokenType.EQ):
-                value = self.expression()
+                value = self._parse_assignment_rhs()
                 self.optional_newlines()
                 if not isinstance(expr.right, _Lit) or not isinstance(expr.right.value, str):
                     raise ParseError("Invalid attribute name on left-hand side")
@@ -323,7 +339,7 @@ class Parser:
         # Index assignment: sequence[index] = value
         if isinstance(expr, Index):
             if self.match(TokenType.EQ):
-                value = self.expression()
+                value = self._parse_assignment_rhs()
                 self.optional_newlines()
                 return IndexAssign(expr.sequence, expr.index, value, self.peek().line)
             for ttype, op in aug_op_map.items():
@@ -334,7 +350,7 @@ class Parser:
                     return IndexAssign(expr.sequence, expr.index, Binary(current, op, rhs), self.peek().line)
         # Destructuring assignment: (a, b) = expr (flat) or nested like (a, (b, c)) = expr
         if isinstance(expr, TupleLiteral) and self.match(TokenType.EQ):
-            value_expr = self.expression()
+            value_expr = self._parse_assignment_rhs()
             # Determine if nested
             flat = True
             has_star = False
