@@ -366,6 +366,16 @@ def install_builtins(env):
     def builtin_frozenset(x: Any = None) -> Any:
         return frozenset() if x is None else frozenset(x)
 
+    def builtin_maketrans(a: Any, b: Any = None, c: Any = None) -> Any:
+        if b is None:
+            return str.maketrans(a)
+        if c is None:
+            return str.maketrans(a, b)
+        return str.maketrans(a, b, c)
+
+    def builtin_translate(s: Any, table: Any) -> str:
+        return str(s).translate(table)
+
     def builtin_bin(x: Any) -> str:
         return bin(int(x))
 
@@ -664,6 +674,8 @@ def install_builtins(env):
     env.define("type", builtin_type)
     env.define("set", builtin_set)
     env.define("frozenset", builtin_frozenset)
+    env.define("maketrans", builtin_maketrans)
+    env.define("translate", builtin_translate)
     env.define("bin", builtin_bin)
     env.define("hex", builtin_hex)
     env.define("oct", builtin_oct)
