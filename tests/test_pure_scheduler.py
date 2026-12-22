@@ -5,8 +5,6 @@ tick() uses time_now() for timing — we test with zero-interval tasks
 to force immediate execution.
 """
 from __future__ import annotations
-import time
-import pytest
 from el.interpreter import Interpreter
 from el.lexer import Lexer
 from el.parser import Parser
