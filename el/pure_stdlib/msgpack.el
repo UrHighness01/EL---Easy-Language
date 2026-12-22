@@ -3,6 +3,8 @@
 # All implementations are pure EL with no Python dependencies.
 # Reference: MessagePack specification (msgpack.org)
 
+import struct
+
 
 # ============================================================================
 # MESSAGE PACK ENCODING
@@ -86,14 +88,12 @@ def msgpack_encode(obj):
             byte4 = val % 256
             return chr(0xce) + chr(byte1) + chr(byte2) + chr(byte3) + chr(byte4)
 
-    # Float
+    # Float - float64 (0xcb), real IEEE 754 big-endian encoding so this
+    # round-trips with real msgpack implementations (it used to encode the
+    # float's str() as a msgpack *string*, which any other decoder would
+    # read back as text, not a number).
     if obj_type == "float":
-        # float32 (0xca) - simplified encoding
-        # For simplicity, encode as string representation
-        # In real implementation, use IEEE 754
-        str_repr = str(obj)
-        encoded_str = msgpack_encode(str_repr)
-        return encoded_str
+        return chr(0xcb) + struct.pack(">d", obj)
 
     # String
     if obj_type == "str":
@@ -248,6 +248,16 @@ def _msgpack_decode_value(data, offset):
     # true (0xc3)
     if marker == 0xc3:
         return [true, offset + 1]
+
+    # float32 (0xca)
+    if marker == 0xca:
+        value = struct.unpack(">f", data[offset + 1:offset + 5])[0]
+        return [value, offset + 5]
+
+    # float64 (0xcb)
+    if marker == 0xcb:
+        value = struct.unpack(">d", data[offset + 1:offset + 9])[0]
+        return [value, offset + 9]
 
     # uint8 (0xcc)
     if marker == 0xcc:

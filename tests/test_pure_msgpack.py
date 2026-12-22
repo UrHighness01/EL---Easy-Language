@@ -72,3 +72,30 @@ dec_f = msgpack.msgpack_decode(enc_f)
 """, monkeypatch)
     assert env["dec_t"] is True
     assert env["dec_f"] is False
+
+
+def test_float_roundtrip_preserves_numeric_type(monkeypatch):
+    # msgpack_packb(1.5) used to encode the float's str() as a msgpack
+    # *string* (wire-format marker 0xa3 "1.5") instead of a real float64
+    # (0xcb + IEEE754 bytes), so decoding it back gave the string "1.5"
+    # instead of the number 1.5, and any real msgpack implementation
+    # reading EL's output would misread floats as text.
+    env = run("""
+import msgpack
+packed = msgpack.msgpack_packb(1.5)
+unpacked = msgpack.msgpack_unpackb(packed)
+""", monkeypatch)
+    assert env["unpacked"] == 1.5
+    assert isinstance(env["unpacked"], float)
+
+
+def test_float_wire_format_matches_real_msgpack(monkeypatch):
+    # Expected bytes verified against the real `msgpack` Python package
+    # (msgpack.packb(-2.25, use_bin_type=True)): float64 marker 0xcb
+    # followed by the big-endian IEEE754 double for -2.25.
+    env = run("""
+import msgpack
+packed = msgpack.msgpack_packb(-2.25)
+""", monkeypatch)
+    el_bytes = bytes(ord(c) for c in env["packed"])
+    assert el_bytes == b"\xcb\xc0\x02\x00\x00\x00\x00\x00\x00"
