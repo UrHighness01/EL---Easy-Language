@@ -66,3 +66,24 @@ def test_meta(monkeypatch):
 def test_div(monkeypatch):
     env = run("import html\nd = html.div(\"content\")", monkeypatch)
     assert "<div>" in env["d"]
+
+
+def test_div_escapes_content(monkeypatch):
+    # div()/span()/pre() had the same (content, attrs=null) shape as
+    # p()/h1()/b()/i()/code(), which all escape their content, but were
+    # missing the _escape() call - an XSS/injection risk if raw user
+    # input was ever passed to div()/span()/pre() expecting the same
+    # safety as the sibling text-tag functions.
+    env = run('import html\nd = html.div("<script>alert(1)</script>")', monkeypatch)
+    assert "<script>" not in env["d"]
+    assert "&lt;script&gt;" in env["d"]
+
+
+def test_span_escapes_content(monkeypatch):
+    env = run('import html\ns = html.span("<b>x</b>")', monkeypatch)
+    assert "&lt;b&gt;" in env["s"]
+
+
+def test_pre_escapes_content(monkeypatch):
+    env = run('import html\np = html.pre("<tag>")', monkeypatch)
+    assert "&lt;tag&gt;" in env["p"]

@@ -138,10 +138,10 @@ def table(rows, headers=null, attrs=null):
     return result
 
 def div(content, attrs=null):
-    return _tag("div", content, attrs)
+    return _tag("div", _escape(content), attrs)
 
 def span(content, attrs=null):
-    return _tag("span", content, attrs)
+    return _tag("span", _escape(content), attrs)
 
 def br():
     return _tag("br", null, null)
@@ -159,7 +159,7 @@ def code(content):
     return _tag("code", _escape(content), null)
 
 def pre(content):
-    return _tag("pre", content, null)
+    return _tag("pre", _escape(content), null)
 
 def meta(charset="utf-8"):
     return _tag("meta", null, {"charset": charset})
