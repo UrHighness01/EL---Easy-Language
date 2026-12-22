@@ -36,7 +36,7 @@ def xor_cipher_str(text, key):
 
 def vigenere_encrypt(text, key):
     result = ""
-    k = str(key)
+    k = lower(str(key))
     ki = 0
     i = 0
     while i < len(text):
@@ -57,7 +57,7 @@ def vigenere_encrypt(text, key):
 
 def vigenere_decrypt(text, key):
     result = ""
-    k = str(key)
+    k = lower(str(key))
     ki = 0
     i = 0
     while i < len(text):

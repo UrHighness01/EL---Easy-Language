@@ -77,6 +77,21 @@ def test_ciphers_vigenere(monkeypatch):
     env = run("import ciphers\ne = ciphers.vigenere_encrypt(\"hello\", \"key\")\nd = ciphers.vigenere_decrypt(e, \"key\")\nm = d == \"hello\"", monkeypatch)
     assert env["m"] is True
 
+def test_ciphers_vigenere_key_case_insensitive(monkeypatch):
+    # The key's case must not affect the result (standard Vigenere
+    # convention) - vigenere_encrypt/decrypt used to compute the shift
+    # from the key's raw ord() without lowercasing it first, so an
+    # uppercase key produced different (wrong) ciphertext than the same
+    # key in lowercase.
+    env = run("""import ciphers
+e_lower = ciphers.vigenere_encrypt("Hello, World!", "key")
+e_upper = ciphers.vigenere_encrypt("Hello, World!", "KEY")
+same = e_lower == e_upper
+d = ciphers.vigenere_decrypt(e_upper, "KEY")
+""", monkeypatch)
+    assert env["same"] is True
+    assert env["d"] == "Hello, World!"
+
 def test_retry_success(monkeypatch):
     env = run("""import retry
 calls = []
