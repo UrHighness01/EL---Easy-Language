@@ -17,6 +17,11 @@ class Lexer:
         self.col = 1
         self.tokens: List[Token] = []
         self.indent_stack = [0]
+        # Depth of unclosed ( [ { -- while > 0, newlines/indentation are
+        # insignificant (Python-style implicit line continuation inside
+        # brackets), matching how real multi-line calls/literals are
+        # written throughout examples/ and el/pure_stdlib/.
+        self.bracket_depth = 0
 
     def peek(self) -> str:
         return self.source[self.pos] if self.pos < len(self.source) else "\0"
@@ -47,7 +52,8 @@ class Lexer:
                 # Ignore empty lines and comments
                 if self.peek() == "\n":
                     self.advance()
-                    self.tokens.append(Token(TokenType.NEWLINE, "\n", self.line - 1, 1))
+                    if self.bracket_depth == 0:
+                        self.tokens.append(Token(TokenType.NEWLINE, "\n", self.line - 1, 1))
                     at_line_start = True
                     continue
                 if self.peek() == "#":
@@ -56,11 +62,12 @@ class Lexer:
                         self.advance()
                     if self.peek() == "\n":
                         self.advance()
-                        self.tokens.append(Token(TokenType.NEWLINE, "\n", self.line - 1, 1))
+                        if self.bracket_depth == 0:
+                            self.tokens.append(Token(TokenType.NEWLINE, "\n", self.line - 1, 1))
                         at_line_start = True
                         continue
-                # Emit INDENT/DEDENT
-                if self.peek() != "\0":
+                # Emit INDENT/DEDENT (suppressed while inside unclosed brackets)
+                if self.peek() != "\0" and self.bracket_depth == 0:
                     current = self.indent_stack[-1]
                     if spaces > current:
                         self.indent_stack.append(spaces)
@@ -69,6 +76,8 @@ class Lexer:
                         while spaces < self.indent_stack[-1]:
                             self.indent_stack.pop()
                             self.tokens.append(Token(TokenType.DEDENT, "", self.line, 1))
+                    at_line_start = False
+                elif self.peek() != "\0":
                     at_line_start = False
 
             ch = self.peek()
@@ -79,7 +88,8 @@ class Lexer:
                 continue
             if ch == "\n":
                 self.advance()
-                self.tokens.append(Token(TokenType.NEWLINE, "\n", self.line - 1, 1))
+                if self.bracket_depth == 0:
+                    self.tokens.append(Token(TokenType.NEWLINE, "\n", self.line - 1, 1))
                 at_line_start = True
                 continue
             if ch == "#":
@@ -318,17 +328,23 @@ class Lexer:
                     self.tokens.append(Token(TokenType.GT, ">", start_line, start_col))
                 continue
             if ch == "(":
-                self.advance(); self.tokens.append(Token(TokenType.LPAREN, "(", start_line, start_col)); continue
+                self.advance(); self.bracket_depth += 1
+                self.tokens.append(Token(TokenType.LPAREN, "(", start_line, start_col)); continue
             if ch == ")":
-                self.advance(); self.tokens.append(Token(TokenType.RPAREN, ")", start_line, start_col)); continue
+                self.advance(); self.bracket_depth = max(0, self.bracket_depth - 1)
+                self.tokens.append(Token(TokenType.RPAREN, ")", start_line, start_col)); continue
             if ch == "[":
-                self.advance(); self.tokens.append(Token(TokenType.LBRACK, "[", start_line, start_col)); continue
+                self.advance(); self.bracket_depth += 1
+                self.tokens.append(Token(TokenType.LBRACK, "[", start_line, start_col)); continue
             if ch == "]":
-                self.advance(); self.tokens.append(Token(TokenType.RBRACK, "]", start_line, start_col)); continue
+                self.advance(); self.bracket_depth = max(0, self.bracket_depth - 1)
+                self.tokens.append(Token(TokenType.RBRACK, "]", start_line, start_col)); continue
             if ch == "{":
-                self.advance(); self.tokens.append(Token(TokenType.LBRACE, "{", start_line, start_col)); continue
+                self.advance(); self.bracket_depth += 1
+                self.tokens.append(Token(TokenType.LBRACE, "{", start_line, start_col)); continue
             if ch == "}":
-                self.advance(); self.tokens.append(Token(TokenType.RBRACE, "}", start_line, start_col)); continue
+                self.advance(); self.bracket_depth = max(0, self.bracket_depth - 1)
+                self.tokens.append(Token(TokenType.RBRACE, "}", start_line, start_col)); continue
             if ch == ",":
                 self.advance(); self.tokens.append(Token(TokenType.COMMA, ",", start_line, start_col)); continue
             if ch == ":":
