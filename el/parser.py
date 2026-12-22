@@ -24,6 +24,7 @@ from .ast_nodes import (
     StarPattern,
     Await,
     Yield,
+    YieldFrom,
     Stmt,
     ExprStmt,
     Assign,
@@ -1116,6 +1117,10 @@ class Parser:
             expr = self.unary()
             return Await(expr, line=line)
         if self.match(TokenType.YIELD):
+            # Check for yield from
+            if self.match(TokenType.FROM):
+                expr = self.expression()
+                return YieldFrom(expr, line=line)
             # yield can have optional value - parse full expression
             if self.peek().type in (TokenType.NEWLINE, TokenType.EOF, TokenType.RPAREN, TokenType.RBRACK, TokenType.RBRACE, TokenType.COMMA):
                 return Yield(None, line=line)

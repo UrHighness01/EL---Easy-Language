@@ -152,6 +152,16 @@ class Yield(Expr):
 
 
 @dataclass
+class YieldFrom(Expr):
+    """Yield from expression: yield from <iterable>
+
+    Delegates iteration to a sub-iterable, yielding each value from it.
+    """
+    delegate: Expr
+    line: int = 0
+
+
+@dataclass
 class AssignExpr(Expr):
     """Assignment expression (walrus operator): name := value"""
     name: str

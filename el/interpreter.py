@@ -1555,10 +1555,10 @@ class Interpreter:
 
     def _contains_yield(self, block: Block) -> bool:
         """Check if a block contains any yield expressions"""
-        from .ast_nodes import Yield, ExprStmt, Assign, Return, If, While, For, TryExcept, With, FuncDef
+        from .ast_nodes import Yield, YieldFrom, ExprStmt, Assign, Return, If, While, For, TryExcept, With, FuncDef
 
         def check_expr(expr) -> bool:
-            if isinstance(expr, Yield):
+            if isinstance(expr, (Yield, YieldFrom)):
                 return True
             # Check all sub-expressions
             for attr_name in dir(expr):
@@ -2047,7 +2047,7 @@ class Interpreter:
 
     async def eval_expr_async(self, expr: Expr) -> Any:
         """Async version of eval_expr - properly awaits coroutines"""
-        from .ast_nodes import Yield
+        from .ast_nodes import Yield, YieldFrom
 
         # Save environment to protect against concurrent coroutine corruption
         saved_env = self.env
@@ -2080,6 +2080,16 @@ class Interpreter:
                 else:
                     # Signal the generator to yield this value (old behavior - shouldn't happen)
                     raise YieldSignal(value)
+
+            if isinstance(expr, YieldFrom):
+                delegate = await self.eval_expr_async(expr.delegate)
+                self.env = saved_env
+                if hasattr(self, '_generator_yields') and self._generator_yields is not None:
+                    for val in delegate:
+                        self._generator_yields.append(val)
+                    return None
+                else:
+                    raise RuntimeErrorEL("'yield from' outside generator")
 
             # Handle Binary expressions in async context (for and/or with await)
             if isinstance(expr, Binary):
@@ -3491,7 +3501,7 @@ class Interpreter:
             # Fall through to isinstance() chain for special operators (attr, in, is, etc.)
 
         # Import AST nodes at the top to avoid UnboundLocalError
-        from .ast_nodes import Yield, ListComprehension, DictComprehension, SetComprehension, AssignExpr, ConditionalExpr
+        from .ast_nodes import Yield, YieldFrom, ListComprehension, DictComprehension, SetComprehension, AssignExpr, ConditionalExpr
 
         if isinstance(expr, Literal):
             return expr.value
@@ -3736,6 +3746,18 @@ class Interpreter:
             else:
                 # Signal the generator to yield this value (old behavior - shouldn't happen)
                 raise YieldSignal(value)
+
+        if isinstance(expr, YieldFrom):
+            # Evaluate the delegate
+            delegate = self.eval_expr(expr.delegate)
+            # Check if we're in a generator context
+            if hasattr(self, '_generator_yields') and self._generator_yields is not None:
+                # Iterate the delegate and yield each value
+                for val in delegate:
+                    self._generator_yields.append(val)
+                return None
+            else:
+                raise RuntimeErrorEL("'yield from' outside generator")
 
         if isinstance(expr, Await):
             # Check if we're in an async context
