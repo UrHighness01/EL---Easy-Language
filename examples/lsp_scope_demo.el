@@ -8,12 +8,12 @@
 
 x = 10  # Global x
 
-fn foo():
+def foo():
     x = 5  # Local x (shadows global)
     print(x)  # References local x
     return x * 2
 
-fn bar():
+def bar():
     y = x + 1  # References global x (not shadowed here)
     print(y)  # References local y
     return y

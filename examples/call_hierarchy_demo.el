@@ -4,28 +4,28 @@
 # - Incoming calls: who calls this function
 # - Outgoing calls: what this function calls
 
-fn helper():
+def helper():
     print("Helper function")
 
-fn process_data(data):
+def process_data(data):
     """Process data using helper functions."""
     helper()
     validate_data(data)
     return transform_data(data)
 
-fn validate_data(data):
+def validate_data(data):
     """Validate input data."""
     if data:
         helper()
         return True
     return False
 
-fn transform_data(data):
+def transform_data(data):
     """Transform the data."""
     helper()
     return data.upper() if data else ""
 
-fn main():
+def main():
     """Main entry point."""
     data = "test"
     result = process_data(data)
@@ -41,27 +41,27 @@ helper()
 class DataProcessor:
     """Example class with methods that call each other."""
 
-    fn __init__(self):
+    def __init__(self):
         self.data = []
 
-    fn add_item(self, item):
+    def add_item(self, item):
         """Add an item to the processor."""
         self.validate_item(item)
         self.data.append(item)
 
-    fn validate_item(self, item):
+    def validate_item(self, item):
         """Validate an item before adding."""
         if item:
             helper()  # Calls module-level function
             return True
         return False
 
-    fn process_all(self):
+    def process_all(self):
         """Process all items."""
         for item in self.data:
             self.process_item(item)
 
-    fn process_item(self, item):
+    def process_item(self, item):
         """Process a single item."""
         validated = self.validate_item(item)
         if validated:
