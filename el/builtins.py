@@ -285,11 +285,11 @@ def install_builtins(env):
     def builtin_abs(x: Any) -> Any:
         return abs(x)
 
-    def builtin_enumerate(seq: Any) -> Any:
-        return list(enumerate(seq))
+    def builtin_enumerate(seq: Any, start: Any = 0) -> Any:
+        return list(enumerate(seq, int(start)))
 
-    def builtin_zip(a: Any, b: Any) -> Any:
-        return list(zip(a, b))
+    def builtin_zip(*iterables: Any) -> Any:
+        return list(zip(*iterables))
 
     def builtin_list(x: Any = None) -> list:
         """Convert an iterable to a list"""
