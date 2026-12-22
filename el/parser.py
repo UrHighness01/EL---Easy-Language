@@ -768,16 +768,35 @@ class Parser:
             is_async = True
 
         self.consume(TokenType.WITH, "Expected 'with'")
-        expr = self.expression()
-        var: Optional[str] = None
-        if self.match(TokenType.AS):
-            var = self.consume(TokenType.IDENT, "Expected variable name after 'as'").lexeme
+
+        # Multiple context managers in one statement ("with A() as a, B() as
+        # b:") desugar to nested With nodes, each with the next one (and
+        # finally the real body) as its own body -- so __exit__ for each
+        # manager still runs in the correct reverse order on the way out,
+        # exactly as if they'd been written as nested `with` statements by
+        # hand. No AST/interpreter/optimizer changes needed for this.
+        managers: list[tuple[Expr, Optional[str]]] = []
+        while True:
+            expr = self.expression()
+            var: Optional[str] = None
+            if self.match(TokenType.AS):
+                var = self.consume(TokenType.IDENT, "Expected variable name after 'as'").lexeme
+            managers.append((expr, var))
+            if not self.match(TokenType.COMMA):
+                break
+
         self.consume(TokenType.COLON, "Expected ':'")
         self.consume(TokenType.NEWLINE, "Expected newline")
         self.skip_newlines()
         self.consume(TokenType.INDENT, "Expected indented block")
         body = self.block()
-        return With(expr, var, body, is_async=is_async)
+
+        result: With | None = None
+        for expr, var in reversed(managers):
+            inner_body = body if result is None else Block([result])
+            result = With(expr, var, inner_body, is_async=is_async)
+        assert result is not None
+        return result
 
     def match_stmt(self) -> Match:
         self.consume(TokenType.MATCH, "Expected 'match'")
