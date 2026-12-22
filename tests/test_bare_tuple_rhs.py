@@ -72,3 +72,26 @@ def test_single_element_trailing_comma_is_still_a_one_tuple():
 def test_parenthesized_tuple_rhs_still_works_unchanged():
     interp = run("x = (1, 2)\n")
     assert interp.env.get('x') == (1, 2)
+
+
+def test_bare_tuple_return_multiple_values():
+    # "return a, b" is the common Python idiom for returning multiple
+    # values -- previously failed the same way assignment's RHS did.
+    interp = run("""
+def f():
+    return 1, 2
+
+a, b = f()
+""")
+    assert interp.env.get('a') == 1
+    assert interp.env.get('b') == 2
+
+
+def test_bare_tuple_return_as_single_tuple_value():
+    interp = run("""
+def f():
+    return 1, 2
+
+r = f()
+""")
+    assert interp.env.get('r') == (1, 2)

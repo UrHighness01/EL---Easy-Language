@@ -593,7 +593,10 @@ class Parser:
         if self.peek().type in (TokenType.NEWLINE, TokenType.DEDENT):
             self.optional_newlines()
             return Return(None)
-        val = self.expression()
+        # "return a, b" (bare tuple, no parens) is the common way to return
+        # multiple values -- reuse the same implicit-tuple collection as
+        # assignment's right-hand side.
+        val = self._parse_assignment_rhs()
         self.optional_newlines()
         return Return(val)
 
@@ -953,6 +956,15 @@ class Parser:
                     expr = Unary("not", inner)
                 else:
                     raise ParseError("'not' must be followed by 'in' in this context")
+            # identity: 'is' and 'is not'
+            elif self.match(TokenType.IS):
+                if self.match(TokenType.NOT):
+                    right = self.not_expr()
+                    inner = Binary(expr, "is", right)
+                    expr = Unary("not", inner)
+                else:
+                    right = self.not_expr()
+                    expr = Binary(expr, "is", right)
             else:
                 break
         return expr

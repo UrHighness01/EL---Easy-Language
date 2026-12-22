@@ -3673,6 +3673,8 @@ class Interpreter:
                     return l in r
                 except Exception as e:
                     raise RuntimeErrorEL(f"Membership error: {e}")
+            if op == "is":
+                return l is r
             if op == 'attr':
                 # attribute access: left must be module dict
                 if not isinstance(l, dict):

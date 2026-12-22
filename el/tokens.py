@@ -25,6 +25,7 @@ class TokenType(Enum):
     WHILE = auto()
     FOR = auto()
     IN = auto()
+    IS = auto()
     AND = auto()
     OR = auto()
     NOT = auto()
@@ -104,6 +105,7 @@ KEYWORDS = {
     "while": TokenType.WHILE,
     "for": TokenType.FOR,
     "in": TokenType.IN,
+    "is": TokenType.IS,
     "and": TokenType.AND,
     "or": TokenType.OR,
     "not": TokenType.NOT,
