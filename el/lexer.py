@@ -105,7 +105,8 @@ class Lexer:
                     if c == "\\":
                         self.advance()
                         esc = self.advance()
-                        maps = {"n": "\n", "t": "\t", '"': '"', "'": "'", "\\": "\\"}
+                        maps = {"n": "\n", "t": "\t", "r": "\r", "b": "\b", "f": "\f",
+                                "0": "\0", '"': '"', "'": "'", "\\": "\\"}
                         val.append(maps.get(esc, esc))
                         continue
                     # Track braces so quotes inside { ... } don't terminate the outer string
@@ -138,7 +139,8 @@ class Lexer:
                     if c == "\\":
                         self.advance()
                         esc = self.advance()
-                        maps = {"n": "\n", "t": "\t", '"': '"', "'": "'", "\\": "\\"}
+                        maps = {"n": "\n", "t": "\t", "r": "\r", "b": "\b", "f": "\f",
+                                "0": "\0", '"': '"', "'": "'", "\\": "\\"}
                         val.append(maps.get(esc, esc))
                         continue
                     if c == quote:

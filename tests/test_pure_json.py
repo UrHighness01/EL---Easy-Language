@@ -165,3 +165,87 @@ ver = parsed['version']
 """, monkeypatch)
     assert env["name"] == "EL"
     assert env["ver"] == 2
+
+
+# ── edge cases: nesting, whitespace, numbers ───────────────────────────────────
+
+def test_loads_negative_and_exponent(monkeypatch):
+    env = run("""
+import pure_json
+a = pure_json.loads('-17')
+b = pure_json.loads('1.5e2')
+""", monkeypatch)
+    assert env["a"] == -17
+    assert env["b"] == 150.0
+
+
+def test_loads_nested(monkeypatch):
+    env = run("""
+import pure_json
+d = pure_json.loads('{"a": {"b": [1, 2, 3]}}')
+inner = d['a']['b']
+""", monkeypatch)
+    assert env["inner"] == [1, 2, 3]
+
+
+def test_loads_empty_collections(monkeypatch):
+    env = run("""
+import pure_json
+a = pure_json.loads('[]')
+b = pure_json.loads('{}')
+""", monkeypatch)
+    assert env["a"] == []
+    assert env["b"] == {}
+
+
+def test_loads_whitespace_tolerant(monkeypatch):
+    env = run("""
+import pure_json
+d = pure_json.loads('  {  "a" : 1  }  ')
+""", monkeypatch)
+    assert env["d"] == {"a": 1}
+
+
+def test_loads_string_escapes(monkeypatch):
+    env = run("""
+import pure_json
+# JSON text "a\\nb\\tc" -> decoded to a<LF>b<TAB>c
+v = pure_json.loads('"a\\\\nb\\\\tc"')
+""", monkeypatch)
+    assert env["v"] == "a\nb\tc"
+
+
+# ── error handling ──────────────────────────────────────────────────────────────
+
+def test_loads_invalid_raises(monkeypatch):
+    with pytest.raises(Exception):
+        run("import pure_json\nv = pure_json.loads('{not json}')", monkeypatch)
+
+
+def test_loads_extra_data_raises(monkeypatch):
+    with pytest.raises(Exception):
+        run("import pure_json\nv = pure_json.loads('123 456')", monkeypatch)
+
+
+def test_loads_unterminated_string_raises(monkeypatch):
+    with pytest.raises(Exception):
+        run('import pure_json\nv = pure_json.loads(\'"abc\')', monkeypatch)
+
+
+# ── indent / dump / load aliases ────────────────────────────────────────────────
+
+def test_dumps_with_indent(monkeypatch):
+    env = run("""
+import pure_json
+s = pure_json.dumps({'a': 1}, 2)
+""", monkeypatch)
+    assert env["s"] == '{\n  "a": 1\n}'
+
+
+def test_dump_and_load_aliases(monkeypatch):
+    env = run("""
+import pure_json
+encoded = pure_json.dump([1, 2], null)
+decoded = pure_json.load(encoded)
+""", monkeypatch)
+    assert env["decoded"] == [1, 2]
