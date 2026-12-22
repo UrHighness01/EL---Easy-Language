@@ -222,8 +222,16 @@ def install_builtins(env):
         lst.append(item)
         return lst
 
-    def builtin_pop(lst: Any, idx: Any = None) -> Any:
-        return lst.pop() if idx is None else lst.pop(int(idx))
+    _POP_NO_DEFAULT = object()
+
+    def builtin_pop(lst: Any, idx: Any = None, default: Any = _POP_NO_DEFAULT) -> Any:
+        if idx is None:
+            return lst.pop()
+        if isinstance(lst, dict):
+            if default is _POP_NO_DEFAULT:
+                return lst.pop(idx)
+            return lst.pop(idx, default)
+        return lst.pop(int(idx))
 
     # String helpers
     def builtin_join(sep: Any, items: Any) -> str:
@@ -294,6 +302,13 @@ def install_builtins(env):
             return d[key]  # type: ignore[index]
         except Exception:
             return default
+
+    def dict_setdefault(d: Any, key: Any, default: Any = None) -> Any:
+        return d.setdefault(key, default)
+
+    def dict_update(d: Any, other: Any) -> Any:
+        d.update(other)
+        return d
 
     # Set operations
     def set_union(a: Any, b: Any) -> Any:
@@ -626,6 +641,8 @@ def install_builtins(env):
     env.define("values", dict_values)
     env.define("items", dict_items)
     env.define("get", dict_get)
+    env.define("setdefault", dict_setdefault)
+    env.define("update", dict_update)
     env.define("union", set_union)
     env.define("intersection", set_intersection)
     env.define("difference", set_difference)
