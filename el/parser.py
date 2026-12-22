@@ -454,6 +454,7 @@ class Parser:
         kwvar: Optional[str] = None
         defaults: dict[str, Expr] = {}
         posonly_count: int = 0
+        kwonly_start: Optional[int] = None  # index into params where keyword-only params begin
         if self.peek().type != TokenType.RPAREN:
             while True:
                 # Check for / separator (positional-only marker)
@@ -470,6 +471,16 @@ class Parser:
                         raise ParseError("**kwargs must be last parameter")
                     break
                 if self.match(TokenType.STAR):
+                    # A bare '*' (not immediately followed by an identifier) is
+                    # the keyword-only marker: every parameter parsed after it
+                    # can only be supplied by keyword, never positionally.
+                    # '*name' (an IDENT right after '*') is always the vararg -
+                    # there's no syntactic ambiguity to resolve here.
+                    if self.peek().type != TokenType.IDENT:
+                        if not self.match(TokenType.COMMA):
+                            raise ParseError("Expected parameter name after bare '*'")
+                        kwonly_start = len(params)
+                        continue
                     ident_tok = self.consume(TokenType.IDENT, "Expected vararg name")
                     vararg = ident_tok.lexeme
                     # allow , **kwargs after *vararg
@@ -500,6 +511,8 @@ class Parser:
         # Use the line of the function header for FuncDef.line (for better diagnostics)
         fn = FuncDef(name, params, body, line=def_tok.line or name_tok.line, vararg=vararg, kwvar=kwvar, is_async=is_async, posonly_count=posonly_count)
         setattr(fn, "_default_exprs", defaults)
+        if kwonly_start is not None:
+            setattr(fn, "kwonly_count", len(params) - kwonly_start)
         return fn
 
     def block(self) -> Block:

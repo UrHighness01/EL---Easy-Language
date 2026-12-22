@@ -70,6 +70,13 @@ _MISSING = object()  # sentinel for dunder dispatch fallback
 class RuntimeErrorEL(Exception):
     pass
 
+def _type_error(msg: str) -> RuntimeErrorEL:
+    """RuntimeErrorEL tagged so an EL `except TypeError:` can match it - see
+    el_pytype handling in TryExcept's exception-matching code."""
+    err = RuntimeErrorEL(msg)
+    err.el_pytype = TypeError
+    return err
+
 class ELExceptionGroup:
     """EL implementation of ExceptionGroup — a container of multiple exceptions."""
     def __init__(self, message: str, exceptions: list):
@@ -130,11 +137,20 @@ class Function:
         provided = len(args)
         vararg_name = getattr(self, 'vararg', None)
         kwvar_name = getattr(self, 'kwvar', None)
-        if vararg_name is None and provided > total_params:
-            raise RuntimeErrorEL(f"{self.name} expects at most {total_params} args, got {provided}")
+        # Parameters after a bare '*' are keyword-only: they can never be
+        # filled positionally, even if enough positional args were given.
+        # (A vararg always forbids a trailing bare '*' at parse time, so
+        # kwonly_count is 0 whenever vararg_name is set - this never
+        # shrinks max_positional below total_params in that case.)
+        kwonly_count = getattr(self, 'kwonly_count', 0)
+        max_positional = total_params - kwonly_count
+        if vararg_name is None and provided > max_positional:
+            raise _type_error(
+                f"{self.name}() takes {max_positional} positional argument(s) but {provided} were given"
+            )
         filled: Dict[str, Any] = {}
         for i, name in enumerate(self.params):
-            if i < provided:
+            if i < provided and i < max_positional:
                 filled[name] = args[i]
             elif name in kw_values:
                 # Use keyword argument value
@@ -143,7 +159,7 @@ class Function:
                 if name in defaults:
                     filled[name] = interp.eval_expr(defaults[name])
                 else:
-                    raise RuntimeErrorEL(f"Missing required argument '{name}' for {self.name}")
+                    raise _type_error(f"Missing required argument '{name}' for {self.name}")
         if vararg_name:
             if provided > total_params:
                 filled[vararg_name] = args[total_params:]
@@ -219,7 +235,7 @@ class AsyncFunction:
                     if name in defaults:
                         filled[name] = interp.eval_expr(defaults[name])
                     else:
-                        raise RuntimeErrorEL(f"Missing required argument '{name}' for {self.name}")
+                        raise _type_error(f"Missing required argument '{name}' for {self.name}")
             if vararg_name:
                 if provided > total_params:
                     filled[vararg_name] = args[total_params:]
@@ -321,7 +337,7 @@ class AsyncGenerator:
                     if name in defaults:
                         filled[name] = self.interp.eval_expr(defaults[name])
                     else:
-                        raise RuntimeErrorEL(f"Missing required argument '{name}' for {self.name}")
+                        raise _type_error(f"Missing required argument '{name}' for {self.name}")
 
             if vararg_name:
                 if provided > total_params:
@@ -427,7 +443,7 @@ class Generator:
                     if name in defaults:
                         filled[name] = self.interp.eval_expr(defaults[name])
                     else:
-                        raise RuntimeErrorEL(f"Missing required argument '{name}' for {self.name}")
+                        raise _type_error(f"Missing required argument '{name}' for {self.name}")
 
             if vararg_name:
                 if provided > total_params:
@@ -2848,6 +2864,10 @@ class Interpreter:
             posonly_count = getattr(stmt, 'posonly_count', 0)
             if posonly_count > 0:
                 setattr(fn, 'posonly_count', posonly_count)
+            # Store keyword-only parameter count (params after a bare '*')
+            kwonly_count = getattr(stmt, 'kwonly_count', 0)
+            if kwonly_count > 0:
+                setattr(fn, 'kwonly_count', kwonly_count)
 
             # Apply decorators if any (bottom-to-top order)
             if stmt.decorators:
@@ -3089,6 +3109,17 @@ class Interpreter:
                             if isinstance(cls, type) and issubclass(cls, BaseException):
                                 if isinstance(py_exc, cls):
                                     match = True
+                                else:
+                                    # Engine-raised errors (RuntimeErrorEL) can be
+                                    # tagged with the Python exception type they
+                                    # represent (e.g. a keyword-only-argument
+                                    # violation tagged as TypeError), since
+                                    # RuntimeErrorEL itself only subclasses
+                                    # Exception and can't be a real instance of
+                                    # every builtin exception type it stands in for.
+                                    tagged = getattr(py_exc, 'el_pytype', None)
+                                    if tagged is not None and isinstance(tagged, type) and issubclass(tagged, cls):
+                                        match = True
                             elif isinstance(cls, ExceptionClass):
                                 # EL exception - doesn't match Python exception
                                 match = False
@@ -4413,7 +4444,11 @@ class Interpreter:
             parts.extend(codeframe)
         parts.append(msg)
         new_msg = "\n".join(parts)
-        return RuntimeErrorEL(new_msg)
+        new_err = RuntimeErrorEL(new_msg)
+        pytype = getattr(err, 'el_pytype', None)
+        if pytype is not None:
+            new_err.el_pytype = pytype
+        return new_err
 
     # Pattern binding for nested destructuring
     def _bind_pattern(self, pattern, value):
