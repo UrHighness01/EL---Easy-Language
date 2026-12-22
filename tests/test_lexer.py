@@ -128,3 +128,48 @@ def test_scientific_notation_requires_digit_after_e():
     toks = Lexer("x = 1e\n").lex()
     lexemes = [t.lexeme for t in toks if t.type == TokenType.NUMBER]
     assert lexemes == ["1"]
+
+
+def test_triple_quoted_string_spans_multiple_lines():
+    # Previously: genuinely multi-line \"\"\"...\"\"\" raised "Unterminated
+    # string" outright. A single-line \"\"\"docstring\"\"\" happened to
+    # "work" only by accident (three adjacent no-op string-literal
+    # statements), which is not real triple-quote semantics.
+    env = _run('x = """hello\nworld"""\n')
+    assert env["x"] == "hello\nworld"
+
+
+def test_triple_single_quoted_string_spans_multiple_lines():
+    env = _run("x = '''a\nb\nc'''\n")
+    assert env["x"] == "a\nb\nc"
+
+
+def test_triple_quoted_string_as_function_docstring():
+    env = _run('''def f():
+    """Multi-line
+    docstring."""
+    return 1
+
+r = f()
+''')
+    assert env["r"] == 1
+
+
+def test_triple_quoted_string_with_escapes():
+    env = _run('x = """line1\\nline2\\ttabbed"""\n')
+    assert env["x"] == "line1\nline2\ttabbed"
+
+
+def test_triple_quoted_string_inside_parens_no_spurious_tokens():
+    # Embedded newlines inside the string must not be mistaken for
+    # statement-separating NEWLINE tokens.
+    toks = Lexer('x = ("""a\nb""")\n').lex()
+    types = [t.type for t in toks]
+    assert types.count(TokenType.NEWLINE) == 1
+
+
+def test_unterminated_triple_quoted_string_raises():
+    import pytest
+    from el.lexer import LexError
+    with pytest.raises(LexError):
+        Lexer('x = """never closed\n').lex()

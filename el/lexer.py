@@ -138,6 +138,34 @@ class Lexer:
                 self.tokens.append(Token(TokenType.ISTRING, "".join(val), start_line, start_col))
                 continue
 
+            # Triple-quoted strings: """...""" or '''...''' -- may span
+            # multiple lines; embedded newlines are literal content, not
+            # line structure (no NEWLINE/INDENT/DEDENT for them).
+            if ch in ('"', "'") and self.source[self.pos:self.pos + 3] == ch * 3:
+                quote = ch
+                start_line, start_col = self.line, self.col
+                self.advance(); self.advance(); self.advance()
+                val = []
+                closed = False
+                while self.peek() != "\0":
+                    if self.source[self.pos:self.pos + 3] == quote * 3:
+                        self.advance(); self.advance(); self.advance()
+                        closed = True
+                        break
+                    c = self.peek()
+                    if c == "\\":
+                        self.advance()
+                        esc = self.advance()
+                        maps = {"n": "\n", "t": "\t", "r": "\r", "b": "\b", "f": "\f",
+                                "0": "\0", '"': '"', "'": "'", "\\": "\\"}
+                        val.append(maps.get(esc, esc))
+                        continue
+                    val.append(self.advance())
+                if not closed:
+                    raise LexError(f"Unterminated triple-quoted string at {start_line}:{start_col}")
+                self.tokens.append(Token(TokenType.STRING, "".join(val), start_line, start_col))
+                continue
+
             if ch in ('"', "'"):
                 quote = self.advance()
                 start_line, start_col = self.line, self.col
