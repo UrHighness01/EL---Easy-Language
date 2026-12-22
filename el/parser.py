@@ -309,8 +309,22 @@ class Parser:
         if isinstance(expr, Var):
             # Simple assignment
             if self.match(TokenType.EQ):
+                # Check for chained assignment: a = b = c = 5
+                # Python semantics: right-to-left, all targets get the final value.
+                chain_targets = [expr.name]
+                while self.peek().type == TokenType.IDENT and self.tokens[self.pos + 1].type == TokenType.EQ:
+                    name = self.consume(TokenType.IDENT, "Expected variable name").lexeme
+                    self.consume(TokenType.EQ, "Expected '='")
+                    chain_targets.append(name)
                 value = self._parse_assignment_rhs()
                 self.optional_newlines()
+                if len(chain_targets) > 1:
+                    # Desugar right-to-left: the rightmost assign gets the RHS,
+                    # then each preceding name gets that name's value.
+                    stmts = [Assign(chain_targets[-1], value, self.peek().line)]
+                    for name in reversed(chain_targets[:-1]):
+                        stmts.append(Assign(name, Var(chain_targets[-1]), self.peek().line))
+                    return Block(stmts)
                 return Assign(expr.name, value, self.peek().line)
             # Augmented assignments: desugar to name = name OP expr
             for ttype, op in aug_op_map.items():

@@ -2508,6 +2508,9 @@ class Interpreter:
         except AttributeError:
             # Older objects without debugger helpers
             pass
+        if isinstance(stmt, Block):
+            self.exec_block(stmt, self.env)
+            return
         if isinstance(stmt, ExprStmt):
             self.eval_expr(stmt.expr)
             return
