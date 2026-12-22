@@ -1,5 +1,7 @@
 # Pure EL Base64 Encoder/Decoder CLI tool
 
+import base64
+
 def encode_file(filepath):
     content = read_text(filepath)
     return base64.b64encode_str(content)
