@@ -182,3 +182,14 @@ def test_adler32_standard_vector(monkeypatch):
     # Adler-32 on "123456789" = 0x091E01DE (152961502)
     env = run('import crc_utils\nr = crc_utils.adler32("123456789")', monkeypatch)
     assert env["r"] == 152961502, f"Expected 152961502, got {env['r']}"
+
+
+def test_adler32_matches_zlib_for_non_ascii_text(monkeypatch):
+    # crc8/crc16/adler32 used to checksum ord(c) (the Unicode codepoint)
+    # directly instead of the string's real UTF-8 bytes - correct for
+    # ASCII, but wrong for any non-ASCII character, diverging from the
+    # actual named algorithm. Verified against Python's real zlib.adler32
+    # computed over the same UTF-8 bytes.
+    import zlib
+    env = run('import crc_utils\nr = crc_utils.adler32("caf\u00e9")', monkeypatch)
+    assert env["r"] == zlib.adler32("café".encode("utf-8"))
