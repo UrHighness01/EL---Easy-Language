@@ -219,82 +219,85 @@ def _unpack_int(data, offset, byte_order, signed):
 # FLOAT PACKING/UNPACKING (IEEE 754)
 # ============================================================================
 
-def _pack_float(value, byte_order):
-    # Pack a float (4 bytes, IEEE 754 single precision)
-    # Simplified implementation for common values
+def _float_bits_to_bytes(bits, num_bytes, byte_order):
+    out = []
+    i = 0
+    while i < num_bytes:
+        shift = (num_bytes - 1 - i) * 8
+        out = append(out, chr((bits >> shift) & 255))
+        i = i + 1
+    if byte_order == "<":
+        out = reversed(out)
+    result = ""
+    i = 0
+    while i < len(out):
+        result = result + out[i]
+        i = i + 1
+    return result
 
-    # Handle special cases
+def _bytes_to_int(data, offset, num_bytes, byte_order):
+    value = 0
+    i = 0
+    while i < num_bytes:
+        idx = offset + (num_bytes - 1 - i if byte_order == "<" else i)
+        value = (value << 8) | ord(data[idx])
+        i = i + 1
+    return value
+
+def _pack_ieee754(value, byte_order, exp_bits, mantissa_bits_count, total_bytes):
+    # Generic IEEE 754 packer (used for both single and double precision):
+    # builds the full sign+exponent+mantissa integer with bitwise ops on a
+    # single combined integer, then slices it into bytes -- far less error
+    # -prone than splitting across byte boundaries by hand with //and %,
+    # which previously had a real bit-layout bug for the double case (the
+    # 11-bit exponent doesn't split on a byte boundary the way the 8-bit
+    # single-precision exponent does).
+    bias = (1 << (exp_bits - 1)) - 1
+    mantissa_scale = 1 << mantissa_bits_count
+
     if value == 0.0:
-        return chr(0) + chr(0) + chr(0) + chr(0)
+        sign = 1 if _is_negative_zero(value) else 0
+        return _float_bits_to_bytes(sign << (exp_bits + mantissa_bits_count), total_bytes, byte_order)
 
-    # Determine sign
     if value < 0:
         sign = 1
         value = -value
     else:
         sign = 0
 
-    # Find exponent and mantissa (simplified)
-    # IEEE 754: sign (1 bit) + exponent (8 bits) + mantissa (23 bits)
     exponent = 0
     mantissa = value
-
-    # Normalize mantissa to 1.xxx range
     while mantissa >= 2.0:
         mantissa = mantissa / 2.0
         exponent = exponent + 1
-
-    while mantissa < 1.0 and mantissa != 0.0:
+    while mantissa < 1.0:
         mantissa = mantissa * 2.0
         exponent = exponent - 1
 
-    # Bias exponent (127 for single precision)
-    exponent = exponent + 127
+    mantissa_bits = round((mantissa - 1.0) * mantissa_scale)
+    if mantissa_bits >= mantissa_scale:
+        mantissa_bits = 0
+        exponent = exponent + 1
 
-    # Extract mantissa bits (23 bits, remove leading 1)
-    mantissa = mantissa - 1.0
-    mantissa_bits = int(mantissa * 8388608)  # 2^23
+    biased_exponent = exponent + bias
+    bits = (sign << (exp_bits + mantissa_bits_count)) | (biased_exponent << mantissa_bits_count) | mantissa_bits
+    return _float_bits_to_bytes(bits, total_bytes, byte_order)
 
-    # Pack into 4 bytes
-    # Bit layout: SEEEEEEE EMMMMMMM MMMMMMMM MMMMMMMM
-    byte1 = (sign * 128) + (exponent // 2)
-    byte2 = ((exponent % 2) * 128) + (mantissa_bits // 65536)
-    byte3 = (mantissa_bits // 256) % 256
-    byte4 = mantissa_bits % 256
+def _unpack_ieee754(data, offset, byte_order, exp_bits, mantissa_bits_count, total_bytes):
+    bias = (1 << (exp_bits - 1)) - 1
+    mantissa_scale = 1 << mantissa_bits_count
+    bits = _bytes_to_int(data, offset, total_bytes, byte_order)
 
-    if byte_order == "<":
-        return chr(byte4) + chr(byte3) + chr(byte2) + chr(byte1)
-    else:
-        return chr(byte1) + chr(byte2) + chr(byte3) + chr(byte4)
+    sign = (bits >> (exp_bits + mantissa_bits_count)) & 1
+    exponent = (bits >> mantissa_bits_count) & ((1 << exp_bits) - 1)
+    mantissa_bits = bits & (mantissa_scale - 1)
 
-def _unpack_float(data, offset, byte_order):
-    # Unpack a float (4 bytes, IEEE 754 single precision)
-
-    if byte_order == "<":
-        byte4 = ord(data[offset])
-        byte3 = ord(data[offset + 1])
-        byte2 = ord(data[offset + 2])
-        byte1 = ord(data[offset + 3])
-    else:
-        byte1 = ord(data[offset])
-        byte2 = ord(data[offset + 1])
-        byte3 = ord(data[offset + 2])
-        byte4 = ord(data[offset + 3])
-
-    # Extract sign, exponent, mantissa
-    sign = byte1 // 128
-    exponent = ((byte1 % 128) * 2) + (byte2 // 128)
-    mantissa_bits = ((byte2 % 128) * 65536) + (byte3 * 256) + byte4
-
-    # Handle special cases
     if exponent == 0 and mantissa_bits == 0:
-        return 0.0
+        return -0.0 if sign == 1 else 0.0
 
-    # Reconstruct value
-    mantissa = 1.0 + (mantissa_bits / 8388608.0)  # 2^23
-    exponent = exponent - 127
+    mantissa = 1.0 + (mantissa_bits / float(mantissa_scale))
+    exponent = exponent - bias
 
-    # Calculate value
     value = mantissa
     if exponent > 0:
         i = 0
@@ -307,10 +310,24 @@ def _unpack_float(data, offset, byte_order):
             value = value / 2.0
             i = i + 1
 
-    if sign == 1:
-        value = -value
+    return -value if sign == 1 else value
 
-    return value
+def _is_negative_zero(value):
+    # EL has no math.copysign and 1.0/0.0 raises rather than giving -inf,
+    # so detect -0.0 via its distinct string representation instead.
+    return value == 0.0 and str(value) == "-0.0"
+
+def _pack_float(value, byte_order):
+    return _pack_ieee754(value, byte_order, 8, 23, 4)
+
+def _unpack_float(data, offset, byte_order):
+    return _unpack_ieee754(data, offset, byte_order, 8, 23, 4)
+
+def _pack_double(value, byte_order):
+    return _pack_ieee754(value, byte_order, 11, 52, 8)
+
+def _unpack_double(data, offset, byte_order):
+    return _unpack_ieee754(data, offset, byte_order, 11, 52, 8)
 
 
 # ============================================================================
@@ -399,6 +416,8 @@ def pack(fmt, *values):
                                 result = result + _pack_int(val, byte_order, false)
                             elif type_char == "f":
                                 result = result + _pack_float(val, byte_order)
+                            elif type_char == "d":
+                                result = result + _pack_double(val, byte_order)
                             value_idx = value_idx + 1
                         j = j + 1
         else:
@@ -432,6 +451,10 @@ def pack(fmt, *values):
             elif char == "f":
                 if value_idx < len(values):
                     result = result + _pack_float(values[value_idx], byte_order)
+                    value_idx = value_idx + 1
+            elif char == "d":
+                if value_idx < len(values):
+                    result = result + _pack_double(values[value_idx], byte_order)
                     value_idx = value_idx + 1
 
         i = i + 1
@@ -514,6 +537,9 @@ def unpack(fmt, data):
                         elif type_char == "f":
                             result = result + [_unpack_float(data, offset, byte_order)]
                             offset = offset + 4
+                        elif type_char == "d":
+                            result = result + [_unpack_double(data, offset, byte_order)]
+                            offset = offset + 8
                         j = j + 1
         else:
             # Single type
@@ -547,6 +573,10 @@ def unpack(fmt, data):
                 if offset + 3 < len(data):
                     result = result + [_unpack_float(data, offset, byte_order)]
                     offset = offset + 4
+            elif char == "d":
+                if offset + 7 < len(data):
+                    result = result + [_unpack_double(data, offset, byte_order)]
+                    offset = offset + 8
 
         i = i + 1
 
