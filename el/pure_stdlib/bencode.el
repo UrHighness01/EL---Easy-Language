@@ -18,9 +18,17 @@ def encode(obj):
             i = i + 1
         return result + "e"
     if t == "dict":
+        # The bencode spec requires dictionary keys to appear sorted (as
+        # raw byte strings) in the encoded output - this is canonical,
+        # not cosmetic: real consumers (e.g. BitTorrent info-hash
+        # computation) depend on it for byte-identical re-encoding.
         result = "d"
-        for k in obj:
+        sorted_keys = sorted(keys(obj))
+        i = 0
+        while i < len(sorted_keys):
+            k = sorted_keys[i]
             result = result + encode(k) + encode(obj[k])
+            i = i + 1
         return result + "e"
     return str(len(str(obj))) + ":" + str(obj)
 

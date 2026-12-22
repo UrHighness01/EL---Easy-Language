@@ -78,3 +78,11 @@ va = d["a"]
 vb = d["b"]
 """, monkeypatch)
     assert env["va"] == 1 and env["vb"] == "hi"
+
+def test_dict_keys_are_sorted_in_encoded_output(monkeypatch):
+    # The bencode spec requires dictionary keys to be sorted in the
+    # encoded output - this is canonical, not cosmetic (e.g. BitTorrent
+    # info-hash computation depends on byte-identical re-encoding).
+    # encode() used to just iterate the dict in insertion order.
+    env = run('import bencode\nr = bencode.encode({"zebra": 1, "apple": 2})', monkeypatch)
+    assert env["r"] == "d5:applei2e5:zebrai1ee"
