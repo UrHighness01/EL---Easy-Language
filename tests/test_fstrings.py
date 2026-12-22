@@ -306,3 +306,24 @@ messages
 """
         interp = run(code)
         assert interp.env.get('messages') == ["Number: 1", "Number: 2", "Number: 3"]
+
+
+class TestFStringLiteralBraceEscapes:
+    """{{ and }} inside an f-string mean a literal { or } (Python convention) --
+    previously {{foo}} was parsed as an expression named 'foo' instead of the
+    literal text "{foo}"."""
+
+    def test_fstring_literal_open_and_close_brace(self):
+        code = 'y = f"{{literal}}"\n'
+        interp = run(code)
+        assert interp.env.get('y') == "{literal}"
+
+    def test_fstring_literal_braces_mixed_with_real_interpolation(self):
+        code = 'name = "x"\ny = f"{{a}} {name} {{b}}"\n'
+        interp = run(code)
+        assert interp.env.get('y') == "{a} x {b}"
+
+    def test_fstring_just_doubled_braces_alone(self):
+        code = 'y = f"{{}}"\n'
+        interp = run(code)
+        assert interp.env.get('y') == "{}"

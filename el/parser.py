@@ -1147,6 +1147,16 @@ class Parser:
             buf: list[str] = []
             i = 0
             while i < len(raw):
+                # Literal brace escapes: {{ -> { and }} -> } (Python f-string
+                # convention), checked before treating { as an expression start.
+                if raw[i] == '{' and i + 1 < len(raw) and raw[i + 1] == '{':
+                    buf.append('{')
+                    i += 2
+                    continue
+                if raw[i] == '}' and i + 1 < len(raw) and raw[i + 1] == '}':
+                    buf.append('}')
+                    i += 2
+                    continue
                 if raw[i] == '{':
                     # flush buffer
                     if buf:

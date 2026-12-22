@@ -138,6 +138,36 @@ class Lexer:
                 self.tokens.append(Token(TokenType.ISTRING, "".join(val), start_line, start_col))
                 continue
 
+            # Raw strings: r"..." / r'...' -- no escape processing at all,
+            # except a backslash directly before the closing quote still
+            # consumes it (so the string can still end properly), matching
+            # Python's raw-string rule. Common for regex patterns / paths.
+            if ch in ('r', 'R') and self.source[self.pos + 1:self.pos + 2] in ('"', "'") and \
+               (self.pos == 0 or not (self.source[self.pos - 1].isalnum() or self.source[self.pos - 1] == '_')):
+                self.advance()  # consume r/R
+                quote = self.advance()
+                start_line, start_col = self.line, self.col
+                val = []
+                closed = False
+                while True:
+                    c = self.peek()
+                    if c == "\0" or c == "\n":
+                        break
+                    if c == "\\":
+                        val.append(self.advance())
+                        if self.peek() == quote:
+                            val.append(self.advance())
+                        continue
+                    if c == quote:
+                        self.advance()
+                        closed = True
+                        break
+                    val.append(self.advance())
+                if not closed:
+                    raise LexError(f"Unterminated string at {start_line}:{start_col}")
+                self.tokens.append(Token(TokenType.STRING, "".join(val), start_line, start_col))
+                continue
+
             # Triple-quoted strings: """...""" or '''...''' -- may span
             # multiple lines; embedded newlines are literal content, not
             # line structure (no NEWLINE/INDENT/DEDENT for them).
