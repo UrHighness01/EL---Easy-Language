@@ -224,6 +224,21 @@ class Lexer:
                             num.append(self.advance())
                         else:
                             self.advance()
+                # Scientific notation exponent: 1e10, 1e-10, 1.5E+3
+                if self.peek().lower() == "e":
+                    exp_pos = self.pos
+                    look = exp_pos + 1
+                    if look < len(self.source) and self.source[look] in "+-":
+                        look += 1
+                    if look < len(self.source) and self.source[look].isdigit():
+                        num.append(self.advance())  # 'e'/'E'
+                        if self.peek() in "+-":
+                            num.append(self.advance())
+                        while self.peek().isdigit() or self.peek() == "_":
+                            if self.peek() != "_":
+                                num.append(self.advance())
+                            else:
+                                self.advance()
                 self.tokens.append(Token(TokenType.NUMBER, "".join(num), start_line, start_col))
                 continue
 

@@ -86,3 +86,45 @@ y = 9
     interp.exec(ast)
     assert interp.env.values["x"] == [3, 3]
     assert interp.env.values["y"] == 9
+
+
+def _run(code):
+    from el.interpreter import Interpreter
+    toks = Lexer(code).lex()
+    ast = Parser(toks).parse()
+    interp = Interpreter()
+    interp.exec(ast)
+    return interp.env.values
+
+
+def test_scientific_notation_literals():
+    # Previously: "1e-10" lexed as NUMBER(1), IDENT(e), MINUS, NUMBER(10)
+    # -- completely mis-tokenized, not just unsupported.
+    env = _run("""
+a = 1e10
+b = 1e-10
+c = 1.5e3
+d = 2.5E-2
+e = 1.0 + 1e-10
+""")
+    assert env["a"] == 1e10
+    assert env["b"] == 1e-10
+    assert env["c"] == 1.5e3
+    assert env["d"] == 2.5e-2
+    assert env["e"] == 1.0 + 1e-10
+    assert isinstance(env["a"], float)
+    assert isinstance(env["b"], float)
+
+
+def test_hex_literal_with_e_digit_not_mistaken_for_exponent():
+    env = _run("x = 0xE5\n")
+    assert env["x"] == 0xE5
+    assert isinstance(env["x"], int)
+
+
+def test_scientific_notation_requires_digit_after_e():
+    # "e" not followed by a (possibly signed) digit must not be consumed
+    # as an exponent -- e.g. "1e" alone, or "1e+" with nothing after.
+    toks = Lexer("x = 1e\n").lex()
+    lexemes = [t.lexeme for t in toks if t.type == TokenType.NUMBER]
+    assert lexemes == ["1"]

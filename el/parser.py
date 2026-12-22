@@ -1179,7 +1179,8 @@ class Parser:
             return InterpString(parts)
         if tok.type == TokenType.NUMBER:
             self.pos += 1
-            if "." in tok.lexeme:
+            is_non_decimal = tok.lexeme[:2].lower() in ("0b", "0o", "0x")
+            if not is_non_decimal and ("." in tok.lexeme or "e" in tok.lexeme.lower()):
                 return Literal(float(tok.lexeme))
             return Literal(int(tok.lexeme, 0))
         if tok.type == TokenType.STRING:
