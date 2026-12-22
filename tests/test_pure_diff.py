@@ -41,6 +41,24 @@ r = diff.unified_diff("a" + nl + "b", "a" + nl + "b")
     assert "no changes" in env["r"]
 
 
+def test_unified_diff_with_changed_line(monkeypatch):
+    # _format_hunk unconditionally read ch["text"] for every change type,
+    # but a "chg" (modified-line) entry is built with "a"/"b" keys, not
+    # "text" - so unified_diff() crashed with a RuntimeErrorEL
+    # ("Indexing error: 'text'") on any diff containing a modified line,
+    # which is the most common kind of real-world diff.
+    env = run("""import diff
+nl = chr(10)
+a = "line1" + nl + "line2" + nl + "line3" + nl
+b = "line1" + nl + "lineX" + nl + "line3" + nl + "line4" + nl
+r = diff.unified_diff(a, b)
+""", monkeypatch)
+    assert "-line2" in env["r"]
+    assert "+lineX" in env["r"]
+    assert "+line4" in env["r"]
+    assert " line1" in env["r"]
+
+
 def test_lines(monkeypatch):
     env = run("import diff\nl = diff.lines(\"a\\nb\\nc\")\ncnt = len(l)", monkeypatch)
     assert env["cnt"] == 3

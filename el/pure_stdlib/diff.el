@@ -156,9 +156,12 @@ def _format_hunk(a_lines, b_lines, changes, start, end, context):
     while li < ctx_a_end or ci < end:
         if ci < end and changes[ci]["line"] == li:
             ch = changes[ci]
-            if ch["type"] == "del" or ch["type"] == "chg":
+            if ch["type"] == "chg":
+                result = result + "-" + ch["a"] + "\n"
+                result = result + "+" + ch["b"] + "\n"
+            elif ch["type"] == "del":
                 result = result + "-" + ch["text"] + "\n"
-            if ch["type"] == "add" or ch["type"] == "chg":
+            elif ch["type"] == "add":
                 result = result + "+" + ch["text"] + "\n"
             ci = ci + 1
         else:
