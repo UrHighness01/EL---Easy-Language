@@ -1,4 +1,7 @@
-"""Tests for pure EL compression module (compression.el) — RLE, LZW, Huffman."""
+"""Tests for pure EL compression module (pure_stdlib/compression.el).
+
+Huffman coding, LZW compression, and run-length encoding — all pure EL.
+"""
 from __future__ import annotations
 from el.interpreter import Interpreter
 from el.lexer import Lexer
@@ -7,72 +10,241 @@ from el.parser import Parser
 
 def run(code: str, monkeypatch):
     monkeypatch.setenv("EL_PURE_STDLIB", "1")
-    lexer = Lexer(code)
-    tokens = lexer.lex()
-    parser = Parser(tokens)
-    ast = parser.parse()
-    interp = Interpreter()
-    interp.exec(ast)
+    lexer = Lexer(code); tokens = lexer.lex()
+    parser = Parser(tokens); ast = parser.parse()
+    interp = Interpreter(); interp.exec(ast)
     return interp.env.values
 
 
-def test_rle_encode(monkeypatch):
-    env = run("""
-import compression
-encoded = compression.rle_encode("aaabbbcc")
+# ==============================================================================
+# calculate_frequencies
+# ==============================================================================
+
+def test_frequencies_basic(monkeypatch):
+    env = run("""import compression
+r = compression.calculate_frequencies("hello")
 """, monkeypatch)
-    # Returns "char,count,char,count,..." string
-    assert env["encoded"] == "a,3,b,3,c,2"
+    assert env["r"]["h"] == 1
+    assert env["r"]["e"] == 1
+    assert env["r"]["l"] == 2
+    assert env["r"]["o"] == 1
 
 
-def test_rle_roundtrip(monkeypatch):
-    env = run("""
-import compression
-original = "aaabbbcc"
-encoded = compression.rle_encode(original)
-decoded = compression.rle_decode(encoded)
+def test_frequencies_empty(monkeypatch):
+    env = run("""import compression
+r = compression.calculate_frequencies("")
 """, monkeypatch)
-    assert env["decoded"] == "aaabbbcc"
+    assert env["r"] == {}
 
+
+def test_frequencies_single(monkeypatch):
+    env = run("""import compression
+r = compression.calculate_frequencies("z")
+""", monkeypatch)
+    assert env["r"]["z"] == 1
+
+
+# ==============================================================================
+# Huffman — build_tree, encode, decode
+# ==============================================================================
+
+def test_huffman_build_tree_single(monkeypatch):
+    env = run("""import compression
+tree = compression.huffman_build_tree({"a": 5})
+r = tree["freq"]
+""", monkeypatch)
+    assert env["r"] == 5
+
+
+def test_huffman_build_tree_empty(monkeypatch):
+    env = run("""import compression
+r = compression.huffman_build_tree({})
+""", monkeypatch)
+    assert env["r"] is None  # null
+
+
+def test_huffman_roundtrip_simple(monkeypatch):
+    env = run("""import compression
+freq = compression.calculate_frequencies("aabbb")
+tree = compression.huffman_build_tree(freq)
+enc = compression.huffman_encode("aabbb", tree)
+dec = compression.huffman_decode(enc, tree)
+""", monkeypatch)
+    assert env["dec"] == "aabbb"
+
+
+def test_huffman_roundtrip_repetitive(monkeypatch):
+    env = run("""import compression
+freq = compression.calculate_frequencies("aaaaabbbbbcccccaaaaabbbbb")
+tree = compression.huffman_build_tree(freq)
+data = "aaaaabbbbbcccccaaaaabbbbb"
+enc = compression.huffman_encode(data, tree)
+dec = compression.huffman_decode(enc, tree)
+""", monkeypatch)
+    assert env["dec"] == env["data"]
+
+
+def test_huffman_empty(monkeypatch):
+    env = run("""import compression
+r = compression.huffman_encode("", null)
+""", monkeypatch)
+    assert env["r"] == ""
+    env = run("""import compression
+r = compression.huffman_decode("", null)
+""", monkeypatch)
+    assert env["r"] == ""
+
+
+def test_huffman_single_char_decode(monkeypatch):
+    """Single-character tree — all bits decode to same char."""
+    env = run("""import compression
+tree = compression.huffman_build_tree({"x": 10})
+enc = compression.huffman_encode("xxx", tree)
+dec = compression.huffman_decode(enc, tree)
+""", monkeypatch)
+    assert env["dec"] == "xxx"
+
+
+# ==============================================================================
+# LZW — compress, decompress
+# ==============================================================================
 
 def test_lzw_roundtrip(monkeypatch):
-    env = run("""
-import compression
-original = "TOBEORNOTTOBEORTOBEORNOT"
-compressed = compression.lzw_compress(original)
-decompressed = compression.lzw_decompress(compressed)
+    env = run("""import compression
+data = "TOBEORNOTTOBEORTOBEORNOT"
+comp = compression.lzw_compress(data)
+dec = compression.lzw_decompress(comp)
 """, monkeypatch)
-    assert env["decompressed"] == "TOBEORNOTTOBEORTOBEORNOT"
+    assert env["dec"] == env["data"]
 
 
-def test_calculate_frequencies(monkeypatch):
-    env = run("""
-import compression
-freq = compression.calculate_frequencies("aabbc")
+def test_lzw_roundtrip_repeating(monkeypatch):
+    env = run("""import compression
+data = "aaaa"
+comp = compression.lzw_compress(data)
+dec = compression.lzw_decompress(comp)
 """, monkeypatch)
-    assert env["freq"]["a"] == 2
-    assert env["freq"]["b"] == 2
-    assert env["freq"]["c"] == 1
+    assert env["dec"] == "aaaa"
 
 
-def test_huffman_roundtrip(monkeypatch):
-    env = run("""
-import compression
-data = "hello"
+def test_lzw_roundtrip_short(monkeypatch):
+    env = run("""import compression
+data = "ABC"
+comp = compression.lzw_compress(data)
+dec = compression.lzw_decompress(comp)
+""", monkeypatch)
+    assert env["dec"] == "ABC"
+
+
+def test_lzw_empty(monkeypatch):
+    env = run("""import compression
+r = compression.lzw_compress("")
+""", monkeypatch)
+    assert env["r"] == []
+    env = run("""import compression
+r = compression.lzw_decompress([])
+""", monkeypatch)
+    assert env["r"] == ""
+
+
+def test_lzw_single_char(monkeypatch):
+    env = run("""import compression
+data = "A"
+comp = compression.lzw_compress(data)
+dec = compression.lzw_decompress(comp)
+""", monkeypatch)
+    assert env["dec"] == "A"
+
+
+# ==============================================================================
+# RLE — encode, decode
+# ==============================================================================
+
+def test_rle_roundtrip_repeating(monkeypatch):
+    env = run("""import compression
+data = "aaabbbcccaaa"
+enc = compression.rle_encode(data)
+dec = compression.rle_decode(enc)
+""", monkeypatch)
+    assert env["dec"] == "aaabbbcccaaa"
+
+
+def test_rle_roundtrip_no_repeats(monkeypatch):
+    env = run("""import compression
+data = "abcdef"
+enc = compression.rle_encode(data)
+dec = compression.rle_decode(enc)
+""", monkeypatch)
+    assert env["dec"] == "abcdef"
+
+
+def test_rle_roundtrip_all_same(monkeypatch):
+    env = run("""import compression
+data = "zzzzz"
+enc = compression.rle_encode(data)
+dec = compression.rle_decode(enc)
+""", monkeypatch)
+    assert env["dec"] == "zzzzz"
+
+
+def test_rle_empty(monkeypatch):
+    env = run("""import compression
+r = compression.rle_encode("")
+""", monkeypatch)
+    assert env["r"] == ""
+    env = run("""import compression
+r = compression.rle_decode("")
+""", monkeypatch)
+    assert env["r"] == ""
+
+
+def test_rle_single(monkeypatch):
+    env = run("""import compression
+data = "x"
+enc = compression.rle_encode(data)
+dec = compression.rle_decode(enc)
+""", monkeypatch)
+    assert env["dec"] == "x"
+
+
+# ==============================================================================
+# compression_ratio
+# ==============================================================================
+
+def test_compression_ratio_basic(monkeypatch):
+    env = run("""import compression
+r = compression.compression_ratio(1000, 250)
+""", monkeypatch)
+    assert env["r"] == 4.0
+
+
+def test_compression_ratio_zero(monkeypatch):
+    env = run("""import compression
+r = compression.compression_ratio(100, 0)
+""", monkeypatch)
+    assert env["r"] == 0.0
+
+
+# ==============================================================================
+# Cross-algorithm consistency — Huffman, LZW, RLE all work on same input
+# ==============================================================================
+
+def test_all_algorithms_on_sample(monkeypatch):
+    env = run("""import compression
+data = "aabccddee"
+# All three should roundtrip successfully
 freq = compression.calculate_frequencies(data)
 tree = compression.huffman_build_tree(freq)
-encoded = compression.huffman_encode(data, tree)
-decoded = compression.huffman_decode(encoded, tree)
+h_enc = compression.huffman_encode(data, tree)
+h_dec = compression.huffman_decode(h_enc, tree)
+l_comp = compression.lzw_compress(data)
+l_dec = compression.lzw_decompress(l_comp)
+r_enc = compression.rle_encode(data)
+r_dec = compression.rle_decode(r_enc)
+h_ok = h_dec == data
+l_ok = l_dec == data
+r_ok = r_dec == data
 """, monkeypatch)
-    assert env["decoded"] == "hello"
-
-
-def test_compression_ratio(monkeypatch):
-    env = run("""
-import compression
-original = "aaaaaaaaaaaaaaaa"
-compressed = compression.rle_encode(original)
-ratio = compression.compression_ratio(len(original), len(compressed))
-""", monkeypatch)
-    # Should return a number
-    assert isinstance(env["ratio"], (int, float))
+    assert env["h_ok"] is True
+    assert env["l_ok"] is True
+    assert env["r_ok"] is True
