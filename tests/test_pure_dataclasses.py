@@ -1,0 +1,130 @@
+"""Tests for pure EL dataclasses module (pure_stdlib/dataclasses.el).
+
+make_dataclass() relies on the 3-arg type(name, bases, namespace) form and
+on self.__class__ / cls.__name__ being available on EL instances/classes --
+neither existed in the interpreter before this module was wired up with
+real tests (see el/interpreter.py ELInstance.get_attr / ELClass.get_attr
+and el/builtins.py builtin_type).
+"""
+from __future__ import annotations
+from el.interpreter import Interpreter
+from el.lexer import Lexer
+from el.parser import Parser
+
+
+def run(code: str, monkeypatch):
+    monkeypatch.setenv("EL_PURE_STDLIB", "1")
+    lexer = Lexer(code); tokens = lexer.lex()
+    parser = Parser(tokens); ast = parser.parse()
+    interp = Interpreter(); interp.exec(ast)
+    return interp.env.values
+
+
+MAKE_POINT = """import dataclasses
+Point = dataclasses.make_dataclass("Point", ["x", "y"])
+"""
+
+
+def test_construct_and_access_fields(monkeypatch):
+    env = run(MAKE_POINT + """
+p = Point(1, 2)
+x = p.x
+y = p.y
+""", monkeypatch)
+    assert env["x"] == 1
+    assert env["y"] == 2
+
+
+def test_missing_args_default_to_null(monkeypatch):
+    env = run(MAKE_POINT + """
+p = Point(9)
+x = p.x
+y = p.y
+""", monkeypatch)
+    assert env["x"] == 9
+    assert env["y"] is None
+
+
+def test_str_and_repr(monkeypatch):
+    env = run(MAKE_POINT + """
+p = Point(1, 2)
+s = str(p)
+r = repr(p)
+""", monkeypatch)
+    assert env["s"] == "Point(x=1, y=2)"
+    assert env["r"] == "Point(x=1, y=2)"
+
+
+def test_equality_same_values(monkeypatch):
+    env = run(MAKE_POINT + """
+a = Point(1, 2)
+b = Point(1, 2)
+eq = a == b
+""", monkeypatch)
+    assert env["eq"] is True
+
+
+def test_equality_different_values(monkeypatch):
+    env = run(MAKE_POINT + """
+a = Point(1, 2)
+b = Point(3, 4)
+eq = a == b
+""", monkeypatch)
+    assert env["eq"] is False
+
+
+def test_equality_against_non_dataclass(monkeypatch):
+    env = run(MAKE_POINT + """
+a = Point(1, 2)
+eq_int = a == 42
+eq_str = a == "nope"
+""", monkeypatch)
+    assert env["eq_int"] is False
+    assert env["eq_str"] is False
+
+
+def test_asdict(monkeypatch):
+    env = run(MAKE_POINT + """
+p = Point(1, 2)
+d = dataclasses.asdict(p)
+""", monkeypatch)
+    assert env["d"] == {"x": 1, "y": 2}
+
+
+def test_is_dataclass_true_and_false(monkeypatch):
+    env = run(MAKE_POINT + """
+p = Point(1, 2)
+yes = dataclasses.is_dataclass(p)
+no_int = dataclasses.is_dataclass(42)
+no_str = dataclasses.is_dataclass("hi")
+no_dict = dataclasses.is_dataclass({"x": 1})
+""", monkeypatch)
+    assert env["yes"] is True
+    assert env["no_int"] is False
+    assert env["no_str"] is False
+    assert env["no_dict"] is False
+
+
+def test_fields(monkeypatch):
+    env = run(MAKE_POINT + """
+p = Point(1, 2)
+f = dataclasses.fields(p)
+""", monkeypatch)
+    assert env["f"] == ["x", "y"]
+
+
+def test_two_dataclasses_are_independent(monkeypatch):
+    env = run("""import dataclasses
+Point = dataclasses.make_dataclass("Point", ["x", "y"])
+Color = dataclasses.make_dataclass("Color", ["r", "g", "b"])
+p = Point(1, 2)
+c = Color(255, 0, 0)
+p_fields = dataclasses.fields(p)
+c_fields = dataclasses.fields(c)
+p_str = str(p)
+c_str = str(c)
+""", monkeypatch)
+    assert env["p_fields"] == ["x", "y"]
+    assert env["c_fields"] == ["r", "g", "b"]
+    assert env["p_str"] == "Point(x=1, y=2)"
+    assert env["c_str"] == "Color(r=255, g=0, b=0)"

@@ -544,6 +544,9 @@ class ELClass:
         return instance
 
     def get_attr(self, name: str):
+        if name == '__name__':
+            return self.name
+
         # Look up the attribute value using MRO (handles multiple inheritance)
         val = None
         for cls in _c3_mro(self):
@@ -622,6 +625,9 @@ class ELInstance:
             self.fields = {}
 
     def get_attr(self, name: str):
+        if name == '__class__':
+            return self.cls
+
         # Import descriptor types
         from .builtins import PropertyDescriptor, StaticMethodDescriptor, ClassMethodDescriptor
 
