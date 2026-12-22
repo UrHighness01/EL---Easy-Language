@@ -543,7 +543,14 @@ class Parser:
         self.skip_newlines()
         self.consume(TokenType.INDENT, "Expected indented block")
         body = self.block()
-        return While(cond, body, line=wtok.line)
+        else_body: Optional[Block] = None
+        if self.match(TokenType.ELSE):
+            self.consume(TokenType.COLON, "Expected ':'")
+            self.consume(TokenType.NEWLINE, "Expected newline")
+            self.skip_newlines()
+            self.consume(TokenType.INDENT, "Expected indented block")
+            else_body = self.block()
+        return While(cond, body, line=wtok.line, else_body=else_body)
 
     def for_stmt(self) -> For:
         # Check for async keyword
@@ -600,7 +607,14 @@ class Parser:
         self.skip_newlines()
         self.consume(TokenType.INDENT, "Expected indented block")
         body = self.block()
-        return For(var, iterable, body, line=ftok.line, is_async=is_async)
+        else_body: Optional[Block] = None
+        if self.match(TokenType.ELSE):
+            self.consume(TokenType.COLON, "Expected ':'")
+            self.consume(TokenType.NEWLINE, "Expected newline")
+            self.skip_newlines()
+            self.consume(TokenType.INDENT, "Expected indented block")
+            else_body = self.block()
+        return For(var, iterable, body, line=ftok.line, is_async=is_async, else_body=else_body)
 
     def return_stmt(self) -> Return:
         self.consume(TokenType.RETURN, "Expected 'return'")
@@ -1116,6 +1130,65 @@ class Parser:
             return Unary("~", self.unary())
         return self.call()
 
+    def _try_parse_genexpr_tail(self, first: Expr) -> Optional[Expr]:
+        """If the next token(s) start a generator-expression tail ('for ...'
+        or 'async for ...') following an already-parsed leading expression,
+        parse the rest of it (loop var/iterable/condition/any extra for/if
+        clauses) and return the GeneratorExpression. Does NOT consume a
+        closing ')' -- callers decide what follows. Returns None (with the
+        parser position unchanged) if this isn't a generator expression.
+
+        Shared by the parenthesized-expression site ("(x for x in y)") and
+        a bare call argument ("sum(x for x in y)", no extra parens needed
+        around the genexpr when it's the call's only argument).
+        """
+        is_async_genexpr: Optional[bool] = False
+        if self.match(TokenType.ASYNC):
+            if self.peek().type == TokenType.FOR:
+                is_async_genexpr = True
+                self.consume(TokenType.FOR, "Expected 'for' after 'async'")
+            else:
+                # Not async for, backtrack
+                self.pos -= 1
+                is_async_genexpr = False
+                return None
+        elif self.match(TokenType.FOR):
+            pass
+        else:
+            return None
+
+        var_tok = self.consume(TokenType.IDENT, "Expected loop variable in generator expression")
+        self.consume(TokenType.IN, "Expected 'in' in generator expression")
+        iter_expr = self.or_expr()  # Use or_expr to avoid ternary parsing in comprehension
+        cond_expr = None
+        if self.match(TokenType.IF):
+            cond_expr = self.or_expr()  # Use or_expr to avoid ternary parsing
+
+        from .ast_nodes import CompClause
+        extras: list[CompClause] = []
+        while True:
+            clause_is_async = False
+            if self.match(TokenType.ASYNC):
+                if self.peek().type == TokenType.FOR:
+                    clause_is_async = True
+                    self.consume(TokenType.FOR, "Expected 'for' after 'async'")
+                else:
+                    break
+            elif self.match(TokenType.FOR):
+                clause_is_async = False
+            else:
+                break
+
+            vtok = self.consume(TokenType.IDENT, "Expected loop variable in generator expression")
+            self.consume(TokenType.IN, "Expected 'in' in generator expression")
+            it_expr = self.or_expr()  # Use or_expr to avoid ternary parsing in comprehension
+            c_expr = None
+            if self.match(TokenType.IF):
+                c_expr = self.or_expr()  # Use or_expr to avoid ternary parsing
+            extras.append(CompClause(vtok.lexeme, it_expr, c_expr, clause_is_async))
+
+        return GeneratorExpression(first, var_tok.lexeme, iter_expr, cond_expr, extras, is_async_genexpr)
+
     def call(self) -> Expr:
         expr = self.primary()
         while True:
@@ -1146,7 +1219,18 @@ class Parser:
                             kw_args.append((name, val))
                             arg_order.append(('kw', len(kw_args) - 1))
                         else:
-                            args.append(self.expression())
+                            first_arg = self.expression()
+                            # A bare generator expression as the call's only
+                            # argument doesn't need its own parens, e.g.
+                            # sum(x for x in y) -- but only when nothing else
+                            # has been parsed yet (it must be the sole arg).
+                            if not args and not kw_args and not star_args and not kw_star_args:
+                                genexpr = self._try_parse_genexpr_tail(first_arg)
+                                if genexpr is not None:
+                                    args.append(genexpr)
+                                    arg_order.append(('pos', len(args) - 1))
+                                    break
+                            args.append(first_arg)
                             arg_order.append(('pos', len(args) - 1))
                         if not self.match(TokenType.COMMA):
                             break
@@ -1507,56 +1591,10 @@ class Parser:
                 first = self.expression()
 
                 # Check for generator expression: (expr for var in iterable)
-                is_async_genexpr = False
-                if self.match(TokenType.ASYNC):
-                    if self.peek().type == TokenType.FOR:
-                        is_async_genexpr = True
-                        self.consume(TokenType.FOR, "Expected 'for' after 'async'")
-                    else:
-                        # Not async for, backtrack
-                        self.pos -= 1
-                        is_async_genexpr = False
-                elif self.match(TokenType.FOR):
-                    # Generator expression detected
-                    pass
-                else:
-                    # Not a generator expression, continue with tuple/paren logic
-                    is_async_genexpr = None
-
-                if is_async_genexpr is not None:
-                    # This is a generator expression
-                    var_tok = self.consume(TokenType.IDENT, "Expected loop variable in generator expression")
-                    self.consume(TokenType.IN, "Expected 'in' in generator expression")
-                    iter_expr = self.or_expr()  # Use or_expr to avoid ternary parsing in comprehension
-                    cond_expr = None
-                    if self.match(TokenType.IF):
-                        cond_expr = self.or_expr()  # Use or_expr to avoid ternary parsing
-
-                    from .ast_nodes import CompClause
-                    extras: list[CompClause] = []
-                    while True:
-                        clause_is_async = False
-                        if self.match(TokenType.ASYNC):
-                            if self.peek().type == TokenType.FOR:
-                                clause_is_async = True
-                                self.consume(TokenType.FOR, "Expected 'for' after 'async'")
-                            else:
-                                break
-                        elif self.match(TokenType.FOR):
-                            clause_is_async = False
-                        else:
-                            break
-
-                        vtok = self.consume(TokenType.IDENT, "Expected loop variable in generator expression")
-                        self.consume(TokenType.IN, "Expected 'in' in generator expression")
-                        it_expr = self.or_expr()  # Use or_expr to avoid ternary parsing in comprehension
-                        c_expr = None
-                        if self.match(TokenType.IF):
-                            c_expr = self.or_expr()  # Use or_expr to avoid ternary parsing
-                        extras.append(CompClause(vtok.lexeme, it_expr, c_expr, clause_is_async))
-
+                genexpr = self._try_parse_genexpr_tail(first)
+                if genexpr is not None:
                     self.consume(TokenType.RPAREN, "Expected ')' to close generator expression")
-                    return GeneratorExpression(first, var_tok.lexeme, iter_expr, cond_expr, extras, is_async_genexpr)
+                    return genexpr
 
             # Tuple literal or parenthesized expression
             if self.match(TokenType.COMMA):

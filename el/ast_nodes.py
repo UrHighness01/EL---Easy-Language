@@ -231,6 +231,7 @@ class While(Stmt):
     cond: Expr
     body: Block
     line: int = 0
+    else_body: Optional[Block] = None
 
 
 @dataclass
@@ -240,6 +241,7 @@ class For(Stmt):
     body: Block
     line: int = 0
     is_async: bool = False  # True for async for
+    else_body: Optional[Block] = None
 
 
 @dataclass

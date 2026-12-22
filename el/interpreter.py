@@ -2690,13 +2690,17 @@ class Interpreter:
                     self.exec_block(stmt.else_branch, self.env)
             return
         if isinstance(stmt, While):
+            broke = False
             while self.truthy(self.eval_expr(stmt.cond)):
                 try:
                     self.exec_block(stmt.body, self.env)
                 except ContinueSignal:
                     continue
                 except BreakSignal:
+                    broke = True
                     break
+            if not broke and stmt.else_body is not None:
+                self.exec_block(stmt.else_body, self.env)
             return
         if isinstance(stmt, For):
             # Handle async for loops
@@ -2776,6 +2780,7 @@ class Interpreter:
             elif it is None or not hasattr(it, "__iter__"):
                 raise RuntimeErrorEL("Object is not iterable in for-loop", getattr(stmt, 'line', None))
             iterable = cast(Iterable[Any], it)
+            broke = False
             for val in iterable:
                 loop_env = Env(self.env, is_block_scope=True)  # Mark as block scope
                 # Handle tuple unpacking in loop variable
@@ -2795,7 +2800,10 @@ class Interpreter:
                 except ContinueSignal:
                     continue
                 except BreakSignal:
+                    broke = True
                     break
+            if not broke and stmt.else_body is not None:
+                self.exec_block(stmt.else_body, self.env)
             return
         if isinstance(stmt, FuncDef):
             # Create AsyncFunction for async def, regular Function for def
