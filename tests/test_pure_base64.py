@@ -154,3 +154,36 @@ class TestEdgeCases:
         code = 'import base64\nresult = base64.b64encode("Hel")\n'
         env = run_el(code)
         assert env.get('result') == "SGVs"
+
+    def test_b64encode_str_non_ascii_matches_real_base64(self, monkeypatch):
+        # b64encode used to convert a string input to bytes via ord(c)
+        # per character instead of real UTF-8 encoding, which only
+        # matches the real base64 algorithm for ASCII - "é" (codepoint
+        # 233) is 2 UTF-8 bytes, so the wrong byte count/values were fed
+        # into the encoder for any non-ASCII text.
+        monkeypatch.setenv('EL_PURE_STDLIB', '1')
+        code = 'import base64\nresult = base64.b64encode_str("caf\u00e9")\n'
+        env = run_el(code)
+        assert env.get('result') == "Y2Fmw6k="  # verified against Python's real base64
+
+    def test_b64encode_decode_str_roundtrip_non_ascii(self, monkeypatch):
+        monkeypatch.setenv('EL_PURE_STDLIB', '1')
+        code = (
+            'import base64\n'
+            'enc = base64.b64encode_str("caf\u00e9")\n'
+            'result = base64.b64decode_str(enc)\n'
+        )
+        env = run_el(code)
+        assert env.get('result') == "caf\u00e9"
+
+    def test_b32encode_non_ascii_matches_real_base64(self, monkeypatch):
+        monkeypatch.setenv('EL_PURE_STDLIB', '1')
+        code = 'import base64\nresult = base64.b32encode("caf\u00e9")\n'
+        env = run_el(code)
+        assert env.get('result') == "MNQWNQ5J"
+
+    def test_b16encode_non_ascii_matches_real_base64(self, monkeypatch):
+        monkeypatch.setenv('EL_PURE_STDLIB', '1')
+        code = 'import base64\nresult = base64.b16encode("caf\u00e9")\n'
+        env = run_el(code)
+        assert env.get('result') == "636166C3A9"

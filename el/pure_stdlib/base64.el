@@ -14,12 +14,11 @@ def _get_base64_map():
 
 def b64encode(data):
     if type(data) == "str":
-        bytes_list = []
-        i = 0
-        while i < len(data):
-            bytes_list = append(bytes_list, ord(data[i]))
-            i = i + 1
-        data = bytes_list
+        # Encode to real UTF-8 bytes, not one byte per Unicode codepoint -
+        # a non-ASCII character (e.g. "é", codepoint 233) is more than one
+        # UTF-8 byte, so ord(c) straight produces a value that doesn't
+        # match base64 of the string's actual UTF-8 bytes anywhere else.
+        data = list(data.encode("utf-8"))
 
     chars = _get_base64_chars()
     result = ""
@@ -101,12 +100,7 @@ def b64encode_str(s):
 
 def b64decode_str(data):
     bytes_list = b64decode(data)
-    result = ""
-    i = 0
-    while i < len(bytes_list):
-        result = result + chr(bytes_list[i])
-        i = i + 1
-    return result
+    return bytes(bytes_list).decode("utf-8")
 
 def _get_base32_chars():
     return "ABCDEFGHIJKLMNOPQRSTUVWXYZ234567"
@@ -122,12 +116,7 @@ def _get_base32_map():
 
 def b32encode(data):
     if type(data) == "str":
-        bytes_list = []
-        i = 0
-        while i < len(data):
-            bytes_list = append(bytes_list, ord(data[i]))
-            i = i + 1
-        data = bytes_list
+        data = list(data.encode("utf-8"))
 
     chars = _get_base32_chars()
     result = ""
@@ -230,12 +219,7 @@ def b32decode(data):
 
 def b16encode(data):
     if type(data) == "str":
-        bytes_list = []
-        i = 0
-        while i < len(data):
-            bytes_list = append(bytes_list, ord(data[i]))
-            i = i + 1
-        data = bytes_list
+        data = list(data.encode("utf-8"))
 
     hex_chars = "0123456789ABCDEF"
     result = ""
