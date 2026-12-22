@@ -61,3 +61,65 @@ else:
 """
     interp = run(code)
     assert interp.env.get('x') == 5
+
+
+def test_bare_except_catches_engine_level_division_by_zero():
+    # Engine-level faults (RuntimeErrorEL) used to always propagate
+    # uncaught through try/except, even a bare one -- only explicit
+    # `raise`s (UserExceptionEL) were catchable. Fixed so defensive
+    # try/except guards around things like 1/0 actually work.
+    code = """
+
+caught = false
+try:
+    x = 1 / 0
+except e:
+    caught = true
+"""
+    interp = run(code)
+    assert interp.env.get('caught') is True
+
+
+def test_bare_except_catches_engine_level_bad_int_conversion():
+    code = """
+
+caught = false
+try:
+    x = int("not a number")
+except e:
+    caught = true
+    msg = e
+"""
+    interp = run(code)
+    assert interp.env.get('caught') is True
+    assert "invalid literal" in interp.env.get('msg')
+
+
+def test_explicit_raise_still_catchable_alongside_engine_errors():
+    # Guard against the fix accidentally breaking the existing,
+    # already-working UserExceptionEL catch path.
+    code = """
+
+results = []
+try:
+    raise "boom"
+except e:
+    results.append(e)
+try:
+    y = 1 / 0
+except e:
+    results.append("div")
+"""
+    interp = run(code)
+    assert interp.env.get('results') == ["boom", "div"]
+
+
+def test_uncaught_engine_error_still_propagates_without_except():
+    # Not wrapping EVERYTHING in a blanket catch -- code with no
+    # try/except at all must still see the fault.
+    code = """
+
+x = 1 / 0
+"""
+    with pytest.raises(Exception):
+        run(code)

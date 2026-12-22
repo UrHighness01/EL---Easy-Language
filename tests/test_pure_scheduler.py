@@ -164,9 +164,9 @@ ok = true
     assert env["ok"] is True
 
 
-@pytest.mark.xfail(reason="EL except e: catches UserExceptionEL but not RuntimeErrorEL (engine-level ZeroDivisionError)")
 def test_tick_task_engine_error_does_not_crash(monkeypatch):
-    """Engine-level error (1/0) propagates as RuntimeErrorEL — not catchable by bare except e:."""
+    """Engine-level error (1/0) is now catchable by bare except e: (fixed in el/interpreter.py's
+    TryExcept handling — RuntimeErrorEL is no longer excluded from the generic Exception handler)."""
     env = run("""import scheduler
 s = scheduler.create()
 def bad_fn():

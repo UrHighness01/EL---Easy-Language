@@ -3025,8 +3025,11 @@ class Interpreter:
                     raise
             except Exception as py_exc:
                 # Handle Python exceptions (e.g., from asyncio, FFI calls, etc.)
-                if isinstance(py_exc, (ReturnSignal, BreakSignal, ContinueSignal, RuntimeErrorEL)):
-                    # These are EL control flow or errors, not catchable exceptions
+                # and EL engine-level faults (RuntimeErrorEL, e.g. 1/0 or a bad
+                # int()/float() conversion). A bare `except:`/`except e:` or an
+                # unrecognized type name catches these; control-flow signals
+                # never are.
+                if isinstance(py_exc, (ReturnSignal, BreakSignal, ContinueSignal)):
                     raise
 
                 handled = False
@@ -3074,7 +3077,14 @@ class Interpreter:
                     if match:
                         # Use current environment - don't create separate scope
                         if var_name:
-                            self.env.define(var_name, py_exc)
+                            # RuntimeErrorEL's message is what EL code should
+                            # see (matches how UserExceptionEL already binds
+                            # its plain message/value, not the exception
+                            # wrapper object).
+                            if isinstance(py_exc, RuntimeErrorEL):
+                                self.env.define(var_name, str(py_exc))
+                            else:
+                                self.env.define(var_name, py_exc)
                         self.exec_block(block, self.env)
                         handled = True
                         break
