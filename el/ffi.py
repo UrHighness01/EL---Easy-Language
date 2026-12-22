@@ -224,9 +224,13 @@ def el_to_python(value: Any) -> Any:
     if isinstance(value, (int, float, str, bool)):
         return value
 
-    # Lists
+    # Lists: convert elements in place and keep the same object identity, so
+    # that Python functions which mutate the list (heapq, bisect.insort, etc.)
+    # mutate the caller's actual EL list rather than a throwaway copy.
     if isinstance(value, list):
-        return [el_to_python(item) for item in value]
+        for i in range(len(value)):
+            value[i] = el_to_python(value[i])
+        return value
 
     # Dicts
     if isinstance(value, dict):
@@ -234,7 +238,9 @@ def el_to_python(value: Any) -> Any:
         if '__name__' in value and '__file__' in value:
             # It's an EL module, not a regular dict
             return value
-        return {k: el_to_python(v) for k, v in value.items()}
+        for k in list(value.keys()):
+            value[k] = el_to_python(value[k])
+        return value
 
     # Tuples
     if isinstance(value, tuple):
