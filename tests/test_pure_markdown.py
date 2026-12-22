@@ -87,3 +87,32 @@ def test_multiline(monkeypatch):
 def test_escape_html(monkeypatch):
     env = run("import markdown\nh = markdown.render(\"<script>x</script>\")", monkeypatch)
     assert "&lt;" in env["h"]
+
+
+def test_header_escapes_raw_html(monkeypatch):
+    # Only the <p> paragraph path pre-escaped text before _parse_inline();
+    # headers, blockquotes and list items didn't, so raw HTML/script tags
+    # in those constructs passed straight through unescaped - an XSS risk.
+    env = run('import markdown\nh = markdown.render("# <script>alert(1)</script>")', monkeypatch)
+    assert "<script>" not in env["h"]
+    assert "&lt;script&gt;" in env["h"]
+
+
+def test_blockquote_escapes_raw_html(monkeypatch):
+    env = run('import markdown\nh = markdown.render("> <script>alert(1)</script>")', monkeypatch)
+    assert "<script>" not in env["h"]
+
+
+def test_list_item_escapes_raw_html(monkeypatch):
+    env = run('import markdown\nh = markdown.render("- <script>alert(1)</script>")', monkeypatch)
+    assert "<script>" not in env["h"]
+
+
+def test_ordered_list_item_escapes_raw_html(monkeypatch):
+    env = run('import markdown\nh = markdown.render("1. <script>alert(1)</script>")', monkeypatch)
+    assert "<script>" not in env["h"]
+
+
+def test_header_still_supports_inline_formatting_after_escaping(monkeypatch):
+    env = run('import markdown\nh = markdown.render("# **Bold** header")', monkeypatch)
+    assert "<strong>Bold</strong>" in env["h"]

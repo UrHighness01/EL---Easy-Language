@@ -209,7 +209,7 @@ def render(text):
                 html_lines = append(html_lines, "</" + list_type + ">")
                 in_list = false
                 list_type = null
-            content = strip(line[level + 1:])
+            content = _escape(strip(line[level + 1:]))
             html_lines = append(html_lines, "<h" + str(level) + ">" + _parse_inline(content) + "</h" + str(level) + ">")
             i = i + 1
             continue
@@ -220,7 +220,7 @@ def render(text):
                 html_lines = append(html_lines, "</" + list_type + ">")
                 in_list = false
                 list_type = null
-            bq_text = strip(line[1:])
+            bq_text = _escape(strip(line[1:]))
             html_lines = append(html_lines, "<blockquote><p>" + _parse_inline(bq_text) + "</p></blockquote>")
             i = i + 1
             continue
@@ -233,7 +233,7 @@ def render(text):
                 html_lines = append(html_lines, "<ul>")
                 in_list = true
                 list_type = "ul"
-            item_text = strip(line[2:])
+            item_text = _escape(strip(line[2:]))
             html_lines = append(html_lines, "  <li>" + _parse_inline(item_text) + "</li>")
             i = i + 1
             continue
@@ -247,7 +247,7 @@ def render(text):
                 in_list = true
                 list_type = "ol"
             dot_pos = find(line, ".")
-            item_text = strip(line[dot_pos + 1:])
+            item_text = _escape(strip(line[dot_pos + 1:]))
             html_lines = append(html_lines, "  <li>" + _parse_inline(item_text) + "</li>")
             i = i + 1
             continue
