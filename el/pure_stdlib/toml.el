@@ -155,9 +155,19 @@ def loads(toml_str):
 
             section_name = strip(trimmed[1:end_bracket])
 
-            if section_name not in keys(root):
-                root[section_name] = {}
-            current_section = root[section_name]
+            # A table header may be dotted (e.g. [a.b.c]), which means a
+            # chain of nested tables, not a single table literally named
+            # "a.b.c" - navigate/create each level.
+            parts = split(section_name, ".")
+            node = root
+            j = 0
+            while j < len(parts):
+                part = strip(parts[j])
+                if part not in keys(node):
+                    node[part] = {}
+                node = node[part]
+                j = j + 1
+            current_section = node
 
         elif "=" in trimmed:
             eq_pos = find(trimmed, "=")

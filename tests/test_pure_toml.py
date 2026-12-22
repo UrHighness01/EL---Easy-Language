@@ -70,3 +70,34 @@ data2 = toml.loads(s)
 v = data2["x"]
 """, monkeypatch)
     assert env["v"] == 42
+
+
+def test_loads_dotted_table_header_creates_nested_tables(monkeypatch):
+    # [a.b] is a dotted table header per the TOML spec, meaning a nested
+    # table "b" inside table "a" - loads() used to treat "a.b" as a
+    # single flat key instead of navigating/creating the nested chain.
+    env = run("""
+import toml
+nl = chr(10)
+text = "[a.b]" + nl + "x = 1"
+data = toml.loads(text)
+a = data["a"]
+b = a["b"]
+v = b["x"]
+""", monkeypatch)
+    assert env["v"] == 1
+
+
+def test_loads_multi_level_dotted_table_header(monkeypatch):
+    env = run("""
+import toml
+nl = chr(10)
+text = "[server]" + nl + "host = \\"localhost\\"" + nl + nl + "[server.db]" + nl + "port = 5432"
+data = toml.loads(text)
+server = data["server"]
+host = server["host"]
+db = server["db"]
+port = db["port"]
+""", monkeypatch)
+    assert env["host"] == "localhost"
+    assert env["port"] == 5432
