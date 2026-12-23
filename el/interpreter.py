@@ -3695,6 +3695,19 @@ class Interpreter:
                 if op == '%': return left % right
                 if op == '**': return left ** right
 
+            if op == '@':
+                left = self.eval_expr(expr.left)  # type: ignore[attr-defined]
+                right = self.eval_expr(expr.right)  # type: ignore[attr-defined]
+                if isinstance(left, ELInstance):
+                    r = self._try_dunder(left, '__matmul__', [right])
+                    if r is not _MISSING:
+                        return r
+                if isinstance(right, ELInstance):
+                    r = self._try_dunder(right, '__rmatmul__', [left])
+                    if r is not _MISSING:
+                        return r
+                raise _type_error(f"unsupported operand type(s) for @: '{type(left).__name__}' and '{type(right).__name__}'")
+
             # Fast-path for comparison operators
             if op in ('==', '!=', '<', '>', '<=', '>='):
                 left = self.eval_expr(expr.left)  # type: ignore[attr-defined]

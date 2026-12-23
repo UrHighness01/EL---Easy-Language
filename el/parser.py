@@ -1164,6 +1164,8 @@ class Parser:
                 expr = Binary(expr, "//", self.power())
             elif self.match(TokenType.PERCENT):
                 expr = Binary(expr, "%", self.power())
+            elif self.match(TokenType.AT):
+                expr = Binary(expr, "@", self.power())
             else:
                 break
         return expr

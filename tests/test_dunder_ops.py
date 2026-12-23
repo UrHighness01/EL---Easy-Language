@@ -1111,3 +1111,54 @@ del s[1:3]
 r = s.items
 """)
     assert env["r"] == [1, 4, 5]
+
+
+def test_matmul_dunder_dispatch():
+    env = run("""
+class M:
+    def __init__(v):
+        self.v = v
+    def __matmul__(o):
+        return self.v * o.v
+a = M(3)
+b = M(4)
+r = a @ b
+""")
+    assert env["r"] == 12
+
+
+def test_rmatmul_dunder_dispatch():
+    env = run("""
+class M:
+    def __init__(v):
+        self.v = v
+    def __rmatmul__(o):
+        return o * self.v
+m = M(3)
+r = 4 @ m
+""")
+    assert env["r"] == 12
+
+
+def test_matmul_without_dunder_raises_type_error():
+    env = run("""
+caught = false
+try:
+    x = 1 @ 2
+except TypeError:
+    caught = true
+r = caught
+""")
+    assert env["r"] is True
+
+
+def test_decorator_at_still_parses_correctly():
+    env = run("""
+@staticmethod
+def f():
+    return 5
+class C:
+    g = f
+r = C.g()
+""")
+    assert env["r"] == 5
