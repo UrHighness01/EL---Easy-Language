@@ -1083,3 +1083,31 @@ except Exception:
 r = caught
 """)
     assert env["caught"] is True
+
+
+def test_slice_assignment_dispatches_setitem():
+    env = run("""
+class Seq:
+    def __init__(items):
+        self.items = items
+    def __setitem__(idx, val):
+        self.items[idx] = val
+s = Seq([1, 2, 3, 4, 5])
+s[1:3] = [9, 9]
+r = s.items
+""")
+    assert env["r"] == [1, 9, 9, 4, 5]
+
+
+def test_slice_deletion_dispatches_delitem():
+    env = run("""
+class Seq:
+    def __init__(items):
+        self.items = items
+    def __delitem__(idx):
+        del self.items[idx]
+s = Seq([1, 2, 3, 4, 5])
+del s[1:3]
+r = s.items
+""")
+    assert env["r"] == [1, 4, 5]

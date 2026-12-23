@@ -2843,7 +2843,13 @@ class Interpreter:
             raise RuntimeErrorEL("Cannot set attribute on non-object")
         if isinstance(stmt, _IndexAssign):
             target = self.eval_expr(stmt.sequence)
-            index = self.eval_expr(stmt.index)
+            if isinstance(stmt.index, SliceExpr):
+                start = self.eval_expr(stmt.index.start) if stmt.index.start is not None else None
+                end = self.eval_expr(stmt.index.end) if stmt.index.end is not None else None
+                step = self.eval_expr(stmt.index.step) if stmt.index.step is not None else None
+                index = slice(start, end, step)
+            else:
+                index = self.eval_expr(stmt.index)
             value = self.eval_expr(stmt.value)
             if isinstance(target, ELInstance):
                 r = self._try_dunder(target, '__setitem__', [index, value])
@@ -3099,6 +3105,18 @@ class Interpreter:
                         raise RuntimeErrorEL(f"Attribute '{attr}' not found")
                 else:
                     raise RuntimeErrorEL(f"Cannot delete attribute '{attr}' on {type(obj).__name__}")
+            elif isinstance(target, SliceExpr):
+                obj = self.eval_expr(target.sequence)
+                start = self.eval_expr(target.start) if target.start is not None else None
+                end = self.eval_expr(target.end) if target.end is not None else None
+                step = self.eval_expr(target.step) if target.step is not None else None
+                idx = slice(start, end, step)
+                if isinstance(obj, ELInstance):
+                    r = self._try_dunder(obj, '__delitem__', [idx])
+                    if r is not _MISSING:
+                        return
+                    raise _type_error(f"'{obj.cls.name}' object doesn't support item deletion")
+                del obj[idx]
             else:
                 raise RuntimeErrorEL("del: invalid target")
             return

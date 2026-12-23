@@ -371,6 +371,13 @@ class Parser:
                     self.optional_newlines()
                     current = Index(expr.sequence, expr.index)
                     return IndexAssign(expr.sequence, expr.index, Binary(current, op, rhs, aug_iop_dunder.get(op)), self.peek().line)
+        # Slice assignment: sequence[start:end:step] = value (the slice
+        # itself, a SliceExpr, is reused as IndexAssign's "index" - the
+        # interpreter builds a real slice() object from it at exec time).
+        if isinstance(expr, SliceExpr) and self.match(TokenType.EQ):
+            value = self._parse_assignment_rhs()
+            self.optional_newlines()
+            return IndexAssign(expr.sequence, expr, value, self.peek().line)
         # Destructuring assignment: (a, b) = expr (flat) or nested like (a, (b, c)) = expr
         if isinstance(expr, TupleLiteral) and self.match(TokenType.EQ):
             value_expr = self._parse_assignment_rhs()

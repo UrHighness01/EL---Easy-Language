@@ -71,3 +71,30 @@ def f(a, b, c):
 x = [[1, 2, 3], (1, 2, 3), {"a": 1}, {1, 2, 3}, f(1, 2, 3)]
 """)
     assert env["x"] == [[1, 2, 3], (1, 2, 3), {"a": 1}, {1, 2, 3}, 6]
+
+
+# ── Slice assignment / slice deletion ───────────────────────────────────────
+
+def test_slice_assignment_basic():
+    env = _run("s = [1, 2, 3, 4, 5]\ns[1:3] = [9, 9]\nx = s\n")
+    assert env["x"] == [1, 9, 9, 4, 5]
+
+
+def test_slice_assignment_with_step():
+    env = _run("s = [1, 2, 3, 4, 5]\ns[::2] = [9, 9, 9]\nx = s\n")
+    assert env["x"] == [9, 2, 9, 4, 9]
+
+
+def test_slice_assignment_changes_length():
+    env = _run("s = [1, 2, 3, 4, 5]\ns[1:3] = [8, 8, 8, 8]\nx = s\n")
+    assert env["x"] == [1, 8, 8, 8, 8, 4, 5]
+
+
+def test_slice_deletion_basic():
+    env = _run("s = [1, 2, 3, 4, 5]\ndel s[1:3]\nx = s\n")
+    assert env["x"] == [1, 4, 5]
+
+
+def test_slice_deletion_with_step():
+    env = _run("s = [1, 2, 3, 4, 5, 6]\ndel s[::2]\nx = s\n")
+    assert env["x"] == [2, 4, 6]
