@@ -213,7 +213,26 @@ def install_builtins(env):
             else:
                 items = list(args)
             if key is None:
-                return python_func(items)
+                try:
+                    return python_func(items)
+                except TypeError:
+                    from .interpreter import ELInstance as _ELInst, _MISSING as _DUNDER_MISSING
+                    if any(isinstance(x, _ELInst) for x in items):
+                        import functools as _functools
+
+                        def _cmp(a, b):
+                            if isinstance(a, _ELInst):
+                                lt = interp._try_dunder(a, '__lt__', [b])
+                                if lt is not _DUNDER_MISSING:
+                                    return -1 if lt else (1 if interp._try_dunder(b, '__lt__', [a]) is True else 0)
+                            if isinstance(b, _ELInst):
+                                gt = interp._try_dunder(b, '__lt__', [a])
+                                if gt is not _DUNDER_MISSING:
+                                    return 1 if gt else -1
+                            return -1 if a < b else (1 if a > b else 0)
+
+                        return python_func(items, key=_functools.cmp_to_key(_cmp))
+                    raise
             return python_func(items, key=lambda x: _call1(interp, key, x))
         return impl
 
@@ -514,7 +533,26 @@ def install_builtins(env):
     def el_sorted(interp, seq: Any, key=None, reverse: Any = False):
         lst = list(seq)
         if key is None:
-            return sorted(lst, reverse=bool(reverse))
+            try:
+                return sorted(lst, reverse=bool(reverse))
+            except TypeError:
+                from .interpreter import ELInstance as _ELInst, _MISSING as _DUNDER_MISSING
+                if any(isinstance(x, _ELInst) for x in lst):
+                    import functools as _functools
+
+                    def _cmp(a, b):
+                        if isinstance(a, _ELInst):
+                            lt = interp._try_dunder(a, '__lt__', [b])
+                            if lt is not _DUNDER_MISSING:
+                                return -1 if lt else (1 if interp._try_dunder(b, '__lt__', [a]) is True else 0)
+                        if isinstance(b, _ELInst):
+                            gt = interp._try_dunder(b, '__lt__', [a])
+                            if gt is not _DUNDER_MISSING:
+                                return 1 if gt else -1
+                        return -1 if a < b else (1 if a > b else 0)
+
+                    return sorted(lst, key=_functools.cmp_to_key(_cmp), reverse=bool(reverse))
+                raise
         # Prefer breaking ties by the original item value if comparable
         try:
             key_func = cast(Any, (lambda x: (_call1(interp, key, x), x)))

@@ -323,3 +323,44 @@ except TypeError:
     caught = true
 """)
     assert env["caught"] is True
+
+
+# ── __lt__ dispatch in sorted()/min()/max() ────────────────────────────────
+
+def test_sorted_dispatches_lt_on_instances():
+    env = run("""
+class P:
+    def __init__(v):
+        self.v = v
+    def __lt__(other):
+        return self.v < other.v
+items = [P(3), P(1), P(2)]
+r = [p.v for p in sorted(items)]
+""")
+    assert env["r"] == [1, 2, 3]
+
+
+def test_sorted_reverse_dispatches_lt_on_instances():
+    env = run("""
+class P:
+    def __init__(v):
+        self.v = v
+    def __lt__(other):
+        return self.v < other.v
+items = [P(3), P(1), P(2)]
+r = [p.v for p in sorted(items, reverse=true)]
+""")
+    assert env["r"] == [3, 2, 1]
+
+
+def test_min_max_dispatch_lt_on_instances():
+    env = run("""
+class P:
+    def __init__(v):
+        self.v = v
+    def __lt__(other):
+        return self.v < other.v
+items = [P(3), P(1), P(2)]
+r = [min(items).v, max(items).v]
+""")
+    assert env["r"] == [1, 3]
