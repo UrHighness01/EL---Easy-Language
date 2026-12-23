@@ -1238,6 +1238,36 @@ def install_builtins(env):
         env.define("format", builtin_format)
     env.define("hash", builtin_hash)
 
+    def _copy_impl(interp, args, kwargs):
+        # Backs copy.el's copy()/deepcopy(). Implemented as a genuine
+        # builtin (not a Python-FFI module) specifically so ELInstance
+        # never crosses the FFI boundary, which flattens it into a bare
+        # dict (losing its class) via el_to_python - going through
+        # Python's own copy.copy()/deepcopy() directly here instead
+        # works correctly for ELInstance because of its __deepcopy__
+        # (shares cls/_interp, only deep-copies fields).
+        import copy as _py_copy
+        x = args[0]
+        deep = args[1] if len(args) > 1 else kwargs.get('deep', False)
+        from .interpreter import ELInstance as _ELInst, _MISSING as _DUNDER_MISSING
+        if isinstance(x, _ELInst):
+            dunder = '__deepcopy__' if deep else '__copy__'
+            r = interp._try_dunder(x, dunder, [{}] if deep else [])
+            if r is not _DUNDER_MISSING:
+                return r
+            if deep:
+                return _py_copy.deepcopy(x)
+            new = _ELInst.__new__(_ELInst)
+            new.cls = x.cls
+            new.fields = dict(x.fields) if x.fields is not None else {}
+            if hasattr(x, '_interp'):
+                new._interp = x._interp
+            return new
+        return _py_copy.deepcopy(x) if deep else _py_copy.copy(x)
+
+    if _BuiltinFunction is not None:
+        env.define("__copy_dispatch", _BuiltinFunction('__copy_dispatch', _copy_impl))
+
     def builtin_vars(x: Any = None) -> Any:
         from .interpreter import ELInstance as _ELInst
         if x is None:
