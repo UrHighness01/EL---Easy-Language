@@ -424,6 +424,9 @@ def install_builtins(env):
                     base_cls = base_list[0]
                     extra_bases = base_list[1:]
             return ELClass(name=x, base=base_cls, attrs=dict(namespace or {}), extra_bases=extra_bases)
+        from .interpreter import ELInstance as _ELInst
+        if isinstance(x, _ELInst):
+            return x.cls
         return type(x).__name__
 
     def builtin_set(x: Any = None) -> Any:

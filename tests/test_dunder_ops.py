@@ -827,6 +827,76 @@ def test_sum_bare_genexpr_still_works():
     assert env["x"] == 30
 
 
+def test_delitem_dunder_dispatch():
+    env = run("""
+class Seq:
+    def __init__(items):
+        self.items = items
+    def __delitem__(idx):
+        del self.items[idx]
+s = Seq([1, 2, 3])
+del s[1]
+r = s.items
+""")
+    assert env["r"] == [1, 3]
+
+
+def test_no_delitem_dunder_raises_type_error():
+    env = run("""
+class Bare:
+    def __init__():
+        pass
+b = Bare()
+caught = false
+try:
+    del b[0]
+except TypeError:
+    caught = true
+r = caught
+""")
+    assert env["caught"] is True
+
+
+def test_plain_list_and_dict_del_still_work():
+    env = run("""
+lst = [1, 2, 3]
+del lst[1]
+d = {"a": 1, "b": 2}
+del d["a"]
+r = [lst, d]
+""")
+    assert env["r"] == [[1, 3], {"b": 2}]
+
+
+def test_type_of_instance_equals_dunder_class():
+    env = run("""
+class A:
+    def __init__():
+        pass
+a = A()
+r = type(a) == a.__class__
+""")
+    assert env["r"] is True
+
+
+def test_type_of_instance_is_constructible():
+    env = run("""
+class A:
+    def __init__(v):
+        self.v = v
+a = A(5)
+T = type(a)
+b = T(10)
+r = b.v
+""")
+    assert env["r"] == 10
+
+
+def test_type_on_primitives_still_returns_name_string():
+    env = run('r = [type(1), type("x"), type([1]), type({}), type(null), type(1.0), type(true)]\n')
+    assert env["r"] == ["int", "str", "list", "dict", "NoneType", "float", "bool"]
+
+
 def test_no_getattr_dunder_still_raises():
     env = run("""
 class Bare:

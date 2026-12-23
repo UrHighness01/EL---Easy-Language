@@ -3042,6 +3042,11 @@ class Interpreter:
             elif isinstance(target, _Index):
                 obj = self.eval_expr(target.sequence)
                 idx = self.eval_expr(target.index)
+                if isinstance(obj, ELInstance):
+                    r = self._try_dunder(obj, '__delitem__', [idx])
+                    if r is not _MISSING:
+                        return
+                    raise _type_error(f"'{obj.cls.name}' object doesn't support item deletion")
                 try:
                     del obj[idx]
                 except KeyError as e:
