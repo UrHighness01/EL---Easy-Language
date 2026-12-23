@@ -652,13 +652,18 @@ class ELClass:
         # Constructor protocol: if __init__ exists, call it with (self, *args, **kwargs)
         instance = ELInstance(self)
         instance._interp = interp
-        try:
-            init = self.get_attr('__init__')
-        except RuntimeErrorEL:
-            init = None
+        init = None
+        init_origin: Optional['ELClass'] = None
+        for cur in _c3_mro(self):
+            if '__init__' in cur.attrs:
+                init = cur.attrs['__init__']
+                init_origin = cur
+                break
         if isinstance(init, Function):
-            # Bind 'self' and call
-            bound = bind_function(init, instance)
+            # Bind 'self', tracking which class in the MRO actually defines
+            # __init__ (not necessarily `self`/the class being constructed)
+            # so a bare super() inside __init__ can find the next class up.
+            bound = bind_function(init, instance, init_origin)
             bound_name = init.name or '__init__'
             call_line = 0
             interp.call_stack.append((bound_name, call_line, interp.current_file_name))

@@ -1,0 +1,74 @@
+"""Tests for super() resolving the current class correctly, including
+inside __init__ (which used to fail: super() inside __init__ couldn't
+determine which class in the MRO it was called from, since ELClass's
+constructor never tracked where __init__ was actually defined when
+binding it)."""
+from __future__ import annotations
+from el.interpreter import Interpreter
+from el.lexer import Lexer
+from el.parser import Parser
+
+
+def run(code: str):
+    interp = Interpreter()
+    interp.exec(Parser(Lexer(code).lex()).parse())
+    return interp.env.values
+
+
+def test_super_init_two_levels():
+    env = run("""
+class A:
+    def __init__():
+        self.x = 1
+class B(A):
+    def __init__():
+        super().__init__()
+        self.y = 2
+b = B()
+r = [b.x, b.y]
+""")
+    assert env["r"] == [1, 2]
+
+
+def test_super_init_three_levels():
+    env = run("""
+class A:
+    def __init__():
+        self.x = 1
+class B(A):
+    def __init__():
+        super().__init__()
+        self.y = 2
+class C(B):
+    def __init__():
+        super().__init__()
+        self.z = 3
+c = C()
+r = [c.x, c.y, c.z]
+""")
+    assert env["r"] == [1, 2, 3]
+
+
+def test_plain_init_without_super_still_works():
+    env = run("""
+class N:
+    def __init__(v):
+        self.v = v
+n = N(5)
+r = n.v
+""")
+    assert env["r"] == 5
+
+
+def test_super_in_regular_method():
+    env = run("""
+class A:
+    def greet():
+        return "A"
+class B(A):
+    def greet():
+        return super().greet() + "B"
+b = B()
+r = b.greet()
+""")
+    assert env["r"] == "AB"
