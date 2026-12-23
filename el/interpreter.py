@@ -2698,6 +2698,11 @@ class Interpreter:
             target = self.eval_expr(stmt.sequence)
             index = self.eval_expr(stmt.index)
             value = self.eval_expr(stmt.value)
+            if isinstance(target, ELInstance):
+                r = self._try_dunder(target, '__setitem__', [index, value])
+                if r is not _MISSING:
+                    return
+                raise _type_error(f"'{target.cls.name}' object does not support item assignment")
             # Type guard: list, dict, bytearray, and PythonObject support subscript assignment
             from .ffi import PythonObject as _PO
             if not isinstance(target, (list, dict, bytearray, _PO)):
@@ -4098,6 +4103,11 @@ class Interpreter:
         if isinstance(expr, Index):
             seq = self.eval_expr(expr.sequence)
             idx = self.eval_expr(expr.index)
+            if isinstance(seq, ELInstance):
+                r = self._try_dunder(seq, '__getitem__', [idx])
+                if r is not _MISSING:
+                    return r
+                raise _type_error(f"'{seq.cls.name}' object is not subscriptable")
             try:
                 return seq[idx]
             except Exception as e:

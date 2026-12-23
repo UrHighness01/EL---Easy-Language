@@ -258,3 +258,68 @@ except TypeError:
     caught = true
 """)
     assert env["caught"] is True
+
+
+# ── __getitem__ / __setitem__ ────────────────────────────────────────────────
+
+def test_getitem_dunder():
+    """__getitem__ dispatches for a[i] on a custom class."""
+    env = run("""
+class Doubler:
+    def __getitem__(i):
+        return i * 2
+
+d = Doubler()
+result = d[3]
+""")
+    assert env["result"] == 6
+
+
+def test_setitem_and_getitem_dunder():
+    """__setitem__ and __getitem__ work together for item assignment/access."""
+    env = run("""
+class Store:
+    def __init__():
+        self.d = {}
+    def __setitem__(k, v):
+        self.d[k] = v
+    def __getitem__(k):
+        return self.d[k]
+
+s = Store()
+s["x"] = 5
+result = s["x"]
+""")
+    assert env["result"] == 5
+
+
+def test_no_getitem_dunder_raises_type_error():
+    """Indexing an instance without __getitem__ raises a catchable TypeError."""
+    env = run("""
+class Bare:
+    def __init__():
+        pass
+caught = false
+try:
+    b = Bare()
+    r = b[0]
+except TypeError:
+    caught = true
+""")
+    assert env["caught"] is True
+
+
+def test_no_setitem_dunder_raises_type_error():
+    """Item-assigning an instance without __setitem__ raises a catchable TypeError."""
+    env = run("""
+class Bare:
+    def __init__():
+        pass
+caught = false
+try:
+    b = Bare()
+    b[0] = 1
+except TypeError:
+    caught = true
+""")
+    assert env["caught"] is True
