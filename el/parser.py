@@ -491,15 +491,24 @@ class Parser:
                         continue
                     ident_tok = self.consume(TokenType.IDENT, "Expected vararg name")
                     vararg = ident_tok.lexeme
-                    # allow , **kwargs after *vararg
-                    if self.match(TokenType.COMMA):
+                    kwonly_start = len(params)
+                    # Allow keyword-only params (with optional defaults) and/or
+                    # **kwargs after *vararg, e.g. def f(*args, key=1, **kw):
+                    while self.match(TokenType.COMMA):
+                        if self.peek().type == TokenType.RPAREN:
+                            break
                         if self.match(TokenType.POW):
                             ident_tok = self.consume(TokenType.IDENT, "Expected kwvar name")
                             kwvar = ident_tok.lexeme
-                        else:
-                            raise ParseError("Expected ** for kwvar after vararg")
+                            break
+                        ident_tok = self.consume(TokenType.IDENT, "Expected parameter name")
+                        ident = ident_tok.lexeme
+                        if self.match(TokenType.EQ):
+                            val_expr = self.expression()
+                            defaults[ident] = val_expr
+                        params.append(ident)
                     if self.peek().type != TokenType.RPAREN:
-                        raise ParseError("Vararg must be last (optionally followed by **kwargs)")
+                        raise ParseError("Vararg must be followed only by keyword-only params and/or **kwargs")
                     break
                 ident_tok = self.consume(TokenType.IDENT, "Expected parameter name")
                 ident = ident_tok.lexeme

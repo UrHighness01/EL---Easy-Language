@@ -82,3 +82,33 @@ outer(-1)
     assert 'Traceback (most recent call last):' in text
     assert 'in outer' in text
     assert 'in inner' in text
+
+
+def test_keyword_only_params_after_vararg():
+    code = """
+def f(*args, key=0):
+    return [args, key]
+r = f(1, 2, key=5)
+"""
+    interp = run(code)
+    assert interp.env.get("r") == [[1, 2], 5]
+
+
+def test_keyword_only_param_default_after_vararg():
+    code = """
+def f(*args, key=0):
+    return [args, key]
+r = f(1, 2, 3)
+"""
+    interp = run(code)
+    assert interp.env.get("r") == [[1, 2, 3], 0]
+
+
+def test_keyword_only_param_with_kwvar_after_vararg():
+    code = """
+def f(*args, key=0, **kw):
+    return [args, key, kw]
+r = f(1, 2, key=5, extra=9)
+"""
+    interp = run(code)
+    assert interp.env.get("r") == [[1, 2], 5, {"extra": 9}]

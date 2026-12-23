@@ -1,0 +1,237 @@
+# Pure EL itertools - drop-in-style replacement for Python's itertools
+# module. Pairs/tuples are returned as lists (EL's established
+# convention in this codebase), not Python tuples.
+
+def chain(*iterables):
+    for iterable in iterables:
+        for item in iterable:
+            yield item
+
+def count(start=0, step=1):
+    n = start
+    while true:
+        yield n
+        n = n + step
+
+def cycle(iterable):
+    saved = []
+    for item in iterable:
+        yield item
+        saved.append(item)
+    while len(saved) > 0:
+        for item in saved:
+            yield item
+
+def repeat(obj, times=null):
+    if times is null:
+        while true:
+            yield obj
+    else:
+        i = 0
+        while i < times:
+            yield obj
+            i = i + 1
+
+def islice(iterable, *args):
+    if len(args) == 1:
+        start = 0
+        stop = args[0]
+        step = 1
+    elif len(args) == 2:
+        start = args[0]
+        stop = args[1]
+        step = 1
+    else:
+        start = args[0]
+        stop = args[1]
+        step = args[2]
+        if step is null:
+            step = 1
+    if start is null:
+        start = 0
+    i = 0
+    for item in iterable:
+        if stop is not null and i >= stop:
+            break
+        if i >= start and (i - start) % step == 0:
+            yield item
+        i = i + 1
+
+def accumulate(iterable, func=null):
+    total = null
+    first = true
+    for item in iterable:
+        if first:
+            total = item
+            first = false
+        else:
+            if func is null:
+                total = total + item
+            else:
+                total = func(total, item)
+        yield total
+
+def pairwise(iterable):
+    # Returns real tuples, matching Python's itertools.pairwise exactly
+    # (unlike the other EL-list-returning pair/combo generators below,
+    # which follow this codebase's existing convention of using plain
+    # lists for product()/permutations()/combinations()/zip_longest()).
+    items = list(iterable)
+    i = 0
+    while i < len(items) - 1:
+        yield (items[i], items[i + 1])
+        i = i + 1
+
+def compress(data, selectors):
+    data_list = list(data)
+    sel_list = list(selectors)
+    i = 0
+    while i < len(data_list) and i < len(sel_list):
+        if sel_list[i]:
+            yield data_list[i]
+        i = i + 1
+
+def dropwhile(predicate, iterable):
+    dropping = true
+    for item in iterable:
+        if dropping and predicate(item):
+            continue
+        dropping = false
+        yield item
+
+def takewhile(predicate, iterable):
+    for item in iterable:
+        if not predicate(item):
+            break
+        yield item
+
+def filterfalse(predicate, iterable):
+    for item in iterable:
+        if not predicate(item):
+            yield item
+
+def starmap(func, iterable):
+    for args in iterable:
+        yield func(*args)
+
+def product(*iterables, repeat=1):
+    pools = []
+    i = 0
+    while i < repeat:
+        for it in iterables:
+            pools.append(list(it))
+        i = i + 1
+    result = [[]]
+    for pool in pools:
+        new_result = []
+        for partial in result:
+            for item in pool:
+                new_result.append(partial + [item])
+        result = new_result
+    for combo in result:
+        yield combo
+
+def permutations(iterable, r=null):
+    items = list(iterable)
+    n = len(items)
+    if r is null:
+        r = n
+
+    def backtrack(chosen, used):
+        if len(chosen) == r:
+            yield list(chosen)
+            return
+        i = 0
+        while i < n:
+            if not used[i]:
+                used[i] = true
+                chosen.append(items[i])
+                for combo in backtrack(chosen, used):
+                    yield combo
+                chosen.pop()
+                used[i] = false
+            i = i + 1
+
+    used = [false] * n
+    for combo in backtrack([], used):
+        yield combo
+
+def combinations(iterable, r):
+    items = list(iterable)
+    n = len(items)
+
+    def backtrack(start, chosen):
+        if len(chosen) == r:
+            yield list(chosen)
+            return
+        i = start
+        while i < n:
+            chosen.append(items[i])
+            for combo in backtrack(i + 1, chosen):
+                yield combo
+            chosen.pop()
+            i = i + 1
+
+    for combo in backtrack(0, []):
+        yield combo
+
+def combinations_with_replacement(iterable, r):
+    items = list(iterable)
+    n = len(items)
+
+    def backtrack(start, chosen):
+        if len(chosen) == r:
+            yield list(chosen)
+            return
+        i = start
+        while i < n:
+            chosen.append(items[i])
+            for combo in backtrack(i, chosen):
+                yield combo
+            chosen.pop()
+            i = i + 1
+
+    for combo in backtrack(0, []):
+        yield combo
+
+def zip_longest(*iterables, fillvalue=null):
+    iters = [list(it) for it in iterables]
+    if len(iters) == 0:
+        return
+    maxlen = 0
+    for it in iters:
+        if len(it) > maxlen:
+            maxlen = len(it)
+    i = 0
+    while i < maxlen:
+        row = []
+        for it in iters:
+            if i < len(it):
+                row.append(it[i])
+            else:
+                row.append(fillvalue)
+        yield row
+        i = i + 1
+
+def groupby(iterable, key=null):
+    items = list(iterable)
+    groups = []
+    i = 0
+    while i < len(items):
+        item = items[i]
+        k = item if key is null else key(item)
+        current = [item]
+        j = i + 1
+        while j < len(items):
+            next_k = items[j] if key is null else key(items[j])
+            if next_k == k:
+                current.append(items[j])
+                j = j + 1
+            else:
+                break
+        groups.append([k, current])
+        i = j
+    for pair in groups:
+        yield pair
+
+__all__ = ['chain', 'count', 'cycle', 'repeat', 'islice', 'accumulate', 'pairwise', 'compress', 'dropwhile', 'takewhile', 'filterfalse', 'starmap', 'product', 'permutations', 'combinations', 'combinations_with_replacement', 'zip_longest', 'groupby']

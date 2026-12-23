@@ -175,3 +175,45 @@ def test_for_loop_consumes_generator_lazily():
     """)
     interp = run_code(code)
     assert interp.env.get("r") == [1, 2, 3]
+
+
+def test_loop_variable_survives_yield_in_same_iteration():
+    # A real bug: _do_yield restored the generator's top-level local_env
+    # on resume instead of whatever scope (e.g. a for-loop's per-iteration
+    # env) was actually active at the point of the yield, so code after
+    # a yield inside a for-loop body couldn't see its own loop variable.
+    code = textwrap.dedent("""
+    def gen():
+        for x in [1, 2]:
+            yield x
+            y = x + 100
+            yield y
+    r = list(gen())
+    """)
+    interp = run_code(code)
+    assert interp.env.get("r") == [1, 101, 2, 102]
+
+
+def test_generator_with_vararg_and_keyword_only_params():
+    # def f(*args, key=default): - keyword-only params after a vararg -
+    # previously mis-dispatched for generator functions specifically
+    # (plain functions already handled this correctly).
+    code = textwrap.dedent("""
+    def gen(*items, n=1):
+        yield items
+        yield n
+    r = list(gen([1, 2], [3, 4], n=9))
+    """)
+    interp = run_code(code)
+    assert interp.env.get("r") == [[[1, 2], [3, 4]], 9]
+
+
+def test_generator_vararg_with_default_keyword_only_unset():
+    code = textwrap.dedent("""
+    def gen(*items, n=1):
+        yield items
+        yield n
+    r = list(gen([1, 2], [3, 4]))
+    """)
+    interp = run_code(code)
+    assert interp.env.get("r") == [[[1, 2], [3, 4]], 1]

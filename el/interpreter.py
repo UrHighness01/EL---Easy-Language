@@ -163,8 +163,8 @@ class Function:
                 else:
                     raise _type_error(f"Missing required argument '{name}' for {self.name}")
         if vararg_name:
-            if provided > total_params:
-                filled[vararg_name] = args[total_params:]
+            if provided > max_positional:
+                filled[vararg_name] = args[max_positional:]
             else:
                 filled[vararg_name] = []
         if kwvar_name:
@@ -414,6 +414,14 @@ class GeneratorFunction:
             setattr(gen, "vararg", self.vararg)
         if hasattr(self, "kwvar"):
             setattr(gen, "kwvar", self.kwvar)
+        if hasattr(self, "kwonly_count"):
+            setattr(gen, "kwonly_count", self.kwonly_count)
+        if hasattr(self, "_pending_kw_values"):
+            setattr(gen, "_pending_kw_values", self._pending_kw_values)
+            delattr(self, "_pending_kw_values")
+        if hasattr(self, "_pending_kw_capture"):
+            setattr(gen, "_pending_kw_capture", self._pending_kw_capture)
+            delattr(self, "_pending_kw_capture")
         return gen
 
 
@@ -455,14 +463,22 @@ class Generator:
         provided = len(self.args)
         vararg_name = getattr(self, 'vararg', None)
         kwvar_name = getattr(self, 'kwvar', None)
+        kwonly_count = getattr(self, 'kwonly_count', 0)
+        max_positional = total_params - kwonly_count
 
-        if vararg_name is None and provided > total_params:
-            raise RuntimeErrorEL(f"{self.name} expects at most {total_params} args, got {provided}")
+        if vararg_name is None and provided > max_positional:
+            raise RuntimeErrorEL(f"{self.name} expects at most {max_positional} args, got {provided}")
+
+        kw_values = getattr(self, '_pending_kw_values', {})
+        if hasattr(self, '_pending_kw_values'):
+            delattr(self, '_pending_kw_values')
 
         filled: Dict[str, Any] = {}
         for i, name in enumerate(self.params):
-            if i < provided:
+            if i < provided and i < max_positional:
                 filled[name] = self.args[i]
+            elif name in kw_values:
+                filled[name] = kw_values.pop(name)
             else:
                 if name in defaults:
                     filled[name] = self.interp.eval_expr(defaults[name])
@@ -470,8 +486,8 @@ class Generator:
                     raise _type_error(f"Missing required argument '{name}' for {self.name}")
 
         if vararg_name:
-            if provided > total_params:
-                filled[vararg_name] = self.args[total_params:]
+            if provided > max_positional:
+                filled[vararg_name] = self.args[max_positional:]
             else:
                 filled[vararg_name] = []
 
@@ -512,12 +528,18 @@ class Generator:
         """Called from the generator's own worker thread (via the Yield/
         YieldFrom expression handler) to hand a value to the consumer and
         block until resumed."""
+        # Capture whatever scope was active at the exact point of this
+        # yield (e.g. a for-loop's per-iteration env, nested arbitrarily
+        # deep) - not just the generator's own top-level local_env -
+        # so code after the yield in the same statement block can still
+        # see its own local bindings once resumed.
+        own_env = interp.env
         self._from_gen.put(('yield', value))
         cmd, payload = self._to_gen.get()
         # Re-establish our own execution context after waking up, since
         # the consumer thread's _resume() restored its own env/channel
         # while we were blocked.
-        interp.env = self._local_env
+        interp.env = own_env
         interp._gen_channel = self
         if cmd == 'throw':
             raise payload
@@ -4121,8 +4143,12 @@ class Interpreter:
                                 if param_name in kw_evaluated:
                                     raise RuntimeErrorEL(f"parameter '{param_name}' is positional-only but was passed as keyword argument")
                         # Check for conflicts between positional and keyword arguments
+                        # (params after a vararg/keyword-only marker are never
+                        # filled positionally, so exclude them here too)
+                        kwonly_count = getattr(cal, 'kwonly_count', 0)
+                        max_positional = len(cal.params) - kwonly_count
                         num_positional = len(positional)
-                        for i in range(min(num_positional, len(cal.params))):
+                        for i in range(min(num_positional, max_positional)):
                             param_name = cal.params[i]
                             if param_name in kw_evaluated:
                                 raise RuntimeErrorEL(f"Duplicate parameter '{param_name}' (passed both positionally and as keyword)")
@@ -4245,21 +4271,24 @@ class Interpreter:
                 # GeneratorFunction support - returns a Generator when called
                 if isinstance(cal, GeneratorFunction):
                     if kw_evaluated:
-                        # Map remaining defined params (respecting current positional length)
-                        param_index = len(positional)
-                        while param_index < len(cal.params):
-                            name = cal.params[param_index]
-                            if name in kw_evaluated:
-                                positional.append(kw_evaluated.pop(name))
-                            param_index += 1
-                        if kw_evaluated:
-                            # Remaining keywords either captured by **kwvar or invalid
-                            if getattr(cal, 'kwvar', None):
-                                setattr(cal, '_pending_kw_capture', kw_evaluated)
-                                kw_evaluated = {}
-                            else:
-                                unexpected = ", ".join(kw_evaluated.keys())
+                        # Mirror the Function-call kwarg handling: let
+                        # _ensure_started fill named/keyword-only params by
+                        # name via _pending_kw_values, rather than injecting
+                        # them into `positional` by index (which breaks as
+                        # soon as a vararg is present, since params after it
+                        # don't correspond to positional slots at all).
+                        if getattr(cal, 'kwvar', None):
+                            kwvar_items = {k: v for k, v in kw_evaluated.items() if k not in cal.params}
+                            for k in kwvar_items:
+                                kw_evaluated.pop(k)
+                            if kwvar_items:
+                                setattr(cal, '_pending_kw_capture', kwvar_items)
+                        else:
+                            invalid = [k for k in kw_evaluated.keys() if k not in cal.params]
+                            if invalid:
+                                unexpected = ", ".join(invalid)
                                 raise RuntimeErrorEL(f"Unexpected keyword args: {unexpected}")
+                        setattr(cal, '_pending_kw_values', kw_evaluated)
                     if getattr(cal, 'vararg', None):
                         setattr(cal, 'vararg', getattr(cal, 'vararg'))
                     # Push frame (generator will be returned)
