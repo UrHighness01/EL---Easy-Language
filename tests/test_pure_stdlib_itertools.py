@@ -4,6 +4,9 @@ Python's real itertools module (oracle) where output shapes match
 existing convention)."""
 from __future__ import annotations
 import itertools as _oracle
+import sys
+
+import pytest
 
 from el.interpreter import Interpreter
 from el.lexer import Lexer
@@ -134,6 +137,7 @@ for x in itertools.islice([10, 20, 30, 40, 50], 3):
     assert env["r"] == list(_oracle.islice([10, 20, 30, 40, 50], 3)) == [10, 20, 30]
 
 
+@pytest.mark.skipif(sys.version_info < (3, 10), reason="itertools.pairwise added in Python 3.10")
 def test_pairwise_returns_real_tuples(monkeypatch):
     env = run("from itertools import pairwise\nr = list(pairwise([1, 2, 3, 4]))\n", monkeypatch)
     assert env["r"] == list(_oracle.pairwise([1, 2, 3, 4])) == [(1, 2), (2, 3), (3, 4)]
