@@ -1062,6 +1062,15 @@ def install_builtins(env):
 
         env.define("len", _BuiltinFunction('len', _len_impl))
 
+        def _bool_impl(interp, args, kwargs):
+            if len(args) != 1:
+                raise RuntimeError("bool() takes exactly 1 argument")
+            return interp.truthy(args[0])
+
+        _bool_builtin = _BuiltinFunction('bool', _bool_impl)
+        _bool_builtin._python_type = bool
+        env.define("bool", _bool_builtin)
+
         def _str_impl(interp, args, kwargs):
             if len(args) != 1:
                 raise RuntimeError("str() takes exactly 1 argument")

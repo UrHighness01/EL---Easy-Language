@@ -1193,3 +1193,67 @@ class C:
 r = C.g()
 """)
     assert env["r"] == 5
+
+
+def test_bool_dunder_dispatch_builtin():
+    env = run("""
+class Empty:
+    def __bool__():
+        return false
+e = Empty()
+r = bool(e)
+""")
+    assert env["r"] is False
+
+
+def test_bool_dunder_dispatch_if_statement():
+    env = run("""
+class Empty:
+    def __bool__():
+        return false
+e = Empty()
+if e:
+    r = "truthy"
+else:
+    r = "falsy"
+""")
+    assert env["r"] == "falsy"
+
+
+def test_bool_dunder_dispatch_not_operator():
+    env = run("""
+class Empty:
+    def __bool__():
+        return false
+e = Empty()
+r = not e
+""")
+    assert env["r"] is True
+
+
+def test_bool_falls_back_to_len_dunder_when_no_bool_dunder():
+    env = run("""
+class Box:
+    def __init__():
+        self.items = []
+    def __len__():
+        return len(self.items)
+b = Box()
+r = bool(b)
+""")
+    assert env["r"] is False
+
+
+def test_bool_defaults_true_without_bool_or_len_dunder():
+    env = run("""
+class Plain:
+    pass
+p = Plain()
+r = bool(p)
+""")
+    assert env["r"] is True
+
+
+def test_issubclass_bool_int_still_works_after_bool_builtin_change():
+    env = run('r = issubclass(bool, int)')
+    assert env["r"] is True

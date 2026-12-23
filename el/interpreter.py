@@ -4840,8 +4840,15 @@ class Interpreter:
             return make_iter(obj, self)
         return obj
 
-    @staticmethod
-    def truthy(v: Any) -> bool:
+    def truthy(self, v: Any) -> bool:
+        if isinstance(v, ELInstance):
+            r = self._try_dunder(v, '__bool__', [])
+            if r is not _MISSING:
+                return bool(r)
+            r = self._try_dunder(v, '__len__', [])
+            if r is not _MISSING:
+                return bool(r)
+            return True
         return bool(v)
 
     def _augment_error(self, err: RuntimeErrorEL) -> RuntimeErrorEL:
