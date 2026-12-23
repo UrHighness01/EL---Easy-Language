@@ -1152,6 +1152,37 @@ r = caught
     assert env["r"] is True
 
 
+def test_imatmul_dunder_dispatch():
+    env = run("""
+class M:
+    def __init__(v):
+        self.v = v
+    def __imatmul__(o):
+        self.v = self.v * o.v
+        return self
+a = M(3)
+b = M(4)
+a @= b
+r = a.v
+""")
+    assert env["r"] == 12
+
+
+def test_matmul_aug_assign_falls_back_to_matmul_dunder():
+    env = run("""
+class M:
+    def __init__(v):
+        self.v = v
+    def __matmul__(o):
+        return M(self.v * o.v)
+a = M(3)
+b = M(4)
+a @= b
+r = a.v
+""")
+    assert env["r"] == 12
+
+
 def test_decorator_at_still_parses_correctly():
     env = run("""
 @staticmethod

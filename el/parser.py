@@ -305,6 +305,7 @@ class Parser:
             TokenType.CARETEQ: "^",
             TokenType.LSHIFTEQ: "<<",
             TokenType.RSHIFTEQ: ">>",
+            TokenType.ATEQ: "@",
         }
         # Dunder name tried first for each augmented op (e.g. __iadd__ for +=)
         # before falling back to the plain binary op's own dunder dispatch.
@@ -313,6 +314,7 @@ class Parser:
             "//": "__ifloordiv__", "%": "__imod__", "**": "__ipow__",
             "|": "__ior__", "&": "__iand__", "^": "__ixor__",
             "<<": "__ilshift__", ">>": "__irshift__",
+            "@": "__imatmul__",
         }
 
         if isinstance(expr, Var):

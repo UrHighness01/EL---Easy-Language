@@ -462,7 +462,12 @@ class Lexer:
                     self.tokens.append(Token(TokenType.PIPE, "|", start_line, start_col))
                 continue
             if ch == "@":
-                self.advance(); self.tokens.append(Token(TokenType.AT, "@", start_line, start_col)); continue
+                self.advance()
+                if self.peek() == "=":
+                    self.advance(); self.tokens.append(Token(TokenType.ATEQ, "@=", start_line, start_col))
+                else:
+                    self.tokens.append(Token(TokenType.AT, "@", start_line, start_col))
+                continue
             if ch == "&":
                 self.advance()
                 if self.peek() == "=":

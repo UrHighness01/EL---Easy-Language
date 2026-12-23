@@ -86,6 +86,7 @@ class TokenType(Enum):
     PIPE = auto()
     PIPEEQ = auto()  # |= (dict union assignment)
     AT = auto()  # @ for decorators
+    ATEQ = auto()  # @= matmul augmented assignment
     AMPERSAND = auto()  # & (bitwise AND)
     AMPERSANDEQ = auto()  # &=
     CARET = auto()  # ^ (bitwise XOR)

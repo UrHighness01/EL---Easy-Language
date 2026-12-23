@@ -3758,6 +3758,11 @@ class Interpreter:
             if op == '@':
                 left = self.eval_expr(expr.left)  # type: ignore[attr-defined]
                 right = self.eval_expr(expr.right)  # type: ignore[attr-defined]
+                aug_op = getattr(expr, 'aug_op', None)
+                if aug_op and isinstance(left, ELInstance):
+                    r = self._try_dunder(left, aug_op, [right])
+                    if r is not _MISSING:
+                        return r
                 if isinstance(left, ELInstance):
                     r = self._try_dunder(left, '__matmul__', [right])
                     if r is not _MISSING:
