@@ -5,6 +5,8 @@ from pathlib import Path
 from typing import Any, Dict, Iterable, List, Optional, cast, Callable, TYPE_CHECKING
 import asyncio
 import sys
+import threading
+import queue
 from inspect import iscoroutine
 
 from .ast_nodes import (
@@ -283,6 +285,14 @@ class YieldSignal(Exception):
         self.value = value
 
 
+class _GeneratorCloseSignal(Exception):
+    """Internal control-flow signal raised inside a Generator's worker
+    thread when close() is called, so any try/finally in the generator
+    body still runs (mirrors Python's GeneratorExit) before the thread
+    unwinds."""
+    pass
+
+
 class AsyncGeneratorFunction:
     """Callable that returns an async generator when called (like async def with yield)"""
     name: str
@@ -408,7 +418,19 @@ class GeneratorFunction:
 
 
 class Generator:
-    """Synchronous generator created by def with yield"""
+    """Synchronous generator created by def with yield.
+
+    Runs the function body on a background thread and rendezvous with the
+    consumer (main thread) via two single-slot queues, one per direction,
+    so execution genuinely suspends at each `yield` instead of running the
+    whole body eagerly to completion up front (which made infinite
+    generators hang forever and made send()/close()/throw() impossible,
+    since there was no real suspension point to resume from). The two
+    threads never run concurrently - each blocks on the other's queue
+    except for the brief moment of handing off, so sharing the single
+    Interpreter instance across threads is safe as long as every handoff
+    saves/restores interp.env and interp._gen_channel around it.
+    """
     def __init__(self, name: str, params: List[str], body: Block, closure: "Env", interp: "Interpreter", args: List[Any]):
         self.name = name
         self.params = params
@@ -416,72 +438,110 @@ class Generator:
         self.closure = closure
         self.interp = interp
         self.args = args
-        self._python_gen = None  # The underlying Python generator
-        self._exhausted = False
+        self._thread: Optional[threading.Thread] = None
+        self._local_env: Optional["Env"] = None
+        self._to_gen: "queue.Queue" = queue.Queue(maxsize=1)
+        self._from_gen: "queue.Queue" = queue.Queue(maxsize=1)
+        self._finished = False
+        self._exhausted = False  # kept for any external code checking this
 
-    def _create_python_generator(self):
-        """Create a Python generator that executes the body"""
-        def _generator_impl():
-            # Create local environment for function execution
-            local_env = Env(self.closure)
+    def _ensure_started(self):
+        if self._thread is not None:
+            return
 
-            # Handle default arguments (same as Function class)
-            defaults = getattr(self, "_default_exprs", {})  # param -> Expr AST
-            total_params = len(self.params)
-            provided = len(self.args)
-            vararg_name = getattr(self, 'vararg', None)
-            kwvar_name = getattr(self, 'kwvar', None)
+        local_env = Env(self.closure)
+        defaults = getattr(self, "_default_exprs", {})  # param -> Expr AST
+        total_params = len(self.params)
+        provided = len(self.args)
+        vararg_name = getattr(self, 'vararg', None)
+        kwvar_name = getattr(self, 'kwvar', None)
 
-            if vararg_name is None and provided > total_params:
-                raise RuntimeErrorEL(f"{self.name} expects at most {total_params} args, got {provided}")
+        if vararg_name is None and provided > total_params:
+            raise RuntimeErrorEL(f"{self.name} expects at most {total_params} args, got {provided}")
 
-            filled: Dict[str, Any] = {}
-            for i, name in enumerate(self.params):
-                if i < provided:
-                    filled[name] = self.args[i]
+        filled: Dict[str, Any] = {}
+        for i, name in enumerate(self.params):
+            if i < provided:
+                filled[name] = self.args[i]
+            else:
+                if name in defaults:
+                    filled[name] = self.interp.eval_expr(defaults[name])
                 else:
-                    if name in defaults:
-                        filled[name] = self.interp.eval_expr(defaults[name])
-                    else:
-                        raise _type_error(f"Missing required argument '{name}' for {self.name}")
+                    raise _type_error(f"Missing required argument '{name}' for {self.name}")
 
-            if vararg_name:
-                if provided > total_params:
-                    filled[vararg_name] = self.args[total_params:]
-                else:
-                    filled[vararg_name] = []
+        if vararg_name:
+            if provided > total_params:
+                filled[vararg_name] = self.args[total_params:]
+            else:
+                filled[vararg_name] = []
 
-            if kwvar_name:
-                filled[kwvar_name] = getattr(self, '_pending_kw_capture', {})
-                if hasattr(self, '_pending_kw_capture'):
-                    delattr(self, '_pending_kw_capture')
+        if kwvar_name:
+            filled[kwvar_name] = getattr(self, '_pending_kw_capture', {})
+            if hasattr(self, '_pending_kw_capture'):
+                delattr(self, '_pending_kw_capture')
 
-            # Define all parameters in local environment
-            for k, v in filled.items():
-                local_env.define(k, v)
+        for k, v in filled.items():
+            local_env.define(k, v)
 
-            # Collect all yields by executing the body
-            yields = []
+        self._local_env = local_env
 
-            # Store yields in interpreter temporarily
-            old_yields = getattr(self.interp, '_generator_yields', None)
-            self.interp._generator_yields = yields
-
-            saved_env = self.interp.env
+        def run():
+            # Block until the consumer's first _resume() call has captured
+            # its own saved_env/saved_channel and handed off control - only
+            # then is it safe for this thread to start touching the shared
+            # interp.env/_gen_channel state. Starting the thread must not,
+            # by itself, race with the main thread's state capture.
+            self._to_gen.get()
             self.interp.env = local_env
+            self.interp._gen_channel = self
             try:
                 self.interp.exec_block(self.body, local_env)
-            except ReturnSignal:
-                pass
-            finally:
-                self.interp.env = saved_env
-                self.interp._generator_yields = old_yields
+                result = ('return', None)
+            except ReturnSignal as r:
+                result = ('return', r.value)
+            except _GeneratorCloseSignal:
+                result = ('return', None)
+            except BaseException as e:
+                result = ('exception', e)
+            self._from_gen.put(result)
 
-            # Yield all collected values
-            for value in yields:
-                yield value
+        self._thread = threading.Thread(target=run, daemon=True)
+        self._thread.start()
 
-        return _generator_impl()
+    def _do_yield(self, interp: "Interpreter", value: Any) -> Any:
+        """Called from the generator's own worker thread (via the Yield/
+        YieldFrom expression handler) to hand a value to the consumer and
+        block until resumed."""
+        self._from_gen.put(('yield', value))
+        cmd, payload = self._to_gen.get()
+        # Re-establish our own execution context after waking up, since
+        # the consumer thread's _resume() restored its own env/channel
+        # while we were blocked.
+        interp.env = self._local_env
+        interp._gen_channel = self
+        if cmd == 'throw':
+            raise payload
+        if cmd == 'close':
+            raise _GeneratorCloseSignal()
+        return payload
+
+    def _resume(self, command: tuple) -> Any:
+        if self._finished:
+            raise StopIteration
+        self._ensure_started()
+        saved_env = self.interp.env
+        saved_channel = getattr(self.interp, '_gen_channel', None)
+        self._to_gen.put(command)
+        kind, payload = self._from_gen.get()
+        self.interp.env = saved_env
+        self.interp._gen_channel = saved_channel
+        if kind == 'yield':
+            return payload
+        self._finished = True
+        self._exhausted = True
+        if kind == 'return':
+            raise StopIteration(payload)
+        raise payload  # the generator body raised; propagate as-is
 
     def __iter__(self):
         """Return self for iteration"""
@@ -489,14 +549,43 @@ class Generator:
 
     def __next__(self):
         """Get next value from generator"""
-        if self._python_gen is None:
-            self._python_gen = self._create_python_generator()
+        return self._resume(('next', None))
 
+    def send(self, value: Any = None):
+        if self._thread is None and value is not None:
+            raise TypeError("can't send non-None value to a just-started generator")
+        return self._resume(('send', value))
+
+    def throw(self, exc_type: Any, exc_val: Any = None, exc_tb: Any = None):
+        if isinstance(exc_type, ExceptionClass):
+            # An EL exception class (ValueError, a user-defined exception,
+            # etc.) - instantiate and wrap it exactly as a `raise` statement
+            # would, so `except ValueError:` inside the generator matches it.
+            exc = UserExceptionEL(exc_type(exc_val))
+        elif isinstance(exc_type, dict) and isinstance(exc_type.get('__type__'), ExceptionClass):
+            # Already-instantiated EL exception value, e.g. ValueError("msg")
+            exc = UserExceptionEL(exc_type)
+        elif isinstance(exc_type, BaseException):
+            exc = exc_type
+        elif isinstance(exc_type, type) and issubclass(exc_type, BaseException):
+            exc = exc_type(exc_val) if exc_val is not None else exc_type()
+        else:
+            exc = RuntimeErrorEL(str(exc_val) if exc_val is not None else str(exc_type))
+        if self._thread is None or self._finished:
+            self._finished = True
+            raise exc
+        return self._resume(('throw', exc))
+
+    def close(self):
+        if self._thread is None or self._finished:
+            self._finished = True
+            return None
         try:
-            return self._python_gen.__next__()
+            self._resume(('close', None))
         except StopIteration:
-            self._exhausted = True
-            raise
+            pass
+        self._finished = True
+        return None
 
 
 def _c3_mro(cls: 'ELClass') -> List['ELClass']:
@@ -3789,9 +3878,13 @@ class Interpreter:
         if isinstance(expr, Yield):
             # Evaluate the value to yield (if any)
             value = self.eval_expr(expr.value) if expr.value else None
-            # Check if we're in a generator context
+            gen_channel = getattr(self, '_gen_channel', None)
+            if gen_channel is not None:
+                # Real suspension: hand the value to the consumer and
+                # block until resumed via next()/send()/throw()/close().
+                return gen_channel._do_yield(self, value)
             if hasattr(self, '_generator_yields') and self._generator_yields is not None:
-                # Collect the yield for later
+                # Eager-collection mode (comprehensions, async generators)
                 self._generator_yields.append(value)
                 return None  # Yield expressions evaluate to None in collection mode
             else:
@@ -3801,6 +3894,12 @@ class Interpreter:
         if isinstance(expr, YieldFrom):
             # Evaluate the delegate
             delegate = self.eval_expr(expr.delegate)
+            gen_channel = getattr(self, '_gen_channel', None)
+            if gen_channel is not None:
+                last = None
+                for val in delegate:
+                    last = gen_channel._do_yield(self, val)
+                return last
             # Check if we're in a generator context
             if hasattr(self, '_generator_yields') and self._generator_yields is not None:
                 # Iterate the delegate and yield each value
@@ -4087,10 +4186,18 @@ class Interpreter:
                     if kw_evaluated:
                         try:
                             return cal(*positional, **kw_evaluated)  # type: ignore
+                        except UserExceptionEL: raise
+                        except RuntimeErrorEL as e:
+                            raise self._augment_error(e)
+                        except StopIteration: raise
                         except Exception as e:
                             raise self._augment_error(RuntimeErrorEL(str(e)))
                     try:
                         return cal(*positional)
+                    except UserExceptionEL: raise
+                    except RuntimeErrorEL as e:
+                        raise self._augment_error(e)
+                    except StopIteration: raise
                     except Exception as e:
                         raise self._augment_error(RuntimeErrorEL(str(e)))
                 # ELClass call constructs instance

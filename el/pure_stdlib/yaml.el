@@ -55,7 +55,7 @@ def parse_yaml_lines(lines, start_idx, base_indent):
     first_indent = count_indent(first_line)
     trimmed_first = trim_line(first_line)
 
-    if trimmed_first[0] == "-":
+    if trimmed_first[0] == "-" and (len(trimmed_first) == 1 or trimmed_first[1] == " "):
         result = []
         idx = start_idx
 
@@ -74,7 +74,7 @@ def parse_yaml_lines(lines, start_idx, base_indent):
                 idx = idx + 1
                 continue
 
-            if indent == first_indent and trimmed[0] == "-":
+            if indent == first_indent and trimmed[0] == "-" and (len(trimmed) == 1 or trimmed[1] == " "):
                 rest = strip(trimmed[1:])
 
                 if len(rest) == 0:
