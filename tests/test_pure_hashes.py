@@ -154,3 +154,52 @@ def test_djb2_non_ascii_matches_spec_over_utf8_bytes(monkeypatch):
         return h
     env = run('import hashes\nr = hashes.djb2("caf\u00e9")', monkeypatch)
     assert env["r"] == djb2_oracle("café")
+
+
+# ── sha256: real SHA-256 (FIPS 180-4), verified byte-exact against ─────────
+# ── Python's real hashlib.sha256 as an oracle. ──────────────────────────────
+
+def test_sha256_empty_string(monkeypatch):
+    import hashlib
+    env = run('import hashes\nr = hashes.sha256("")\n', monkeypatch)
+    assert env["r"] == hashlib.sha256(b"").hexdigest()
+
+
+def test_sha256_matches_oracle_simple(monkeypatch):
+    import hashlib
+    env = run('import hashes\nr = hashes.sha256("hello")\n', monkeypatch)
+    assert env["r"] == hashlib.sha256(b"hello").hexdigest()
+
+
+def test_sha256_matches_oracle_pangram(monkeypatch):
+    import hashlib
+    s = "The quick brown fox jumps over the lazy dog"
+    env = run(f'import hashes\nr = hashes.sha256("{s}")\n', monkeypatch)
+    assert env["r"] == hashlib.sha256(s.encode("utf-8")).hexdigest()
+
+
+def test_sha256_matches_oracle_at_chunk_boundaries(monkeypatch):
+    import hashlib
+    for n in (55, 56, 63, 64, 65, 119, 120, 128):
+        s = "x" * n
+        env = run(f'import hashes\nr = hashes.sha256("{s}")\n', monkeypatch)
+        assert env["r"] == hashlib.sha256(s.encode("utf-8")).hexdigest(), f"mismatch at length {n}"
+
+
+def test_sha256_matches_oracle_unicode(monkeypatch):
+    import hashlib
+    s = "café 日本語"
+    env = run(f'import hashes\nr = hashes.sha256("{s}")\n', monkeypatch)
+    assert env["r"] == hashlib.sha256(s.encode("utf-8")).hexdigest()
+
+
+def test_sha256_random_fuzz_matches_oracle(monkeypatch):
+    import hashlib
+    import random as _random
+    rng = _random.Random(123)
+    for _ in range(20):
+        n = rng.randint(0, 200)
+        s = "".join(chr(rng.randint(32, 126)) for _ in range(n))
+        escaped = s.replace("\\", "\\\\").replace('"', '\\"')
+        env = run(f'import hashes\nr = hashes.sha256("{escaped}")\n', monkeypatch)
+        assert env["r"] == hashlib.sha256(s.encode("utf-8")).hexdigest(), f"mismatch for {s!r}"
