@@ -968,6 +968,24 @@ r = n.__dict__
     assert env["r"] == {"v": 5}
 
 
+def test_tuple_builtin_from_list_and_genexpr():
+    env = run("r = [tuple([1, 2, 3]), tuple(), tuple(x * x for x in range(4))]\n")
+    assert env["r"] == [(1, 2, 3), (), (0, 1, 4, 9)]
+
+
+def test_tuple_builtin_on_instance_with_iter():
+    env = run("""
+class Bag:
+    def __init__():
+        self.items = [1, 2, 3]
+    def __iter__():
+        return iter(self.items)
+b = Bag()
+r = tuple(b)
+""")
+    assert env["r"] == (1, 2, 3)
+
+
 def test_no_getattr_dunder_still_raises():
     env = run("""
 class Bare:

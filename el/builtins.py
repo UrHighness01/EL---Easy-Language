@@ -411,6 +411,19 @@ def install_builtins(env):
         # Type checker doesn't know x is iterable, but we handle it at runtime
         return list(x)  # type: ignore[arg-type]
 
+    def builtin_tuple(x: Any = None) -> tuple:
+        """Convert an iterable to a tuple"""
+        if x is None:
+            return ()
+        from .interpreter import ELInstance as _ELI
+        if isinstance(x, _ELI):
+            interp_ref = getattr(env, '_interp_ref', None)
+            make_iter = getattr(env, '_el_make_iterable', None)
+            if interp_ref is not None and make_iter is not None:
+                return tuple(make_iter(x, interp_ref))
+            raise TypeError(f"'{x.cls.name}' object is not iterable")
+        return tuple(x)  # type: ignore[arg-type]
+
     def builtin_type(x: Any, bases: Any = None, namespace: Any = None) -> Any:
         # Python-style 3-arg form: type(name, bases, namespace) dynamically
         # builds a new class (used by e.g. dataclasses.make_dataclass).
@@ -836,6 +849,7 @@ def install_builtins(env):
     env.define("hex", builtin_hex)
     env.define("oct", builtin_oct)
     env.define("list", builtin_list)
+    env.define("tuple", builtin_tuple)
     env.define("bool", bool)
     if _BuiltinFunction is not None:
         env.define("reversed", _BuiltinFunction('reversed', _reversed_impl))
