@@ -72,3 +72,51 @@ b = B()
 r = b.greet()
 """)
     assert env["r"] == "AB"
+
+
+def test_super_in_regular_method_three_levels():
+    env = run("""
+class A:
+    def greet():
+        return "A"
+class B(A):
+    def greet():
+        return super().greet() + "B"
+class C(B):
+    def greet():
+        return super().greet() + "C"
+c = C()
+r = c.greet()
+""")
+    assert env["r"] == "ABC"
+
+
+def test_super_init_with_args_passthrough():
+    env = run("""
+class A:
+    def __init__(v):
+        self.v = v
+class B(A):
+    def __init__(v, extra):
+        super().__init__(v)
+        self.extra = extra
+b = B(1, 2)
+r = [b.v, b.extra]
+""")
+    assert env["r"] == [1, 2]
+
+
+def test_super_property_getter_dispatches_correctly():
+    env = run("""
+class A:
+    @property
+    def val():
+        return 10
+class B(A):
+    @property
+    def val():
+        return super().val + 5
+b = B()
+r = b.val
+""")
+    assert env["r"] == 15

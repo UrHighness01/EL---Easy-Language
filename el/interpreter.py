@@ -911,12 +911,15 @@ class ELSuper:
 
     def get_attr(self, name: str):
         # Lookup starts from base of current_class
+        from .builtins import PropertyDescriptor
         base = self.current_class.base
         while base is not None:
             if name in base.attrs:
                 val = base.attrs[name]
                 if isinstance(val, Function):
                     return bind_function(val, self.instance, base)
+                if isinstance(val, PropertyDescriptor):
+                    return _PropertyAccessor(val, self.instance, base)
                 return val
             base = base.base
         raise RuntimeErrorEL(f"Attribute '{name}' not found in super of '{self.current_class.name}'")
@@ -3903,7 +3906,25 @@ class Interpreter:
                 if isinstance(left_val, ELSuper):
                     if not isinstance(attr_name, str):
                         raise RuntimeErrorEL("Invalid attribute name")
-                    return left_val.get_attr(attr_name)
+                    attr_value = left_val.get_attr(attr_name)
+                    if isinstance(attr_value, _PropertyAccessor):
+                        from .builtins import PropertyDescriptor
+                        prop = attr_value.prop
+                        if not isinstance(prop, PropertyDescriptor):
+                            raise RuntimeErrorEL("Internal error: _PropertyAccessor with non-PropertyDescriptor")
+                        if prop.fget is None:
+                            raise RuntimeErrorEL(f"property '{attr_name}' has no getter")
+                        if isinstance(prop.fget, (Function, AsyncFunction, GeneratorFunction, AsyncGeneratorFunction)):
+                            if isinstance(prop.fget, AsyncFunction):
+                                bound_getter = bind_async_function(prop.fget, attr_value.instance, attr_value.owner_class)
+                            else:
+                                bound_getter = bind_function(prop.fget, attr_value.instance, attr_value.owner_class)  # type: ignore
+                            return bound_getter(self, [])
+                        elif callable(prop.fget):
+                            return prop.fget(attr_value.instance)
+                        else:
+                            raise RuntimeErrorEL(f"property getter for '{attr_name}' is not callable (type: {type(prop.fget).__name__})")
+                    return attr_value
                 # Attribute access on Python built-in objects (lists, etc.)
                 if hasattr(left_val, attr_name):
                     return getattr(left_val, attr_name)
