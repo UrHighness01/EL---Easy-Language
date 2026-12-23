@@ -986,6 +986,54 @@ r = tuple(b)
     assert env["r"] == (1, 2, 3)
 
 
+def test_raise_builtin_exception_instance_is_catchable():
+    env = run("""
+caught = false
+try:
+    raise KeyError("z")
+except KeyError:
+    caught = true
+r = caught
+""")
+    assert env["r"] is True
+
+
+def test_raise_builtin_exception_carries_message():
+    env = run("""
+caught = ""
+try:
+    raise ValueError("bad")
+except ValueError as e:
+    caught = str(e)
+r = caught
+""")
+    assert env["r"] == "bad"
+
+
+def test_class_init_accepts_kwargs():
+    env = run("""
+class C:
+    def __init__(**kwargs):
+        self.data = kwargs
+c = C(a=1, b=2)
+r = c.data
+""")
+    assert env["r"] == {"a": 1, "b": 2}
+
+
+def test_class_init_named_params_via_kwargs():
+    env = run("""
+class P:
+    def __init__(x, y):
+        self.x = x
+        self.y = y
+p1 = P(y=2, x=1)
+p2 = P(1, y=2)
+r = [p1.x, p1.y, p2.x, p2.y]
+""")
+    assert env["r"] == [1, 2, 1, 2]
+
+
 def test_no_getattr_dunder_still_raises():
     env = run("""
 class Bare:

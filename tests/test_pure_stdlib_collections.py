@@ -1,0 +1,160 @@
+"""Tests for pure EL collections module (collections.el) - verified against
+Python's real collections module (oracle) where applicable."""
+from __future__ import annotations
+import collections as _oracle
+
+from el.interpreter import Interpreter
+from el.lexer import Lexer
+from el.parser import Parser
+
+
+def run(code, monkeypatch):
+    monkeypatch.setenv("EL_PURE_STDLIB", "1")
+    interp = Interpreter()
+    interp.exec(Parser(Lexer(code).lex()).parse())
+    return interp.env.values
+
+
+def test_counter_basic_counts_match_oracle(monkeypatch):
+    data = [1, 1, 2, 3, 3, 3]
+    env = run(f"""
+import collections
+c = collections.Counter({data})
+r = [c[1], c[2], c[3], c[99]]
+""", monkeypatch)
+    oracle = _oracle.Counter(data)
+    assert env["r"] == [oracle[1], oracle[2], oracle[3], oracle[99]] == [2, 1, 3, 0]
+
+
+def test_counter_most_common_matches_oracle(monkeypatch):
+    data = [1, 1, 2, 3, 3, 3]
+    env = run(f"""
+import collections
+c = collections.Counter({data})
+r = c.most_common(2)
+""", monkeypatch)
+    assert env["r"] == _oracle.Counter(data).most_common(2) == [(3, 3), (1, 2)]
+
+
+def test_counter_update_and_total(monkeypatch):
+    env = run("""
+import collections
+c = collections.Counter([1, 2])
+c.update([1, 1])
+r = [c[1], c.total()]
+""", monkeypatch)
+    oracle = _oracle.Counter([1, 2])
+    oracle.update([1, 1])
+    assert env["r"] == [oracle[1], sum(oracle.values())] == [3, 4]
+
+
+def test_counter_kwargs_construction(monkeypatch):
+    env = run('import collections\nc = collections.Counter(a=1, b=2, c=3)\nr = c["a"] + c["b"] + c["c"]\n', monkeypatch)
+    assert env["r"] == 6
+
+
+def test_counter_keys_values_items(monkeypatch):
+    env = run("""
+import collections
+c = collections.Counter(["a", "b", "a"])
+r = [sorted(c.keys()), sorted(c.values()), sorted(c.items())]
+""", monkeypatch)
+    oracle = _oracle.Counter(["a", "b", "a"])
+    assert env["r"] == [sorted(oracle.keys()), sorted(oracle.values()), sorted(oracle.items())]
+
+
+def test_defaultdict_list_auto_creates(monkeypatch):
+    env = run("""
+import collections
+dd = collections.defaultdict(list)
+dd["a"].append(1)
+dd["a"].append(2)
+dd["b"].append(99)
+r = [dd["a"], dd["b"]]
+""", monkeypatch)
+    assert env["r"] == [[1, 2], [99]]
+
+
+def test_defaultdict_int(monkeypatch):
+    env = run("""
+import collections
+dd = collections.defaultdict(int)
+dd["x"] = dd["x"] + 5
+dd["x"] = dd["x"] + 3
+r = dd["x"]
+""", monkeypatch)
+    assert env["r"] == 8
+
+
+def test_defaultdict_missing_key_without_factory_raises(monkeypatch):
+    env = run("""
+import collections
+dd = collections.defaultdict()
+caught = false
+try:
+    x = dd["missing"]
+except KeyError:
+    caught = true
+r = caught
+""", monkeypatch)
+    assert env["r"] is True
+
+
+def test_ordered_dict_basic(monkeypatch):
+    env = run("""
+import collections
+od = collections.OrderedDict()
+od["a"] = 1
+od["b"] = 2
+r = [od["a"], list(od.keys())]
+""", monkeypatch)
+    assert env["r"] == [1, ["a", "b"]]
+
+
+def test_deque_append_appendleft_pop_popleft(monkeypatch):
+    env = run("""
+import collections
+dq = collections.deque([1, 2, 3])
+dq.append(4)
+dq.appendleft(0)
+r = [dq.pop(), dq.popleft(), list(dq)]
+""", monkeypatch)
+    oracle = _oracle.deque([1, 2, 3])
+    oracle.append(4)
+    oracle.appendleft(0)
+    a = oracle.pop()
+    b = oracle.popleft()
+    assert env["r"] == [a, b, list(oracle)] == [4, 0, [1, 2, 3]]
+
+
+def test_deque_maxlen_matches_oracle(monkeypatch):
+    env = run("""
+import collections
+dq = collections.deque([1, 2, 3], 3)
+dq.append(4)
+r = list(dq)
+""", monkeypatch)
+    oracle = _oracle.deque([1, 2, 3], 3)
+    oracle.append(4)
+    assert env["r"] == list(oracle) == [2, 3, 4]
+
+
+def test_deque_rotate_matches_oracle(monkeypatch):
+    env = run("""
+import collections
+dq = collections.deque([1, 2, 3, 4, 5])
+dq.rotate(2)
+r = list(dq)
+""", monkeypatch)
+    oracle = _oracle.deque([1, 2, 3, 4, 5])
+    oracle.rotate(2)
+    assert env["r"] == list(oracle)
+
+
+def test_deque_indexing_len_contains(monkeypatch):
+    env = run("""
+import collections
+dq = collections.deque([1, 2, 3])
+r = [dq[0], dq[2], len(dq), 2 in dq]
+""", monkeypatch)
+    assert env["r"] == [1, 3, 3, True]

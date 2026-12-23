@@ -626,8 +626,8 @@ class ELClass:
     attrs: Dict[str, Any]
     extra_bases: 'List[ELClass]' = field(default_factory=list)
 
-    def __call__(self, interp: "Interpreter", args: List[Any]):
-        # Constructor protocol: if __init__ exists, call it with (self, *args)
+    def __call__(self, interp: "Interpreter", args: List[Any], kwargs: Optional[Dict[str, Any]] = None):
+        # Constructor protocol: if __init__ exists, call it with (self, *args, **kwargs)
         instance = ELInstance(self)
         instance._interp = interp
         try:
@@ -641,6 +641,13 @@ class ELClass:
             call_line = 0
             interp.call_stack.append((bound_name, call_line, interp.current_file_name))
             try:
+                if kwargs:
+                    kw_values = dict(kwargs)
+                    if getattr(bound, 'kwvar', None):
+                        kwvar_items = {k: kw_values.pop(k) for k in list(kw_values.keys()) if k not in bound.params}
+                        if kwvar_items:
+                            setattr(bound, '_pending_kw_capture', kwvar_items)
+                    setattr(bound, '_pending_kw_values', kw_values)
                 bound(interp, args)
             except ReturnSignal:
                 # ignore return value from __init__
@@ -3085,6 +3092,14 @@ class Interpreter:
                 pass  # raise as-is; TryExcept handler will recognize it
             elif isinstance(value, ExceptionClass):
                 value = value()
+            elif isinstance(value, BaseException) and stmt.cause is None:
+                # `raise KeyError("z")` (a real Python exception instance,
+                # e.g. from calling a builtin like KeyError/ValueError) -
+                # raise it as itself so the existing Python-exception
+                # matching (isinstance(py_exc, cls)) in TryExcept catches
+                # it, instead of wrapping it into an EL BaseException dict
+                # which only ExceptionClass-style matching would see.
+                raise value
             elif not (isinstance(value, dict) and '__type__' in value):
                 # wrap generic value
                 base = self.globals.get('BaseException')
@@ -4290,7 +4305,7 @@ class Interpreter:
                 from .interpreter import ELClass as _ELClass  # type: ignore
                 if isinstance(cal, _ELClass):
                     try:
-                        return cal(self, positional)
+                        return cal(self, positional, kw_evaluated)
                     except UserExceptionEL: raise
                     except RuntimeErrorEL as e:
                         raise self._augment_error(e)
@@ -4317,7 +4332,7 @@ class Interpreter:
                 # ELClass call constructs instance
                 if isinstance(cal, ELClass):
                     try:
-                        return cal(self, positional)
+                        return cal(self, positional, kw_evaluated)
                     except Exception as e:
                         raise self._augment_error(RuntimeErrorEL(str(e)))
                 # Instance call protocol: dispatch to __call__ if defined

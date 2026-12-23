@@ -1,0 +1,293 @@
+# Pure EL collections - drop-in-style replacement for Python's collections
+# module. Unlike collections_extra.el (free-function API), these are real
+# EL classes supporting the same method-call syntax as Python's objects
+# (c["x"] += 1, dq.append(x), d["missing"].append(1), etc.).
+
+class Counter:
+    def __init__(iterable=null, **kwargs):
+        self.data = {}
+        if iterable is not null:
+            for item in iterable:
+                if item in self.data:
+                    self.data[item] = self.data[item] + 1
+                else:
+                    self.data[item] = 1
+        for k in kwargs:
+            self.data[k] = kwargs[k]
+
+    def __getitem__(key):
+        if key in self.data:
+            return self.data[key]
+        return 0
+
+    def __setitem__(key, value):
+        self.data[key] = value
+
+    def __contains__(key):
+        return key in self.data
+
+    def __iter__():
+        return iter(self.data)
+
+    def __len__():
+        return len(self.data)
+
+    def __eq__(other):
+        return self.data == other.data
+
+    def keys():
+        # list(dict) yields its keys, like Python - avoids calling the
+        # keys()/values()/items() free builtins by name, which would
+        # resolve to these very same-named methods (EL's implicit-self
+        # convention binds every method of a class into each method's
+        # own scope, shadowing a same-named global for the whole class).
+        return list(self.data)
+
+    def values():
+        result = []
+        for k in self.data:
+            result.append(self.data[k])
+        return result
+
+    def items():
+        result = []
+        for k in self.data:
+            result.append((k, self.data[k]))
+        return result
+
+    def get(key, default=0):
+        if key in self.data:
+            return self.data[key]
+        return default
+
+    def update(iterable):
+        for item in iterable:
+            if item in self.data:
+                self.data[item] = self.data[item] + 1
+            else:
+                self.data[item] = 1
+
+    def subtract(iterable):
+        for item in iterable:
+            if item in self.data:
+                self.data[item] = self.data[item] - 1
+            else:
+                self.data[item] = -1
+
+    def total():
+        s = 0
+        for k in self.data:
+            s = s + self.data[k]
+        return s
+
+    def most_common(n=null):
+        pairs = []
+        for k in self.data:
+            pairs.append((k, self.data[k]))
+        pairs = sorted(pairs, key=lambda p: -p[1])
+        if n is not null:
+            return pairs[0:n]
+        return pairs
+
+    def __repr__():
+        return "Counter(" + str(self.data) + ")"
+
+
+class defaultdict:
+    def __init__(default_factory=null):
+        self.default_factory = default_factory
+        self.data = {}
+
+    def __getitem__(key):
+        if key in self.data:
+            return self.data[key]
+        if self.default_factory is null:
+            raise KeyError(key)
+        value = self.default_factory()
+        self.data[key] = value
+        return value
+
+    def __setitem__(key, value):
+        self.data[key] = value
+
+    def __contains__(key):
+        return key in self.data
+
+    def __iter__():
+        return iter(self.data)
+
+    def __len__():
+        return len(self.data)
+
+    def __eq__(other):
+        return self.data == other.data
+
+    def keys():
+        return list(self.data)
+
+    def values():
+        result = []
+        for k in self.data:
+            result.append(self.data[k])
+        return result
+
+    def items():
+        result = []
+        for k in self.data:
+            result.append((k, self.data[k]))
+        return result
+
+    def get(key, default=null):
+        if key in self.data:
+            return self.data[key]
+        return default
+
+    def __repr__():
+        return "defaultdict(" + str(self.default_factory) + ", " + str(self.data) + ")"
+
+
+class OrderedDict:
+    # EL dicts are already insertion-ordered (like Python 3.7+'s plain
+    # dict), so this is a thin wrapper for API compatibility rather than
+    # a distinct ordering implementation.
+    def __init__(iterable=null):
+        self.data = {}
+        if iterable is not null:
+            for pair in iterable:
+                self.data[pair[0]] = pair[1]
+
+    def __getitem__(key):
+        return self.data[key]
+
+    def __setitem__(key, value):
+        self.data[key] = value
+
+    def __contains__(key):
+        return key in self.data
+
+    def __iter__():
+        return iter(self.data)
+
+    def __len__():
+        return len(self.data)
+
+    def __eq__(other):
+        return self.data == other.data
+
+    def keys():
+        return list(self.data)
+
+    def values():
+        result = []
+        for k in self.data:
+            result.append(self.data[k])
+        return result
+
+    def items():
+        result = []
+        for k in self.data:
+            result.append((k, self.data[k]))
+        return result
+
+    def get(key, default=null):
+        if key in self.data:
+            return self.data[key]
+        return default
+
+    def pop(key, default=null):
+        if key in self.data:
+            value = self.data[key]
+            del self.data[key]
+            return value
+        if default is null:
+            raise KeyError(key)
+        return default
+
+    def __repr__():
+        return "OrderedDict(" + str(self.data) + ")"
+
+
+class deque:
+    def __init__(iterable=null, maxlen=null):
+        self.maxlen = maxlen
+        self.items = []
+        if iterable is not null:
+            for item in iterable:
+                self.items.append(item)
+        self._truncate()
+
+    def _truncate():
+        if self.maxlen is not null:
+            while len(self.items) > self.maxlen:
+                self.items.pop(0)
+
+    def append(item):
+        self.items.append(item)
+        if self.maxlen is not null and len(self.items) > self.maxlen:
+            self.items.pop(0)
+
+    def appendleft(item):
+        self.items.insert(0, item)
+        if self.maxlen is not null and len(self.items) > self.maxlen:
+            self.items.pop()
+
+    def pop():
+        if len(self.items) == 0:
+            raise IndexError("pop from an empty deque")
+        return self.items.pop()
+
+    def popleft():
+        if len(self.items) == 0:
+            raise IndexError("pop from an empty deque")
+        return self.items.pop(0)
+
+    def extend(iterable):
+        for item in iterable:
+            self.append(item)
+
+    def extendleft(iterable):
+        for item in iterable:
+            self.appendleft(item)
+
+    def rotate(n=1):
+        length = len(self.items)
+        if length == 0:
+            return
+        n = n % length
+        if n == 0:
+            return
+        self.items = self.items[length - n:length] + self.items[0:length - n]
+
+    def clear():
+        self.items = []
+
+    def count(value):
+        n = 0
+        for item in self.items:
+            if item == value:
+                n = n + 1
+        return n
+
+    def __getitem__(idx):
+        return self.items[idx]
+
+    def __setitem__(idx, value):
+        self.items[idx] = value
+
+    def __len__():
+        return len(self.items)
+
+    def __iter__():
+        return iter(self.items)
+
+    def __contains__(value):
+        return value in self.items
+
+    def __eq__(other):
+        return self.items == other.items
+
+    def __repr__():
+        return "deque(" + str(self.items) + ")"
+
+
+__all__ = ['Counter', 'defaultdict', 'deque', 'OrderedDict']
