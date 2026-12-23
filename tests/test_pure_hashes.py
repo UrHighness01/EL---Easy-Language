@@ -203,3 +203,52 @@ def test_sha256_random_fuzz_matches_oracle(monkeypatch):
         escaped = s.replace("\\", "\\\\").replace('"', '\\"')
         env = run(f'import hashes\nr = hashes.sha256("{escaped}")\n', monkeypatch)
         assert env["r"] == hashlib.sha256(s.encode("utf-8")).hexdigest(), f"mismatch for {s!r}"
+
+
+# ── md5: real MD5 (RFC 1321), verified byte-exact against Python's ────────
+# ── real hashlib.md5 as an oracle. ──────────────────────────────────────────
+
+def test_md5_empty_string(monkeypatch):
+    import hashlib
+    env = run('import hashes\nr = hashes.md5("")\n', monkeypatch)
+    assert env["r"] == hashlib.md5(b"").hexdigest()
+
+
+def test_md5_matches_oracle_simple(monkeypatch):
+    import hashlib
+    env = run('import hashes\nr = hashes.md5("hello")\n', monkeypatch)
+    assert env["r"] == hashlib.md5(b"hello").hexdigest()
+
+
+def test_md5_matches_oracle_pangram(monkeypatch):
+    import hashlib
+    s = "The quick brown fox jumps over the lazy dog"
+    env = run(f'import hashes\nr = hashes.md5("{s}")\n', monkeypatch)
+    assert env["r"] == hashlib.md5(s.encode("utf-8")).hexdigest()
+
+
+def test_md5_matches_oracle_at_chunk_boundaries(monkeypatch):
+    import hashlib
+    for n in (55, 56, 57, 63, 64, 65, 119, 120, 121):
+        s = "x" * n
+        env = run(f'import hashes\nr = hashes.md5("{s}")\n', monkeypatch)
+        assert env["r"] == hashlib.md5(s.encode("utf-8")).hexdigest(), f"mismatch at length {n}"
+
+
+def test_md5_matches_oracle_unicode(monkeypatch):
+    import hashlib
+    s = "café 日本語"
+    env = run(f'import hashes\nr = hashes.md5("{s}")\n', monkeypatch)
+    assert env["r"] == hashlib.md5(s.encode("utf-8")).hexdigest()
+
+
+def test_md5_random_fuzz_matches_oracle(monkeypatch):
+    import hashlib
+    import random as _random
+    rng = _random.Random(99)
+    for _ in range(20):
+        n = rng.randint(0, 200)
+        s = "".join(chr(rng.randint(32, 126)) for _ in range(n))
+        escaped = s.replace("\\", "\\\\").replace('"', '\\"')
+        env = run(f'import hashes\nr = hashes.md5("{escaped}")\n', monkeypatch)
+        assert env["r"] == hashlib.md5(s.encode("utf-8")).hexdigest(), f"mismatch for {s!r}"
