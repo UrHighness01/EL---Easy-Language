@@ -324,3 +324,15 @@ result = await [x async for x in gen() if await is_even(x) and x > 2]
 
 if __name__ == '__main__':
     pytest.main([__file__, '-v'])
+
+
+def test_async_list_comp_tuple_unpacking():
+    code = '''
+async def gen():
+    yield (1, 2)
+    yield (3, 4)
+
+result = await [a + b async for a, b in gen()]
+'''
+    result = run_async_test(code)
+    assert result == [3, 7]

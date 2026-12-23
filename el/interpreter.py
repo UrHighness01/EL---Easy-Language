@@ -2376,7 +2376,7 @@ class Interpreter:
                                         break
 
                                     loop_env = Env(self.env, is_block_scope=True)
-                                    loop_env.define(expr.var, val)
+                                    self._define_comp_var(loop_env, expr.var, val)
                                     prev_env = self.env
                                     try:
                                         self.env = loop_env
@@ -2400,7 +2400,7 @@ class Interpreter:
                                 out: List[Any] = []
                                 for val in cast(Iterable[Any], iter_expr_val):
                                     loop_env = Env(self.env, is_block_scope=True)
-                                    loop_env.define(expr.var, val)
+                                    self._define_comp_var(loop_env, expr.var, val)
                                     prev_env = self.env
                                     try:
                                         self.env = loop_env
@@ -2433,7 +2433,7 @@ class Interpreter:
                                         break
 
                                     loop_env = Env(self.env, is_block_scope=True)
-                                    loop_env.define(clause.var, val)
+                                    self._define_comp_var(loop_env, clause.var, val)
                                     prev_env = self.env
                                     try:
                                         self.env = loop_env
@@ -2457,7 +2457,7 @@ class Interpreter:
                                 out: List[Any] = []
                                 for val in cast(Iterable[Any], iter_expr_val):
                                     loop_env = Env(self.env, is_block_scope=True)
-                                    loop_env.define(clause.var, val)
+                                    self._define_comp_var(loop_env, clause.var, val)
                                     prev_env = self.env
                                     try:
                                         self.env = loop_env
@@ -2497,7 +2497,7 @@ class Interpreter:
                                         break
 
                                     loop_env = Env(self.env, is_block_scope=True)
-                                    loop_env.define(expr.var, val)
+                                    self._define_comp_var(loop_env, expr.var, val)
                                     prev_env = self.env
                                     try:
                                         self.env = loop_env
@@ -2522,7 +2522,7 @@ class Interpreter:
                                 out: Dict[Any, Any] = {}
                                 for val in cast(Iterable[Any], iter_expr_val):
                                     loop_env = Env(self.env, is_block_scope=True)
-                                    loop_env.define(expr.var, val)
+                                    self._define_comp_var(loop_env, expr.var, val)
                                     prev_env = self.env
                                     try:
                                         self.env = loop_env
@@ -2556,7 +2556,7 @@ class Interpreter:
                                         break
 
                                     loop_env = Env(self.env, is_block_scope=True)
-                                    loop_env.define(clause.var, val)
+                                    self._define_comp_var(loop_env, clause.var, val)
                                     prev_env = self.env
                                     try:
                                         self.env = loop_env
@@ -2581,7 +2581,7 @@ class Interpreter:
                                 out: Dict[Any, Any] = {}
                                 for val in cast(Iterable[Any], iter_expr_val):
                                     loop_env = Env(self.env, is_block_scope=True)
-                                    loop_env.define(clause.var, val)
+                                    self._define_comp_var(loop_env, clause.var, val)
                                     prev_env = self.env
                                     try:
                                         self.env = loop_env
@@ -2622,7 +2622,7 @@ class Interpreter:
                                         break
 
                                     loop_env = Env(self.env, is_block_scope=True)
-                                    loop_env.define(expr.var, val)
+                                    self._define_comp_var(loop_env, expr.var, val)
                                     prev_env = self.env
                                     try:
                                         self.env = loop_env
@@ -2646,7 +2646,7 @@ class Interpreter:
                                 out: set[Any] = set()
                                 for val in cast(Iterable[Any], iter_expr_val):
                                     loop_env = Env(self.env, is_block_scope=True)
-                                    loop_env.define(expr.var, val)
+                                    self._define_comp_var(loop_env, expr.var, val)
                                     prev_env = self.env
                                     try:
                                         self.env = loop_env
@@ -2679,7 +2679,7 @@ class Interpreter:
                                         break
 
                                     loop_env = Env(self.env, is_block_scope=True)
-                                    loop_env.define(clause.var, val)
+                                    self._define_comp_var(loop_env, clause.var, val)
                                     prev_env = self.env
                                     try:
                                         self.env = loop_env
@@ -2703,7 +2703,7 @@ class Interpreter:
                                 out: set[Any] = set()
                                 for val in cast(Iterable[Any], iter_expr_val):
                                     loop_env = Env(self.env, is_block_scope=True)
-                                    loop_env.define(clause.var, val)
+                                    self._define_comp_var(loop_env, clause.var, val)
                                     prev_env = self.env
                                     try:
                                         self.env = loop_env
@@ -4795,6 +4795,8 @@ class Interpreter:
     def _define_comp_var(self, env, var, value):
         if isinstance(var, tuple):
             values = list(value)
+            if len(values) != len(var):
+                raise RuntimeErrorEL(f"Cannot unpack {len(values)} values into {len(var)} loop variables")
             for name, v in zip(var, values):
                 env.define(name, v)
         else:
@@ -4809,19 +4811,6 @@ class Interpreter:
         except RuntimeErrorEL:
             return _MISSING
         return method(self, args)
-
-    def _define_comp_var(self, env: "Env", var: Any, value: Any) -> None:
-        """Bind a comprehension/genexpr loop variable, which is either a
-        plain name or a flat tuple-unpacking pattern (from
-        _parse_comp_loop_var), e.g. `for k, v in d.items()`."""
-        if isinstance(var, tuple):
-            values = list(value)
-            if len(values) != len(var):
-                raise RuntimeErrorEL(f"Cannot unpack {len(values)} values into {len(var)} loop variables")
-            for name, v in zip(var, values):
-                env.define(name, v)
-        else:
-            env.define(var, value)
 
     def _to_iterable(self, obj: Any) -> Any:
         """Convert an ELInstance with __iter__ to a Python iterable; pass-through otherwise."""
