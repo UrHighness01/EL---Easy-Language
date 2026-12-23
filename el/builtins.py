@@ -342,6 +342,20 @@ def install_builtins(env):
                 return list(py_obj)
         except Exception:
             pass
+        # An ELInstance implementing __iter__ isn't natively iterable from
+        # Python's point of view (unlike a for-loop or iter()/next(),
+        # which already dispatch to __iter__ via the interpreter). list()
+        # must stay a bare callable (it's commonly passed as a factory
+        # into real Python code, e.g. collections.defaultdict(list)), so
+        # it can't take an `interp` parameter directly - it reaches one
+        # via the reference stashed on `env` at interpreter construction.
+        from .interpreter import ELInstance as _ELI
+        if isinstance(x, _ELI):
+            interp_ref = getattr(env, '_interp_ref', None)
+            make_iter = getattr(env, '_el_make_iterable', None)
+            if interp_ref is not None and make_iter is not None:
+                return list(make_iter(x, interp_ref))
+            raise TypeError(f"'{x.cls.name}' object is not iterable")
         # Type checker doesn't know x is iterable, but we handle it at runtime
         return list(x)  # type: ignore[arg-type]
 

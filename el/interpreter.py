@@ -992,6 +992,12 @@ class Interpreter:
         """
         self.globals = Env()
         self.env = self.globals
+        # Exposed so plain-Python-callable builtins (e.g. list(), which
+        # must stay a bare zero/one-arg callable so it works as a factory
+        # passed into real Python code like collections.defaultdict(list))
+        # can still reach an interpreter instance when they need to invoke
+        # an EL method (e.g. a custom __iter__) on an ELInstance argument.
+        self.globals._interp_ref = self  # type: ignore[attr-defined]
         self.install_builtins()
         self.call_stack: list[tuple[str, int, str]] = []  # (function name, line, file)
         self.module_cache: dict[str, dict] = {}

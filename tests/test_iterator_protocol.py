@@ -204,3 +204,35 @@ except TypeError:
     caught = true
 """)
     assert env["caught"] is True
+
+
+def test_list_builtin_on_custom_iter_class():
+    # list() used to only accept natively-Python-iterable values;
+    # calling it with an ELInstance implementing __iter__ (which works
+    # fine for `for` loops and iter()/next()) raised
+    # "'ELInstance' object is not iterable" instead of dispatching
+    # __iter__ the same way those already do.
+    env = run("""
+class Squares:
+    def __init__(n):
+        self.n = n
+        self.i = 0
+    def __iter__():
+        return self
+    def __next__():
+        if self.i >= self.n:
+            raise StopIteration()
+        v = self.i * self.i
+        self.i = self.i + 1
+        return v
+
+result = list(Squares(4))
+""")
+    assert env["result"] == [0, 1, 4, 9]
+
+
+def test_list_builtin_still_works_for_plain_values():
+    env = run('result = list([1, 2, 3])\nresult2 = list("abc")\nresult3 = list()')
+    assert env["result"] == [1, 2, 3]
+    assert env["result2"] == ["a", "b", "c"]
+    assert env["result3"] == []
