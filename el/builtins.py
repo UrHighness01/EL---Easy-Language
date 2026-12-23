@@ -342,6 +342,17 @@ def install_builtins(env):
     def builtin_abs(x: Any) -> Any:
         return abs(x)
 
+    def _abs_impl(interp, args, kwargs):
+        if len(args) != 1:
+            raise RuntimeError("abs() takes exactly 1 argument")
+        x = args[0]
+        from .interpreter import ELInstance as _ELInst, _MISSING as _DUNDER_MISSING
+        if isinstance(x, _ELInst):
+            r = interp._try_dunder(x, '__abs__', [])
+            if r is not _DUNDER_MISSING:
+                return r
+        return abs(x)
+
     def builtin_enumerate(seq: Any, start: Any = 0) -> Any:
         return list(enumerate(seq, int(start)))
 
@@ -731,7 +742,10 @@ def install_builtins(env):
     env.define("union", set_union)
     env.define("intersection", set_intersection)
     env.define("difference", set_difference)
-    env.define("abs", builtin_abs)
+    if _BuiltinFunction is not None:
+        env.define("abs", _BuiltinFunction('abs', _abs_impl))
+    else:
+        env.define("abs", builtin_abs)
     env.define("enumerate", builtin_enumerate)
     env.define("zip", builtin_zip)
     env.define("type", builtin_type)

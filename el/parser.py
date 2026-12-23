@@ -1176,6 +1176,8 @@ class Parser:
             return Unary("not", self.unary())
         if self.match(TokenType.MINUS):
             return Unary("-", self.unary())
+        if self.match(TokenType.PLUS):
+            return Unary("+", self.unary())
         if self.match(TokenType.TILDE):
             return Unary("~", self.unary())
         return self.call()

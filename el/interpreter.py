@@ -3680,6 +3680,15 @@ class Interpreter:
                 if r is None:
                     raise RuntimeErrorEL("Cannot negate null")
                 return -r
+            if expr.op == "+":
+                if isinstance(r, ELInstance):
+                    v = self._try_dunder(r, '__pos__', [])
+                    if v is not _MISSING:
+                        return v
+                    raise _type_error(f"bad operand type for unary +: '{r.cls.name}'")
+                if r is None:
+                    raise RuntimeErrorEL("Cannot apply unary + to null")
+                return +r
             if expr.op == "not":
                 return not self.truthy(r)
             if expr.op == "~":

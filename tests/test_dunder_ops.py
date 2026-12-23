@@ -520,3 +520,43 @@ n = N()
 r = f"val={n}"
 """)
     assert env["r"] == "val=N!"
+
+
+# ── __pos__ unary dispatch ───────────────────────────────────────────────────
+
+def test_pos_dunder_dispatch():
+    env = run("""
+class N:
+    def __init__(v):
+        self.v = v
+    def __pos__():
+        return N(self.v)
+n = N(-5)
+r = (+n).v
+""")
+    assert env["r"] == -5
+
+
+def test_unary_plus_on_plain_int_still_works():
+    env = run("r = +5\n")
+    assert env["r"] == 5
+
+
+# ── __abs__ dispatch via abs() ───────────────────────────────────────────────
+
+def test_abs_dunder_dispatch():
+    env = run("""
+class N:
+    def __init__(v):
+        self.v = v
+    def __abs__():
+        return N(abs(self.v))
+n = N(-5)
+r = abs(n).v
+""")
+    assert env["r"] == 5
+
+
+def test_abs_on_plain_int_still_works():
+    env = run("r = abs(-7)\n")
+    assert env["r"] == 7
