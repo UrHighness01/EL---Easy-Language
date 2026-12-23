@@ -629,6 +629,7 @@ class ELClass:
     def __call__(self, interp: "Interpreter", args: List[Any]):
         # Constructor protocol: if __init__ exists, call it with (self, *args)
         instance = ELInstance(self)
+        instance._interp = interp
         try:
             init = self.get_attr('__init__')
         except RuntimeErrorEL:
@@ -720,7 +721,7 @@ class _PropertyAccessor:
     owner_class: Any  # ELClass
 
 
-@dataclass
+@dataclass(eq=False)
 class ELInstance:
     cls: ELClass
     fields: Dict[str, Any] | None = None
@@ -728,6 +729,22 @@ class ELInstance:
     def __post_init__(self):
         if self.fields is None:
             self.fields = {}
+
+    def __eq__(self, other):
+        interp = getattr(self, '_interp', None)
+        if interp is not None and isinstance(other, ELInstance):
+            r = interp._try_dunder(self, '__eq__', [other])
+            if r is not _MISSING:
+                return bool(r)
+        return self is other
+
+    def __hash__(self):
+        interp = getattr(self, '_interp', None)
+        if interp is not None:
+            r = interp._try_dunder(self, '__hash__', [])
+            if r is not _MISSING:
+                return hash(r)
+        return id(self)
 
     def get_attr(self, name: str):
         if name == '__class__':

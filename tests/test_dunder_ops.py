@@ -364,3 +364,53 @@ items = [P(3), P(1), P(2)]
 r = [min(items).v, max(items).v]
 """)
     assert env["r"] == [1, 3]
+
+
+# ── __eq__/__hash__ dispatch for set/dict usage ─────────────────────────────
+
+def test_instance_usable_as_set_element_via_eq_and_hash():
+    env = run("""
+class Box:
+    def __init__(v):
+        self.v = v
+    def __eq__(other):
+        return self.v == other.v
+    def __hash__():
+        return self.v
+
+b1 = Box(1)
+b2 = Box(1)
+s = set()
+s.add(b1)
+r = [b2 in s, len(s)]
+""")
+    assert env["r"] == [True, 1]
+
+
+def test_instance_usable_as_dict_key_via_eq_and_hash():
+    env = run("""
+class Box:
+    def __init__(v):
+        self.v = v
+    def __eq__(other):
+        return self.v == other.v
+    def __hash__():
+        return self.v
+
+d = {}
+d[Box(1)] = "hello"
+r = d[Box(1)]
+""")
+    assert env["r"] == "hello"
+
+
+def test_instance_without_eq_hash_uses_identity():
+    env = run("""
+class Bare:
+    def __init__():
+        pass
+a = Bare()
+b = Bare()
+r = [a == a, a == b]
+""")
+    assert env["r"] == [True, False]
