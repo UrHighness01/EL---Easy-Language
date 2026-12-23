@@ -759,6 +759,8 @@ class ELInstance:
     def get_attr(self, name: str):
         if name == '__class__':
             return self.cls
+        if name == '__dict__':
+            return self.fields if self.fields is not None else {}
 
         # Import descriptor types
         from .builtins import PropertyDescriptor, StaticMethodDescriptor, ClassMethodDescriptor

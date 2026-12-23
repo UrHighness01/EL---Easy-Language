@@ -1218,6 +1218,18 @@ def install_builtins(env):
     else:
         env.define("format", builtin_format)
     env.define("hash", builtin_hash)
+
+    def builtin_vars(x: Any = None) -> Any:
+        from .interpreter import ELInstance as _ELInst
+        if x is None:
+            return env.values
+        if isinstance(x, _ELInst):
+            return x.fields if x.fields is not None else {}
+        if hasattr(x, '__dict__'):
+            return dict(x.__dict__)
+        raise TypeError(f"vars() argument must have __dict__ attribute")
+
+    env.define("vars", builtin_vars)
     if _BuiltinFunction is not None:
         env.define("round", _BuiltinFunction('round', _round_impl))
         env.define("divmod", _BuiltinFunction('divmod', _divmod_impl))

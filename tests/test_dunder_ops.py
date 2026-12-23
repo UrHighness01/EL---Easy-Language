@@ -946,6 +946,28 @@ def test_hash_on_plain_values_still_works():
     assert env["r"] == [True, True]
 
 
+def test_vars_builtin_on_instance():
+    env = run("""
+class N:
+    def __init__(v):
+        self.v = v
+n = N(5)
+r = vars(n)
+""")
+    assert env["r"] == {"v": 5}
+
+
+def test_dict_attribute_access_on_instance():
+    env = run("""
+class N:
+    def __init__(v):
+        self.v = v
+n = N(5)
+r = n.__dict__
+""")
+    assert env["r"] == {"v": 5}
+
+
 def test_no_getattr_dunder_still_raises():
     env = run("""
 class Bare:
