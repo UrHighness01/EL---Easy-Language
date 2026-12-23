@@ -509,6 +509,8 @@ class Parser:
                 params.append(ident)
                 if not self.match(TokenType.COMMA):
                     break
+                if self.peek().type == TokenType.RPAREN:
+                    break
         self.consume(TokenType.RPAREN, "Expected ')'")
         self.consume(TokenType.COLON, "Expected ':' after function header")
         self.consume(TokenType.NEWLINE, "Expected newline after ':'")
@@ -1286,6 +1288,8 @@ class Parser:
                             arg_order.append(('pos', len(args) - 1))
                         if not self.match(TokenType.COMMA):
                             break
+                        if self.peek().type == TokenType.RPAREN:
+                            break
                 call_line = self.peek().line
                 self.consume(TokenType.RPAREN, "Expected ')'")
                 expr = Call(expr, args, kw_args, line=call_line, star_args=star_args, kw_star_args=kw_star_args, arg_order=arg_order)
@@ -1445,6 +1449,8 @@ class Parser:
                         self.pos = start_pos
                         elements.append(self.expression())
                         while self.match(TokenType.COMMA):
+                            if self.peek().type == TokenType.RBRACK:
+                                break
                             elements.append(self.expression())
                         self.consume(TokenType.RBRACK, "Expected ']' to close list")
                         return ListLiteral(elements)
@@ -1454,6 +1460,8 @@ class Parser:
                     # normal list literal path
                     elements.append(expr_first)
                     while self.match(TokenType.COMMA):
+                        if self.peek().type == TokenType.RBRACK:
+                            break
                         elements.append(self.expression())
                     self.consume(TokenType.RBRACK, "Expected ']' to close list")
                     return ListLiteral(elements)
@@ -1515,6 +1523,8 @@ class Parser:
                         # Regular dict literal
                         entries: List[tuple[Expr, Expr]] = [(first_expr, val_expr)]
                         while self.match(TokenType.COMMA):
+                            if self.peek().type == TokenType.RBRACE:
+                                break
                             key = self.expression()
                             self.consume(TokenType.COLON, "Expected ':' in dict entry")
                             value = self.expression()
@@ -1527,6 +1537,8 @@ class Parser:
                     # Regular dict literal
                     entries: List[tuple[Expr, Expr]] = [(first_expr, val_expr)]
                     while self.match(TokenType.COMMA):
+                        if self.peek().type == TokenType.RBRACE:
+                            break
                         key = self.expression()
                         self.consume(TokenType.COLON, "Expected ':' in dict entry")
                         value = self.expression()
@@ -1662,6 +1674,8 @@ class Parser:
                     else:
                         elements.append(self.expression())
                     if not self.match(TokenType.COMMA):
+                        break
+                    if self.peek().type == TokenType.RPAREN:
                         break
                 self.consume(TokenType.RPAREN, "Expected ')' to close tuple")
                 return TupleLiteral(elements)

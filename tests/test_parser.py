@@ -18,3 +18,56 @@ def test_assign_add():
     assert stmt.value.op == "+"
     assert isinstance(stmt.value.left, Literal) and stmt.value.left.value == 1
     assert isinstance(stmt.value.right, Literal) and stmt.value.right.value == 2
+
+
+# ── Trailing commas (Python-compat) ──────────────────────────────────────────
+
+def _run(src: str):
+    from el.interpreter import Interpreter
+    interp = Interpreter()
+    interp.exec(parse(src))
+    return interp.env.values
+
+
+def test_trailing_comma_in_list_literal():
+    env = _run("x = [1, 2, 3,]\n")
+    assert env["x"] == [1, 2, 3]
+
+
+def test_trailing_comma_in_multiline_list_literal():
+    env = _run("x = [\n    1,\n    2,\n    3,\n]\n")
+    assert env["x"] == [1, 2, 3]
+
+
+def test_trailing_comma_in_tuple_literal():
+    env = _run("x = (1, 2, 3,)\n")
+    assert env["x"] == (1, 2, 3)
+
+
+def test_trailing_comma_in_dict_literal():
+    env = _run('x = {"a": 1, "b": 2,}\n')
+    assert env["x"] == {"a": 1, "b": 2}
+
+
+def test_trailing_comma_in_set_literal():
+    env = _run("x = {1, 2, 3,}\n")
+    assert env["x"] == {1, 2, 3}
+
+
+def test_trailing_comma_in_call_args():
+    env = _run("def f(a, b, c):\n    return a + b + c\nx = f(1, 2, 3,)\n")
+    assert env["x"] == 6
+
+
+def test_trailing_comma_in_def_params():
+    env = _run("def f(a, b,):\n    return a + b\nx = f(1, 2)\n")
+    assert env["x"] == 3
+
+
+def test_no_trailing_comma_still_works_everywhere():
+    env = _run("""
+def f(a, b, c):
+    return a + b + c
+x = [[1, 2, 3], (1, 2, 3), {"a": 1}, {1, 2, 3}, f(1, 2, 3)]
+""")
+    assert env["x"] == [[1, 2, 3], (1, 2, 3), {"a": 1}, {1, 2, 3}, 6]
