@@ -746,6 +746,16 @@ class ELInstance:
                 return hash(r)
         return id(self)
 
+    def __deepcopy__(self, memo):
+        import copy as _copy
+        new = ELInstance.__new__(ELInstance)
+        memo[id(self)] = new
+        new.cls = self.cls  # share the class object, like Python does
+        new.fields = _copy.deepcopy(self.fields, memo)
+        if hasattr(self, '_interp'):
+            new._interp = self._interp  # share the live interpreter reference
+        return new
+
     def get_attr(self, name: str):
         if name == '__class__':
             return self.cls
@@ -3922,6 +3932,12 @@ class Interpreter:
                 _r = self._try_dunder(r, '__contains__', [l])
                 if _r is not _MISSING:
                     return _r
+                if isinstance(r, ELInstance):
+                    # Fall back to __iter__, like Python does when __contains__
+                    # is missing but the object is iterable.
+                    iterable = self._to_iterable(r)
+                    if iterable is not None:
+                        return any(l == v for v in iterable)
                 try:
                     return l in r
                 except Exception as e:

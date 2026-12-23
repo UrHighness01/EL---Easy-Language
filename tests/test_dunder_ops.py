@@ -775,6 +775,58 @@ def test_plain_int_indexing_still_works():
     assert env["r"] == 20
 
 
+def test_contains_falls_back_to_iter():
+    env = run("""
+class Bag:
+    def __init__():
+        self.items = [1, 2, 3]
+    def __iter__():
+        return iter(self.items)
+b = Bag()
+r = 2 in b
+""")
+    assert env["r"] is True
+
+
+def test_in_still_raises_for_non_iterable_non_contains():
+    env = run("""
+class Bare:
+    def __init__():
+        pass
+b = Bare()
+caught = false
+try:
+    x = 2 in b
+except Exception:
+    caught = true
+r = caught
+""")
+    assert env["caught"] is True
+
+
+def test_sum_dispatches_add_dunder_with_start_value():
+    env = run("""
+class N:
+    def __init__(v):
+        self.v = v
+    def __add__(o):
+        ov = o.v if hasattr(o, "v") else o
+        return N(self.v + ov)
+r = sum([N(1), N(2), N(3)], N(0)).v
+""")
+    assert env["r"] == 6
+
+
+def test_sum_plain_list_and_start_still_work():
+    env = run("r = [sum([1, 2, 3]), sum([1, 2, 3], 10)]\n")
+    assert env["r"] == [6, 16]
+
+
+def test_sum_bare_genexpr_still_works():
+    env = run("x = sum(n * n for n in range(5))\n")
+    assert env["x"] == 30
+
+
 def test_no_getattr_dunder_still_raises():
     env = run("""
 class Bare:

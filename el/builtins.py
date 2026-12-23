@@ -185,8 +185,30 @@ def install_builtins(env):
         return input(str(prompt))
 
     # Simple utilities
-    def builtin_sum(x: Any) -> Any:
-        return sum(x)
+    def builtin_sum(x: Any, start: Any = 0) -> Any:
+        return sum(x, start)
+
+    def _sum_impl(interp, args, kwargs):
+        x = args[0]
+        start = args[1] if len(args) > 1 else kwargs.get('start', 0)
+        from .interpreter import ELInstance as _ELInst, _MISSING as _DUNDER_MISSING
+        items = list(x)
+        if any(isinstance(v, _ELInst) for v in items) or isinstance(start, _ELInst):
+            acc = start
+            for v in items:
+                if isinstance(acc, _ELInst):
+                    r = interp._try_dunder(acc, '__add__', [v])
+                    if r is not _DUNDER_MISSING:
+                        acc = r
+                        continue
+                if isinstance(v, _ELInst):
+                    r = interp._try_dunder(v, '__radd__', [acc])
+                    if r is not _DUNDER_MISSING:
+                        acc = r
+                        continue
+                acc = acc + v
+            return acc
+        return builtin_sum(items, start)
 
     def builtin_min(*args: Any) -> Any:
         return min(*args) if len(args) != 1 else min(args[0])
@@ -740,7 +762,10 @@ def install_builtins(env):
     env.define("str", str)
     env.define("input", builtin_input)
     env.define("math_pi", math.pi)
-    env.define("sum", builtin_sum)
+    if _BuiltinFunction is not None:
+        env.define("sum", _BuiltinFunction('sum', _sum_impl))
+    else:
+        env.define("sum", builtin_sum)
     if _BuiltinFunction is not None:
         env.define("min", _BuiltinFunction('min', _make_minmax_impl(min)))
         env.define("max", _BuiltinFunction('max', _make_minmax_impl(max)))
