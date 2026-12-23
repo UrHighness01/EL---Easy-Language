@@ -90,7 +90,7 @@ class FormattedValue(Expr):
 
 @dataclass
 class CompClause:
-    var: str
+    var: "str | tuple"
     iterable: Expr
     condition: Expr | None
     is_async: bool = False
@@ -98,7 +98,7 @@ class CompClause:
 @dataclass
 class ListComprehension(Expr):
     expr: Expr
-    var: str
+    var: "str | tuple"
     iterable: Expr
     condition: Expr | None
     extra_clauses: List[CompClause] = field(default_factory=list)
@@ -108,7 +108,7 @@ class ListComprehension(Expr):
 class DictComprehension(Expr):
     key: Expr
     value: Expr
-    var: str
+    var: "str | tuple"
     iterable: Expr
     condition: Expr | None
     extra_clauses: List[CompClause] = field(default_factory=list)
@@ -117,7 +117,7 @@ class DictComprehension(Expr):
 @dataclass
 class SetComprehension(Expr):
     expr: Expr
-    var: str
+    var: "str | tuple"
     iterable: Expr
     condition: Expr | None
     extra_clauses: List[CompClause] = field(default_factory=list)
@@ -127,7 +127,7 @@ class SetComprehension(Expr):
 class GeneratorExpression(Expr):
     """Generator expression: (expr for var in iterable [if condition])"""
     expr: Expr
-    var: str
+    var: "str | tuple"
     iterable: Expr
     condition: Expr | None
     extra_clauses: List[CompClause] = field(default_factory=list)

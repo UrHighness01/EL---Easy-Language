@@ -4558,7 +4558,7 @@ class Interpreter:
                     out: List[Any] = []
                     for v in cast(Iterable[Any], iterable_val):
                         loop_env = Env(self.env)
-                        loop_env.define(list_comp.var, v)
+                        self._define_comp_var(loop_env, list_comp.var, v)
                         prev_env = self.env
                         try:
                             self.env = loop_env
@@ -4579,7 +4579,7 @@ class Interpreter:
                     out: List[Any] = []
                     for v in cast(Iterable[Any], iterable_val):
                         loop_env = Env(self.env)
-                        loop_env.define(clause.var, v)
+                        self._define_comp_var(loop_env, clause.var, v)
                         prev_env = self.env
                         try:
                             self.env = loop_env
@@ -4609,7 +4609,7 @@ class Interpreter:
                     out: Dict[Any, Any] = {}
                     for v in cast(Iterable[Any], iterable_val):
                         loop_env = Env(self.env)
-                        loop_env.define(dict_comp.var, v)
+                        self._define_comp_var(loop_env, dict_comp.var, v)
                         prev_env = self.env
                         try:
                             self.env = loop_env
@@ -4632,7 +4632,7 @@ class Interpreter:
                     out: Dict[Any, Any] = {}
                     for v in cast(Iterable[Any], iterable_val):
                         loop_env = Env(self.env)
-                        loop_env.define(clause.var, v)
+                        self._define_comp_var(loop_env, clause.var, v)
                         prev_env = self.env
                         try:
                             self.env = loop_env
@@ -4664,7 +4664,7 @@ class Interpreter:
                     out: set[Any] = set()
                     for v in cast(Iterable[Any], iterable_val):
                         loop_env = Env(self.env)
-                        loop_env.define(set_comp.var, v)
+                        self._define_comp_var(loop_env, set_comp.var, v)
                         prev_env = self.env
                         try:
                             self.env = loop_env
@@ -4685,7 +4685,7 @@ class Interpreter:
                     out: set[Any] = set()
                     for v in cast(Iterable[Any], iterable_val):
                         loop_env = Env(self.env)
-                        loop_env.define(clause.var, v)
+                        self._define_comp_var(loop_env, clause.var, v)
                         prev_env = self.env
                         try:
                             self.env = loop_env
@@ -4725,7 +4725,7 @@ class Interpreter:
                             raise RuntimeErrorEL("Object is not iterable")
                         for v in cast(Iterable[Any], iterable_val):
                             loop_env = Env(self.env)
-                            loop_env.define(gen_expr.var, v)
+                            self._define_comp_var(loop_env, gen_expr.var, v)
                             prev_env = self.env
                             try:
                                 self.env = loop_env
@@ -4744,7 +4744,7 @@ class Interpreter:
                             raise RuntimeErrorEL("Object is not iterable")
                         for v in cast(Iterable[Any], iterable_val):
                             loop_env = Env(self.env)
-                            loop_env.define(clause.var, v)
+                            self._define_comp_var(loop_env, clause.var, v)
                             prev_env = self.env
                             try:
                                 self.env = loop_env
@@ -4792,6 +4792,14 @@ class Interpreter:
             return tuple(self.eval_expr(e) for e in expr.elements)
         raise RuntimeErrorEL(f"Unknown expression {expr}")
 
+    def _define_comp_var(self, env, var, value):
+        if isinstance(var, tuple):
+            values = list(value)
+            for name, v in zip(var, values):
+                env.define(name, v)
+        else:
+            env.define(var, value)
+
     def _try_dunder(self, obj: Any, name: str, args: List[Any]) -> Any:
         """Call obj.__<name>__ with args if it exists; return _MISSING sentinel otherwise."""
         if not isinstance(obj, ELInstance):
@@ -4801,6 +4809,19 @@ class Interpreter:
         except RuntimeErrorEL:
             return _MISSING
         return method(self, args)
+
+    def _define_comp_var(self, env: "Env", var: Any, value: Any) -> None:
+        """Bind a comprehension/genexpr loop variable, which is either a
+        plain name or a flat tuple-unpacking pattern (from
+        _parse_comp_loop_var), e.g. `for k, v in d.items()`."""
+        if isinstance(var, tuple):
+            values = list(value)
+            if len(values) != len(var):
+                raise RuntimeErrorEL(f"Cannot unpack {len(values)} values into {len(var)} loop variables")
+            for name, v in zip(var, values):
+                env.define(name, v)
+        else:
+            env.define(var, value)
 
     def _to_iterable(self, obj: Any) -> Any:
         """Convert an ELInstance with __iter__ to a Python iterable; pass-through otherwise."""

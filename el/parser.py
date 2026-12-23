@@ -1202,6 +1202,28 @@ class Parser:
             return Unary("~", self.unary())
         return self.call()
 
+    def _parse_comp_loop_var(self, err_msg: str) -> "str | tuple":
+        """Parse a comprehension/genexpr loop variable: either a bare name
+        (x for x in ...) or a flat tuple-unpacking pattern (k, v for k, v
+        in ... / (k, v) for (k, v) in ...), returning a plain str for the
+        former and a tuple of names for the latter. Star patterns and
+        nested tuples aren't supported here (only in full `for` statements)
+        - this covers the common dict.items()-style unpacking case."""
+        had_paren = self.match(TokenType.LPAREN)
+        first_tok = self.consume(TokenType.IDENT, err_msg)
+        if self.peek().type != TokenType.COMMA:
+            if had_paren:
+                self.consume(TokenType.RPAREN, "Expected ')' after loop variable")
+            return first_tok.lexeme
+        names = [first_tok.lexeme]
+        while self.match(TokenType.COMMA):
+            if had_paren and self.peek().type == TokenType.RPAREN:
+                break
+            names.append(self.consume(TokenType.IDENT, err_msg).lexeme)
+        if had_paren:
+            self.consume(TokenType.RPAREN, "Expected ')' after loop variable")
+        return tuple(names)
+
     def _try_parse_genexpr_tail(self, first: Expr) -> Optional[Expr]:
         """If the next token(s) start a generator-expression tail ('for ...'
         or 'async for ...') following an already-parsed leading expression,
@@ -1229,7 +1251,7 @@ class Parser:
         else:
             return None
 
-        var_tok = self.consume(TokenType.IDENT, "Expected loop variable in generator expression")
+        var = self._parse_comp_loop_var("Expected loop variable in generator expression")
         self.consume(TokenType.IN, "Expected 'in' in generator expression")
         iter_expr = self.or_expr()  # Use or_expr to avoid ternary parsing in comprehension
         cond_expr = None
@@ -1251,15 +1273,15 @@ class Parser:
             else:
                 break
 
-            vtok = self.consume(TokenType.IDENT, "Expected loop variable in generator expression")
+            vtok = self._parse_comp_loop_var("Expected loop variable in generator expression")
             self.consume(TokenType.IN, "Expected 'in' in generator expression")
             it_expr = self.or_expr()  # Use or_expr to avoid ternary parsing in comprehension
             c_expr = None
             if self.match(TokenType.IF):
                 c_expr = self.or_expr()  # Use or_expr to avoid ternary parsing
-            extras.append(CompClause(vtok.lexeme, it_expr, c_expr, clause_is_async))
+            extras.append(CompClause(vtok, it_expr, c_expr, clause_is_async))
 
-        return GeneratorExpression(first, var_tok.lexeme, iter_expr, cond_expr, extras, is_async_genexpr)
+        return GeneratorExpression(first, var, iter_expr, cond_expr, extras, is_async_genexpr)
 
     def call(self) -> Expr:
         expr = self.primary()
@@ -1485,7 +1507,7 @@ class Parser:
                     return ListLiteral(elements)
 
                 # We have a comprehension (async or sync)
-                var_tok = self.consume(TokenType.IDENT, "Expected loop variable in comprehension")
+                var = self._parse_comp_loop_var("Expected loop variable in comprehension")
                 self.consume(TokenType.IN, "Expected 'in' in comprehension")
                 iter_expr = self.or_expr()  # Use or_expr to avoid ternary parsing in comprehension
                 cond_expr = None
@@ -1507,15 +1529,15 @@ class Parser:
                     else:
                         break
 
-                    vtok = self.consume(TokenType.IDENT, "Expected loop variable in comprehension")
+                    vtok = self._parse_comp_loop_var("Expected loop variable in comprehension")
                     self.consume(TokenType.IN, "Expected 'in' in comprehension")
                     it_expr = self.or_expr()  # Use or_expr to avoid ternary parsing in comprehension
                     c_expr = None
                     if self.match(TokenType.IF):
                         c_expr = self.or_expr()  # Use or_expr to avoid ternary parsing
-                    extras.append(CompClause(vtok.lexeme, it_expr, c_expr, clause_is_async))
+                    extras.append(CompClause(vtok, it_expr, c_expr, clause_is_async))
                 self.consume(TokenType.RBRACK, "Expected ']' to close comprehension")
-                return ListComprehension(expr_first, var_tok.lexeme, iter_expr, cond_expr, extras, is_async_comp)
+                return ListComprehension(expr_first, var, iter_expr, cond_expr, extras, is_async_comp)
             # Empty list literal
             self.consume(TokenType.RBRACK, "Expected ']' to close empty list")
             return ListLiteral([])
@@ -1565,7 +1587,7 @@ class Parser:
                     return DictLiteral(entries)
 
                 # We have a dict comprehension (async or sync)
-                var_tok = self.consume(TokenType.IDENT, "Expected loop variable in dict comprehension")
+                var = self._parse_comp_loop_var("Expected loop variable in dict comprehension")
                 self.consume(TokenType.IN, "Expected 'in' in dict comprehension")
                 iter_expr = self.or_expr()  # Use or_expr to avoid ternary parsing in comprehension
                 cond_expr = None
@@ -1586,15 +1608,15 @@ class Parser:
                     else:
                         break
 
-                    vtok = self.consume(TokenType.IDENT, "Expected loop variable in dict comprehension")
+                    vtok = self._parse_comp_loop_var("Expected loop variable in dict comprehension")
                     self.consume(TokenType.IN, "Expected 'in' in dict comprehension")
                     it_expr = self.or_expr()  # Use or_expr to avoid ternary parsing in comprehension
                     c_expr = None
                     if self.match(TokenType.IF):
                         c_expr = self.or_expr()  # Use or_expr to avoid ternary parsing
-                    extras.append(CompClause(vtok.lexeme, it_expr, c_expr, clause_is_async))
+                    extras.append(CompClause(vtok, it_expr, c_expr, clause_is_async))
                 self.consume(TokenType.RBRACE, "Expected '}' to close dict comprehension")
-                return DictComprehension(first_expr, val_expr, var_tok.lexeme, iter_expr, cond_expr, extras, is_async_comp)
+                return DictComprehension(first_expr, val_expr, var, iter_expr, cond_expr, extras, is_async_comp)
             # Not a dict: could be set comprehension or set literal
             is_async_comp = False
             if self.match(TokenType.ASYNC):
@@ -1625,7 +1647,7 @@ class Parser:
                 return SetLiteral(elements)
 
             # We have a set comprehension (async or sync)
-            var_tok = self.consume(TokenType.IDENT, "Expected loop variable in set comprehension")
+            var = self._parse_comp_loop_var("Expected loop variable in set comprehension")
             self.consume(TokenType.IN, "Expected 'in' in set comprehension")
             iter_expr = self.or_expr()  # Use or_expr to avoid ternary parsing in comprehension
             cond_expr = None
@@ -1646,15 +1668,15 @@ class Parser:
                 else:
                     break
 
-                vtok = self.consume(TokenType.IDENT, "Expected loop variable in set comprehension")
+                vtok = self._parse_comp_loop_var("Expected loop variable in set comprehension")
                 self.consume(TokenType.IN, "Expected 'in' in set comprehension")
                 it_expr = self.or_expr()  # Use or_expr to avoid ternary parsing in comprehension
                 c_expr = None
                 if self.match(TokenType.IF):
                     c_expr = self.or_expr()  # Use or_expr to avoid ternary parsing
-                extras.append(CompClause(vtok.lexeme, it_expr, c_expr, clause_is_async))
+                extras.append(CompClause(vtok, it_expr, c_expr, clause_is_async))
             self.consume(TokenType.RBRACE, "Expected '}' to close set comprehension")
-            return SetComprehension(first_expr, var_tok.lexeme, iter_expr, cond_expr, extras, is_async_comp)
+            return SetComprehension(first_expr, var, iter_expr, cond_expr, extras, is_async_comp)
         if tok.type == TokenType.LPAREN:
             self.pos += 1
             # Could be tuple literal, parenthesized expression, or generator expression
