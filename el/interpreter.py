@@ -3221,8 +3221,17 @@ class Interpreter:
                                     if tagged is not None and isinstance(tagged, type) and issubclass(tagged, cls):
                                         match = True
                             elif isinstance(cls, ExceptionClass):
-                                # EL exception - doesn't match Python exception
-                                match = False
+                                # EL placeholder classes like StopIteration/ValueError
+                                # shadow real Python builtin exception types of the
+                                # same name (e.g. a raw StopIteration raised by a
+                                # generator). Match by name against the real
+                                # exception's MRO so those still get caught.
+                                py_builtin = __builtins__.get(cls.name) if isinstance(__builtins__, dict) else getattr(__builtins__, cls.name, None)
+                                if (isinstance(py_builtin, type) and issubclass(py_builtin, BaseException)
+                                        and isinstance(py_exc, py_builtin)):
+                                    match = True
+                                else:
+                                    match = False
                             else:
                                 # Unknown type, treat as catch-all
                                 if var_name is None:
