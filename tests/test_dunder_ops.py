@@ -414,3 +414,34 @@ b = Bare()
 r = [a == a, a == b]
 """)
     assert env["r"] == [True, False]
+
+
+# ── __call__ dispatch ────────────────────────────────────────────────────────
+
+def test_call_dunder_makes_instance_callable():
+    env = run("""
+class Adder:
+    def __init__(n):
+        self.n = n
+    def __call__(x):
+        return x + self.n
+a = Adder(5)
+r = a(10)
+""")
+    assert env["r"] == 15
+
+
+def test_non_callable_instance_still_raises():
+    env = run("""
+class Bare:
+    def __init__():
+        pass
+b = Bare()
+caught = false
+try:
+    b(1)
+except Exception:
+    caught = true
+r = caught
+""")
+    assert env["caught"] is True

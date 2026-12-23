@@ -4232,6 +4232,11 @@ class Interpreter:
                         return cal(self, positional)
                     except Exception as e:
                         raise self._augment_error(RuntimeErrorEL(str(e)))
+                # Instance call protocol: dispatch to __call__ if defined
+                if isinstance(cal, ELInstance):
+                    r = self._try_dunder(cal, '__call__', positional)
+                    if r is not _MISSING:
+                        return r
                 raise RuntimeErrorEL("Attempted to call non-function")
         if isinstance(expr, Index):
             seq = self.eval_expr(expr.sequence)
