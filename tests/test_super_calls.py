@@ -106,6 +106,40 @@ r = [b.v, b.extra]
     assert env["r"] == [1, 2]
 
 
+def test_super_in_classmethod():
+    env = run("""
+class A:
+    @classmethod
+    def make():
+        return cls.__name__
+class B(A):
+    @classmethod
+    def make():
+        return super().make() + "!"
+r = B.make()
+""")
+    assert env["r"] == "B!"
+
+
+def test_super_in_classmethod_three_levels():
+    env = run("""
+class A:
+    @classmethod
+    def make():
+        return "A"
+class B(A):
+    @classmethod
+    def make():
+        return super().make() + "B"
+class C(B):
+    @classmethod
+    def make():
+        return super().make() + "C"
+r = C.make()
+""")
+    assert env["r"] == "ABC"
+
+
 def test_super_property_getter_dispatches_correctly():
     env = run("""
 class A:

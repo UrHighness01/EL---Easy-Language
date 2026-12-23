@@ -177,6 +177,10 @@ class Function:
         if hasattr(self, '_bound_class_only'):
             bound_class = getattr(self, '_bound_class_only')
             local.define('cls', bound_class)
+            # Provide the defining class for this classmethod binding to
+            # support super() inside a classmethod.
+            if hasattr(self, '_bound_class'):
+                local.define('__bound_class__', getattr(self, '_bound_class'))
         # Inject implicit 'self' for bound instance methods
         elif hasattr(self, '_bound_self'):
             bound_self_obj = getattr(self, '_bound_self')
@@ -253,6 +257,8 @@ class AsyncFunction:
             if hasattr(self, '_bound_class_only'):
                 bound_class = getattr(self, '_bound_class_only')
                 local.define('cls', bound_class)
+                if hasattr(self, '_bound_class'):
+                    local.define('__bound_class__', getattr(self, '_bound_class'))
             # Support bound instance methods
             elif hasattr(self, '_bound_self'):
                 bound_self_obj = getattr(self, '_bound_self')
@@ -728,6 +734,7 @@ class ELClass:
                 if hasattr(val.func, 'kwvar'):
                     setattr(bound, 'kwvar', getattr(val.func, 'kwvar'))
             setattr(bound, '_bound_class_only', self)  # Bind to the accessing class
+            setattr(bound, '_bound_class', cls)  # Defining class, for super() inside the classmethod
             return bound
         if isinstance(val, PropertyDescriptor):
             # Properties: accessing on class returns the descriptor itself
@@ -839,6 +846,7 @@ class ELInstance:
                     setattr(bound, 'kwvar', getattr(val.func, 'kwvar'))
                 # Instead of _bound_self (instance), use _bound_class for class methods
                 setattr(bound, '_bound_class_only', self.cls)  # Pass class as first arg
+                setattr(bound, '_bound_class', origin)  # Defining class, for super() inside the classmethod
                 return bound
             elif isinstance(val.func, AsyncFunction):
                 bound = object.__new__(AsyncFunction)
@@ -853,6 +861,7 @@ class ELInstance:
                 if hasattr(val.func, 'kwvar'):
                     setattr(bound, 'kwvar', getattr(val.func, 'kwvar'))
                 setattr(bound, '_bound_class_only', self.cls)
+                setattr(bound, '_bound_class', origin)  # Defining class, for super() inside the classmethod
                 return bound
             else:
                 return val.func
@@ -907,16 +916,50 @@ def bind_async_function(fn: AsyncFunction, self_obj: ELInstance, owner_class: Op
 @dataclass
 class ELSuper:
     current_class: "ELClass"
-    instance: ELInstance
+    instance: "ELInstance | ELClass"
+    # True when this super() was created inside a classmethod: `instance`
+    # then holds the bound cls (an ELClass), not an ELInstance, and
+    # Functions found via the MRO walk are rebound the same way (as
+    # classmethods), not as regular instance methods.
+    is_classmethod: bool = False
 
     def get_attr(self, name: str):
         # Lookup starts from base of current_class
-        from .builtins import PropertyDescriptor
+        from .builtins import PropertyDescriptor, ClassMethodDescriptor, StaticMethodDescriptor
         base = self.current_class.base
         while base is not None:
             if name in base.attrs:
                 val = base.attrs[name]
+                if isinstance(val, StaticMethodDescriptor):
+                    return val.func
+                if isinstance(val, ClassMethodDescriptor):
+                    val = val.func
+                    if val is None:
+                        raise RuntimeErrorEL(f"classmethod '{name}' has no function")
+                    bound = Function(val.name, val.params, val.body, val.closure)
+                    if hasattr(val, "_default_exprs"):
+                        setattr(bound, "_default_exprs", getattr(val, "_default_exprs"))
+                    if hasattr(val, 'vararg'):
+                        setattr(bound, 'vararg', getattr(val, 'vararg'))
+                    if hasattr(val, 'kwvar'):
+                        setattr(bound, 'kwvar', getattr(val, 'kwvar'))
+                    # Bind to the *original* cls (self.instance), not base,
+                    # matching Python's super() classmethod semantics.
+                    setattr(bound, '_bound_class_only', self.instance)
+                    setattr(bound, '_bound_class', base)
+                    return bound
                 if isinstance(val, Function):
+                    if self.is_classmethod:
+                        bound = Function(val.name, val.params, val.body, val.closure)
+                        if hasattr(val, "_default_exprs"):
+                            setattr(bound, "_default_exprs", getattr(val, "_default_exprs"))
+                        if hasattr(val, 'vararg'):
+                            setattr(bound, 'vararg', getattr(val, 'vararg'))
+                        if hasattr(val, 'kwvar'):
+                            setattr(bound, 'kwvar', getattr(val, 'kwvar'))
+                        setattr(bound, '_bound_class_only', self.instance)
+                        setattr(bound, '_bound_class', base)
+                        return bound
                     return bind_function(val, self.instance, base)
                 if isinstance(val, PropertyDescriptor):
                     return _PropertyAccessor(val, self.instance, base)
@@ -1237,20 +1280,29 @@ class Interpreter:
         def _super_impl(interp: "Interpreter", args: List[Any], kwargs: Dict[str, Any]):
             if args or kwargs:
                 raise RuntimeErrorEL("super() takes no arguments in EL")
-            # Expect to be called within a method: env should contain 'self' and '__bound_class__'
+            # Expect to be called within a method: env should contain either
+            # 'self' (instance methods) or 'cls' (classmethods), plus
+            # '__bound_class__' identifying which class defines this method.
+            is_classmethod = False
             try:
                 inst = interp.env.get('self')
             except RuntimeErrorEL:
-                raise RuntimeErrorEL("super() called outside of a method")
-            if not isinstance(inst, ELInstance):
+                try:
+                    inst = interp.env.get('cls')
+                except RuntimeErrorEL:
+                    raise RuntimeErrorEL("super() called outside of a method")
+                is_classmethod = True
+            if not is_classmethod and not isinstance(inst, ELInstance):
                 raise RuntimeErrorEL("super() requires 'self' to be an instance")
+            if is_classmethod and not isinstance(inst, ELClass):
+                raise RuntimeErrorEL("super() requires 'cls' to be a class")
             try:
                 owner_cls = interp.env.get('__bound_class__')
             except RuntimeErrorEL:
                 raise RuntimeErrorEL("super() cannot determine the current class")
             if not isinstance(owner_cls, ELClass):
                 raise RuntimeErrorEL("super() internal error: invalid class context")
-            return ELSuper(owner_cls, inst)
+            return ELSuper(owner_cls, inst, is_classmethod)
         self.globals.define('super', BuiltinFunction('super', _super_impl))
 
         # Install FFI builtins (Python.* namespace)
