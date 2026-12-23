@@ -646,3 +646,47 @@ r = divmod(n, 2)
 def test_round_and_divmod_on_plain_numbers_still_work():
     env = run("r = [round(3.14159, 2), round(3.7), divmod(7, 2)]\n")
     assert env["r"] == [3.14, 4, (3, 1)]
+
+
+# ── __getattr__ fallback dispatch ───────────────────────────────────────────
+
+def test_getattr_dunder_fallback_dispatch():
+    env = run("""
+class Proxy:
+    def __init__():
+        pass
+    def __getattr__(name):
+        return "dyn:" + name
+p = Proxy()
+r = p.whatever
+""")
+    assert env["r"] == "dyn:whatever"
+
+
+def test_normal_attr_takes_priority_over_getattr():
+    env = run("""
+class Proxy:
+    def __init__():
+        self.x = 1
+    def __getattr__(name):
+        return "dyn:" + name
+p = Proxy()
+r = [p.x, p.y]
+""")
+    assert env["r"] == [1, "dyn:y"]
+
+
+def test_no_getattr_dunder_still_raises():
+    env = run("""
+class Bare:
+    def __init__():
+        pass
+b = Bare()
+caught = false
+try:
+    x = b.missing
+except Exception:
+    caught = true
+r = caught
+""")
+    assert env["caught"] is True

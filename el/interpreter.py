@@ -3778,6 +3778,11 @@ class Interpreter:
                                     return outer[attr_name]
                                 break
                             cur_env = cur_env.parent
+                        # Fallback: dispatch __getattr__ if the class defines one,
+                        # mirroring Python's "only called when normal lookup fails".
+                        r = self._try_dunder(left_val, '__getattr__', [attr_name])
+                        if r is not _MISSING:
+                            return r
                         raise
                 # Attribute access on classes (class attributes / methods)
                 if isinstance(left_val, ELClass):
