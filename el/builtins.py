@@ -506,11 +506,30 @@ def install_builtins(env):
             return round(x)
         return round(x, int(ndigits))
 
+    def _round_impl(interp, args, kwargs):
+        x = args[0]
+        ndigits = args[1] if len(args) > 1 else kwargs.get('ndigits')
+        from .interpreter import ELInstance as _ELInst, _MISSING as _DUNDER_MISSING
+        if isinstance(x, _ELInst):
+            r = interp._try_dunder(x, '__round__', [ndigits])
+            if r is not _DUNDER_MISSING:
+                return r
+        return builtin_round(x, ndigits)
+
     def builtin_divmod(a: Any, b: Any):
         try:
             return divmod(a, b)
         except ZeroDivisionError:
             raise ZeroDivisionError("divmod() integer division or modulo by zero")
+
+    def _divmod_impl(interp, args, kwargs):
+        a, b = args[0], args[1]
+        from .interpreter import ELInstance as _ELInst, _MISSING as _DUNDER_MISSING
+        if isinstance(a, _ELInst):
+            r = interp._try_dunder(a, '__divmod__', [b])
+            if r is not _DUNDER_MISSING:
+                return r
+        return builtin_divmod(a, b)
 
     def builtin_pow(base: Any, exp: Any, mod: Any = None) -> Any:
         if mod is None:
@@ -1133,6 +1152,10 @@ def install_builtins(env):
     env.define("str_encode", builtin_str_encode)
     env.define("open", builtin_open)
     env.define("format", builtin_format)
-    env.define("round", builtin_round)
-    env.define("divmod", builtin_divmod)
+    if _BuiltinFunction is not None:
+        env.define("round", _BuiltinFunction('round', _round_impl))
+        env.define("divmod", _BuiltinFunction('divmod', _divmod_impl))
+    else:
+        env.define("round", builtin_round)
+        env.define("divmod", builtin_divmod)
     env.define("pow", builtin_pow)

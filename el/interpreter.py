@@ -3842,6 +3842,25 @@ class Interpreter:
                 return l > r
             if op == ">=":
                 return l >= r
+            if op in ("|", "&", "^", "<<", ">>") and (isinstance(l, ELInstance) or isinstance(r, ELInstance)):
+                _BIT_DUNDER = {'|': '__or__', '&': '__and__', '^': '__xor__',
+                               '<<': '__lshift__', '>>': '__rshift__'}
+                _BIT_RDUNDER = {'|': '__ror__', '&': '__rand__', '^': '__rxor__',
+                                '<<': '__rlshift__', '>>': '__rrshift__'}
+                aug_op = getattr(expr, 'aug_op', None)
+                if aug_op and isinstance(l, ELInstance):
+                    v = self._try_dunder(l, aug_op, [r])
+                    if v is not _MISSING:
+                        return v
+                if isinstance(l, ELInstance):
+                    v = self._try_dunder(l, _BIT_DUNDER[op], [r])
+                    if v is not _MISSING:
+                        return v
+                if isinstance(r, ELInstance):
+                    v = self._try_dunder(r, _BIT_RDUNDER[op], [l])
+                    if v is not _MISSING:
+                        return v
+                raise RuntimeErrorEL(f"unsupported operand type(s) for {op}: '{type(l).__name__}' and '{type(r).__name__}'")
             if op == "|":
                 # Dict union operator (Python 3.9+)
                 if isinstance(l, dict) and isinstance(r, dict):

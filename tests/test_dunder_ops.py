@@ -560,3 +560,89 @@ r = abs(n).v
 def test_abs_on_plain_int_still_works():
     env = run("r = abs(-7)\n")
     assert env["r"] == 7
+
+
+# ── bitwise dunder dispatch (__or__/__and__/__xor__/__lshift__/__rshift__) ──
+
+def test_or_dunder_dispatch():
+    env = run("""
+class N:
+    def __init__(v):
+        self.v = v
+    def __or__(o):
+        return N(self.v | o)
+n = N(4)
+r = (n | 1).v
+""")
+    assert env["r"] == 5
+
+
+def test_lshift_dunder_dispatch():
+    env = run("""
+class N:
+    def __init__(v):
+        self.v = v
+    def __lshift__(o):
+        return N(self.v << o)
+n = N(1)
+r = (n << 3).v
+""")
+    assert env["r"] == 8
+
+
+def test_ior_dunder_dispatch():
+    env = run("""
+class N:
+    def __init__(v):
+        self.v = v
+    def __ior__(o):
+        self.v = self.v | o
+        return self
+n = N(4)
+n |= 1
+r = n.v
+""")
+    assert env["r"] == 5
+
+
+def test_plain_int_bitwise_ops_still_work():
+    env = run("r = [5 | 2, 5 & 2, 5 ^ 2, 1 << 3, 8 >> 2]\n")
+    assert env["r"] == [7, 0, 7, 8, 2]
+
+
+def test_dict_union_operator_still_works():
+    env = run('r = {"a": 1} | {"b": 2}\n')
+    assert env["r"] == {"a": 1, "b": 2}
+
+
+# ── __round__/__divmod__ dispatch ───────────────────────────────────────────
+
+def test_round_dunder_dispatch():
+    env = run("""
+class N:
+    def __init__(v):
+        self.v = v
+    def __round__(ndigits):
+        return N(round(self.v, ndigits))
+n = N(3.14159)
+r = round(n, 2).v
+""")
+    assert env["r"] == 3.14
+
+
+def test_divmod_dunder_dispatch():
+    env = run("""
+class N:
+    def __init__(v):
+        self.v = v
+    def __divmod__(o):
+        return (self.v // o, self.v % o)
+n = N(7)
+r = divmod(n, 2)
+""")
+    assert env["r"] == (3, 1)
+
+
+def test_round_and_divmod_on_plain_numbers_still_work():
+    env = run("r = [round(3.14159, 2), round(3.7), divmod(7, 2)]\n")
+    assert env["r"] == [3.14, 4, (3, 1)]
