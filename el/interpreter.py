@@ -3640,6 +3640,23 @@ class Interpreter:
                         r2 = self._try_dunder(left, '__eq__', [right])
                         if r2 is not _MISSING:
                             return not r2
+                    # Derive >/<=/>= from __lt__ (and __eq__ where needed) when
+                    # the class only defines __lt__, like Python's
+                    # functools.total_ordering convention.
+                    if op == '>' and isinstance(right, ELInstance):
+                        r2 = self._try_dunder(right, '__lt__', [left])
+                        if r2 is not _MISSING:
+                            return r2
+                    if op in ('<=', '>=') and isinstance(left, ELInstance):
+                        lt_args = (left, right) if op == '<=' else (right, left)
+                        r2 = self._try_dunder(lt_args[0], '__lt__', [lt_args[1]])
+                        if r2 is not _MISSING:
+                            if r2:
+                                return True
+                            r3 = self._try_dunder(left, '__eq__', [right])
+                            if r3 is not _MISSING:
+                                return bool(r3)
+                            return False
                 if op == '==': return left == right
                 if op == '!=': return left != right
                 if op == '<': return left < right
@@ -4303,6 +4320,11 @@ class Interpreter:
             start = self.eval_expr(expr.start) if expr.start is not None else None
             end = self.eval_expr(expr.end) if expr.end is not None else None
             step = self.eval_expr(expr.step) if expr.step is not None else None
+            if isinstance(seq, ELInstance):
+                r = self._try_dunder(seq, '__getitem__', [slice(start, end, step)])
+                if r is not _MISSING:
+                    return r
+                raise _type_error(f"'{seq.cls.name}' object is not subscriptable")
             try:
                 return seq[slice(start, end, step)]
             except Exception as e:

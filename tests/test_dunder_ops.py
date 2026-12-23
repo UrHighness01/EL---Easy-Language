@@ -676,6 +676,55 @@ r = [p.x, p.y]
     assert env["r"] == [1, "dyn:y"]
 
 
+def test_le_ge_gt_derived_from_lt_and_eq():
+    env = run("""
+class N:
+    def __init__(v):
+        self.v = v
+    def __lt__(o):
+        return self.v < o.v
+    def __eq__(o):
+        return self.v == o.v
+a = N(1)
+b = N(2)
+c = N(1)
+r = [a <= b, a >= b, b <= a, a > b, b > a, a <= c, a >= c]
+""")
+    assert env["r"] == [True, False, False, False, True, True, True]
+
+
+def test_gt_defined_directly_takes_priority():
+    env = run("""
+class N:
+    def __init__(v):
+        self.v = v
+    def __gt__(o):
+        return self.v > o.v
+a = N(2)
+b = N(1)
+r = a > b
+""")
+    assert env["r"] is True
+
+
+def test_getitem_dunder_dispatched_for_slice_syntax():
+    env = run("""
+class Seq:
+    def __init__(items):
+        self.items = items
+    def __getitem__(idx):
+        return self.items[idx]
+s = Seq([1, 2, 3, 4, 5])
+r = s[1:3]
+""")
+    assert env["r"] == [2, 3]
+
+
+def test_plain_list_slicing_still_works():
+    env = run("r = [1, 2, 3, 4, 5][1:3]\n")
+    assert env["r"] == [2, 3]
+
+
 def test_no_getattr_dunder_still_raises():
     env = run("""
 class Bare:
