@@ -4,7 +4,9 @@ from el.interpreter import Interpreter
 from el.lexer import Lexer
 from el.parser import Parser
 
-import yaml as pyyaml
+import pytest
+
+pyyaml = pytest.importorskip("yaml")
 
 
 def run(code, monkeypatch):
