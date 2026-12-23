@@ -4379,6 +4379,9 @@ class Interpreter:
                     r = self._try_dunder(v, '__str__', [])
                     if r is not _MISSING:
                         return str(r)
+                    r = self._try_dunder(v, '__repr__', [])
+                    if r is not _MISSING:
+                        return str(r)
                 return str(v)
             out_parts: list[str] = []
             for part in expr.parts:

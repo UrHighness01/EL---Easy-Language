@@ -1069,6 +1069,11 @@ def install_builtins(env):
             r = interp._try_dunder(obj, '__str__', [])
             if r is not _INTERP_MISSING:
                 return str(r)
+            # Python's str() falls back to __repr__ when a class defines
+            # only that one, not __str__.
+            r = interp._try_dunder(obj, '__repr__', [])
+            if r is not _INTERP_MISSING:
+                return str(r)
             return str(obj)
 
         _str_bf = _BuiltinFunction('str', _str_impl)

@@ -511,6 +511,41 @@ r = n.v
 
 # ── __str__ dispatch in f-strings ────────────────────────────────────────────
 
+def test_str_falls_back_to_repr_when_no_str_dunder():
+    env = run("""
+class N:
+    def __repr__():
+        return "N!"
+n = N()
+r = str(n)
+""")
+    assert env["r"] == "N!"
+
+
+def test_fstring_falls_back_to_repr_when_no_str_dunder():
+    env = run("""
+class N:
+    def __repr__():
+        return "N!"
+n = N()
+r = f"{n}"
+""")
+    assert env["r"] == "N!"
+
+
+def test_str_prefers_str_dunder_over_repr():
+    env = run("""
+class N:
+    def __str__():
+        return "str!"
+    def __repr__():
+        return "repr!"
+n = N()
+r = str(n)
+""")
+    assert env["r"] == "str!"
+
+
 def test_fstring_dispatches_str_dunder():
     env = run("""
 class N:
