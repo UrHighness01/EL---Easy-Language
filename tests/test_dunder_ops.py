@@ -725,6 +725,56 @@ def test_plain_list_slicing_still_works():
     assert env["r"] == [2, 3]
 
 
+def test_reversed_dunder_dispatch():
+    env = run("""
+class Seq:
+    def __init__(items):
+        self.items = items
+    def __reversed__():
+        return reversed(self.items)
+s = Seq([1, 2, 3])
+r = list(reversed(s))
+""")
+    assert env["r"] == [3, 2, 1]
+
+
+def test_reversed_falls_back_to_iter_when_no_reversed_dunder():
+    env = run("""
+class Seq:
+    def __init__(items):
+        self.items = items
+    def __iter__():
+        return iter(self.items)
+s = Seq([1, 2, 3])
+r = list(reversed(s))
+""")
+    assert env["r"] == [3, 2, 1]
+
+
+def test_reversed_on_plain_list_still_works():
+    env = run("r = list(reversed([1, 2, 3]))\n")
+    assert env["r"] == [3, 2, 1]
+
+
+def test_index_dunder_dispatch_for_list_indexing():
+    env = run("""
+class I:
+    def __init__(v):
+        self.v = v
+    def __index__():
+        return self.v
+lst = [10, 20, 30]
+i = I(1)
+r = lst[i]
+""")
+    assert env["r"] == 20
+
+
+def test_plain_int_indexing_still_works():
+    env = run("r = [10, 20, 30][1]\n")
+    assert env["r"] == 20
+
+
 def test_no_getattr_dunder_still_raises():
     env = run("""
 class Bare:

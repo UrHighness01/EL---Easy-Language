@@ -449,6 +449,18 @@ def install_builtins(env):
             except Exception:
                 raise RuntimeError("Object is not reversible")
 
+    def _reversed_impl(interp, args, kwargs):
+        x = args[0]
+        from .interpreter import ELInstance as _ELInst, _MISSING as _DUNDER_MISSING
+        if isinstance(x, _ELInst):
+            r = interp._try_dunder(x, '__reversed__', [])
+            if r is not _DUNDER_MISSING:
+                return r
+            iterable = interp._to_iterable(x)
+            if iterable is not None:
+                return list(reversed(list(iterable)))
+        return builtin_reversed(x)
+
     def builtin_ord(char: Any) -> int:
         s = str(char)
         if len(s) != 1:
@@ -778,7 +790,10 @@ def install_builtins(env):
     env.define("oct", builtin_oct)
     env.define("list", builtin_list)
     env.define("bool", bool)
-    env.define("reversed", builtin_reversed)
+    if _BuiltinFunction is not None:
+        env.define("reversed", _BuiltinFunction('reversed', _reversed_impl))
+    else:
+        env.define("reversed", builtin_reversed)
     env.define("any", builtin_any)
     env.define("all", builtin_all)
     # Utilities registered as real builtins to have access to Interpreter

@@ -4311,6 +4311,10 @@ class Interpreter:
                 if r is not _MISSING:
                     return r
                 raise _type_error(f"'{seq.cls.name}' object is not subscriptable")
+            if isinstance(idx, ELInstance):
+                r = self._try_dunder(idx, '__index__', [])
+                if r is not _MISSING:
+                    idx = r
             try:
                 return seq[idx]
             except Exception as e:
