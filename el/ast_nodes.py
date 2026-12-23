@@ -30,6 +30,7 @@ class Binary(Expr):
     left: Expr
     op: str
     right: Expr
+    aug_op: str | None = None  # e.g. '__iadd__' when desugared from '+='
 
 
 @dataclass

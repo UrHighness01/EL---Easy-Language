@@ -3598,6 +3598,11 @@ class Interpreter:
                 right = self.eval_expr(expr.right)  # type: ignore[attr-defined]
 
                 if isinstance(left, ELInstance) or isinstance(right, ELInstance):
+                    aug_op = getattr(expr, 'aug_op', None)
+                    if aug_op and isinstance(left, ELInstance):
+                        r = self._try_dunder(left, aug_op, [right])
+                        if r is not _MISSING:
+                            return r
                     _OP_DUNDER = {'+': '__add__', '-': '__sub__', '*': '__mul__',
                                   '/': '__truediv__', '//': '__floordiv__',
                                   '%': '__mod__', '**': '__pow__'}
@@ -3667,12 +3672,22 @@ class Interpreter:
         if isinstance(expr, Unary):
             r = self.eval_expr(expr.right)
             if expr.op == "-":
+                if isinstance(r, ELInstance):
+                    v = self._try_dunder(r, '__neg__', [])
+                    if v is not _MISSING:
+                        return v
+                    raise _type_error(f"bad operand type for unary -: '{r.cls.name}'")
                 if r is None:
                     raise RuntimeErrorEL("Cannot negate null")
                 return -r
             if expr.op == "not":
                 return not self.truthy(r)
             if expr.op == "~":
+                if isinstance(r, ELInstance):
+                    v = self._try_dunder(r, '__invert__', [])
+                    if v is not _MISSING:
+                        return v
+                    raise _type_error(f"bad operand type for unary ~: '{r.cls.name}'")
                 if not isinstance(r, int):
                     raise RuntimeErrorEL(f"unsupported operand type for ~: '{type(r).__name__}'")
                 return ~r
@@ -4262,17 +4277,26 @@ class Interpreter:
         if isinstance(expr, ListLiteral):
             return [self.eval_expr(e) for e in expr.elements]
         if isinstance(expr, InterpString):
+            def _el_str(v):
+                if isinstance(v, ELInstance):
+                    r = self._try_dunder(v, '__str__', [])
+                    if r is not _MISSING:
+                        return str(r)
+                return str(v)
             out_parts: list[str] = []
             for part in expr.parts:
                 if isinstance(part, FormattedValue):
                     val = self.eval_expr(part.value)
+                    if isinstance(val, ELInstance) and not part.spec:
+                        out_parts.append(_el_str(val))
+                        continue
                     try:
                         out_parts.append(format(val, part.spec))
                     except (ValueError, TypeError) as e:
                         raise RuntimeErrorEL(f"Invalid format spec '{part.spec}': {e}")
                 else:
                     val = self.eval_expr(part)
-                    out_parts.append(str(val))
+                    out_parts.append(_el_str(val))
             return "".join(out_parts)
         if isinstance(expr, ListComprehension):  # type: ignore[misc]
             # Check if this is an async comprehension

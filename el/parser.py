@@ -306,6 +306,14 @@ class Parser:
             TokenType.LSHIFTEQ: "<<",
             TokenType.RSHIFTEQ: ">>",
         }
+        # Dunder name tried first for each augmented op (e.g. __iadd__ for +=)
+        # before falling back to the plain binary op's own dunder dispatch.
+        aug_iop_dunder = {
+            "+": "__iadd__", "-": "__isub__", "*": "__imul__", "/": "__itruediv__",
+            "//": "__ifloordiv__", "%": "__imod__", "**": "__ipow__",
+            "|": "__ior__", "&": "__iand__", "^": "__ixor__",
+            "<<": "__ilshift__", ">>": "__irshift__",
+        }
 
         if isinstance(expr, Var):
             # Simple assignment
@@ -332,7 +340,7 @@ class Parser:
                 if self.match(ttype):
                     rhs = self.expression()
                     self.optional_newlines()
-                    return Assign(expr.name, Binary(Var(expr.name), op, rhs), self.peek().line)
+                    return Assign(expr.name, Binary(Var(expr.name), op, rhs, aug_iop_dunder.get(op)), self.peek().line)
         # Attribute assignment: (obj.attr) = expr
         from .ast_nodes import AttrAssign, Literal as _Lit, Binary as _Bin
         if isinstance(expr, _Bin) and expr.op == 'attr':
@@ -350,7 +358,7 @@ class Parser:
                         raise ParseError("Invalid attribute name on left-hand side")
                     attr_name = expr.right.value
                     current = _Bin(expr.left, 'attr', _Lit(attr_name))
-                    return AttrAssign(expr.left, attr_name, Binary(current, op, rhs), self.peek().line)
+                    return AttrAssign(expr.left, attr_name, Binary(current, op, rhs, aug_iop_dunder.get(op)), self.peek().line)
         # Index assignment: sequence[index] = value
         if isinstance(expr, Index):
             if self.match(TokenType.EQ):
@@ -362,7 +370,7 @@ class Parser:
                     rhs = self.expression()
                     self.optional_newlines()
                     current = Index(expr.sequence, expr.index)
-                    return IndexAssign(expr.sequence, expr.index, Binary(current, op, rhs), self.peek().line)
+                    return IndexAssign(expr.sequence, expr.index, Binary(current, op, rhs, aug_iop_dunder.get(op)), self.peek().line)
         # Destructuring assignment: (a, b) = expr (flat) or nested like (a, (b, c)) = expr
         if isinstance(expr, TupleLiteral) and self.match(TokenType.EQ):
             value_expr = self._parse_assignment_rhs()

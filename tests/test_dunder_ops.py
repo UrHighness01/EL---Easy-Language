@@ -445,3 +445,78 @@ except Exception:
 r = caught
 """)
     assert env["caught"] is True
+
+
+# ── __neg__ unary dispatch ───────────────────────────────────────────────────
+
+def test_neg_dunder_dispatch():
+    env = run("""
+class N:
+    def __init__(v):
+        self.v = v
+    def __neg__():
+        return N(-self.v)
+n = N(5)
+r = (-n).v
+""")
+    assert env["r"] == -5
+
+
+def test_neg_without_dunder_raises_type_error():
+    env = run("""
+class Bare:
+    def __init__():
+        pass
+b = Bare()
+caught = false
+try:
+    x = -b
+except TypeError:
+    caught = true
+r = caught
+""")
+    assert env["caught"] is True
+
+
+# ── augmented assignment (__iadd__ etc.) dispatch ───────────────────────────
+
+def test_iadd_dunder_dispatch():
+    env = run("""
+class N:
+    def __init__(v):
+        self.v = v
+    def __iadd__(other):
+        self.v = self.v + other
+        return self
+n = N(5)
+n += 3
+r = n.v
+""")
+    assert env["r"] == 8
+
+
+def test_iadd_falls_back_to_add_when_missing():
+    env = run("""
+class N:
+    def __init__(v):
+        self.v = v
+    def __add__(other):
+        return N(self.v + other)
+n = N(5)
+n += 3
+r = n.v
+""")
+    assert env["r"] == 8
+
+
+# ── __str__ dispatch in f-strings ────────────────────────────────────────────
+
+def test_fstring_dispatches_str_dunder():
+    env = run("""
+class N:
+    def __str__():
+        return "N!"
+n = N()
+r = f"val={n}"
+""")
+    assert env["r"] == "val=N!"
