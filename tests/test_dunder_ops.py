@@ -897,6 +897,55 @@ def test_type_on_primitives_still_returns_name_string():
     assert env["r"] == ["int", "str", "list", "dict", "NoneType", "float", "bool"]
 
 
+def test_format_dunder_dispatch():
+    env = run("""
+class N:
+    def __init__(v):
+        self.v = v
+    def __format__(spec):
+        return "N<" + str(self.v) + ">"
+n = N(5)
+r = format(n, "")
+""")
+    assert env["r"] == "N<5>"
+
+
+def test_fstring_format_spec_dispatches_format_dunder():
+    env = run("""
+class N:
+    def __init__(v):
+        self.v = v
+    def __format__(spec):
+        return "fmt:" + spec
+n = N(5)
+r = f"{n:xyz}"
+""")
+    assert env["r"] == "fmt:xyz"
+
+
+def test_format_on_plain_values_still_works():
+    env = run('r = [format(3.14159, ".2f"), format(5, "")]\n')
+    assert env["r"] == ["3.14", "5"]
+
+
+def test_hash_dunder_dispatch():
+    env = run("""
+class N:
+    def __init__(v):
+        self.v = v
+    def __hash__():
+        return self.v
+n = N(5)
+r = hash(n)
+""")
+    assert env["r"] == 5
+
+
+def test_hash_on_plain_values_still_works():
+    env = run('r = [hash(5) == hash(5), hash("x") == hash("x")]\n')
+    assert env["r"] == [True, True]
+
+
 def test_no_getattr_dunder_still_raises():
     env = run("""
 class Bare:

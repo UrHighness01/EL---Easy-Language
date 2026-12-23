@@ -4367,9 +4367,14 @@ class Interpreter:
             for part in expr.parts:
                 if isinstance(part, FormattedValue):
                     val = self.eval_expr(part.value)
-                    if isinstance(val, ELInstance) and not part.spec:
-                        out_parts.append(_el_str(val))
-                        continue
+                    if isinstance(val, ELInstance):
+                        r = self._try_dunder(val, '__format__', [part.spec or ""])
+                        if r is not _MISSING:
+                            out_parts.append(r)
+                            continue
+                        if not part.spec:
+                            out_parts.append(_el_str(val))
+                            continue
                     try:
                         out_parts.append(format(val, part.spec))
                     except (ValueError, TypeError) as e:

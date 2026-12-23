@@ -579,6 +579,25 @@ def install_builtins(env):
         except (ValueError, TypeError) as e:
             raise ValueError(f"Invalid format spec '{spec}': {e}")
 
+    def _format_impl(interp, args, kwargs):
+        value = args[0]
+        spec = args[1] if len(args) > 1 else kwargs.get('spec', "")
+        from .interpreter import ELInstance as _ELInst, _MISSING as _DUNDER_MISSING
+        if isinstance(value, _ELInst):
+            r = interp._try_dunder(value, '__format__', [str(spec)])
+            if r is not _DUNDER_MISSING:
+                return r
+        return builtin_format(value, spec)
+
+    def builtin_hash(value: Any) -> int:
+        # ELInstance.__hash__ already dispatches the __hash__ dunder (or
+        # falls back to id()-based identity hashing) via its own _interp
+        # reference, so Python's hash() just works here directly.
+        try:
+            return hash(value)
+        except TypeError as e:
+            raise TypeError(str(e))
+
     # Higher-level utilities
     def _call1(interp, fn, arg):
         try:
@@ -1194,7 +1213,11 @@ def install_builtins(env):
     env.define("bytes_fromhex", builtin_bytes_fromhex)
     env.define("str_encode", builtin_str_encode)
     env.define("open", builtin_open)
-    env.define("format", builtin_format)
+    if _BuiltinFunction is not None:
+        env.define("format", _BuiltinFunction('format', _format_impl))
+    else:
+        env.define("format", builtin_format)
+    env.define("hash", builtin_hash)
     if _BuiltinFunction is not None:
         env.define("round", _BuiltinFunction('round', _round_impl))
         env.define("divmod", _BuiltinFunction('divmod', _divmod_impl))
