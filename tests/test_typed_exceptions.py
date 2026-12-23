@@ -57,3 +57,38 @@ except ValueError as e:
 """
     interp = run(code)
     assert interp.env.get('final') == 'inner'
+
+
+def test_multi_type_except_tuple_matches_first_type():
+    code = """
+try:
+    raise ValueError("bad")
+except (ValueError, TypeError) as e:
+    msg = e
+"""
+    interp = run(code)
+    assert interp.env.get('msg') == 'bad'
+
+
+def test_multi_type_except_tuple_matches_second_type():
+    code = """
+try:
+    raise TypeError("nope")
+except (ValueError, TypeError) as e:
+    msg = e
+"""
+    interp = run(code)
+    assert str(interp.env.get('msg')) == 'nope'
+
+
+def test_multi_type_except_tuple_falls_through_to_next_handler():
+    code = """
+try:
+    raise KeyError("missing")
+except (ValueError, TypeError):
+    msg = "wrong"
+except KeyError as e:
+    msg = e
+"""
+    interp = run(code)
+    assert str(interp.env.get('msg')) == "'missing'"

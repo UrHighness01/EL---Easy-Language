@@ -716,16 +716,31 @@ class Parser:
         while self.match(TokenType.EXCEPT):
             is_star = self.match(TokenType.STAR)
             type_name = None
+            type_names: Optional[List[str]] = None
             var_name = None
-            if self.peek().type == TokenType.IDENT:
-                # Parse dotted exception type name (e.g., asyncio.TimeoutError)
+
+            def _parse_dotted_type_name() -> str:
                 ident_tok = self.consume(TokenType.IDENT, "Expected identifier")
                 type_parts = [ident_tok.lexeme]
-                # Handle dotted names for exception types
                 while self.peek().type == TokenType.DOT and self.peek_ahead(1).type == TokenType.IDENT:
                     self.consume(TokenType.DOT, "Expected '.'")
                     type_parts.append(self.consume(TokenType.IDENT, "Expected identifier").lexeme)
-                type_name = ".".join(type_parts)
+                return ".".join(type_parts)
+
+            if self.peek().type == TokenType.LPAREN and self.peek_ahead(1).type == TokenType.IDENT:
+                # except (TypeA, TypeB) [as e]:
+                self.consume(TokenType.LPAREN, "Expected '('")
+                type_names = [_parse_dotted_type_name()]
+                while self.match(TokenType.COMMA):
+                    if self.peek().type == TokenType.RPAREN:
+                        break
+                    type_names.append(_parse_dotted_type_name())
+                self.consume(TokenType.RPAREN, "Expected ')'")
+                if self.match(TokenType.AS):
+                    var_name = self.consume(TokenType.IDENT, "Expected variable name").lexeme
+            elif self.peek().type == TokenType.IDENT:
+                # Parse dotted exception type name (e.g., asyncio.TimeoutError)
+                type_name = _parse_dotted_type_name()
                 if self.match(TokenType.AS):
                     var_name = self.consume(TokenType.IDENT, "Expected variable name").lexeme
                 else:
@@ -739,6 +754,12 @@ class Parser:
             blk = self.block()
             if is_star:
                 except_star_handlers.append((type_name or '', var_name, blk))
+            elif type_names is not None:
+                # Expand `except (A, B) as e:` into one handler per type,
+                # all sharing the same var_name/block, so no interpreter
+                # changes are needed to support multi-type handlers.
+                for tn in type_names:
+                    handlers.append((tn, var_name, blk))
             else:
                 handlers.append((type_name, var_name, blk))
         if self.match(TokenType.ELSE):
