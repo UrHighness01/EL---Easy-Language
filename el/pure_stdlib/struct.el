@@ -482,7 +482,7 @@ def unpack(fmt, data):
     if byte_order == "@" or byte_order == "=":
         byte_order = ">"
 
-    result = []
+    result = ()
     offset = 0
     i = 0
 
@@ -511,34 +511,34 @@ def unpack(fmt, data):
                         string_val = string_val + data[offset]
                         offset = offset + 1
                         j = j + 1
-                    result = result + [string_val]
+                    result = result + (string_val,)
                 else:
                     # Repeated type
                     j = 0
                     while j < count and offset < len(data):
                         if type_char == "b":
-                            result = result + [_unpack_byte(data, offset, true)]
+                            result = result + (_unpack_byte(data, offset, true),)
                             offset = offset + 1
                         elif type_char == "B":
-                            result = result + [_unpack_byte(data, offset, false)]
+                            result = result + (_unpack_byte(data, offset, false),)
                             offset = offset + 1
                         elif type_char == "h":
-                            result = result + [_unpack_short(data, offset, byte_order, true)]
+                            result = result + (_unpack_short(data, offset, byte_order, true),)
                             offset = offset + 2
                         elif type_char == "H":
-                            result = result + [_unpack_short(data, offset, byte_order, false)]
+                            result = result + (_unpack_short(data, offset, byte_order, false),)
                             offset = offset + 2
                         elif type_char == "i":
-                            result = result + [_unpack_int(data, offset, byte_order, true)]
+                            result = result + (_unpack_int(data, offset, byte_order, true),)
                             offset = offset + 4
                         elif type_char == "I":
-                            result = result + [_unpack_int(data, offset, byte_order, false)]
+                            result = result + (_unpack_int(data, offset, byte_order, false),)
                             offset = offset + 4
                         elif type_char == "f":
-                            result = result + [_unpack_float(data, offset, byte_order)]
+                            result = result + (_unpack_float(data, offset, byte_order),)
                             offset = offset + 4
                         elif type_char == "d":
-                            result = result + [_unpack_double(data, offset, byte_order)]
+                            result = result + (_unpack_double(data, offset, byte_order),)
                             offset = offset + 8
                         j = j + 1
         else:
@@ -547,35 +547,35 @@ def unpack(fmt, data):
                 offset = offset + 1
             elif char == "b":
                 if offset < len(data):
-                    result = result + [_unpack_byte(data, offset, true)]
+                    result = result + (_unpack_byte(data, offset, true),)
                     offset = offset + 1
             elif char == "B":
                 if offset < len(data):
-                    result = result + [_unpack_byte(data, offset, false)]
+                    result = result + (_unpack_byte(data, offset, false),)
                     offset = offset + 1
             elif char == "h":
                 if offset + 1 < len(data):
-                    result = result + [_unpack_short(data, offset, byte_order, true)]
+                    result = result + (_unpack_short(data, offset, byte_order, true),)
                     offset = offset + 2
             elif char == "H":
                 if offset + 1 < len(data):
-                    result = result + [_unpack_short(data, offset, byte_order, false)]
+                    result = result + (_unpack_short(data, offset, byte_order, false),)
                     offset = offset + 2
             elif char == "i":
                 if offset + 3 < len(data):
-                    result = result + [_unpack_int(data, offset, byte_order, true)]
+                    result = result + (_unpack_int(data, offset, byte_order, true),)
                     offset = offset + 4
             elif char == "I":
                 if offset + 3 < len(data):
-                    result = result + [_unpack_int(data, offset, byte_order, false)]
+                    result = result + (_unpack_int(data, offset, byte_order, false),)
                     offset = offset + 4
             elif char == "f":
                 if offset + 3 < len(data):
-                    result = result + [_unpack_float(data, offset, byte_order)]
+                    result = result + (_unpack_float(data, offset, byte_order),)
                     offset = offset + 4
             elif char == "d":
                 if offset + 7 < len(data):
-                    result = result + [_unpack_double(data, offset, byte_order)]
+                    result = result + (_unpack_double(data, offset, byte_order),)
                     offset = offset + 8
 
         i = i + 1
