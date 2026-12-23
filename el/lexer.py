@@ -39,6 +39,36 @@ class Lexer:
     def add(self, t: TokenType, lexeme: str):
         self.tokens.append(Token(t, lexeme, self.line, self.col))
 
+    _SIMPLE_ESCAPES = {"n": "\n", "t": "\t", "r": "\r", "b": "\b", "f": "\f",
+                       "0": "\0", '"': '"', "'": "'", "\\": "\\"}
+
+    def _read_escape(self, esc: str, start_line: int, start_col: int) -> str:
+        """Resolve a single escape sequence, already past the backslash and
+        its first character (`esc`). Handles \\xHH and \\uHHHH hex escapes
+        (consuming further characters as needed) in addition to the simple
+        single-character escapes; any other character is passed through
+        literally (e.g. \\q -> q), matching the prior behavior."""
+        if esc == "x":
+            hex_digits = self.peek() + (self.source[self.pos + 1] if self.pos + 1 < len(self.source) else "")
+            try:
+                code = int(hex_digits, 16)
+            except ValueError:
+                raise LexError(f"Invalid \\x escape at {start_line}:{start_col}")
+            self.advance(); self.advance()
+            return chr(code)
+        if esc == "u":
+            hex_digits = self.source[self.pos:self.pos + 4]
+            if len(hex_digits) < 4:
+                raise LexError(f"Invalid \\u escape at {start_line}:{start_col}")
+            try:
+                code = int(hex_digits, 16)
+            except ValueError:
+                raise LexError(f"Invalid \\u escape at {start_line}:{start_col}")
+            for _ in range(4):
+                self.advance()
+            return chr(code)
+        return self._SIMPLE_ESCAPES.get(esc, esc)
+
     def lex(self) -> List[Token]:
         i = 0
         at_line_start = True
@@ -115,9 +145,7 @@ class Lexer:
                     if c == "\\":
                         self.advance()
                         esc = self.advance()
-                        maps = {"n": "\n", "t": "\t", "r": "\r", "b": "\b", "f": "\f",
-                                "0": "\0", '"': '"', "'": "'", "\\": "\\"}
-                        val.append(maps.get(esc, esc))
+                        val.append(self._read_escape(esc, start_line, start_col))
                         continue
                     # Track braces so quotes inside { ... } don't terminate the outer string
                     if c == '{':
@@ -186,9 +214,7 @@ class Lexer:
                     if c == "\\":
                         self.advance()
                         esc = self.advance()
-                        maps = {"n": "\n", "t": "\t", "r": "\r", "b": "\b", "f": "\f",
-                                "0": "\0", '"': '"', "'": "'", "\\": "\\"}
-                        val.append(maps.get(esc, esc))
+                        val.append(self._read_escape(esc, start_line, start_col))
                         continue
                     val.append(self.advance())
                 if not closed:
@@ -207,9 +233,7 @@ class Lexer:
                     if c == "\\":
                         self.advance()
                         esc = self.advance()
-                        maps = {"n": "\n", "t": "\t", "r": "\r", "b": "\b", "f": "\f",
-                                "0": "\0", '"': '"', "'": "'", "\\": "\\"}
-                        val.append(maps.get(esc, esc))
+                        val.append(self._read_escape(esc, start_line, start_col))
                         continue
                     if c == quote:
                         self.advance()

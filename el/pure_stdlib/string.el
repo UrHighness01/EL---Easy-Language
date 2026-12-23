@@ -7,9 +7,7 @@ ascii_letters = ascii_lowercase + ascii_uppercase
 digits = "0123456789"
 hexdigits = "0123456789abcdefABCDEF"
 octdigits = "01234567"
-# chr(9)=\t, chr(10)=\n, chr(13)=\r, chr(11)=\v, chr(12)=\f - EL string
-# literals don't support \xHH escapes, so build these via chr() instead.
-whitespace = " " + chr(9) + chr(10) + chr(13) + chr(11) + chr(12)
+whitespace = " \t\n\r\x0b\x0c"
 punctuation = "!" + chr(34) + "#$%&" + chr(39) + "()*+,-./:;<=>?@[\\]^_`{|}~"
 printable = digits + ascii_letters + punctuation + whitespace
 

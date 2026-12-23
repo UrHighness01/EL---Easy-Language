@@ -173,3 +173,30 @@ def test_unterminated_triple_quoted_string_raises():
     from el.lexer import LexError
     with pytest.raises(LexError):
         Lexer('x = """never closed\n').lex()
+
+
+def test_hex_escape_in_string():
+    env = _run('x = "\\x41\\x42\\x0b"\n')
+    assert env["x"] == "AB\x0b"
+
+
+def test_unicode_escape_in_string():
+    env = _run('x = "caf\\u00e9"\n')
+    assert env["x"] == "café"
+
+
+def test_hex_escape_in_fstring():
+    env = _run('x = f"a\\x41b"\n')
+    assert env["x"] == "aAb"
+
+
+def test_hex_escape_in_triple_quoted_string():
+    env = _run('x = """\\x41\\x42"""\n')
+    assert env["x"] == "AB"
+
+
+def test_invalid_hex_escape_raises():
+    import pytest
+    from el.lexer import LexError
+    with pytest.raises(LexError):
+        Lexer('x = "\\xZZ"\n').lex()
