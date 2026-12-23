@@ -64,3 +64,41 @@ with Ctx() as r:
 """
     with pytest.raises(Exception):
         run(code)
+
+def test_with_raw_python_exception_still_calls_exit():
+    # A raw Python exception (raised directly via a real builtin exception
+    # type like KeyError, bypassing EL's UserExceptionEL wrapping) used to
+    # skip __exit__ entirely, since the with-statement handler only caught
+    # UserExceptionEL/ReturnSignal/BreakSignal/ContinueSignal.
+    code = """
+class Ctx:
+    def __enter__():
+        return 1
+    def __exit__(exc):
+        global caught
+        caught = exc
+        return true
+
+caught = null
+with Ctx() as r:
+    raise KeyError('missing')
+after = true
+"""
+    interp = run(code)
+    assert isinstance(interp.env.get('caught'), KeyError)
+    assert interp.env.get('after') is True
+
+
+def test_with_raw_python_exception_propagates_when_not_suppressed():
+    code = """
+class Ctx:
+    def __enter__():
+        return 1
+    def __exit__(exc):
+        return false
+
+with Ctx() as r:
+    raise KeyError('missing')
+"""
+    with pytest.raises(Exception):
+        run(code)

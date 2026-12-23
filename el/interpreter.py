@@ -3652,6 +3652,14 @@ class Interpreter:
             except ContinueSignal:
                 _call_cm_fn(exit_fn, [None])
                 raise
+            except Exception as py_exc:
+                # Raw Python exceptions (e.g. `raise KeyError(...)`, FFI
+                # errors) bypass UserExceptionEL entirely, so __exit__
+                # must still be given a chance to see/suppress them.
+                res = _call_cm_fn(exit_fn, [py_exc])
+                if self.truthy(res):
+                    return
+                raise
             else:
                 _call_cm_fn(exit_fn, [None])
             return
