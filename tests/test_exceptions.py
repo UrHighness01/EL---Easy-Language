@@ -215,3 +215,42 @@ result = asyncio.run(main())
 """
     interp = run(code)
     assert interp.env.get('result') == "caught: serious"
+
+
+def test_exception_base_class_exists_and_matches():
+    # Regression test: `Exception` wasn't defined at all in EL's globals -
+    # `except Exception:` only worked by accident via the legacy
+    # unknown-name catch-all, and `issubclass(ValueError, Exception)`
+    # raised "issubclass() arg 1 must be a class".
+    code = """
+caught = ""
+try:
+    raise ValueError("v")
+except Exception as e:
+    caught = "value"
+
+sub1 = issubclass(ValueError, Exception)
+sub2 = issubclass(ValueError, BaseException)
+sub3 = issubclass(Exception, BaseException)
+sub4 = issubclass(GeneratorExit, Exception)
+"""
+    interp = run(code)
+    assert interp.env.get('caught') == "value"
+    assert interp.env.get('sub1') is True
+    assert interp.env.get('sub2') is True
+    assert interp.env.get('sub3') is True
+    assert interp.env.get('sub4') is False
+
+
+def test_generator_exit_not_caught_by_except_exception():
+    code = """
+outcome = ""
+try:
+    raise GeneratorExit()
+except Exception:
+    outcome = "wrongly caught by Exception"
+except BaseException:
+    outcome = "caught by BaseException"
+"""
+    interp = run(code)
+    assert interp.env.get('outcome') == "caught by BaseException"

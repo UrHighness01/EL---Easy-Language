@@ -1270,13 +1270,22 @@ def install_builtins(env):
             raise _RTE(f"isinstance() arg 2 must be a class or tuple of classes")
 
         def _el_issubclass_check(cls, parent):
-            from .interpreter import _c3_mro as _mro
+            from .interpreter import _c3_mro as _mro, ExceptionClass as _ExcClass
             cls = _unwrap_type(cls)
             parent = _unwrap_type(parent)
             if isinstance(parent, tuple):
                 return any(_el_issubclass_check(cls, p) for p in parent)
             if isinstance(cls, _ELClass) and isinstance(parent, _ELClass):
                 return any(c is parent for c in _mro(cls))
+            if isinstance(cls, _ExcClass) and isinstance(parent, _ExcClass):
+                # Builtin exception placeholders (ValueError, Exception,
+                # BaseException, ...) form a chain via .base.
+                cur = cls
+                while cur is not None:
+                    if cur is parent or cur.name == parent.name:
+                        return True
+                    cur = cur.base
+                return False
             if isinstance(cls, type) and isinstance(parent, type):
                 return issubclass(cls, parent)
             raise _RTE(f"issubclass() arg 1 must be a class")
@@ -1295,11 +1304,12 @@ def install_builtins(env):
             return _el_isinstance_check(obj, cls)
 
         def _issubclass_impl(interp, args, kwargs):
+            from .interpreter import ExceptionClass as _ExcClass
             if len(args) != 2:
                 raise RuntimeError("issubclass() takes exactly 2 arguments")
             cls, parent = args[0], args[1]
             cls_unwrapped = _unwrap_type(cls)
-            if not isinstance(cls_unwrapped, (_ELClass, type)):
+            if not isinstance(cls_unwrapped, (_ELClass, type, _ExcClass)):
                 raise _RTE(f"issubclass() arg 1 must be a class, not {type(cls).__name__}")
             return _el_issubclass_check(cls, parent)
 

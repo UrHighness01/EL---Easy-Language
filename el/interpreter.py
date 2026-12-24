@@ -1675,12 +1675,20 @@ class Interpreter:
 
     def _install_exception_classes(self):
         base = ExceptionClass('BaseException')
-        value_err = ExceptionClass('ValueError', base)
-        runtime_err = ExceptionClass('RuntimeError', base)
-        stop_iter = ExceptionClass('StopIteration', base)
-        stop_async_iter = ExceptionClass('StopAsyncIteration', base)
+        # `Exception` is the common base for ordinary exceptions (Python's
+        # hierarchy: most errors derive from Exception, not directly from
+        # BaseException - GeneratorExit is one of the few that doesn't,
+        # so it keeps BaseException as its direct base). Without this,
+        # `except Exception:` only worked by accident via the legacy
+        # unknown-name catch-all.
+        exc = ExceptionClass('Exception', base)
+        value_err = ExceptionClass('ValueError', exc)
+        runtime_err = ExceptionClass('RuntimeError', exc)
+        stop_iter = ExceptionClass('StopIteration', exc)
+        stop_async_iter = ExceptionClass('StopAsyncIteration', exc)
         generator_exit = ExceptionClass('GeneratorExit', base)
         self.globals.define('BaseException', base)
+        self.globals.define('Exception', exc)
         self.globals.define('ValueError', value_err)
         self.globals.define('RuntimeError', runtime_err)
         self.globals.define('StopIteration', stop_iter)
