@@ -587,6 +587,56 @@ r2 = await a2()
         assert interp.env.get("r1") == "while else ran"
         assert interp.env.get("r2") == "broke"
 
+    def test_sync_with_body_with_await_in_async_function(self):
+        """Regression test: a plain (non-async) `with` statement inside
+        an async function fell through to the sync exec_stmt, which ran
+        the body with the sync exec_block - crashing on any `await` in
+        the body with "must use async execution path"."""
+        code = """
+import asyncio
+
+async def get(n):
+    return n
+
+class CM:
+    def __enter__():
+        return self
+    def __exit__(exc):
+        return false
+
+async def main():
+    with CM():
+        v = await get(5)
+    return v
+
+result = await main()
+"""
+        interp = run_code(code)
+        assert interp.env.get("result") == 5
+
+    def test_sync_with_exception_suppression_in_async_function(self):
+        code = """
+import asyncio
+
+async def get(n):
+    return n
+
+class CM:
+    def __enter__():
+        return self
+    def __exit__(exc):
+        return true
+
+async def main():
+    with CM():
+        raise ValueError("noted")
+    return await get(7)
+
+result = await main()
+"""
+        interp = run_code(code)
+        assert interp.env.get("result") == 7
+
     def test_asyncio_create_task(self):
         """Test asyncio.create_task"""
         code = """

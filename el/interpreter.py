@@ -2407,6 +2407,59 @@ class Interpreter:
                 self.env = saved_env
                 raise ReturnSignal(value)
             if isinstance(stmt, TryExcept):
+                if stmt.except_star_handlers:
+                    # except* (exception groups) in async context -
+                    # previously not handled here at all, so `except*`
+                    # clauses inside an async function were silently
+                    # ignored and the exception group propagated. Mirrors
+                    # the sync except* implementation.
+                    try:
+                        await self.exec_block_async(stmt.try_block, self.env)
+                        self.env = saved_env
+                    except UserExceptionEL as ue:
+                        self.env = saved_env
+                        exc_obj = ue.value
+                        if isinstance(exc_obj, ELExceptionGroup):
+                            group = exc_obj
+                        else:
+                            group = ELExceptionGroup('', [exc_obj])
+                        unhandled = list(group.exceptions)
+                        for type_name, var_name, block in stmt.except_star_handlers:
+                            matched = []
+                            remaining = []
+                            for ex in unhandled:
+                                try:
+                                    cls = self.env.get(type_name) if type_name else None
+                                except RuntimeErrorEL:
+                                    cls = None
+                                ex_matches = False
+                                if cls is None:
+                                    ex_matches = True
+                                elif isinstance(cls, type) and issubclass(cls, BaseException):
+                                    ex_matches = isinstance(ex, cls)
+                                elif isinstance(cls, ExceptionClass):
+                                    ex_matches = (isinstance(ex, dict) and
+                                                  isinstance(ex.get('__type__'), ExceptionClass) and
+                                                  ex['__type__'].name == cls.name)
+                                if ex_matches:
+                                    matched.append(ex)
+                                else:
+                                    remaining.append(ex)
+                            if matched:
+                                sub_group = ELExceptionGroup(group.message, matched)
+                                if var_name:
+                                    self.env.define(var_name, sub_group)
+                                await self.exec_block_async(block, self.env)
+                                self.env = saved_env
+                                unhandled = remaining
+                        if unhandled:
+                            remaining_group = ELExceptionGroup(group.message, unhandled)
+                            raise UserExceptionEL(remaining_group)
+                    finally:
+                        if stmt.finally_block is not None:
+                            await self.exec_block_async(stmt.finally_block, self.env)
+                            self.env = saved_env
+                    return
                 # Handle try/except in async context. Regression note:
                 # this used to treat every `except` clause as an
                 # unconditional catch-all (no type matching at all - a
@@ -2667,6 +2720,30 @@ class Interpreter:
                     else:
                         raise RuntimeErrorEL("__aexit__ is not callable")
                     raise
+                except Exception as py_exc:
+                    # Raw Python exceptions (e.g. 1/0 raising
+                    # RuntimeErrorEL, FFI errors) are not UserExceptionEL,
+                    # so without this branch __aexit__ was never called at
+                    # all - unlike the sync With, which handles this.
+                    exc_info = [type(py_exc), py_exc, None]
+                    if isinstance(aexit_fn, AsyncFunction):
+                        exit_coro = aexit_fn(self, exc_info)
+                        res = await exit_coro
+                        self.env = saved_env
+                    elif isinstance(aexit_fn, PythonMethod):
+                        exit_coro = aexit_fn(self, exc_info)
+                        res = await exit_coro
+                        self.env = saved_env
+                    elif callable(aexit_fn):
+                        exit_coro = cast(Any, aexit_fn)(*exc_info)
+                        res = await cast(Any, exit_coro)
+                        self.env = saved_env
+                    else:
+                        raise RuntimeErrorEL("__aexit__ is not callable")
+
+                    if self.truthy(res):
+                        return
+                    raise
                 else:
                     # Normal path
                     if isinstance(aexit_fn, AsyncFunction):
@@ -2810,6 +2887,85 @@ class Interpreter:
                 if not broke and stmt.else_body is not None:
                     await self.exec_block_async(stmt.else_body, self.env)
                     self.env = saved_env
+                return
+
+            # Handle synchronous `with` statements inside async functions -
+            # the body may itself contain `await`, so it must run through
+            # exec_block_async. Without this, a sync `with` fell through to
+            # exec_stmt below and crashed on any await in its body.
+            if isinstance(stmt, With) and not stmt.is_async:
+                mgr = await self.eval_expr_async(stmt.expr)
+                self.env = saved_env
+
+                def _get_attr(obj, name: str):
+                    if isinstance(obj, ELInstance):
+                        return obj.get_attr(name)
+                    if isinstance(obj, ELClass):
+                        return obj.get_attr(name)
+                    if isinstance(obj, dict):
+                        if name in obj:
+                            return obj[name]
+                    from .ffi import PythonObject as _WithPyObj
+                    if isinstance(obj, _WithPyObj):
+                        return obj.get_attr(name)
+                    if hasattr(obj, name):
+                        return getattr(obj, name)
+                    raise RuntimeErrorEL("Object used in 'with' must define __enter__ and __exit__")
+
+                def _needs_three_arg_exit(raw_py_callable):
+                    try:
+                        import inspect as _inspect
+                        return len(_inspect.signature(raw_py_callable).parameters) >= 3
+                    except (TypeError, ValueError):
+                        return True
+
+                def _call_cm_fn(fn, args, is_exit=False):
+                    from .ffi import PythonMethod as _WithPyMethod
+                    if isinstance(fn, _WithPyMethod):
+                        if is_exit and _needs_three_arg_exit(fn.py_method):
+                            exc_value = args[0] if args else None
+                            exc_type = _exc_type_of(exc_value) if exc_value is not None else None
+                            return fn(self, [exc_type, exc_value, None])
+                        return fn(self, args)
+                    if isinstance(fn, (Function, BuiltinFunction)):
+                        return fn(self, args)
+                    if callable(fn):
+                        if is_exit and _needs_three_arg_exit(fn):
+                            exc_value = args[0] if args else None
+                            exc_type = _exc_type_of(exc_value) if exc_value is not None else None
+                            return fn(exc_type, exc_value, None)
+                        return fn(*args)
+                    raise RuntimeErrorEL(f"Context manager method is not callable: {type(fn).__name__}")
+
+                enter_fn = _get_attr(mgr, '__enter__')
+                exit_fn = _get_attr(mgr, '__exit__')
+                enter_val = _call_cm_fn(enter_fn, [])
+                if stmt.var is not None:
+                    if isinstance(stmt.var, str):
+                        self.env.define(stmt.var, enter_val)
+                    else:
+                        self._bind_pattern(stmt.var, enter_val)
+                try:
+                    await self.exec_block_async(stmt.body, self.env)
+                    self.env = saved_env
+                except UserExceptionEL as ue:
+                    self.env = saved_env
+                    res = _call_cm_fn(exit_fn, [ue.value], is_exit=True)
+                    if self.truthy(res):
+                        return
+                    raise
+                except (ReturnSignal, BreakSignal, ContinueSignal):
+                    self.env = saved_env
+                    _call_cm_fn(exit_fn, [None], is_exit=True)
+                    raise
+                except Exception as py_exc:
+                    self.env = saved_env
+                    res = _call_cm_fn(exit_fn, [py_exc], is_exit=True)
+                    if self.truthy(res):
+                        return
+                    raise
+                else:
+                    _call_cm_fn(exit_fn, [None], is_exit=True)
                 return
 
             # For other statements, delegate to sync version (they don't contain awaits)
