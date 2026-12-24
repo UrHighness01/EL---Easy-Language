@@ -98,11 +98,17 @@ def itemgetter(*items):
         return lambda obj: obj[i]
     return lambda obj: tuple([obj[i] for i in items])
 
+def _getattr_dotted(obj, dotted_name):
+    # attrgetter supports dotted paths ("a.b.c"), unlike plain getattr().
+    for part in dotted_name.split("."):
+        obj = getattr(obj, part)
+    return obj
+
 def attrgetter(*attrs):
     if len(attrs) == 1:
         name = attrs[0]
-        return lambda obj: getattr(obj, name)
-    return lambda obj: tuple([getattr(obj, name) for name in attrs])
+        return lambda obj: _getattr_dotted(obj, name)
+    return lambda obj: tuple([_getattr_dotted(obj, name) for name in attrs])
 
 def methodcaller(name, *args, **kwargs):
     def caller(obj):

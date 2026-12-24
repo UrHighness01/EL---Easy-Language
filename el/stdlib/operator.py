@@ -125,8 +125,82 @@ def itemgetter(*items):
     return _operator_module.itemgetter(*items)
 
 
+def _el_getattr_one(obj, dotted_name):
+    """Resolve a (possibly dotted) attribute path against obj, which may
+    be an ELInstance (whose attributes live in .fields, not real Python
+    attributes), a module/plain dict, or a genuine Python object."""
+    from el.interpreter import ELInstance
+    for part in dotted_name.split('.'):
+        if isinstance(obj, ELInstance):
+            try:
+                obj = obj.get_attr(part)
+            except Exception as e:
+                raise AttributeError(str(e)) from e
+        elif isinstance(obj, dict):
+            if part not in obj:
+                raise AttributeError(part)
+            obj = obj[part]
+        else:
+            obj = getattr(obj, part)
+    return obj
+
+
+class _ELAttrGetter:
+    """attrgetter() that works on ELInstance objects, not just real Python
+    ones. Python's own operator.attrgetter can't be used directly: by the
+    time its getter is called, python_to_el/el_to_python would already
+    have flattened an ELInstance argument into a plain dict of fields,
+    losing attribute access (`dict` has no attribute 'x'). Tagging this
+    with _el_raw_args makes the FFI boundary hand it the EL value as-is.
+    """
+    _el_raw_args = True
+
+    def __init__(self, *attrs):
+        self.attrs = attrs
+
+    def __call__(self, interp, obj):
+        if len(self.attrs) == 1:
+            return _el_getattr_one(obj, self.attrs[0])
+        return tuple(_el_getattr_one(obj, a) for a in self.attrs)
+
+    def __repr__(self):
+        return f"operator.attrgetter({', '.join(repr(a) for a in self.attrs)})"
+
+
 def attrgetter(*attrs):
-    return _operator_module.attrgetter(*attrs)
+    return _ELAttrGetter(*attrs)
+
+
+class _ELMethodCaller:
+    """methodcaller() that dispatches through EL's own calling convention
+    for EL-native methods (Function/bound-method objects take (interp,
+    args), not Python's plain fn(*args))."""
+    _el_raw_args = True
+
+    def __init__(self, name, *args, **kwargs):
+        self.name = name
+        self.args = args
+        self.kwargs = kwargs
+
+    def __call__(self, interp, obj):
+        method = _el_getattr_one(obj, self.name)
+        type_name = type(method).__name__
+        if type_name in ('Function', 'AsyncFunction', 'GeneratorFunction',
+                          'BuiltinFunction', 'PythonFunction', 'PythonMethod'):
+            if self.kwargs:
+                method._pending_kw_values = dict(self.kwargs)
+            try:
+                return method(interp, list(self.args))
+            except TypeError:
+                return method(interp, list(self.args), dict(self.kwargs))
+        return method(*self.args, **self.kwargs)
+
+    def __repr__(self):
+        return f"operator.methodcaller({self.name!r})"
+
+
+def methodcaller(name, *args, **kwargs):
+    return _ELMethodCaller(name, *args, **kwargs)
 
 
 __all__ = [
@@ -135,5 +209,5 @@ __all__ = [
     'and_', 'or_', 'xor', 'not_', 'truth',
     'is_', 'is_not', 'contains',
     'getitem', 'setitem', 'delitem', 'concat',
-    'itemgetter', 'attrgetter',
+    'itemgetter', 'attrgetter', 'methodcaller',
 ]

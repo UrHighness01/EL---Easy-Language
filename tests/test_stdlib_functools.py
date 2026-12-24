@@ -91,13 +91,21 @@ s = functools.reduce(concat, ['a', 'b', 'c', 'd'])
     assert env["s"] == "abcd"
 
 
-def test_lru_cache_bare_decorator_recursive():
+def _run_ffi_backed(code: str, monkeypatch):
+    # tests/conftest.py defaults EL_PURE_STDLIB=1 for the whole session, so
+    # the plain run() helper above actually exercises el/pure_stdlib/functools.el,
+    # not the FFI-backed el/stdlib/functools.py these regression tests target.
+    monkeypatch.setenv("EL_PURE_STDLIB", "0")
+    return run(code)
+
+
+def test_lru_cache_bare_decorator_recursive(monkeypatch):
     # @functools.lru_cache with no parentheses, on a recursive EL function -
     # exercises the real (FFI-backed) stdlib module, not the pure_stdlib
     # overlay. Regression test: lru_cache used to delegate straight to
     # Python's own functools.lru_cache, which calls the wrapped object as
     # a plain Python callable - breaking EL's (interp, args) convention.
-    env = run("""
+    env = _run_ffi_backed("""
 import functools
 
 @functools.lru_cache
@@ -108,14 +116,14 @@ result = fib(15)
 info = fib.cache_info()
 fib.cache_clear()
 after_clear = fib.cache_info()
-""")
+""", monkeypatch)
     assert env["result"] == 610
     assert env["info"]["hits"] > 0
     assert env["after_clear"]["currsize"] == 0
 
 
-def test_lru_cache_with_maxsize():
-    env = run("""
+def test_lru_cache_with_maxsize(monkeypatch):
+    env = _run_ffi_backed("""
 import functools
 
 @functools.lru_cache(maxsize=2)
@@ -126,7 +134,7 @@ a = square(1)
 b = square(2)
 c = square(3)
 info = square.cache_info()
-""")
+""", monkeypatch)
     assert env["a"] == 1
     assert env["b"] == 4
     assert env["c"] == 9
@@ -134,8 +142,8 @@ info = square.cache_info()
     assert env["info"]["currsize"] == 2
 
 
-def test_cache_decorator():
-    env = run("""
+def test_cache_decorator(monkeypatch):
+    env = _run_ffi_backed("""
 import functools
 
 @functools.cache
@@ -143,17 +151,17 @@ def cube(n):
     return n * n * n
 
 r = cube(3)
-""")
+""", monkeypatch)
     assert env["r"] == 27
 
 
-def test_cmp_to_key_sorts_descending():
-    env = run("""
+def test_cmp_to_key_sorts_descending(monkeypatch):
+    env = _run_ffi_backed("""
 import functools
 
 def cmp(a, b):
     return b - a
 
 result = sorted([3, 1, 2], key=functools.cmp_to_key(cmp))
-""")
+""", monkeypatch)
     assert env["result"] == [3, 2, 1]
