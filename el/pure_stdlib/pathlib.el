@@ -178,14 +178,49 @@ class _Path:
         _os = py_import("os")
         _os.rmdir(self._path)
 
+    def touch(mode=null, exist_ok=true):
+        _p = py_import("pathlib")
+        if mode is null:
+            _p.Path(self._path).touch(exist_ok=exist_ok)
+        else:
+            _p.Path(self._path).touch(mode, exist_ok)
+
+    def unlink(missing_ok=false):
+        try:
+            _builtin_remove_file(self._path)
+        except FileNotFoundError:
+            if not missing_ok:
+                raise
+
     def glob(pattern):
+        _fnmatch = py_import("fnmatch")
         matches = []
         all_items = _builtin_list_dir(self._path)
         i = 0
         while i < len(all_items):
             item = all_items[i]
-            matches = append(matches, Path(self._path + "/" + item))
+            if _fnmatch.fnmatch(item, pattern):
+                matches = append(matches, Path(self._path + "/" + item))
             i = i + 1
+        return matches
+
+    def rglob(pattern):
+        _fnmatch = py_import("fnmatch")
+        matches = []
+
+        def _walk(dir_path):
+            items = _builtin_list_dir(dir_path)
+            i = 0
+            while i < len(items):
+                item = items[i]
+                full = dir_path + "/" + item
+                if _fnmatch.fnmatch(item, pattern):
+                    matches.append(Path(full))
+                if _builtin_is_dir(full):
+                    _walk(full)
+                i = i + 1
+
+        _walk(self._path)
         return matches
 
     def iterdir():

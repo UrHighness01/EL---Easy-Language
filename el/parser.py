@@ -848,25 +848,36 @@ class Parser:
             node.except_star_handlers = except_star_handlers
         return node
 
-    def import_stmt(self) -> ImportStmt:
+    def import_stmt(self):
         self.consume(TokenType.IMPORT, "Expected 'import'")
-        # dotted module name: IDENT ('.' IDENT)*
-        first = self.consume(TokenType.IDENT, "Expected module name")
-        parts = [first.lexeme]
-        while self.match(TokenType.DOT):
-            ident = self.consume(TokenType.IDENT, "Expected name after '.'")
-            parts.append(ident.lexeme)
-        full_name = ".".join(parts)
-        alias = None
-        if self.match(TokenType.AS):
-            alias_tok = self.consume(TokenType.IDENT, "Expected alias name")
-            alias = alias_tok.lexeme
+
+        def _parse_one_import() -> ImportStmt:
+            # dotted module name: IDENT ('.' IDENT)*
+            first = self.consume(TokenType.IDENT, "Expected module name")
+            parts = [first.lexeme]
+            while self.match(TokenType.DOT):
+                ident = self.consume(TokenType.IDENT, "Expected name after '.'")
+                parts.append(ident.lexeme)
+            full_name = ".".join(parts)
+            alias = None
+            if self.match(TokenType.AS):
+                alias_tok = self.consume(TokenType.IDENT, "Expected alias name")
+                alias = alias_tok.lexeme
+            node = ImportStmt(full_name, line=first.line)
+            if alias:
+                # store alias on node (dynamic attribute)
+                setattr(node, 'alias', alias)
+            return node
+
+        imports = [_parse_one_import()]
+        # `import a, b.c as d, e` - comma-separated multiple modules in
+        # one statement.
+        while self.match(TokenType.COMMA):
+            imports.append(_parse_one_import())
         self.optional_newlines()
-        node = ImportStmt(full_name, line=first.line)
-        if alias:
-            # store alias on node (dynamic attribute)
-            setattr(node, 'alias', alias)
-        return node
+        if len(imports) == 1:
+            return imports[0]
+        return Block(imports)
 
     def from_import_stmt(self) -> FromImportStmt:
         self.consume(TokenType.FROM, "Expected 'from'")
