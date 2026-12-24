@@ -480,6 +480,54 @@ result = await main()
         interp = run_code(code)
         assert interp.env.get("result") == [1, 9, 9, 4, 5]
 
+    def test_try_except_else_exception_not_caught_by_handlers_async(self):
+        """Regression test: the async TryExcept ran else_block inside the
+        same try body as the handlers, so an exception raised in `else`
+        was wrongly caught by the `except` clauses (Python propagates it)."""
+        code = """
+async def main():
+    try:
+        x = 1
+    except ValueError:
+        return "wrongly caught"
+    else:
+        raise ValueError("from else")
+
+async def driver():
+    try:
+        await main()
+        return "no exception"
+    except ValueError as e:
+        return "propagated: " + str(e)
+
+result = await driver()
+"""
+        interp = run_code(code)
+        assert interp.env.get("result") == "propagated: from else"
+
+    def test_try_except_finally_runs_when_handler_raises_async(self):
+        """Regression test: the async TryExcept skipped finally_block when
+        the handler block itself raised - finally must always run."""
+        code = """
+async def main():
+    order = []
+    try:
+        try:
+            raise ValueError("x")
+        except ValueError:
+            order.append("handler")
+            raise RuntimeError("from handler")
+    except RuntimeError:
+        order.append("outer")
+    finally:
+        order.append("finally")
+    return order
+
+result = await main()
+"""
+        interp = run_code(code)
+        assert interp.env.get("result") == ["handler", "outer", "finally"]
+
     def test_asyncio_create_task(self):
         """Test asyncio.create_task"""
         code = """

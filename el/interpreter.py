@@ -2416,62 +2416,52 @@ class Interpreter:
                 # exact same matching rules via
                 # _match_el_exception_handler/_match_py_exception_handler.
                 try:
-                    await self.exec_block_async(stmt.try_block, self.env)
-                    self.env = saved_env
-                    if stmt.else_block is not None:
-                        await self.exec_block_async(stmt.else_block, self.env)
-                        self.env = saved_env
-                except (ReturnSignal, BreakSignal, ContinueSignal):
-                    self.env = saved_env
-                    if stmt.finally_block is not None:
-                        await self.exec_block_async(stmt.finally_block, self.env)
-                        self.env = saved_env
-                    raise
-                except UserExceptionEL as ue:
-                    self.env = saved_env
-                    exc_obj = ue.value
-                    self.current_exception = exc_obj
-                    matched = self._match_el_exception_handler(exc_obj, stmt.handlers)
-                    if matched is None:
-                        if stmt.finally_block is not None:
-                            await self.exec_block_async(stmt.finally_block, self.env)
-                            self.env = saved_env
-                        raise
-                    var_name, bind_value, block = matched
-                    if var_name:
-                        self.env.define(var_name, bind_value)
-                    await self.exec_block_async(block, self.env)
-                    self.env = saved_env
-                    if stmt.finally_block is not None:
-                        await self.exec_block_async(stmt.finally_block, self.env)
-                        self.env = saved_env
-                except Exception as py_exc:
-                    self.env = saved_env
-                    matched = self._match_py_exception_handler(py_exc, stmt.handlers)
-                    if matched is None:
-                        if stmt.finally_block is not None:
-                            await self.exec_block_async(stmt.finally_block, self.env)
-                            self.env = saved_env
-                        raise
-                    var_name, bind_value, block = matched
-                    if var_name:
-                        self.env.define(var_name, bind_value)
-                    prev_raw_exc = getattr(self, '_current_raw_exception', None)
-                    self._current_raw_exception = py_exc
                     try:
+                        await self.exec_block_async(stmt.try_block, self.env)
+                        self.env = saved_env
+                    except (ReturnSignal, BreakSignal, ContinueSignal):
+                        self.env = saved_env
+                        raise
+                    except UserExceptionEL as ue:
+                        self.env = saved_env
+                        exc_obj = ue.value
+                        self.current_exception = exc_obj
+                        matched = self._match_el_exception_handler(exc_obj, stmt.handlers)
+                        if matched is None:
+                            raise
+                        var_name, bind_value, block = matched
+                        if var_name:
+                            self.env.define(var_name, bind_value)
                         await self.exec_block_async(block, self.env)
                         self.env = saved_env
-                    finally:
-                        self._current_raw_exception = prev_raw_exc
-                    if stmt.finally_block is not None:
-                        await self.exec_block_async(stmt.finally_block, self.env)
+                    except Exception as py_exc:
                         self.env = saved_env
-                else:
-                    if stmt.finally_block is not None:
-                        await self.exec_block_async(stmt.finally_block, self.env)
-                        self.env = saved_env
+                        matched = self._match_py_exception_handler(py_exc, stmt.handlers)
+                        if matched is None:
+                            raise
+                        var_name, bind_value, block = matched
+                        if var_name:
+                            self.env.define(var_name, bind_value)
+                        prev_raw_exc = getattr(self, '_current_raw_exception', None)
+                        self._current_raw_exception = py_exc
+                        try:
+                            await self.exec_block_async(block, self.env)
+                            self.env = saved_env
+                        finally:
+                            self._current_raw_exception = prev_raw_exc
+                    else:
+                        # Exceptions raised here are NOT caught by the
+                        # handlers above, matching Python's semantics.
+                        if stmt.else_block is not None:
+                            await self.exec_block_async(stmt.else_block, self.env)
+                            self.env = saved_env
                 finally:
-                    self.current_exception = None
+                    try:
+                        if stmt.finally_block is not None:
+                            await self.exec_block_async(stmt.finally_block, self.env)
+                            self.env = saved_env
+                    finally:
+                        self.current_exception = None
                 return
 
             # Handle async for loops
