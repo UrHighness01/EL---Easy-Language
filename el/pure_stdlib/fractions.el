@@ -25,6 +25,21 @@ class Fraction:
             elif isinstance(numerator, Fraction):
                 n = numerator.numerator
                 d = numerator.denominator
+            elif isinstance(numerator, str):
+                # Python's Fraction accepts string forms like "3/4",
+                # "  -7/8 ", "0.5" and "1e3".
+                s = numerator.strip()
+                if "/" in s:
+                    parts = s.split("/")
+                    n = int(parts[0].strip())
+                    d = int(parts[1].strip())
+                elif "." in s or "e" in s or "E" in s:
+                    as_ratio = float(s).as_integer_ratio()
+                    n = as_ratio[0]
+                    d = as_ratio[1]
+                else:
+                    n = int(s)
+                    d = 1
             else:
                 n = numerator
                 d = 1

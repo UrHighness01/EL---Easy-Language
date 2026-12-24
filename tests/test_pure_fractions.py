@@ -106,3 +106,27 @@ def test_zero_denominator_raises(monkeypatch):
 from fractions import Fraction
 f = Fraction(1, 0)
 """, monkeypatch)
+
+
+def test_fraction_string_constructor(monkeypatch):
+    # Regression test: Fraction("3/4") / Fraction("0.5") crashed inside
+    # _gcd ("'<' not supported between instances of 'str' and 'int'") -
+    # the string form of the constructor wasn't implemented.
+    monkeypatch.setenv("EL_PURE_STDLIB", "1")
+    code = """
+import fractions
+a = fractions.Fraction("3/4")
+b = fractions.Fraction("  -7/8 ")
+c = fractions.Fraction("0.5")
+d = fractions.Fraction("1e3")
+e = fractions.Fraction("42")
+"""
+    interp = Interpreter()
+    interp.exec(Parser(Lexer(code).lex()).parse())
+    def frac(v):
+        return (v.fields["numerator"], v.fields["denominator"])
+    assert frac(interp.env.get("a")) == (3, 4)
+    assert frac(interp.env.get("b")) == (-7, 8)
+    assert frac(interp.env.get("c")) == (1, 2)
+    assert frac(interp.env.get("d")) == (1000, 1)
+    assert frac(interp.env.get("e")) == (42, 1)
