@@ -44,3 +44,59 @@ match d:
 """
     interp = run(code)
     assert interp.env.get('r') == 10
+
+
+def test_class_pattern_single_keyword_field():
+    # Regression: the parser only recognized `name: pattern` for class
+    # pattern keyword fields, but Python's actual match syntax uses
+    # `name=pattern` (e.g. `case Point(x=1):`) - `:` isn't valid there at
+    # all, so every class pattern with a keyword field failed to parse.
+    code = """
+class Point:
+    def __init__(x, y):
+        self.x = x
+        self.y = y
+
+p = Point(1, 2)
+match p:
+    case Point(x=1):
+        r = "matched"
+    case _:
+        r = "no match"
+"""
+    interp = run(code)
+    assert interp.env.get('r') == 'matched'
+
+
+def test_class_pattern_multiple_keyword_fields_and_binding():
+    code = """
+class Point:
+    def __init__(x, y):
+        self.x = x
+        self.y = y
+
+def describe(p):
+    match p:
+        case Point(x=0, y=0):
+            return "origin"
+        case Point(x=0, y=y):
+            return "on y-axis at " + str(y)
+        case Point(x=x, y=0):
+            return "on x-axis at " + str(x)
+        case Point(x=x, y=y) if x == y:
+            return "on diagonal"
+        case Point():
+            return "somewhere"
+
+r0 = describe(Point(0, 0))
+r1 = describe(Point(0, 5))
+r2 = describe(Point(5, 0))
+r3 = describe(Point(3, 3))
+r4 = describe(Point(1, 2))
+"""
+    interp = run(code)
+    assert interp.env.get('r0') == 'origin'
+    assert interp.env.get('r1') == 'on y-axis at 5'
+    assert interp.env.get('r2') == 'on x-axis at 5'
+    assert interp.env.get('r3') == 'on diagonal'
+    assert interp.env.get('r4') == 'somewhere'

@@ -23,7 +23,6 @@ def _is_el_callable(f):
 # Python `target(*args, **kwargs)` call.
 _interp_ref = None
 
-
 def _wrap_target(target, args, kwargs):
     if target is None:
         return None
@@ -39,31 +38,60 @@ def _wrap_target(target, args, kwargs):
 
 class Thread:
     """Wraps threading.Thread, calling an EL `target=` with EL's own
-    calling convention instead of Python's native `target(*args)`."""
+    calling convention instead of Python's native `target(*args)`.
+
+    The tree-walking interpreter keeps its current scope in a single
+    mutable Interpreter.env attribute, shared process-wide - there is no
+    way to run two EL call stacks on real, concurrently-scheduled OS
+    threads without one corrupting the other's scope (e.g. a `for`
+    loop's own loop variable getting clobbered mid-iteration by a
+    thread's body running at the same time). So when the target is an
+    EL callable, start() runs it immediately and synchronously instead
+    of on a genuine OS thread - this is the only safe way to offer the
+    Thread API for EL code today. Non-EL (plain Python/FFI) targets,
+    which never touch self.env, still get a real OS thread.
+    """
 
     def __init__(self, target=None, args=(), kwargs=None, name=None, daemon=None):
         kwargs = kwargs or {}
-        self._thread = _threading.Thread(
-            target=_wrap_target(target, args, kwargs),
-            name=name,
-            daemon=daemon,
-        )
+        self._is_el_target = _is_el_callable(target) and _interp_ref is not None
+        self._runner = _wrap_target(target, args, kwargs)
+        self._result = None
+        self._ran = False
+        self._name = name
+        if not self._is_el_target:
+            self._thread = _threading.Thread(target=self._runner, name=name, daemon=daemon)
+        else:
+            self._thread = None
 
     def start(self):
-        self._thread.start()
+        if self._is_el_target:
+            if self._runner is not None:
+                self._result = self._runner()
+            self._ran = True
+        else:
+            self._thread.start()
 
     def join(self, timeout=None):
+        if self._is_el_target:
+            return
         self._thread.join(timeout)
 
     def is_alive(self):
+        if self._is_el_target:
+            return False
         return self._thread.is_alive()
 
     @property
     def name(self):
+        if self._is_el_target:
+            return self._name
         return self._thread.name
 
     @property
     def daemon(self):
+        if self._is_el_target:
+            return False
         return self._thread.daemon
 
 

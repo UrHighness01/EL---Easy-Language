@@ -57,7 +57,7 @@ class Rect:
 r = Rect(3, 4)
 area = 0
 match r:
-    case Rect(w: a, h: b):
+    case Rect(w=a, h=b):
         area = a * b
 """
     interp = run(code)

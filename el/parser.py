@@ -966,10 +966,11 @@ class Parser:
                     # only allow simple variable names or '_' as wildcard
                     while True:
                         t = self.peek()
-                        # keyword-style: IDENT ':' pattern
-                        if t.type == TokenType.IDENT and self.tokens[self.pos+1].type == TokenType.COLON:
+                        # keyword-style: IDENT '=' pattern (Python's class
+                        # pattern syntax, e.g. `Point(x=0, y=0)`)
+                        if t.type == TokenType.IDENT and self.tokens[self.pos+1].type == TokenType.EQ:
                             key = t.lexeme
-                            self.pos += 2  # IDENT and ':'
+                            self.pos += 2  # IDENT and '='
                             val_pat = self.parse_pattern()
                             kw_args.append((key, val_pat))
                         elif t.type == TokenType.IDENT and t.lexeme == '_':
