@@ -39,15 +39,23 @@ class _Suppress:
         return null
 
     def __exit__(exc):
-        if exc == null:
+        if exc is null:
             return false
-        exc_name = str(exc)
-        if "value" in exc:
-            exc_name = str(exc["value"])
         i = 0
         while i < len(self._types):
             t = self._types[i]
-            if exc_name == t:
+            # Real exception types/classes match via isinstance(); a
+            # plain string "pseudo-exception" (a pre-existing EL idiom
+            # where `raise "SomeError"` raises the string itself) matches
+            # by direct equality instead, since isinstance() doesn't
+            # accept a string as its second argument.
+            if isinstance(t, str):
+                exc_name = str(exc)
+                if isinstance(exc, dict) and "value" in exc:
+                    exc_name = str(exc["value"])
+                if exc_name == t:
+                    return true
+            elif isinstance(exc, t):
                 return true
             i = i + 1
         return false

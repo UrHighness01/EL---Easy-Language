@@ -1141,7 +1141,7 @@ def install_builtins(env):
             return cls
 
         def _el_isinstance_check(obj, cls):
-            from .interpreter import _c3_mro as _mro
+            from .interpreter import _c3_mro as _mro, ExceptionClass as _ExcClass
             cls = _unwrap_type(cls)
             if isinstance(cls, tuple):
                 return any(_el_isinstance_check(obj, c) for c in cls)
@@ -1149,6 +1149,23 @@ def install_builtins(env):
                 if not isinstance(obj, _ELInstance):
                     return False
                 return any(c is cls for c in _mro(obj.cls))
+            if isinstance(cls, _ExcClass):
+                # EL placeholder exception classes (ValueError/RuntimeError/
+                # BaseException/...) can match either a dict-style EL
+                # exception value (via ExceptionClass.is_instance) or a raw
+                # Python exception of the same name (e.g. a real ValueError
+                # raised by a builtin), the same duality TryExcept already
+                # handles when matching a caught exception's type.
+                if cls.is_instance(obj):
+                    return True
+                py_builtin = __builtins__.get(cls.name) if isinstance(__builtins__, dict) else getattr(__builtins__, cls.name, None)
+                if isinstance(py_builtin, type) and issubclass(py_builtin, BaseException):
+                    if isinstance(obj, py_builtin):
+                        return True
+                    tagged = getattr(obj, 'el_pytype', None)
+                    if tagged is not None and isinstance(tagged, type) and issubclass(tagged, py_builtin):
+                        return True
+                return False
             if isinstance(cls, type):
                 return isinstance(obj, cls)
             raise _RTE(f"isinstance() arg 2 must be a class or tuple of classes")
