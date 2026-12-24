@@ -802,7 +802,7 @@ class ELInstance:
         interp = getattr(self, '_interp', None)
         if interp is not None and isinstance(other, ELInstance):
             r = interp._try_dunder(self, '__eq__', [other])
-            if r is not _MISSING:
+            if r is not _MISSING and r is not NotImplemented:
                 return bool(r)
         return self is other
 
@@ -3835,12 +3835,22 @@ class Interpreter:
                                    '>': '__gt__', '<=': '__le__', '>=': '__ge__'}
                     dname = _CMP_DUNDER[op]
                     r = self._try_dunder(left, dname, [right])
-                    if r is not _MISSING:
+                    if r is not _MISSING and r is not NotImplemented:
                         return r
+                    if r is NotImplemented and isinstance(right, ELInstance):
+                        _REFLECTED = {'==': '__eq__', '!=': '__ne__', '<': '__gt__',
+                                      '>': '__lt__', '<=': '__ge__', '>=': '__le__'}
+                        r_rev = self._try_dunder(right, _REFLECTED[op], [left])
+                        if r_rev is not _MISSING and r_rev is not NotImplemented:
+                            return r_rev
+                    if op == '==' and r is NotImplemented:
+                        return left is right
+                    if op == '!=' and r is NotImplemented:
+                        return left is not right
                     # __ne__ fallback: not __eq__
                     if op == '!=' and isinstance(left, ELInstance):
                         r2 = self._try_dunder(left, '__eq__', [right])
-                        if r2 is not _MISSING:
+                        if r2 is not _MISSING and r2 is not NotImplemented:
                             return not r2
                     # Derive >/<=/>= from __lt__ (and __eq__ where needed) when
                     # the class only defines __lt__, like Python's

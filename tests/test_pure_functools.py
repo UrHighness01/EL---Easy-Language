@@ -110,3 +110,55 @@ def add3(a, b, c):
 r = functools.apply(add3, [1, 2, 3])
 """, monkeypatch)
     assert env["r"] == 6
+
+
+def test_total_ordering_from_lt_and_eq(monkeypatch):
+    env = run("""
+import functools
+
+@functools.total_ordering
+class Ord:
+    def __init__(v):
+        self.v = v
+    def __eq__(other):
+        return self.v == other.v
+    def __lt__(other):
+        return self.v < other.v
+
+o1 = Ord(1)
+o2 = Ord(2)
+r_lt = o1 < o2
+r_le = o1 <= o2
+r_gt = o1 > o2
+r_ge = o1 >= o2
+r_eq_le = (Ord(1) <= Ord(1))
+r_eq_ge = (Ord(1) >= Ord(1))
+""", monkeypatch)
+    assert env['r_lt'] is True
+    assert env['r_le'] is True
+    assert env['r_gt'] is False
+    assert env['r_ge'] is False
+    assert env['r_eq_le'] is True
+    assert env['r_eq_ge'] is True
+
+
+def test_total_ordering_from_le_and_eq(monkeypatch):
+    env = run("""
+import functools
+
+@functools.total_ordering
+class Ord:
+    def __init__(v):
+        self.v = v
+    def __eq__(other):
+        return self.v == other.v
+    def __le__(other):
+        return self.v <= other.v
+
+r_lt = Ord(1) < Ord(2)
+r_gt = Ord(2) > Ord(1)
+r_ge = Ord(2) >= Ord(1)
+""", monkeypatch)
+    assert env['r_lt'] is True
+    assert env['r_gt'] is True
+    assert env['r_ge'] is True

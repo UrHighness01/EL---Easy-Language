@@ -82,3 +82,65 @@ def apply(func, args):
 
 def memoize_simple(cache_dict):
     return cache_dict
+
+def total_ordering(cls):
+    # Class decorator that fills in missing comparison dunders from
+    # whichever ordering method (__lt__/__le__/__gt__/__ge__) the class
+    # already defines, plus __eq__ - mirrors Python's functools.total_ordering.
+    has = hasattr(cls, "__lt__") or hasattr(cls, "__le__") or hasattr(cls, "__gt__") or hasattr(cls, "__ge__")
+    if not has:
+        raise TypeError("must define at least one ordering operation: < > <= >=")
+
+    if hasattr(cls, "__lt__"):
+        def __gt__(other):
+            return not (self < other) and self != other
+        def __le__(other):
+            return self < other or self == other
+        def __ge__(other):
+            return not (self < other)
+        if not hasattr(cls, "__gt__"):
+            cls.__gt__ = __gt__
+        if not hasattr(cls, "__le__"):
+            cls.__le__ = __le__
+        if not hasattr(cls, "__ge__"):
+            cls.__ge__ = __ge__
+    elif hasattr(cls, "__le__"):
+        def __lt__(other):
+            return self <= other and self != other
+        def __gt__(other):
+            return not (self <= other)
+        def __ge__(other):
+            return not (self <= other) or self == other
+        if not hasattr(cls, "__lt__"):
+            cls.__lt__ = __lt__
+        if not hasattr(cls, "__gt__"):
+            cls.__gt__ = __gt__
+        if not hasattr(cls, "__ge__"):
+            cls.__ge__ = __ge__
+    elif hasattr(cls, "__gt__"):
+        def __lt__(other):
+            return not (self > other) and self != other
+        def __le__(other):
+            return not (self > other)
+        def __ge__(other):
+            return self > other or self == other
+        if not hasattr(cls, "__lt__"):
+            cls.__lt__ = __lt__
+        if not hasattr(cls, "__le__"):
+            cls.__le__ = __le__
+        if not hasattr(cls, "__ge__"):
+            cls.__ge__ = __ge__
+    elif hasattr(cls, "__ge__"):
+        def __lt__(other):
+            return not (self >= other)
+        def __le__(other):
+            return self >= other or self == other
+        def __gt__(other):
+            return self >= other and self != other
+        if not hasattr(cls, "__lt__"):
+            cls.__lt__ = __lt__
+        if not hasattr(cls, "__le__"):
+            cls.__le__ = __le__
+        if not hasattr(cls, "__gt__"):
+            cls.__gt__ = __gt__
+    return cls

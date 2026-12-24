@@ -1355,3 +1355,41 @@ print(d)
 """)
     captured = capsys.readouterr()
     assert captured.out == "{'a': V(3)}\n"
+
+
+def test_eq_returning_notimplemented_falls_back_to_identity():
+    env = run("""
+class C:
+    def __init__(v):
+        self.v = v
+    def __eq__(other):
+        if not isinstance(other, C):
+            return NotImplemented
+        return self.v == other.v
+a = C(1)
+r1 = (a == 5)
+r2 = (a == C(1))
+r3 = (a == a)
+""")
+    assert env["r1"] is False
+    assert env["r2"] is True
+    assert env["r3"] is True
+
+
+def test_eq_returning_notimplemented_tries_reflected_eq():
+    env = run("""
+class C:
+    def __init__(v):
+        self.v = v
+    def __eq__(other):
+        return NotImplemented
+class D:
+    def __init__(v):
+        self.v = v
+    def __eq__(other):
+        return self.v == other.v
+c = C(1)
+d = D(1)
+r = (c == d)
+""")
+    assert env["r"] is True

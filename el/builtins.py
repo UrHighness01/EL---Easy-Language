@@ -802,6 +802,8 @@ def install_builtins(env):
     else:
         env.define("print", builtin_print)
     env.define("len", builtin_len)
+    env.define("NotImplemented", NotImplemented)
+    env.define("Ellipsis", Ellipsis)
     env.define("range", builtin_range)
     env.define("int", int)
     env.define("float", float)
