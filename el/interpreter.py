@@ -124,6 +124,23 @@ class UserExceptionEL(Exception):
         super().__init__(repr(value))
 
 
+def _exc_type_of(value):
+    """Return the 'type' of a caught exception value, for passing to a
+    context manager's __exit__/__aexit__ as its exc_type argument.
+
+    Exception values come in two shapes: an ELInstance (user-defined
+    exception classes), whose .cls is the type; or a dict {'__type__':
+    ExceptionClass, 'value': ...} (builtin exceptions like ValueError,
+    produced by ExceptionClass.__call__), whose '__type__' entry is the
+    type.
+    """
+    if isinstance(value, ELInstance):
+        return value.cls
+    if isinstance(value, dict) and '__type__' in value:
+        return value['__type__']
+    return type(value)
+
+
 @dataclass
 class ExceptionClass:
     name: str
@@ -2360,8 +2377,7 @@ class Interpreter:
                 except UserExceptionEL as ue:
                     # On EL exception, pass the exception info to __aexit__
                     # Python's __aexit__ expects (exc_type, exc_val, exc_tb)
-                    # For EL exceptions, we pass the exception class, value, and None for traceback
-                    exc_info = [type(ue.value).__name__ if hasattr(ue.value, '__class__') else 'Exception', ue.value, None]
+                    exc_info = [_exc_type_of(ue.value), ue.value, None]
                     if isinstance(aexit_fn, AsyncFunction):
                         exit_coro = aexit_fn(self, exc_info)
                         res = await exit_coro
@@ -3817,11 +3833,12 @@ class Interpreter:
                         await self.exec_block_async(stmt.body, self.env)
                     except UserExceptionEL as ue:
                         # On EL exception, pass the exception value to __aexit__
+                        exc_type = _exc_type_of(ue.value)
                         if isinstance(aexit_fn, AsyncFunction):
-                            exit_coro = aexit_fn(self, [ue.value])
+                            exit_coro = aexit_fn(self, [exc_type, ue.value, None])
                             res = await exit_coro
                         elif callable(aexit_fn):
-                            exit_coro = cast(Any, aexit_fn)(None, None, None)
+                            exit_coro = cast(Any, aexit_fn)(exc_type, ue.value, None)
                             res = await cast(Any, exit_coro)
                         else:
                             raise RuntimeErrorEL("__aexit__ is not callable")
@@ -3832,7 +3849,7 @@ class Interpreter:
                     except (ReturnSignal, BreakSignal, ContinueSignal):
                         # Ensure __aexit__(None, None, None) is called
                         if isinstance(aexit_fn, AsyncFunction):
-                            await aexit_fn(self, [None])
+                            await aexit_fn(self, [None, None, None])
                         elif callable(aexit_fn):
                             await cast(Any, aexit_fn)(None, None, None)
                         else:
@@ -3841,7 +3858,7 @@ class Interpreter:
                     else:
                         # Normal path
                         if isinstance(aexit_fn, AsyncFunction):
-                            await aexit_fn(self, [None])
+                            await aexit_fn(self, [None, None, None])
                         elif callable(aexit_fn):
                             await cast(Any, aexit_fn)(None, None, None)
                         else:
