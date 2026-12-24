@@ -148,11 +148,15 @@ class Lexer:
         at_line_start = True
         while self.pos < len(self.source):
             if at_line_start:
-                # Measure indentation (spaces only for simplicity)
+                # Measure indentation; tabs advance to the next 8-column
+                # tab stop (Python's rule).
                 spaces = 0
-                while self.peek() == " ":
+                while self.peek() in (" ", "\t"):
+                    if self.peek() == "\t":
+                        spaces = (spaces // 8 + 1) * 8
+                    else:
+                        spaces += 1
                     self.advance()
-                    spaces += 1
                 # Ignore empty lines and comments
                 if self.peek() == "\n":
                     self.advance()
@@ -202,7 +206,7 @@ class Lexer:
                     if self.peek() == "\n":
                         self.advance()
                     continue
-            if ch == " ":
+            if ch in (" ", "\t"):
                 self.advance()
                 continue
             if ch == "\n":

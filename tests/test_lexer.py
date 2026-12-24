@@ -297,3 +297,14 @@ def test_explicit_line_continuation():
         '    3\n'
     )
     assert env["x"] == 6
+
+
+def test_tab_indentation():
+    # Regression test: tab indentation raised "Unexpected character '\t'".
+    env = _run(
+        'def f():\n'
+        '\tif true:\n'
+        '\t\treturn 42\n'
+        'r = f()\n'
+    )
+    assert env["r"] == 42
