@@ -40,3 +40,12 @@ def test_capwords():
     r = string.capwords("hello world")
     """)
     assert interp.env.get('r') == "Hello World"
+
+
+def test_template_substitute():
+    # Regression test: string.Template was entirely missing.
+    interp = run("""
+    import string
+    r = string.Template("$name is $age").substitute(name="Bob", age=30)
+    """)
+    assert interp.env.get('r') == "Bob is 30"

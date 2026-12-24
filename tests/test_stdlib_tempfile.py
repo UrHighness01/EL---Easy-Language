@@ -53,3 +53,38 @@ path = tempfile.mkstemp(prefix="myapp_", suffix=".log")
     assert "myapp_" in path
     assert path.endswith(".log")
     os.unlink(path)
+
+
+def test_temporary_directory_context_manager():
+    # Regression test: a raw (unwrapped) Python object's __exit__ - e.g.
+    # tempfile.TemporaryDirectory() - expects Python's own 3-arg
+    # (exc_type, exc_value, traceback) convention, but the 'with'
+    # statement always called it with EL's single-exception-value
+    # convention, raising "missing 2 required positional arguments"
+    # on every use, even with no exception in the body.
+    env = run("""
+import tempfile
+import os
+path_inside = null
+with tempfile.TemporaryDirectory() as d:
+    path_inside = d
+    ok_while_open = os.path.exists(d)
+""")
+    assert env["ok_while_open"] is True
+    assert not os.path.exists(env["path_inside"])
+
+
+def test_temporary_directory_cleans_up_on_exception():
+    env = run("""
+import tempfile
+caught = false
+path_inside = null
+try:
+    with tempfile.TemporaryDirectory() as d:
+        path_inside = d
+        raise ValueError("boom")
+except ValueError:
+    caught = true
+""")
+    assert env["caught"] is True
+    assert not os.path.exists(env["path_inside"])

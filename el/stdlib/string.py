@@ -22,6 +22,9 @@ def capwords(s, sep=None):
     return _string_module.capwords(s, sep)
 
 
+Template = _string_module.Template
+
+
 __all__ = [
     'ascii_letters',
     'ascii_lowercase',
@@ -33,4 +36,5 @@ __all__ = [
     'printable',
     'whitespace',
     'capwords',
+    'Template',
 ]

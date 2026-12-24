@@ -35,3 +35,8 @@ def NamedTemporaryFile(suffix=None, prefix=None, dir=None, mode="w+b", delete=Tr
     if prefix: kwargs["prefix"] = prefix
     if dir: kwargs["dir"] = dir
     return _tempfile.NamedTemporaryFile(**kwargs)
+
+
+# A context manager that creates a temporary directory and removes it
+# (and everything in it) on exit - usable directly in an EL `with` block.
+TemporaryDirectory = _tempfile.TemporaryDirectory
