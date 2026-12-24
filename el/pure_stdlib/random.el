@@ -125,4 +125,70 @@ def normalvariate(mu, sigma):
 def expovariate(lambd):
     return -math.log(1.0 - random()) / lambd
 
-__all__ = ['random', 'seed', 'getstate', 'setstate', 'randint', 'randrange', 'uniform', 'triangular', 'choice', 'choices', 'shuffle', 'sample', 'gauss', 'normalvariate', 'expovariate']
+def getrandbits(k):
+    k = int(k)
+    if k < 0:
+        raise ValueError("number of bits must be non-negative")
+    if k == 0:
+        return 0
+    result = 0
+    bits = 0
+    while bits < k:
+        result = (result << 64) | _next_u64()
+        bits = bits + 64
+    return result >> (bits - k)
+
+def randbytes(n):
+    n = int(n)
+    if n < 0:
+        raise ValueError("number of bytes must be non-negative")
+    out = []
+    i = 0
+    while i < n:
+        out.append(int(random() * 256))
+        i = i + 1
+    return bytes(out)
+
+def gammavariate(alpha, beta):
+    if alpha <= 0 or beta <= 0:
+        raise ValueError("gammavariate: alpha and beta must be > 0.0")
+    if alpha < 1.0:
+        u = random()
+        return gammavariate(alpha + 1.0, beta) * (u ** (1.0 / alpha))
+    b = alpha - 1.0 / 3.0
+    c = 1.0 / (9.0 * b) ** 0.5
+    while true:
+        x = gauss(0.0, 1.0)
+        v = (1.0 + c * x) ** 3
+        if v <= 0:
+            continue
+        u = random()
+        if u < 1.0 - 0.0331 * (x ** 4):
+            return b * v * beta
+        if math.log(u) < 0.5 * x * x + b * (1.0 - v + math.log(v)):
+            return b * v * beta
+
+def betavariate(alpha, beta):
+    if alpha <= 0 or beta <= 0:
+        raise ValueError("betavariate: alpha and beta must be > 0.0")
+    y = gammavariate(alpha, 1.0)
+    if y == 0.0:
+        return 0.0
+    return y / (y + gammavariate(beta, 1.0))
+
+def paretovariate(alpha):
+    if alpha <= 0:
+        raise ValueError("paretovariate: alpha must be > 0.0")
+    u = 1.0 - random()
+    return 1.0 / (u ** (1.0 / alpha))
+
+def weibullvariate(alpha, beta):
+    if alpha <= 0 or beta <= 0:
+        raise ValueError("weibullvariate: alpha and beta must be > 0.0")
+    u = 1.0 - random()
+    return alpha * (-math.log(u)) ** (1.0 / beta)
+
+def lognormvariate(mu, sigma):
+    return math.exp(gauss(mu, sigma))
+
+__all__ = ['random', 'seed', 'getstate', 'setstate', 'randint', 'randrange', 'uniform', 'triangular', 'choice', 'choices', 'shuffle', 'sample', 'gauss', 'normalvariate', 'expovariate', 'getrandbits', 'randbytes', 'gammavariate', 'betavariate', 'paretovariate', 'weibullvariate', 'lognormvariate']

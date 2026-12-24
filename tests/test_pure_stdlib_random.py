@@ -129,3 +129,42 @@ picks = random.choices([1, 2, 3], weights=[1, 1, 1000], k=200)
 r = picks.count(3) > 150
 """, monkeypatch)
     assert env["r"] is True
+
+
+def test_getrandbits_range(monkeypatch):
+    env = run("""
+import random
+random.seed(42)
+vals = [random.getrandbits(8) for _ in range(50)]
+zero = random.getrandbits(0)
+""", monkeypatch)
+    assert all(0 <= v < 256 for v in env["vals"])
+    assert env["zero"] == 0
+
+
+def test_randbytes(monkeypatch):
+    env = run("""
+import random
+random.seed(1)
+b = random.randbytes(8)
+n = len(b)
+""", monkeypatch)
+    assert env["n"] == 8
+    assert isinstance(env["b"], bytes)
+
+
+def test_distribution_variates_ranges(monkeypatch):
+    env = run("""
+import random
+random.seed(7)
+g = random.gammavariate(2, 1)
+b = random.betavariate(2, 2)
+p = random.paretovariate(2)
+w = random.weibullvariate(1, 2)
+ln = random.lognormvariate(0, 1)
+""", monkeypatch)
+    assert env["g"] > 0
+    assert 0 <= env["b"] <= 1
+    assert env["p"] >= 1
+    assert env["w"] >= 0
+    assert env["ln"] > 0
