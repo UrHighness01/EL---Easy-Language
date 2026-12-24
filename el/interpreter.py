@@ -3282,50 +3282,8 @@ class Interpreter:
         if isinstance(stmt, _AttrAssign):
             target = self.eval_expr(stmt.obj)
             value = self.eval_expr(stmt.value)
-            if isinstance(target, ELInstance):
-                # Check if this attribute is a property with a setter
-                from .builtins import PropertyDescriptor
-                # Look up the attribute in the class hierarchy
-                cur = target.cls
-                prop_descriptor = None
-                while cur is not None:
-                    if stmt.attr in cur.attrs:
-                        potential_prop = cur.attrs[stmt.attr]
-                        if isinstance(potential_prop, PropertyDescriptor):
-                            prop_descriptor = potential_prop
-                            break
-                        # Not a property, use regular assignment
-                        break
-                    cur = cur.base
-
-                if prop_descriptor is not None:
-                    # This is a property - use setter if available
-                    if prop_descriptor.fset is None:
-                        raise _attribute_error(f"property '{stmt.attr}' has no setter")
-                    # Call the setter with (self, value)
-                    if isinstance(prop_descriptor.fset, Function):
-                        bound_setter = bind_function(prop_descriptor.fset, target, cur)
-                        # Call with value as argument (self already bound)
-                        bound_setter(self, [value])
-                    elif callable(prop_descriptor.fset):
-                        # Python callable
-                        prop_descriptor.fset(target, value)
-                    else:
-                        raise RuntimeErrorEL(f"property setter for '{stmt.attr}' is not callable")
-                else:
-                    # Regular attribute assignment
-                    target.set_attr(stmt.attr, value)
-                return
-            if isinstance(target, ELClass):
-                target.set_attr(stmt.attr, value)
-                return
-            if isinstance(target, dict):
-                target[stmt.attr] = value
-                return
-            if isinstance(target, (Function, AsyncFunction, GeneratorFunction, AsyncGeneratorFunction, BuiltinFunction)):
-                setattr(target, stmt.attr, value)
-                return
-            raise RuntimeErrorEL("Cannot set attribute on non-object")
+            self._assign_attr(target, stmt.attr, value)
+            return
         if isinstance(stmt, _IndexAssign):
             target = self.eval_expr(stmt.sequence)
             if isinstance(stmt.index, SliceExpr):
@@ -3336,20 +3294,7 @@ class Interpreter:
             else:
                 index = self.eval_expr(stmt.index)
             value = self.eval_expr(stmt.value)
-            if isinstance(target, ELInstance):
-                r = self._try_dunder(target, '__setitem__', [index, value])
-                if r is not _MISSING:
-                    return
-                raise _type_error(f"'{target.cls.name}' object does not support item assignment")
-            # Type guard: list, dict, bytearray, and PythonObject support subscript assignment
-            from .ffi import PythonObject as _PO
-            if not isinstance(target, (list, dict, bytearray, _PO)):
-                raise RuntimeErrorEL(f"Cannot assign to index on type {type(target).__name__}")
-            try:
-                target[index] = value  # type: ignore[index]
-            except (TypeError, KeyError) as e:
-                raise RuntimeErrorEL(f"Cannot assign to index: {e}")
-            # Let IndexError propagate (out of range)
+            self._assign_index(target, index, value)
             return
         if isinstance(stmt, If):
             if self.truthy(self.eval_expr(stmt.cond)):
@@ -5696,6 +5641,10 @@ class Interpreter:
             if r is not _MISSING:
                 return
             raise _type_error(f"'{target.cls.name}' object does not support item assignment")
+        if isinstance(index, ELInstance):
+            r = self._try_dunder(index, '__index__', [])
+            if r is not _MISSING:
+                index = r
         from .ffi import PythonObject as _PO
         if not isinstance(target, (list, dict, bytearray, _PO)):
             raise RuntimeErrorEL(f"Cannot assign to index on type {type(target).__name__}")
