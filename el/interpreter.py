@@ -33,6 +33,7 @@ from .ast_nodes import (
     SetComprehension,
     GeneratorExpression,
     StarPattern,
+    Spread,
     InterpString,
     FormattedValue,
     Literal,
@@ -4556,7 +4557,16 @@ class Interpreter:
             except Exception as e:
                 raise RuntimeErrorEL(f"Slice error: {e}")
         if isinstance(expr, ListLiteral):
-            return [self.eval_expr(e) for e in expr.elements]
+            result_list: List[Any] = []
+            for e in expr.elements:
+                if isinstance(e, Spread):
+                    spread_val = self.eval_expr(e.value)
+                    if spread_val is None or not hasattr(spread_val, '__iter__'):
+                        raise _type_error(f"Cannot unpack non-iterable with * in list literal (got {type(spread_val).__name__})")
+                    result_list.extend(spread_val)
+                else:
+                    result_list.append(self.eval_expr(e))
+            return result_list
         if isinstance(expr, InterpString):
             def _el_str(v):
                 if isinstance(v, ELInstance):
@@ -4850,7 +4860,16 @@ class Interpreter:
 
             return create_genexpr_generator()
         if isinstance(expr, DictLiteral):
-            return {self.eval_expr(k): self.eval_expr(v) for k, v in expr.entries}
+            result: Dict[Any, Any] = {}
+            for k, v in expr.entries:
+                if k is None:
+                    spread = self.eval_expr(v)
+                    if not isinstance(spread, dict):
+                        raise _type_error(f"Cannot unpack non-dict with ** in dict literal (got {type(spread).__name__})")
+                    result.update(spread)
+                else:
+                    result[self.eval_expr(k)] = self.eval_expr(v)
+            return result
         if isinstance(expr, SetLiteral):
             return {self.eval_expr(e) for e in expr.elements}
         if isinstance(expr, TupleLiteral):

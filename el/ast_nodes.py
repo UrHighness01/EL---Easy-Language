@@ -139,6 +139,11 @@ class GeneratorExpression(Expr):
 class StarPattern(Expr):
     name: str
 
+@dataclass
+class Spread(Expr):
+    """A `*expr` entry inside a list/set/tuple literal, e.g. [*a, 1, 2]."""
+    value: Expr
+
 
 @dataclass
 class Await(Expr):

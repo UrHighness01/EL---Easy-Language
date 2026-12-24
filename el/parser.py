@@ -22,6 +22,7 @@ from .ast_nodes import (
     SetComprehension,
     GeneratorExpression,
     StarPattern,
+    Spread,
     Await,
     Yield,
     YieldFrom,
@@ -1514,6 +1515,20 @@ class Parser:
             self.pos += 1
             elements: List[Expr] = []
             if self.peek().type != TokenType.RBRACK:
+                # A leading '*expr' unambiguously means a list literal with a
+                # spread entry, e.g. [*other, 1, 2] -- never a comprehension.
+                if self.peek().type == TokenType.STAR:
+                    self.consume(TokenType.STAR, "Expected '*'")
+                    elements.append(Spread(self.expression()))
+                    while self.match(TokenType.COMMA):
+                        if self.peek().type == TokenType.RBRACK:
+                            break
+                        if self.match(TokenType.STAR):
+                            elements.append(Spread(self.expression()))
+                        else:
+                            elements.append(self.expression())
+                    self.consume(TokenType.RBRACK, "Expected ']' to close list")
+                    return ListLiteral(elements)
                 # potential comprehension lookahead: expr 'for' IDENT 'in' or 'async for'
                 start_pos = self.pos
                 expr_first = self.expression()
@@ -1526,11 +1541,17 @@ class Parser:
                     else:
                         # Not a comprehension, backtrack
                         self.pos = start_pos
-                        elements.append(self.expression())
+                        if self.match(TokenType.STAR):
+                            elements.append(Spread(self.expression()))
+                        else:
+                            elements.append(self.expression())
                         while self.match(TokenType.COMMA):
                             if self.peek().type == TokenType.RBRACK:
                                 break
-                            elements.append(self.expression())
+                            if self.match(TokenType.STAR):
+                                elements.append(Spread(self.expression()))
+                            else:
+                                elements.append(self.expression())
                         self.consume(TokenType.RBRACK, "Expected ']' to close list")
                         return ListLiteral(elements)
                 elif self.match(TokenType.FOR):
@@ -1541,7 +1562,10 @@ class Parser:
                     while self.match(TokenType.COMMA):
                         if self.peek().type == TokenType.RBRACK:
                             break
-                        elements.append(self.expression())
+                        if self.match(TokenType.STAR):
+                            elements.append(Spread(self.expression()))
+                        else:
+                            elements.append(self.expression())
                     self.consume(TokenType.RBRACK, "Expected ']' to close list")
                     return ListLiteral(elements)
 
@@ -1587,6 +1611,24 @@ class Parser:
             if self.peek().type == TokenType.RBRACE:
                 self.consume(TokenType.RBRACE, "Expected '}' to close dict")
                 return DictLiteral([])
+            # A leading '**expr' unambiguously means a dict literal with a
+            # dict-unpacking entry, e.g. {**other, "c": 3}.
+            if self.peek().type == TokenType.POW:
+                self.consume(TokenType.POW, "Expected '**'")
+                spread_expr = self.expression()
+                entries = [(None, spread_expr)]
+                while self.match(TokenType.COMMA):
+                    if self.peek().type == TokenType.RBRACE:
+                        break
+                    if self.match(TokenType.POW):
+                        entries.append((None, self.expression()))
+                    else:
+                        key = self.expression()
+                        self.consume(TokenType.COLON, "Expected ':' in dict entry")
+                        value = self.expression()
+                        entries.append((key, value))
+                self.consume(TokenType.RBRACE, "Expected '}' to close dict")
+                return DictLiteral(entries)
             # Parse first expression to disambiguate dict vs set
             first_expr = self.expression()
             # Dict path if followed by ':'
@@ -1604,6 +1646,9 @@ class Parser:
                         while self.match(TokenType.COMMA):
                             if self.peek().type == TokenType.RBRACE:
                                 break
+                            if self.match(TokenType.POW):
+                                entries.append((None, self.expression()))
+                                continue
                             key = self.expression()
                             self.consume(TokenType.COLON, "Expected ':' in dict entry")
                             value = self.expression()
@@ -1618,6 +1663,9 @@ class Parser:
                     while self.match(TokenType.COMMA):
                         if self.peek().type == TokenType.RBRACE:
                             break
+                        if self.match(TokenType.POW):
+                            entries.append((None, self.expression()))
+                            continue
                         key = self.expression()
                         self.consume(TokenType.COLON, "Expected ':' in dict entry")
                         value = self.expression()
