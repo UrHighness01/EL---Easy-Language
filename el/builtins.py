@@ -440,7 +440,17 @@ def install_builtins(env):
         return list(enumerate(_el_iter_for_builtin(seq), int(start)))
 
     def builtin_zip(*iterables: Any, strict: bool = False) -> Any:
-        return list(zip(*[_el_iter_for_builtin(it) for it in iterables], strict=strict))
+        # Implemented by hand rather than passing strict= through to
+        # Python's native zip(): that keyword only exists from Python
+        # 3.10 onward, and passing it at all - even strict=False -
+        # raises "zip() takes no keyword arguments" on 3.9, which this
+        # project still supports/tests against in CI.
+        lists = [list(_el_iter_for_builtin(it)) for it in iterables]
+        if strict and lists:
+            lengths = {len(l) for l in lists}
+            if len(lengths) > 1:
+                raise ValueError("zip() argument lengths are not equal")
+        return list(zip(*lists))
 
     def builtin_list(x: Any = None) -> list:
         """Convert an iterable to a list"""
