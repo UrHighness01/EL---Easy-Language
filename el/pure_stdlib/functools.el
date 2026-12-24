@@ -83,6 +83,57 @@ def apply(func, args):
 def memoize_simple(cache_dict):
     return cache_dict
 
+def _make_cache_key(args, kwargs):
+    if kwargs:
+        return (args, tuple(sorted(kwargs.items())))
+    return args
+
+def lru_cache(maxsize=128, typed=false):
+    # maxsize=None (unbounded) and the plain-decorator form
+    # (@lru_cache used without parentheses) are both supported, mirroring
+    # Python's functools.lru_cache.
+    if callable(maxsize) and maxsize is not true and maxsize is not false:
+        func = maxsize
+        return lru_cache()(func)
+
+    def decorator(func):
+        cache = {}
+        order = []
+        hits = [0]
+        misses = [0]
+
+        def wrapper(*args, **kwargs):
+            key = _make_cache_key(args, kwargs)
+            if key in cache:
+                hits[0] += 1
+                return cache[key]
+            misses[0] += 1
+            result = func(*args, **kwargs)
+            cache[key] = result
+            order.append(key)
+            if maxsize is not null and len(order) > maxsize:
+                oldest = order.pop(0)
+                del cache[oldest]
+            return result
+
+        def cache_clear():
+            cache.clear()
+            order.clear()
+            hits[0] = 0
+            misses[0] = 0
+
+        def cache_info():
+            return {"hits": hits[0], "misses": misses[0], "maxsize": maxsize, "currsize": len(cache)}
+
+        wrapper.cache_clear = cache_clear
+        wrapper.cache_info = cache_info
+        return update_wrapper(wrapper, func)
+    return decorator
+
+def cache(func):
+    # Unbounded caching, like Python's functools.cache (lru_cache(maxsize=None)).
+    return lru_cache(maxsize=null)(func)
+
 def update_wrapper(wrapper, wrapped):
     # Mirrors Python's functools.update_wrapper (the common __name__ case;
     # EL functions don't carry __doc__/__module__/__dict__ the way Python's do).

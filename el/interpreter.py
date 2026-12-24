@@ -4420,10 +4420,18 @@ class Interpreter:
                                 sub_mod = self.load_module(parent_name + '.' + attr_name)
                                 # Link into parent for future accesses
                                 left_val[attr_name] = sub_mod
+                                return left_val[attr_name]
                             except RuntimeErrorEL:
-                                raise _attribute_error(f"Attribute '{attr_name}' not found")
-                        else:
-                            raise _attribute_error(f"Attribute '{attr_name}' not found")
+                                pass
+                        # A plain EL dict value (not a module namespace) shares
+                        # the same Python dict representation, so fall back to
+                        # real dict methods (get/pop/clear/items/...) by name
+                        # when the key itself isn't present - this is what lets
+                        # `d.clear()`/`d.get(k)` work via dot-call syntax, the
+                        # same way native list methods already do below.
+                        if isinstance(attr_name, str) and hasattr(left_val, attr_name):
+                            return getattr(left_val, attr_name)
+                        raise _attribute_error(f"Attribute '{attr_name}' not found")
                     return left_val[attr_name]
                 # Attribute access on instances
                 if isinstance(left_val, ELInstance):
