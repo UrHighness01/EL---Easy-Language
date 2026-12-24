@@ -606,7 +606,11 @@ def install_builtins(env):
         from .interpreter import ELInstance as _ELInst, _MISSING as _DUNDER_MISSING
         if isinstance(a, _ELInst):
             r = interp._try_dunder(a, '__divmod__', [b])
-            if r is not _DUNDER_MISSING:
+            if r is not _DUNDER_MISSING and r is not NotImplemented:
+                return r
+        if isinstance(b, _ELInst):
+            r = interp._try_dunder(b, '__rdivmod__', [a])
+            if r is not _DUNDER_MISSING and r is not NotImplemented:
                 return r
         return builtin_divmod(a, b)
 
