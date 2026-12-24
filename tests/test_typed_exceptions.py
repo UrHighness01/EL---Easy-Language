@@ -287,3 +287,30 @@ except ValueError:
 """
     interp = run(code)
     assert interp.env.get('caught') is True
+
+
+def test_bare_exception_class_raise_is_instantiated():
+    code = """
+caught = false
+try:
+    raise NotImplementedError
+except NotImplementedError:
+    caught = true
+"""
+    interp = run(code)
+    assert interp.env.get('caught') is True
+
+
+def test_bare_exception_class_raise_from_method_preserves_type():
+    code = """
+class Shape:
+    def area():
+        raise NotImplementedError
+caught = false
+try:
+    Shape().area()
+except NotImplementedError:
+    caught = true
+"""
+    interp = run(code)
+    assert interp.env.get('caught') is True

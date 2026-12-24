@@ -93,17 +93,15 @@ def _name_error(msg: str) -> RuntimeErrorEL:
     err.el_pytype = NameError
     return err
 
-_COMMON_PY_EXC_TYPES = (ValueError, KeyError, IndexError, TypeError,
-                         AttributeError, NameError, ZeroDivisionError,
-                         ArithmeticError, LookupError, OverflowError)
-
-def _wrap_native_exc(e: Exception) -> RuntimeErrorEL:
+def _wrap_native_exc(e: BaseException) -> RuntimeErrorEL:
     """Wrap a raw Python exception raised from a native callable (e.g.
-    int("abc") raising ValueError) into a RuntimeErrorEL tagged with the
-    original exception's type, so EL's `except ValueError:` etc. can match
-    it instead of only ever catching a generic/untyped error."""
+    int("abc") raising ValueError, or `raise NotImplementedError`) into a
+    RuntimeErrorEL tagged with the original exception's type, so EL's
+    `except ValueError:`/`except NotImplementedError:`/etc. can match it
+    instead of only ever catching a generic/untyped error. Tags any
+    BaseException subclass, not just a fixed whitelist of common ones."""
     err = RuntimeErrorEL(str(e))
-    if isinstance(e, _COMMON_PY_EXC_TYPES):
+    if isinstance(e, BaseException):
         err.el_pytype = type(e)
     return err
 
@@ -3333,6 +3331,12 @@ class Interpreter:
                 pass  # raise as-is; TryExcept handler will recognize it
             elif isinstance(value, ExceptionClass):
                 value = value()
+            elif isinstance(value, type) and issubclass(value, BaseException):
+                # `raise NotImplementedError` (a bare Python exception
+                # class, not called) - equivalent to `raise
+                # NotImplementedError()`, matching Python's own rule that
+                # raise accepts either an exception instance or class.
+                raise value()
             elif isinstance(value, BaseException) and stmt.cause is None:
                 # `raise KeyError("z")` (a real Python exception instance,
                 # e.g. from calling a builtin like KeyError/ValueError) -

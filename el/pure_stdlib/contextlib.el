@@ -108,3 +108,40 @@ class _ExitStack:
         self._callbacks = []
         self._close_on_exit = []
         return result
+
+def contextmanager(genfunc):
+    # Decorator turning a generator function with a single yield into a
+    # context manager, like Python's @contextlib.contextmanager: code
+    # before the yield runs on __enter__ (its yielded value is the `as`
+    # value), code after it runs on __exit__, and a try/finally around
+    # the yield lets it clean up on an exception from the with-block.
+    def wrapper(*args, **kwargs):
+        gen = genfunc(*args, **kwargs)
+        cm = _GeneratorContextManager()
+        cm._gen = gen
+        return cm
+    return wrapper
+
+class _GeneratorContextManager:
+    def __enter__():
+        return next(self._gen)
+
+    def __exit__(exc):
+        if exc is null:
+            try:
+                next(self._gen)
+            except StopIteration:
+                return false
+            raise RuntimeError("generator didn't stop")
+        else:
+            # Let the generator see the exception (so its try/finally can
+            # clean up); any other failure to swallow it is left to the
+            # with-statement's own machinery to re-raise the *original*
+            # exception, rather than re-raising from in here.
+            try:
+                self._gen.throw(exc)
+                return false
+            except StopIteration:
+                return true
+            except Exception:
+                return false

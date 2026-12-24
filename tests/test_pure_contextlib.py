@@ -117,3 +117,67 @@ val = cm.enter_context(nc)
 result = cm.close()
 """, monkeypatch)
     assert env["val"] == "test_val"
+
+
+# ── contextmanager ──────────────────────────────────────────────────────────
+
+def test_contextmanager_basic_enter_value(monkeypatch):
+    env = run("""
+import contextlib
+
+events = []
+
+@contextlib.contextmanager
+def managed():
+    events.append("enter")
+    yield 42
+    events.append("exit")
+
+with managed() as val:
+    r = val
+""", monkeypatch)
+    assert env['r'] == 42
+    assert env['events'] == ["enter", "exit"]
+
+
+def test_contextmanager_cleanup_runs_on_exception(monkeypatch):
+    env = run("""
+import contextlib
+
+events = []
+
+@contextlib.contextmanager
+def managed():
+    try:
+        yield 1
+    finally:
+        events.append("cleanup")
+
+caught = false
+try:
+    with managed() as v:
+        raise ValueError("boom")
+except ValueError:
+    caught = true
+""", monkeypatch)
+    assert env['caught'] is True
+    assert env['events'] == ["cleanup"]
+
+
+def test_contextmanager_can_suppress_exception(monkeypatch):
+    env = run("""
+import contextlib
+
+@contextlib.contextmanager
+def swallow():
+    try:
+        yield
+    except ValueError:
+        pass
+
+suppressed = true
+with swallow():
+    raise ValueError("boom")
+    suppressed = false
+""", monkeypatch)
+    assert env['suppressed'] is True
