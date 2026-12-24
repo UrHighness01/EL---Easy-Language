@@ -4276,6 +4276,23 @@ class Interpreter:
                     raise RuntimeErrorEL(f"unsupported operand type for ~: '{type(r).__name__}'")
                 return ~r
             raise RuntimeErrorEL(f"Unknown unary operator {expr.op}")
+        from .ast_nodes import ChainedComparison as _ChainedComparison
+        if isinstance(expr, _ChainedComparison):
+            # `a < b <= c`: evaluate each operand exactly once, then
+            # short-circuit pairwise comparisons left to right (matching
+            # Python's `a < b and b <= c` semantics without the double
+            # evaluation of `b`). Each pairwise comparison is delegated
+            # to the normal Binary-comparison path (dunder dispatch,
+            # NotImplemented handling, etc.) by wrapping the
+            # already-evaluated values in Literal nodes.
+            left_val = self.eval_expr(expr.operands[0])
+            for i, op in enumerate(expr.ops):
+                right_val = self.eval_expr(expr.operands[i + 1])
+                pair_result = self.eval_expr(Binary(Literal(left_val), op, Literal(right_val)))
+                if not self.truthy(pair_result):
+                    return False
+                left_val = right_val
+            return True
         if isinstance(expr, Binary):
             # Special-case attr to avoid evaluating right as normal expression beyond literal extraction
             if expr.op == 'attr':

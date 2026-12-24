@@ -1236,18 +1236,31 @@ class Parser:
 
     def comparison(self) -> Expr:
         expr = self.bitwise_or()
+        operands: list[Expr] = [expr]
+        ops: list[str] = []
         while True:
             if self.match(TokenType.LT):
-                expr = Binary(expr, "<", self.bitwise_or())
+                op = "<"
             elif self.match(TokenType.LTE):
-                expr = Binary(expr, "<=", self.bitwise_or())
+                op = "<="
             elif self.match(TokenType.GT):
-                expr = Binary(expr, ">", self.bitwise_or())
+                op = ">"
             elif self.match(TokenType.GTE):
-                expr = Binary(expr, ">=", self.bitwise_or())
+                op = ">="
             else:
                 break
-        return expr
+            ops.append(op)
+            operands.append(self.bitwise_or())
+        if not ops:
+            return expr
+        if len(ops) == 1:
+            return Binary(operands[0], ops[0], operands[1])
+        # Chained comparison (`a < b <= c < d`): NOT a left-associative
+        # Binary tree - that would wrongly compute `(a < b) <= c` etc.,
+        # comparing the previous comparison's bool result against the
+        # next operand instead of comparing the actual operands.
+        from .ast_nodes import ChainedComparison
+        return ChainedComparison(operands, ops)
 
     def bitwise_or(self) -> Expr:
         """Parse bitwise OR (|) operator"""

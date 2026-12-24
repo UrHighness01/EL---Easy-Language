@@ -124,6 +124,8 @@ def dataclass(cls):
             else:
                 setattr(self, fname, null)
             i = i + 1
+        if hasattr(self, "__post_init__"):
+            self.__post_init__()
 
     cls.__init__ = __init__
     cls.__repr__ = _dataclass_repr

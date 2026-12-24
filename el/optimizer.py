@@ -497,6 +497,29 @@ def optimize_expr(e: Expr) -> Expr:
         return _fold_unary(e)
     if isinstance(e, Binary):
         return _fold_binary(e)
+    from .ast_nodes import ChainedComparison as _ChainedCmp
+    if isinstance(e, _ChainedCmp):
+        operands = [optimize_expr(o) for o in e.operands]
+        if _FOLD_CHAINED_CMP:
+            try:
+                if all(isinstance(o, Literal) for o in operands):
+                    vals = [cast(Any, cast(Literal, o).value) for o in operands]
+                    res = True
+                    for i, op in enumerate(e.ops):
+                        a, b = vals[i], vals[i + 1]
+                        ok = (
+                            (a < b) if op == '<' else
+                            (a <= b) if op == '<=' else
+                            (a > b) if op == '>' else
+                            (a >= b)
+                        )
+                        if not ok:
+                            res = False
+                            break
+                    return Literal(bool(res))
+            except Exception:
+                pass
+        return _ChainedCmp(operands, list(e.ops))
     if isinstance(e, Call):
         cal = optimize_expr(e.callee)
         args = [optimize_expr(a) for a in e.args]

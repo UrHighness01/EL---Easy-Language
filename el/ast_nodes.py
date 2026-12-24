@@ -34,6 +34,17 @@ class Binary(Expr):
 
 
 @dataclass
+class ChainedComparison(Expr):
+    """A Python-style chained comparison (`a < b < c`), equivalent to
+    `a < b and b < c` but evaluating each operand only once. Not
+    representable as a plain left-associative Binary tree, since that
+    would evaluate `(a < b) < c` instead - a different (and generally
+    wrong) computation."""
+    operands: List[Expr]
+    ops: List[str]
+
+
+@dataclass
 class Call(Expr):
     callee: Expr
     args: List[Expr]

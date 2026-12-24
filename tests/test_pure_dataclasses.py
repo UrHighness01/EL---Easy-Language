@@ -213,3 +213,41 @@ r_y = p.y
 """, monkeypatch)
     assert env['r_x'] == 5
     assert env['r_y'] == 10
+
+
+def test_dataclass_calls_post_init(monkeypatch):
+    # Regression: the @dataclass-generated __init__ set all fields but
+    # never checked for/called __post_init__, so the standard
+    # "derive/normalize a field after construction" pattern silently
+    # never ran.
+    env = run("""
+from dataclasses import dataclass
+
+@dataclass
+class Point:
+    x: int
+    y: int
+    label: str = "unlabeled"
+
+    def __post_init__():
+        self.label = self.label.upper()
+
+p = Point(1, 2)
+r_label = p.label
+""", monkeypatch)
+    assert env['r_label'] == "UNLABELED"
+
+
+def test_dataclass_without_post_init_still_works(monkeypatch):
+    env = run("""
+from dataclasses import dataclass
+
+@dataclass
+class Point:
+    x: int
+    y: int
+
+p = Point(1, 2)
+r = [p.x, p.y]
+""", monkeypatch)
+    assert env['r'] == [1, 2]
