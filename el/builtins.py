@@ -553,7 +553,7 @@ def install_builtins(env):
         if isinstance(x, (bytes, bytearray)):
             return bytes(x)
         try:
-            return bytes(list(x))
+            return bytes(list(_el_iter_for_builtin(x)))
         except Exception as e:
             raise TypeError(f"cannot convert {type(x).__name__} to bytes: {e}")
 
@@ -567,7 +567,7 @@ def install_builtins(env):
         if isinstance(x, (bytes, bytearray)):
             return bytearray(x)
         try:
-            return bytearray(list(x))
+            return bytearray(list(_el_iter_for_builtin(x)))
         except Exception as e:
             raise TypeError(f"cannot convert {type(x).__name__} to bytearray: {e}")
 

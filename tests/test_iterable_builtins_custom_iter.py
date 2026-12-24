@@ -195,3 +195,25 @@ def test_zip_over_custom_iterable():
 result = list(zip(t, ["a", "b", "c"]))
 """)
     assert interp.env.get("result") == [(1, "a"), (2, "b"), (3, "c")]
+
+
+def test_bytes_and_bytearray_over_custom_iterable():
+    # Regression: bytes()/bytearray() called Python's real list()
+    # directly on their argument for the generic-iterable fallback
+    # case, so a custom ELInstance (__iter__ yielding ints) raised
+    # "'ELInstance' object is not iterable" instead of being converted.
+    interp = run_code("""
+class Bytes2:
+    def __init__(data):
+        self.data = data
+    def __iter__():
+        for b in self.data:
+            yield b
+
+b = Bytes2([65, 66, 67])
+r_bytes = bytes(b)
+r_bytearray = bytearray(b)
+"""
+    )
+    assert interp.env.get("r_bytes") == b"ABC"
+    assert interp.env.get("r_bytearray") == bytearray(b"ABC")
