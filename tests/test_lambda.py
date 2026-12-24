@@ -85,3 +85,24 @@ def test_lambda_ternary_body():
     """)
     assert interp.env.get('a') == "even"
     assert interp.env.get('b') == "odd"
+
+
+def test_list_sort_method_with_el_lambda_key():
+    # list.sort(key=...) is a native Python method; the EL lambda passed as
+    # `key` must be wrapped so Python's native sort can call it as a plain
+    # callable, rather than crashing on EL's (interp, args) convention.
+    interp = run("""
+vs = [3, 1, 2]
+vs.sort(key=lambda x: -x)
+""")
+    assert interp.env.get('vs') == [3, 2, 1]
+
+
+def test_list_sort_method_with_el_defined_function_key():
+    interp = run("""
+def neg(x):
+    return -x
+vs = [3, 1, 2]
+vs.sort(key=neg)
+""")
+    assert interp.env.get('vs') == [3, 2, 1]

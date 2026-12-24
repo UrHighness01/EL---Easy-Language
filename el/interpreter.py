@@ -4465,7 +4465,8 @@ class Interpreter:
                 if callable(cal):
                     if kw_evaluated:
                         try:
-                            return cal(*positional, **kw_evaluated)  # type: ignore
+                            native_kw = {k: self._as_native_callable(v) for k, v in kw_evaluated.items()}
+                            return cal(*positional, **native_kw)  # type: ignore
                         except UserExceptionEL: raise
                         except RuntimeErrorEL as e:
                             raise self._augment_error(e)
@@ -4804,6 +4805,16 @@ class Interpreter:
         if isinstance(expr, TupleLiteral):
             return tuple(self.eval_expr(e) for e in expr.elements)
         raise RuntimeErrorEL(f"Unknown expression {expr}")
+
+    def _as_native_callable(self, v: Any) -> Any:
+        """Wrap an EL callable (Function/BuiltinFunction/GeneratorFunction/
+        AsyncFunction/ELClass) so it can be invoked as a plain Python
+        callable, for when it's handed to a native Python API (e.g.
+        list.sort(key=...)) that calls it with the native `fn(*args)`
+        convention rather than EL's `fn(interp, args)` convention."""
+        if isinstance(v, (Function, BuiltinFunction, GeneratorFunction, AsyncFunction, AsyncGeneratorFunction, ELClass)):
+            return lambda *a: v(self, list(a))
+        return v
 
     def _define_comp_var(self, env, var, value):
         if isinstance(var, tuple):
