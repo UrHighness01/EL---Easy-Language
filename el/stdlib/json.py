@@ -11,14 +11,39 @@ import json as _json_module
 
 from typing import Any
 
+# Injected by the EL module loader when available (see functools.py for
+# the same pattern), needed to call an EL-native `default` callback with
+# EL's (interp, args) calling convention rather than plain_fn(obj).
+_interp_ref = None
 
-def dumps(obj: Any, indent: int | None = None) -> str:
+
+def _is_el_callable(f: Any) -> bool:
+    type_name = type(f).__name__
+    return type_name in ('Function', 'AsyncFunction', 'GeneratorFunction',
+                          'BuiltinFunction', 'PythonFunction', 'PythonMethod')
+
+
+def _wrap_default(default):
+    if default is None or not _is_el_callable(default) or _interp_ref is None:
+        return default
+
+    def wrapped(obj):
+        return default(_interp_ref, [obj])
+    return wrapped
+
+
+def dumps(obj: Any, indent: int | None = None, sort_keys: bool = False,
+          separators=None, ensure_ascii: bool = True, default=None) -> str:
     """
     Serialize Python object to JSON string.
 
     Args:
         obj: Object to serialize (dict, list, str, int, float, bool, None)
         indent: Number of spaces for indentation (None for compact output)
+        sort_keys: Sort dict keys alphabetically in the output
+        separators: (item_separator, key_separator) tuple
+        ensure_ascii: Escape non-ASCII characters if True
+        default: Called for objects that aren't otherwise serializable
 
     Returns:
         JSON string representation
@@ -27,7 +52,13 @@ def dumps(obj: Any, indent: int | None = None) -> str:
         data = {"name": "Alice", "age": 30, "active": True}
         json_str = json.dumps(data, indent=2)
     """
-    return _json_module.dumps(obj, indent=indent)
+    kwargs: dict[str, Any] = {}
+    if separators is not None:
+        kwargs['separators'] = tuple(separators)
+    if default is not None:
+        kwargs['default'] = _wrap_default(default)
+    return _json_module.dumps(obj, indent=indent, sort_keys=sort_keys,
+                               ensure_ascii=ensure_ascii, **kwargs)
 
 
 def loads(s: str) -> Any:

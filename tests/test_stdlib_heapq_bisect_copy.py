@@ -87,3 +87,53 @@ def test_copy_shallow_copy_is_different_object():
     """)
     assert interp.env.get('same_identity') is False
     assert interp.env.get('equal_value') is True
+
+
+def test_copy_shallow_copy_shares_nested_containers():
+    # Regression test: the FFI boundary's python_to_el always rebuilds
+    # every nested list into a brand new object, so a "shallow" copy that
+    # round-tripped through it silently lost reference identity on its
+    # nested containers - mutating the copy's inner list never affected
+    # the original's, unlike real Python's copy.copy.
+    interp = run("""
+    import copy
+    a = [1, [2, 3]]
+    b = copy.copy(a)
+    b[1][0] = 99
+    r_a = a
+    r_b = b
+    """)
+    assert interp.env.get('r_a') == [1, [99, 3]]
+    assert interp.env.get('r_b') == [1, [99, 3]]
+
+
+def test_copy_shallow_copy_shares_instance_field_object():
+    interp = run("""
+    import copy
+    class Wrap:
+        def __init__(inner):
+            self.inner = inner
+    w1 = Wrap([1, 2])
+    w2 = copy.copy(w1)
+    w2.inner.append(3)
+    r1 = w1.inner
+    r2 = w2.inner
+    """)
+    assert interp.env.get('r1') == [1, 2, 3]
+    assert interp.env.get('r2') == [1, 2, 3]
+
+
+def test_copy_deepcopy_instance_field_is_independent():
+    interp = run("""
+    import copy
+    class Wrap:
+        def __init__(inner):
+            self.inner = inner
+    w1 = Wrap([1, 2])
+    w3 = copy.deepcopy(w1)
+    w3.inner.append(99)
+    r1 = w1.inner
+    r3 = w3.inner
+    """)
+    assert interp.env.get('r1') == [1, 2]
+    assert interp.env.get('r3') == [1, 2, 99]

@@ -116,3 +116,28 @@ ver = parsed['version']
 """)
     assert env["name"] == "EL"
     assert env["ver"] == 1
+
+
+def _run_ffi_backed(code, monkeypatch):
+    # tests/conftest.py defaults EL_PURE_STDLIB=1 for the whole session, so
+    # the plain run() helper above actually exercises el/pure_stdlib/json.el,
+    # not the FFI-backed el/stdlib/json.py these regression tests target.
+    monkeypatch.setenv("EL_PURE_STDLIB", "0")
+    return run(code)
+
+
+def test_dumps_sort_keys(monkeypatch):
+    # Regression test: dumps() didn't accept sort_keys at all.
+    env = _run_ffi_backed("""
+import json
+s = json.dumps({'b': 2, 'a': 1}, sort_keys=true)
+""", monkeypatch)
+    assert env["s"] == '{"a": 1, "b": 2}'
+
+
+def test_dumps_separators(monkeypatch):
+    env = _run_ffi_backed("""
+import json
+s = json.dumps([1, 2, 3], separators=(",", ":"))
+""", monkeypatch)
+    assert env["s"] == "[1,2,3]"
