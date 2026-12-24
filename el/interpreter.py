@@ -1033,10 +1033,6 @@ class ELInstance:
         # Import descriptor types
         from .builtins import PropertyDescriptor, StaticMethodDescriptor, ClassMethodDescriptor
 
-        # First check instance fields for data (non-descriptor) attributes
-        if self.fields and name in self.fields:
-            return self.fields[name]
-
         # Resolution over MRO (C3) to retain origin class for super()
         origin: Optional[ELClass] = None
         val: Any = None
@@ -1045,6 +1041,33 @@ class ELInstance:
                 val = cur.attrs[name]
                 origin = cur
                 break
+
+        # Generic descriptor protocol: a plain ELInstance used as a class
+        # attribute and whose class defines __get__ is a descriptor (e.g.
+        # a hand-written Django/SQLAlchemy-style field descriptor, not
+        # one of EL's own built-in descriptor wrappers above). Data
+        # descriptors (those that also define __set__) take priority
+        # over the instance's own __dict__; non-data descriptors are
+        # only consulted when the instance doesn't already have the
+        # attribute - matching Python's own attribute lookup order.
+        if origin is not None and isinstance(val, ELInstance):
+            try:
+                get_fn = val.get_attr('__get__')
+            except RuntimeErrorEL:
+                get_fn = None
+            if get_fn is not None:
+                try:
+                    val.get_attr('__set__')
+                    is_data_descriptor = True
+                except RuntimeErrorEL:
+                    is_data_descriptor = False
+                if is_data_descriptor or not (self.fields and name in self.fields):
+                    interp = getattr(self, '_interp', None) or getattr(val, '_interp', None)
+                    return get_fn(interp, [self, self.cls])
+
+        # First check instance fields for data (non-descriptor) attributes
+        if self.fields and name in self.fields:
+            return self.fields[name]
 
         if origin is None:
             raise _attribute_error(f"Attribute '{name}' not found on instance of '{self.cls.name}'")
@@ -1122,6 +1145,23 @@ class ELInstance:
             r = interp._try_dunder(self, '__setattr__', [name, value])
             if r is not _MISSING:
                 return
+        # Generic descriptor protocol: a class attribute that is itself a
+        # plain ELInstance defining __set__ (a data descriptor)
+        # intercepts assignment instead of writing into this instance's
+        # own __dict__ - see the matching check in get_attr.
+        for cur in _c3_mro(self.cls):
+            if name in cur.attrs:
+                class_val = cur.attrs[name]
+                if isinstance(class_val, ELInstance):
+                    try:
+                        set_fn = class_val.get_attr('__set__')
+                    except RuntimeErrorEL:
+                        set_fn = None
+                    if set_fn is not None:
+                        set_interp = interp or getattr(class_val, '_interp', None)
+                        set_fn(set_interp, [self, value])
+                        return
+                break
         if self.fields is None:
             self.fields = {}
         self.fields[name] = value
