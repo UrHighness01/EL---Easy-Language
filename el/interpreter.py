@@ -2785,13 +2785,40 @@ class Interpreter:
                 return self.eval_expr(expr)
 
             if isinstance(expr, Call):
-                # Handle function calls that might return coroutines
+                # Handle function calls that might return coroutines.
+                # The callee itself may need async evaluation (e.g. an
+                # attribute access that triggers a property), and so may
+                # any argument - `print(await q.get())` is an extremely
+                # common idiom, and without this, any argument containing
+                # a direct `await` would reach the sync eval_expr below
+                # and hit its "must use async execution path" guard.
                 cal = await self.eval_expr_async(expr.callee)
-                # Restore environment after await
                 self.env = saved_env
-                # ... rest of call handling would go here
-                # For now, delegate to sync version for non-async calls
-                result = self.eval_expr(expr)
+
+                async def _resolve_arg(a: Expr) -> Expr:
+                    if isinstance(a, Await):
+                        val = await self.eval_expr_async(a)
+                        self.env = saved_env
+                        return Literal(val)
+                    return a
+
+                new_args = [await _resolve_arg(a) for a in expr.args]
+                new_kw_args = [(k, await _resolve_arg(v)) for k, v in expr.kw_args]
+                new_star_args = [await _resolve_arg(a) for a in expr.star_args]
+                new_kw_star_args = [await _resolve_arg(a) for a in expr.kw_star_args]
+                new_expr = Call(
+                    callee=Literal(cal),
+                    args=new_args,
+                    kw_args=new_kw_args,
+                    line=expr.line,
+                    star_args=new_star_args,
+                    kw_star_args=new_kw_star_args,
+                    arg_order=expr.arg_order,
+                )
+                # Delegate the actual call dispatch (positional/keyword/
+                # vararg binding, EL vs. FFI calling convention, etc.) to
+                # the sync evaluator - every argument is now await-free.
+                result = self.eval_expr(new_expr)
                 # If result is a coroutine, return it (caller will await)
                 return result
 

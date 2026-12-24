@@ -108,6 +108,18 @@ def set_event_loop(loop):
     _asyncio.set_event_loop(loop)
 
 
+Queue = _asyncio.Queue
+LifoQueue = _asyncio.LifoQueue
+PriorityQueue = _asyncio.PriorityQueue
+QueueEmpty = _asyncio.QueueEmpty
+QueueFull = _asyncio.QueueFull
+Lock = _asyncio.Lock
+Event = _asyncio.Event
+Semaphore = _asyncio.Semaphore
+BoundedSemaphore = _asyncio.BoundedSemaphore
+Condition = _asyncio.Condition
+
+
 # Export TimeoutError (it's a builtin in Python 3.11+, not in asyncio)
 # For compatibility, we can just use the builtin
 try:
@@ -131,4 +143,14 @@ __all__ = [
     'new_event_loop',
     'set_event_loop',
     'TimeoutError',
+    'Queue',
+    'LifoQueue',
+    'PriorityQueue',
+    'QueueEmpty',
+    'QueueFull',
+    'Lock',
+    'Event',
+    'Semaphore',
+    'BoundedSemaphore',
+    'Condition',
 ]

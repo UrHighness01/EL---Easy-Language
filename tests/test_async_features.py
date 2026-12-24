@@ -153,6 +153,56 @@ result = await main()
         result = interp.env.get("result")
         assert result == [1, 2, 3], f"Expected [1, 2, 3], got {result}"
 
+    def test_await_nested_in_print_call(self):
+        """Regression test: `print(await expr)` - await nested directly
+        inside a function call's arguments - used to crash with "await
+        expression in async context must use async execution path",
+        since the Call branch of eval_expr_async delegated the whole
+        call (including its arguments) to the synchronous evaluator,
+        which refuses any Await node while already in an async context.
+        """
+        code = """
+import asyncio
+
+captured = []
+
+def fake_print(x):
+    captured.append(x)
+
+async def get_value():
+    await asyncio.sleep(0.01)
+    return 99
+
+async def main():
+    fake_print(await get_value())
+    return captured
+
+result = await main()
+"""
+        interp = run_code(code)
+        assert interp.env.get("result") == [99]
+
+    def test_await_nested_in_call_with_queue(self):
+        """Regression test: the same bug via asyncio.Queue, with two
+        sequential puts/gets (an earlier, narrower attempted fix only
+        handled a single occurrence)."""
+        code = """
+import asyncio
+
+async def main():
+    q = asyncio.Queue()
+    await q.put(1)
+    await q.put(2)
+    results = []
+    results.append(await q.get())
+    results.append(await q.get())
+    return results
+
+result = await main()
+"""
+        interp = run_code(code)
+        assert interp.env.get("result") == [1, 2]
+
     def test_asyncio_create_task(self):
         """Test asyncio.create_task"""
         code = """
