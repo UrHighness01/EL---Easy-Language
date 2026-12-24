@@ -528,6 +528,65 @@ result = await main()
         interp = run_code(code)
         assert interp.env.get("result") == ["handler", "outer", "finally"]
 
+    def test_async_for_else_runs_when_no_break(self):
+        """Regression test: exec_stmt_async's async-for branch never
+        executed stmt.else_body at all (unlike the sync for loop)."""
+        code = """
+async def agen():
+    for i in range(2):
+        yield i
+
+async def a1():
+    async for x in agen():
+        if x == 1:
+            break
+    else:
+        return "no break"
+    return "broke"
+
+async def a2():
+    async for x in agen():
+        pass
+    else:
+        return "completed"
+    return "never"
+
+r1 = await a1()
+r2 = await a2()
+"""
+        interp = run_code(code)
+        assert interp.env.get("r1") == "broke"
+        assert interp.env.get("r2") == "completed"
+
+    def test_while_else_in_async_function(self):
+        """Regression test: exec_stmt_async's while branch never
+        executed stmt.else_body at all (unlike the sync while loop)."""
+        code = """
+async def a1():
+    i = 0
+    while i < 2:
+        i += 1
+    else:
+        return "while else ran"
+    return "never"
+
+async def a2():
+    i = 0
+    while i < 5:
+        if i == 2:
+            break
+        i += 1
+    else:
+        return "wrongly ran"
+    return "broke"
+
+r1 = await a1()
+r2 = await a2()
+"""
+        interp = run_code(code)
+        assert interp.env.get("r1") == "while else ran"
+        assert interp.env.get("r2") == "broke"
+
     def test_asyncio_create_task(self):
         """Test asyncio.create_task"""
         code = """

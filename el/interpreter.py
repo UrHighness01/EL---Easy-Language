@@ -2479,6 +2479,7 @@ class Interpreter:
                     )
 
                 # Iterate using __anext__
+                broke = False
                 while True:
                     try:
                         if hasattr(async_iter, '__anext__'):
@@ -2510,9 +2511,13 @@ class Interpreter:
                         except ContinueSignal:
                             continue
                         except BreakSignal:
+                            broke = True
                             break
                     except StopAsyncIteration:
                         break
+                if not broke and stmt.else_body is not None:
+                    await self.exec_block_async(stmt.else_body, self.env)
+                    self.env = saved_env
                 return
 
             # Handle regular (sync) for loops in async context
@@ -2523,6 +2528,7 @@ class Interpreter:
                 self.env = saved_env
 
                 loop_env = Env(self.env, is_block_scope=True)
+                broke = False
                 for val in iterable:
                     # Handle tuple unpacking in loop variable
                     if isinstance(stmt.var, str):
@@ -2542,7 +2548,11 @@ class Interpreter:
                     except ContinueSignal:
                         continue
                     except BreakSignal:
+                        broke = True
                         break
+                if not broke and stmt.else_body is not None:
+                    await self.exec_block_async(stmt.else_body, self.env)
+                    self.env = saved_env
                 return
 
             # Handle async with context managers
@@ -2784,6 +2794,7 @@ class Interpreter:
 
             # Handle while loops in async context
             if isinstance(stmt, While):
+                broke = False
                 while self.truthy(await self.eval_expr_async(stmt.cond)):
                     # Restore environment after await
                     self.env = saved_env
@@ -2794,7 +2805,11 @@ class Interpreter:
                     except ContinueSignal:
                         continue
                     except BreakSignal:
+                        broke = True
                         break
+                if not broke and stmt.else_body is not None:
+                    await self.exec_block_async(stmt.else_body, self.env)
+                    self.env = saved_env
                 return
 
             # For other statements, delegate to sync version (they don't contain awaits)
