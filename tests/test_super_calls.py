@@ -224,3 +224,42 @@ class C(A, B):
 C()
 """)
     assert capsys.readouterr().out.strip().splitlines() == ["C init", "A init", "B init"]
+
+
+def test_super_dunder_fallbacks_to_object_defaults():
+    """super().__repr__()/__eq__()/__hash__() etc inside a method that
+    overrides one of these but still wants the base behavior previously
+    raised "Attribute '__repr__' not found in super of 'Foo'" - only
+    __init__/__new__ had an implicit `object`-base fallback (added
+    earlier this session), not object's other default dunders.
+    """
+    env = run("""
+class Foo:
+    def show_repr():
+        return super().__repr__()
+    def show_str():
+        return super().__str__()
+    def eq_to(other):
+        return super().__eq__(other)
+    def ne_to(other):
+        return super().__ne__(other)
+    def get_hash():
+        return super().__hash__()
+
+f1 = Foo()
+f2 = Foo()
+r_repr = "Foo object at" in f1.show_repr()
+r_str = "Foo object at" in f1.show_str()
+r_eq_self = f1.eq_to(f1)
+r_eq_other = f1.eq_to(f2)
+r_ne_other = f1.ne_to(f2)
+r_hash_is_int = isinstance(f1.get_hash(), int)
+r_hash_matches_builtin = f1.get_hash() == hash(f1)
+""")
+    assert env['r_repr'] is True
+    assert env['r_str'] is True
+    assert env['r_eq_self'] is True
+    assert env['r_eq_other'] is False
+    assert env['r_ne_other'] is True
+    assert env['r_hash_is_int'] is True
+    assert env['r_hash_matches_builtin'] is True

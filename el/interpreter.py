@@ -1345,6 +1345,21 @@ class ELSuper:
             # defines its own __new__ - it just allocates a bare
             # instance of whatever class was passed in.
             return BuiltinFunction('__new__', lambda interp, args, kwargs=None: ELInstance(args[0]))
+        if not self.is_classmethod and name in ('__repr__', '__str__', '__eq__', '__ne__', '__hash__'):
+            # object's other implicit default dunders, reachable the same
+            # way (super().__repr__() etc. inside a method that overrides
+            # one of these but still wants the base behavior) - identity-
+            # based equality/hash and the generic "<ClassName object at
+            # 0x...>" repr, matching real Python's object defaults.
+            inst = self.instance
+            if name == '__repr__' or name == '__str__':
+                return BuiltinFunction(name, lambda interp, args, kwargs=None: f"<{inst.cls.name} object at {hex(id(inst))}>")
+            if name == '__eq__':
+                return BuiltinFunction(name, lambda interp, args, kwargs=None: inst is args[0])
+            if name == '__ne__':
+                return BuiltinFunction(name, lambda interp, args, kwargs=None: inst is not args[0])
+            if name == '__hash__':
+                return BuiltinFunction(name, lambda interp, args, kwargs=None: id(inst))
         raise _attribute_error(f"Attribute '{name}' not found in super of '{self.current_class.name}'")
 
 
