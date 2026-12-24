@@ -34,3 +34,19 @@ table = str.maketrans("", "", "aeiou")
 r = "hello world".translate(table)
 """)
     assert interp.env.get("r") == "hll wrld"
+
+
+def test_bytes_fromhex():
+    # Regression: `bytes`/`bytearray`/`list`/`set`/`tuple`/`frozenset`
+    # are deliberately kept as plain bare-callable functions (not
+    # BuiltinFunction wrapper instances), so bytes.fromhex(...) still
+    # raised "Left side of '.' must be a module, class, or instance"
+    # even after the str.maketrans fix above, since that fix only
+    # checked isinstance(left_val, BuiltinFunction).
+    interp = run_code('r = bytes.fromhex("48656c6c6f")')
+    assert interp.env.get("r") == b"Hello"
+
+
+def test_bytearray_fromhex():
+    interp = run_code('r = bytearray.fromhex("48656c6c6f")')
+    assert interp.env.get("r") == bytearray(b"Hello")

@@ -4493,9 +4493,11 @@ class Interpreter:
                         and '__name__' not in vars(left_val):
                     return left_val.name
                 # Attribute access on a builtin-type wrapper (e.g. `str`,
-                # `int`) for its own classmethods/staticmethods, such as
-                # `str.maketrans(...)`.
-                if isinstance(left_val, BuiltinFunction):
+                # `int`, or a bare-callable-but-`_python_type`-tagged
+                # global like `bytes`/`list`/`set`/`tuple`/`frozenset`) for
+                # its own classmethods/staticmethods, such as
+                # `str.maketrans(...)` or `bytes.fromhex(...)`.
+                if callable(left_val) and not isinstance(left_val, type):
                     python_type = getattr(left_val, '_python_type', None)
                     if python_type is not None and hasattr(python_type, attr_name):
                         return getattr(python_type, attr_name)
