@@ -428,3 +428,60 @@ except AttributeError:
 """
     interp = run(code)
     assert interp.env.get('caught') is True
+
+
+def test_property_getter_decorator():
+    code = """
+class C:
+    def __init__(v):
+        self._v = v
+    @property
+    def val():
+        return self._v
+    @val.getter
+    def val():
+        return self._v * 2
+c = C(5)
+r = c.val
+"""
+    interp = run(code)
+    assert interp.env.get('r') == 10
+
+
+def test_property_deleter_decorator_and_del_dispatch():
+    code = """
+events = []
+class Rect:
+    def __init__(w, h):
+        self.w = w
+        self.h = h
+    @property
+    def area():
+        return self.w * self.h
+    @area.deleter
+    def area():
+        events.append("deleted")
+r = Rect(2, 3)
+val = r.area
+del r.area
+"""
+    interp = run(code)
+    assert interp.env.get('val') == 6
+    assert interp.env.get('events') == ["deleted"]
+
+
+def test_property_deleter_missing_raises_catchable_attribute_error():
+    code = """
+class C:
+    @property
+    def val():
+        return 1
+c = C()
+caught = false
+try:
+    del c.val
+except AttributeError:
+    caught = true
+"""
+    interp = run(code)
+    assert interp.env.get('caught') is True

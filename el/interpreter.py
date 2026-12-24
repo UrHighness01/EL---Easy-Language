@@ -3308,6 +3308,24 @@ class Interpreter:
                 obj = self.eval_expr(target.left)
                 attr = target.right.value if isinstance(target.right, _Lit) else str(self.eval_expr(target.right))
                 if isinstance(obj, ELInstance):
+                    from .builtins import PropertyDescriptor as _PropDel
+                    prop_val = None
+                    for cur in _c3_mro(obj.cls):
+                        if attr in cur.attrs and isinstance(cur.attrs[attr], _PropDel):
+                            prop_val = cur.attrs[attr]
+                            break
+                    if prop_val is not None:
+                        if prop_val.fdel is None:
+                            raise _attribute_error(f"property '{attr}' has no deleter")
+                        if isinstance(prop_val.fdel, Function):
+                            bound_del = bind_function(prop_val.fdel, obj)
+                            bound_del(self, [])
+                        elif callable(prop_val.fdel):
+                            prop_val.fdel(obj)
+                        return
+                    setattr_r = self._try_dunder(obj, '__delattr__', [attr])
+                    if setattr_r is not _MISSING:
+                        return
                     if obj.fields and attr in obj.fields:
                         del obj.fields[attr]
                     else:

@@ -91,37 +91,41 @@ class PropertyDescriptor:
         self.fset = fset
         self.fdel = fdel
         self.__doc__ = doc if doc is not None else (fget.__doc__ if hasattr(fget, '__doc__') and fget else None)
-        # Create setter decorator instance immediately
-        self.setter = self._create_setter_decorator()
+        # Create setter/getter/deleter decorator instances immediately,
+        # all using EL's (interp, args) calling convention, since
+        # `@prop.setter`/`@prop.getter`/`@prop.deleter` are applied as
+        # EL decorators, not called as plain Python methods.
+        self.setter = self._create_field_decorator('fset')
+        self.getter = self._create_field_decorator('fget')
+        self.deleter = self._create_field_decorator('fdel')
 
-    def _create_setter_decorator(self):
-        """Create a decorator that sets the setter function (EL callable convention)."""
+    def _create_field_decorator(self, field_name: str):
+        """Create a decorator that replaces one of fget/fset/fdel (EL
+        callable convention), returning a new PropertyDescriptor with
+        that field swapped in - e.g. @prop.setter captures the function
+        it decorates as the new fset."""
         parent_prop = self  # Capture reference to avoid 'self' confusion
 
-        class SetterDecorator:
-            def __init__(self, prop):
+        class _FieldDecorator:
+            def __init__(self, prop, field_name):
                 self.prop = prop
+                self.field_name = field_name
 
             def __call__(self, interp, args):
                 if len(args) != 1:
-                    raise RuntimeError("setter decorator takes exactly one argument")
-                return PropertyDescriptor(self.prop.fget, args[0], self.prop.fdel, self.prop.__doc__)
+                    raise RuntimeError(f"{self.field_name} decorator takes exactly one argument")
+                kwargs = {'fget': self.prop.fget, 'fset': self.prop.fset,
+                          'fdel': self.prop.fdel, 'doc': self.prop.__doc__}
+                kwargs[self.field_name] = args[0]
+                return PropertyDescriptor(**kwargs)
 
-        return SetterDecorator(parent_prop)
+        return _FieldDecorator(parent_prop, field_name)
 
     def __call__(self, interp, args):
         """EL calling convention - used when @property decorates a function."""
         if len(args) != 1:
             raise RuntimeError("property() takes exactly one argument")
         return PropertyDescriptor(fget=args[0], fset=self.fset, fdel=self.fdel, doc=self.__doc__)
-
-    def getter(self, fget):
-        """Decorator to set the getter function."""
-        return PropertyDescriptor(fget, self.fset, self.fdel, self.__doc__)
-
-    def deleter(self, fdel):
-        """Decorator to set the deleter function."""
-        return PropertyDescriptor(self.fget, self.fset, fdel, self.__doc__)
 
 
 class StaticMethodDescriptor:
