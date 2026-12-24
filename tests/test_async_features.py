@@ -268,6 +268,52 @@ result = await main()
         interp = run_code(code)
         assert interp.env.get("result") is True
 
+    def test_match_subject_with_direct_await(self):
+        """Regression test: `match await f():` - no dedicated async
+        handling existed for Match statements at all, so it fell
+        through to the sync exec_stmt and crashed on its subject's
+        unresolved await."""
+        code = """
+import asyncio
+
+async def get(n):
+    await asyncio.sleep(0.01)
+    return n
+
+async def main():
+    match await get(2):
+        case 1:
+            return "one"
+        case 2:
+            return "two"
+        case _:
+            return "other"
+
+result = await main()
+"""
+        interp = run_code(code)
+        assert interp.env.get("result") == "two"
+
+    def test_assert_with_direct_await(self):
+        """Regression test: `assert await f()` - no dedicated async
+        handling existed for AssertStmt at all, so it fell through to
+        the sync exec_stmt and crashed on its unresolved await."""
+        code = """
+import asyncio
+
+async def get(v):
+    await asyncio.sleep(0.01)
+    return v
+
+async def main():
+    assert await get(true)
+    return "ok"
+
+result = await main()
+"""
+        interp = run_code(code)
+        assert interp.env.get("result") == "ok"
+
     def test_asyncio_create_task(self):
         """Test asyncio.create_task"""
         code = """

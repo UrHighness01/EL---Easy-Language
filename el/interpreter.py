@@ -2710,6 +2710,38 @@ class Interpreter:
                         await self.exec_block_async(stmt.else_branch, self.env)
                 return
 
+            # Handle assert statements in async context - without this,
+            # `assert await f()` fell through to the sync exec_stmt
+            # below and crashed on its unresolved await.
+            if isinstance(stmt, AssertStmt):
+                cond = await self.eval_expr_async(stmt.expr)
+                self.env = saved_env
+                if not self.truthy(cond):
+                    msg = (await self.eval_expr_async(stmt.message)) if stmt.message is not None else "Assertion failed"
+                    self.env = saved_env
+                    exc = RuntimeErrorEL(str(msg), getattr(stmt, 'line', None))
+                    exc.el_pytype = AssertionError
+                    exc._original_message = str(msg)
+                    raise exc
+                return
+
+            # Handle match statements in async context - without this,
+            # `match await f():` fell through to the sync exec_stmt
+            # below and crashed on its subject's unresolved await.
+            if isinstance(stmt, Match):
+                value = await self.eval_expr_async(stmt.expr)
+                self.env = saved_env
+                for case in stmt.cases:
+                    if self._match_pattern(case.pattern, value, self.env):
+                        if case.guard is not None:
+                            guard_val = await self.eval_expr_async(case.guard)
+                            self.env = saved_env
+                            if not self.truthy(guard_val):
+                                continue
+                        await self.exec_block_async(case.body, self.env)
+                        break
+                return
+
             # Handle while loops in async context
             if isinstance(stmt, While):
                 while self.truthy(await self.eval_expr_async(stmt.cond)):
