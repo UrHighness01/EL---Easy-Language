@@ -735,8 +735,9 @@ class ELClass:
                 break
         if isinstance(new_fn, Function):
             bound_new = Function(new_fn.name, new_fn.params, new_fn.body, new_fn.closure)
-            if hasattr(new_fn, "_default_exprs"):
-                setattr(bound_new, "_default_exprs", getattr(new_fn, "_default_exprs"))
+            for attr_name in ("_default_exprs", "vararg", "kwvar", "kwonly_count"):
+                if hasattr(new_fn, attr_name):
+                    setattr(bound_new, attr_name, getattr(new_fn, attr_name))
             setattr(bound_new, '_bound_class_only', self)
             setattr(bound_new, '_bound_class', self)
             if kwargs:
