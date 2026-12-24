@@ -264,3 +264,26 @@ except TypeError:
 """
     interp = run(code)
     assert interp.env.get('caught') is True
+
+
+def test_exception_class_matches_across_module_boundaries(monkeypatch):
+    # Regression: ExceptionClass.is_instance() compared by Python object
+    # identity, but each imported .el module executes with its own fresh
+    # Interpreter/globals, so a builtin exception type like ValueError
+    # raised inside an imported module's code is a *different*
+    # ExceptionClass object than the caller's own `except ValueError:`
+    # resolves - identity comparison falsely failed to match them.
+    import os
+    os.environ['EL_PURE_STDLIB'] = '1'
+    code = """
+from enum import Enum
+class Status(Enum):
+    ACTIVE = "active"
+caught = false
+try:
+    Status("nope")
+except ValueError:
+    caught = true
+"""
+    interp = run(code)
+    assert interp.env.get('caught') is True

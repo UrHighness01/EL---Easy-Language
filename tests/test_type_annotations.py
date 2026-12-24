@@ -116,3 +116,29 @@ delattr(Foo, "bar")
 r = hasattr(Foo, "bar")
 """)
     assert interp.env.get('r') is False
+
+
+def test_setattr_builtin_works_on_class():
+    interp = run("""
+class Foo:
+    pass
+setattr(Foo, "bar", 5)
+r = Foo.bar
+r_dict = Foo.__dict__["bar"]
+""")
+    assert interp.env.get('r') == 5
+    assert interp.env.get('r_dict') == 5
+
+
+def test_for_loop_over_class_dispatches_classmethod_iter():
+    interp = run("""
+class Foo:
+    items = [1, 2, 3]
+    @classmethod
+    def __iter__():
+        return iter(cls.items)
+r = []
+for x in Foo:
+    r.append(x)
+""")
+    assert interp.env.get('r') == [1, 2, 3]

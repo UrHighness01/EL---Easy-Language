@@ -138,7 +138,14 @@ class ExceptionClass:
         if isinstance(obj, dict) and '__type__' in obj:
             cur = obj['__type__']
             while cur is not None:
-                if cur is self:
+                # Match by name, not identity: builtin exception classes
+                # (ValueError, TypeError, ...) are re-created per module
+                # (each .el module executes with its own Interpreter/
+                # globals), so an exception raised inside an imported
+                # module's code has a *different* ExceptionClass object
+                # for the same conceptual type than the one the caller's
+                # `except ValueError:` resolves via its own globals.
+                if cur is self or cur.name == self.name:
                     return True
                 cur = cur.base
         return False
@@ -750,6 +757,8 @@ class ELClass:
         if name == '__bases__':
             bases = ([self.base] if self.base is not None else []) + list(getattr(self, 'extra_bases', []))
             return tuple(bases)
+        if name == '__dict__':
+            return self.attrs
 
         # Look up the attribute value using MRO (handles multiple inheritance)
         val = _MISSING
@@ -3117,6 +3126,14 @@ class Interpreter:
 
             # Regular synchronous for loop
             it = self.eval_expr(stmt.iterable)
+            if isinstance(it, ELClass):
+                try:
+                    class_iter = it.get_attr('__iter__')
+                except RuntimeErrorEL:
+                    class_iter = None
+                if class_iter is None:
+                    raise RuntimeErrorEL("Object is not iterable in for-loop", getattr(stmt, 'line', None))
+                it = class_iter(self, [])
             if isinstance(it, ELInstance):
                 make_iter = getattr(self.env, '_el_make_iterable', None)
                 if make_iter is None:

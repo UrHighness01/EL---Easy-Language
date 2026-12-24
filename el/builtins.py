@@ -963,6 +963,8 @@ def install_builtins(env):
         def _el_set_attr(obj, name, value):
             if isinstance(obj, _ELInstance):
                 obj.set_attr(name, value)
+            elif isinstance(obj, _ELClass):
+                obj.attrs[name] = value
             elif hasattr(obj, '__dict__'):
                 setattr(obj, name, value)
             else:
