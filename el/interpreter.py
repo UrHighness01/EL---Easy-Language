@@ -814,6 +814,19 @@ class ELInstance:
                 return hash(r)
         return id(self)
 
+    def __repr__(self):
+        interp = getattr(self, '_interp', None)
+        if interp is not None:
+            r = interp._try_dunder(self, '__repr__', [])
+            if r is not _MISSING:
+                return str(r)
+            r = interp._try_dunder(self, '__str__', [])
+            if r is not _MISSING:
+                return str(r)
+        return f"<{self.cls.name} object at {hex(id(self))}>"
+
+    __str__ = __repr__
+
     def __deepcopy__(self, memo):
         import copy as _copy
         new = ELInstance.__new__(ELInstance)

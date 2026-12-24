@@ -1327,3 +1327,31 @@ x, y = p
 """)
     assert env["x"] == 1
     assert env["y"] == 2
+
+
+def test_print_list_of_instances_dispatches_repr_for_each_element(capsys):
+    run("""
+class V:
+    def __init__(x):
+        self.x = x
+    def __repr__():
+        return f"V({self.x})"
+l = [V(1), V(2)]
+print(l)
+""")
+    captured = capsys.readouterr()
+    assert captured.out == "[V(1), V(2)]\n"
+
+
+def test_print_dict_with_instance_value_dispatches_repr(capsys):
+    run("""
+class V:
+    def __init__(x):
+        self.x = x
+    def __repr__():
+        return f"V({self.x})"
+d = {"a": V(3)}
+print(d)
+""")
+    captured = capsys.readouterr()
+    assert captured.out == "{'a': V(3)}\n"
