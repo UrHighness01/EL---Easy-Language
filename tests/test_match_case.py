@@ -282,3 +282,56 @@ r4 = g({"keyA": 1, "extra": 2})
     assert interp.env.get("r2") == "no"
     assert interp.env.get("r3") == 42
     assert interp.env.get("r4") == 1
+
+
+def test_parenthesized_grouping_pattern():
+    # Regression test: `case (1 | 2):` was parsed as a 1-element
+    # sequence pattern (requiring a list/tuple value), so it never
+    # matched scalars - parentheses around a pattern are grouping.
+    code = """
+def f(v):
+    match v:
+        case (1 | 2):
+            return "grouped"
+        case _:
+            return "other"
+
+r1 = f(2)
+r2 = f(3)
+
+def g(v):
+    match v:
+        case (1 | 2) as x if x > 1:
+            return x
+        case _:
+            return "no"
+r3 = g(2)
+r4 = g(1)
+"""
+    interp = Interpreter()
+    interp.exec(Parser(Lexer(code).lex()).parse())
+    assert interp.env.get("r1") == "grouped"
+    assert interp.env.get("r2") == "other"
+    assert interp.env.get("r3") == 2
+    assert interp.env.get("r4") == "no"
+
+
+def test_tuple_pattern_trailing_comma():
+    # Regression test: `case (1,):` failed to parse ("Invalid pattern")
+    # because a trailing comma made the parser try to parse ')' as
+    # another element.
+    code = """
+def f(v):
+    match v:
+        case (1,):
+            return "one-tuple"
+        case _:
+            return "other"
+
+r1 = f((1,))
+r2 = f(1)
+"""
+    interp = Interpreter()
+    interp.exec(Parser(Lexer(code).lex()).parse())
+    assert interp.env.get("r1") == "one-tuple"
+    assert interp.env.get("r2") == "other"

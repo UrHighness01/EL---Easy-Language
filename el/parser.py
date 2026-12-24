@@ -1103,6 +1103,7 @@ class Parser:
             if tok.type == TokenType.LPAREN:
                 self.pos += 1
                 elements: list[Pattern] = []
+                has_comma = False
                 if self.peek().type != TokenType.RPAREN:
                     # first element may be '*' IDENT
                     if self.match(TokenType.STAR):
@@ -1112,6 +1113,9 @@ class Parser:
                     else:
                         elements.append(self.parse_pattern())
                     while self.match(TokenType.COMMA):
+                        has_comma = True
+                        if self.peek().type == TokenType.RPAREN:
+                            break
                         if self.match(TokenType.STAR):
                             ident_tok = self.consume(TokenType.IDENT, "Expected name after * in pattern")
                             from .ast_nodes import StarRestPattern as _StarRest
@@ -1119,6 +1123,11 @@ class Parser:
                         else:
                             elements.append(self.parse_pattern())
                 self.consume(TokenType.RPAREN, "Expected ')' in pattern")
+                # A single uncomma'd element in parens is grouping, e.g.
+                # `(1 | 2)` == the inner pattern - not a 1-tuple pattern
+                # (which would require a sequence value to match).
+                if len(elements) == 1 and not has_comma:
+                    return elements[0]
                 return TuplePattern(elements)
             # list/sequence pattern: [pat, ...] (supports a single *name
             # rest) - matched the same way as a tuple pattern, since
