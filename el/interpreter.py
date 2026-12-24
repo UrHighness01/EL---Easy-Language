@@ -2852,7 +2852,35 @@ class Interpreter:
                 self.exec_stmt(_dc_replace(stmt, value=Literal(val)))
                 return
             if isinstance(stmt, DelStmt):
-                new_target = await self._resolve_direct_await(stmt.target, saved_env)
+                from .ast_nodes import Index as _DelIndex, SliceExpr as _DelSlice, Binary as _DelBinary
+                _dt = stmt.target
+                if isinstance(_dt, _DelIndex):
+                    _seq_val = await self.eval_expr_async(_dt.sequence)
+                    self.env = saved_env
+                    _idx_val = await self.eval_expr_async(_dt.index)
+                    self.env = saved_env
+                    new_target = _DelIndex(Literal(_seq_val), Literal(_idx_val))
+                elif isinstance(_dt, _DelSlice):
+                    _seq_val = await self.eval_expr_async(_dt.sequence)
+                    self.env = saved_env
+                    _st = (await self.eval_expr_async(_dt.start)) if _dt.start is not None else None
+                    self.env = saved_env
+                    _en = (await self.eval_expr_async(_dt.end)) if _dt.end is not None else None
+                    self.env = saved_env
+                    _sp = (await self.eval_expr_async(_dt.step)) if _dt.step is not None else None
+                    self.env = saved_env
+                    new_target = _DelSlice(
+                        Literal(_seq_val),
+                        Literal(_st) if _dt.start is not None else None,
+                        Literal(_en) if _dt.end is not None else None,
+                        Literal(_sp) if _dt.step is not None else None,
+                    )
+                elif isinstance(_dt, _DelBinary) and _dt.op == 'attr':
+                    _obj_val = await self.eval_expr_async(_dt.left)
+                    self.env = saved_env
+                    new_target = _DelBinary(Literal(_obj_val), 'attr', _dt.right)
+                else:
+                    new_target = await self._resolve_direct_await(_dt, saved_env)
                 self.exec_stmt(_dc_replace(stmt, target=new_target))
                 return
             if isinstance(stmt, RaiseStmt):

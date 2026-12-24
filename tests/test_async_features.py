@@ -930,3 +930,27 @@ result = await main()
     assert interp.env.get("result") == [
         [1, 2, 3], [1, 2, 3], [1, 2, 3], {"a": 1, "b": 2}, [4, 5, 6]
     ]
+
+
+def test_del_with_await_index_and_slice():
+    """Regression test: `del d[await k()]` and slice deletion with await
+    bounds crashed - the async DelStmt branch only resolved a bare
+    top-level Await target, not await subexpressions inside an index/
+    slice target."""
+    code = """
+import asyncio
+
+async def get(v):
+    return v
+
+async def main():
+    d = {"a": 1, "b": 2}
+    del d[await get("a")]
+    lst = [1, 2, 3, 4, 5]
+    del lst[await get(1):await get(3)]
+    return [d, lst]
+
+result = await main()
+"""
+    interp = run_code(code)
+    assert interp.env.get("result") == [{"b": 2}, [1, 4, 5]]
