@@ -120,15 +120,17 @@ BoundedSemaphore = _asyncio.BoundedSemaphore
 Condition = _asyncio.Condition
 
 
-# Export TimeoutError (it's a builtin in Python 3.11+, not in asyncio)
-# For compatibility, we can just use the builtin
-try:
-    # Python 3.11+ has TimeoutError as builtin
-    TimeoutError = TimeoutError
-except NameError:
-    # Older Python versions
-    import asyncio.exceptions as _exceptions
-    TimeoutError = _exceptions.TimeoutError  # type: ignore
+# Export TimeoutError as whatever the real asyncio module itself raises
+# on this Python version. On 3.11+ asyncio.TimeoutError is unified with
+# the builtin TimeoutError (an OSError subclass); on 3.10 and earlier it
+# is a distinct, unrelated Exception subclass
+# (asyncio.exceptions.TimeoutError) - `TimeoutError = TimeoutError` (the
+# builtin) always succeeds regardless of version, since the builtin
+# TimeoutError has existed since Python 3.3, so that previous
+# NameError-based detection never actually picked the asyncio-specific
+# class on pre-3.11 and `except asyncio.TimeoutError:` could never match
+# what wait_for() actually raised there.
+TimeoutError = _asyncio.TimeoutError
 
 
 # Module exports
