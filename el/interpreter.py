@@ -2890,21 +2890,40 @@ class Interpreter:
                 return
             from .ast_nodes import AttrAssign as _AttrAssign, IndexAssign as _IndexAssign
             if isinstance(stmt, _AttrAssign):
-                new_obj = await self._resolve_direct_await(stmt.obj, saved_env)
-                new_value = await self._resolve_direct_await(stmt.value, saved_env)
-                self.exec_stmt(_dc_replace(stmt, obj=new_obj, value=new_value))
+                # Full async evaluation: the target object and the value
+                # may be arbitrary expressions containing awaits (e.g.
+                # `b.x += await f()`, whose value is a Binary with a
+                # nested await, not a bare Await).
+                _obj_val = await self.eval_expr_async(stmt.obj)
+                self.env = saved_env
+                _val = await self.eval_expr_async(stmt.value)
+                self.env = saved_env
+                self.exec_stmt(_dc_replace(stmt, obj=Literal(_obj_val), value=Literal(_val)))
                 return
             if isinstance(stmt, _IndexAssign):
-                new_sequence = await self._resolve_direct_await(stmt.sequence, saved_env)
+                _seq_val = await self.eval_expr_async(stmt.sequence)
+                self.env = saved_env
                 if isinstance(stmt.index, SliceExpr):
-                    new_start = (await self._resolve_direct_await(stmt.index.start, saved_env)) if stmt.index.start is not None else None
-                    new_end = (await self._resolve_direct_await(stmt.index.end, saved_env)) if stmt.index.end is not None else None
-                    new_step = (await self._resolve_direct_await(stmt.index.step, saved_env)) if stmt.index.step is not None else None
-                    new_index = _dc_replace(stmt.index, start=new_start, end=new_end, step=new_step)
+                    _st = (await self.eval_expr_async(stmt.index.start)) if stmt.index.start is not None else None
+                    self.env = saved_env
+                    _en = (await self.eval_expr_async(stmt.index.end)) if stmt.index.end is not None else None
+                    self.env = saved_env
+                    _sp = (await self.eval_expr_async(stmt.index.step)) if stmt.index.step is not None else None
+                    self.env = saved_env
+                    new_index = _dc_replace(
+                        stmt.index,
+                        sequence=Literal(_seq_val),
+                        start=Literal(_st) if stmt.index.start is not None else None,
+                        end=Literal(_en) if stmt.index.end is not None else None,
+                        step=Literal(_sp) if stmt.index.step is not None else None,
+                    )
                 else:
-                    new_index = await self._resolve_direct_await(stmt.index, saved_env)
-                new_value = await self._resolve_direct_await(stmt.value, saved_env)
-                self.exec_stmt(_dc_replace(stmt, sequence=new_sequence, index=new_index, value=new_value))
+                    _idx_val = await self.eval_expr_async(stmt.index)
+                    self.env = saved_env
+                    new_index = Literal(_idx_val)
+                _val = await self.eval_expr_async(stmt.value)
+                self.env = saved_env
+                self.exec_stmt(_dc_replace(stmt, sequence=Literal(_seq_val), index=new_index, value=Literal(_val)))
                 return
 
             # Handle assert statements in async context - without this,
@@ -3162,7 +3181,7 @@ class Interpreter:
                 self.env = saved_env
                 new_right = await self.eval_expr_async(expr.right)
                 self.env = saved_env
-                return self.eval_expr(_Binary(Literal(new_left), expr.op, Literal(new_right)))
+                return self.eval_expr(_Binary(Literal(new_left), expr.op, Literal(new_right), getattr(expr, 'aug_op', None)))
 
             if isinstance(expr, Call):
                 # Handle function calls that might return coroutines.

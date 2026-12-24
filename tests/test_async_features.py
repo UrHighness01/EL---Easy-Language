@@ -954,3 +954,39 @@ result = await main()
 """
     interp = run_code(code)
     assert interp.env.get("result") == [{"b": 2}, [1, 4, 5]]
+
+
+def test_augmented_assign_with_await_in_async():
+    """Regression test: `b.x += await f()` / `d[k] += await f()` crashed
+    (AttrAssign/IndexAssign only resolved bare top-level Await values),
+    and the async Binary branch dropped aug_op so `lst += await f()`
+    lost in-place semantics and `__iadd__` wasn't called."""
+    code = """
+import asyncio
+
+async def get(v):
+    return v
+
+class Box:
+    def __init__():
+        self.x = 0
+    def __iadd__(other):
+        self.x += other
+        return self
+
+async def main():
+    b = Box()
+    b.x += await get(7)
+    d = {"k": 10}
+    d["k"] += await get(5)
+    lst = [1]
+    alias = lst
+    lst += await get([2])
+    c = Box()
+    c += await get(4)
+    return [b.x, d, alias, lst, lst is alias, c.x]
+
+result = await main()
+"""
+    interp = run_code(code)
+    assert interp.env.get("result") == [7, {"k": 15}, [1, 2], [1, 2], True, 4]
