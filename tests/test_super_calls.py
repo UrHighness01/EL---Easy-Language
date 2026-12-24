@@ -195,3 +195,32 @@ d = D()
 r = d.greet()
 """)
     assert env['r'] == "ACBD"
+
+
+def test_super_init_falls_through_to_object_at_end_of_mro(capsys):
+    """Cooperative __init__ chains (common for mixins with no common
+    explicit base) call super().__init__(**kwargs) all the way through
+    to the end of the MRO - previously this raised "Attribute
+    '__init__' not found in super of 'B'", since nothing modeled the
+    implicit `object` base's own no-op __init__ that real Python
+    silently falls through to.
+    """
+    run("""
+class A:
+    def __init__(**kwargs):
+        print("A init")
+        super().__init__(**kwargs)
+
+class B:
+    def __init__(**kwargs):
+        print("B init")
+        super().__init__(**kwargs)
+
+class C(A, B):
+    def __init__(**kwargs):
+        print("C init")
+        super().__init__(**kwargs)
+
+C()
+""")
+    assert capsys.readouterr().out.strip().splitlines() == ["C init", "A init", "B init"]

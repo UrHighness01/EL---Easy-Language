@@ -1329,6 +1329,15 @@ class ELSuper:
                 if isinstance(val, PropertyDescriptor):
                     return _PropertyAccessor(val, self.instance, base)
                 return val
+        if name == '__init__':
+            # The implicit `object` base at the end of every MRO provides
+            # a no-op __init__ that accepts (and ignores) any arguments -
+            # cooperative multiple inheritance chains routinely call
+            # super().__init__(**kwargs) all the way to the end of the
+            # MRO (e.g. class A(object): def __init__(self, **kwargs):
+            # super().__init__(**kwargs)), and real Python's object
+            # silently absorbs that final call rather than erroring.
+            return BuiltinFunction('__init__', lambda interp, args, kwargs=None: None)
         raise _attribute_error(f"Attribute '{name}' not found in super of '{self.current_class.name}'")
 
 
