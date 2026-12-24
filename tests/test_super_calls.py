@@ -154,3 +154,44 @@ b = B()
 r = b.val
 """)
     assert env["r"] == 15
+
+
+def test_super_cooperative_multiple_inheritance_mixin():
+    # Regression: ELSuper.get_attr only walked current_class's own
+    # single-parent `.base` chain, never the instance's actual runtime
+    # class MRO - breaking cooperative super() calls through a mixin
+    # that isn't current_class's direct ancestor.
+    env = run("""
+class Base:
+    def method():
+        return "base"
+class Mixin:
+    def method():
+        return super().method() + "-mixin"
+class Combo(Mixin, Base):
+    def method():
+        return super().method() + "-combo"
+c = Combo()
+r = c.method()
+""")
+    assert env['r'] == "base-mixin-combo"
+
+
+def test_super_diamond_inheritance_cooperative_chain():
+    env = run("""
+class A:
+    def greet():
+        return "A"
+class B(A):
+    def greet():
+        return super().greet() + "B"
+class C(A):
+    def greet():
+        return super().greet() + "C"
+class D(B, C):
+    def greet():
+        return super().greet() + "D"
+d = D()
+r = d.greet()
+""")
+    assert env['r'] == "ACBD"

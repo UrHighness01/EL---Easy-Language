@@ -1009,10 +1009,21 @@ class ELSuper:
     is_classmethod: bool = False
 
     def get_attr(self, name: str):
-        # Lookup starts from base of current_class
+        # Cooperative multiple inheritance: search must follow the C3 MRO
+        # of the instance's *actual runtime class* (which may be a more
+        # derived subclass than current_class, e.g. a mixin further up a
+        # diamond hierarchy), starting right after current_class in that
+        # MRO - not just current_class's own single-parent `.base` chain,
+        # which breaks any class accessed through multiple inheritance.
         from .builtins import PropertyDescriptor, ClassMethodDescriptor, StaticMethodDescriptor
-        base = self.current_class.base
-        while base is not None:
+        runtime_cls = self.instance if self.is_classmethod else self.instance.cls
+        mro = _c3_mro(runtime_cls)
+        start = 0
+        for i, c in enumerate(mro):
+            if c is self.current_class:
+                start = i + 1
+                break
+        for base in mro[start:]:
             if name in base.attrs:
                 val = base.attrs[name]
                 if isinstance(val, StaticMethodDescriptor):
@@ -1049,7 +1060,6 @@ class ELSuper:
                 if isinstance(val, PropertyDescriptor):
                     return _PropertyAccessor(val, self.instance, base)
                 return val
-            base = base.base
         raise _attribute_error(f"Attribute '{name}' not found in super of '{self.current_class.name}'")
 
 
