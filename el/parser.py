@@ -1409,6 +1409,16 @@ class Parser:
             self.consume(TokenType.RPAREN, "Expected ')' after loop variable")
         return tuple(names)
 
+    def _parse_extra_comp_if_conditions(self, cond: Optional[Expr]) -> Optional[Expr]:
+        """Consume any further 'if' clauses after a comprehension clause's
+        first one (Python allows chaining any number: `for x in y if a if
+        b if c`), ANDing them together with the already-parsed `cond`
+        (which may be None if there wasn't a first 'if' at all)."""
+        while self.match(TokenType.IF):
+            nxt = self.or_expr()
+            cond = nxt if cond is None else Binary(cond, "and", nxt)
+        return cond
+
     def _try_parse_genexpr_tail(self, first: Expr) -> Optional[Expr]:
         """If the next token(s) start a generator-expression tail ('for ...'
         or 'async for ...') following an already-parsed leading expression,
@@ -1442,6 +1452,7 @@ class Parser:
         cond_expr = None
         if self.match(TokenType.IF):
             cond_expr = self.or_expr()  # Use or_expr to avoid ternary parsing
+        cond_expr = self._parse_extra_comp_if_conditions(cond_expr)
 
         from .ast_nodes import CompClause
         extras: list[CompClause] = []
@@ -1464,6 +1475,7 @@ class Parser:
             c_expr = None
             if self.match(TokenType.IF):
                 c_expr = self.or_expr()  # Use or_expr to avoid ternary parsing
+            c_expr = self._parse_extra_comp_if_conditions(c_expr)
             extras.append(CompClause(vtok, it_expr, c_expr, clause_is_async))
 
         return GeneratorExpression(first, var, iter_expr, cond_expr, extras, is_async_genexpr)
@@ -1757,7 +1769,8 @@ class Parser:
                 cond_expr = None
                 if self.match(TokenType.IF):
                     cond_expr = self.or_expr()  # Use or_expr to avoid ternary parsing
-                # parse optional extra clauses: ([ASYNC] FOR IDENT IN expr [IF expr])*
+                cond_expr = self._parse_extra_comp_if_conditions(cond_expr)
+                # parse optional extra clauses: ([ASYNC] FOR IDENT IN expr [IF expr]*)*
                 from .ast_nodes import CompClause
                 extras: list[CompClause] = []
                 while True:
@@ -1779,6 +1792,7 @@ class Parser:
                     c_expr = None
                     if self.match(TokenType.IF):
                         c_expr = self.or_expr()  # Use or_expr to avoid ternary parsing
+                    c_expr = self._parse_extra_comp_if_conditions(c_expr)
                     extras.append(CompClause(vtok, it_expr, c_expr, clause_is_async))
                 self.consume(TokenType.RBRACK, "Expected ']' to close comprehension")
                 return ListComprehension(expr_first, var, iter_expr, cond_expr, extras, is_async_comp)
@@ -1875,6 +1889,7 @@ class Parser:
                 cond_expr = None
                 if self.match(TokenType.IF):
                     cond_expr = self.or_expr()  # Use or_expr to avoid ternary parsing
+                cond_expr = self._parse_extra_comp_if_conditions(cond_expr)
                 from .ast_nodes import CompClause
                 extras: list[CompClause] = []
                 while True:
@@ -1896,6 +1911,7 @@ class Parser:
                     c_expr = None
                     if self.match(TokenType.IF):
                         c_expr = self.or_expr()  # Use or_expr to avoid ternary parsing
+                    c_expr = self._parse_extra_comp_if_conditions(c_expr)
                     extras.append(CompClause(vtok, it_expr, c_expr, clause_is_async))
                 self.consume(TokenType.RBRACE, "Expected '}' to close dict comprehension")
                 return DictComprehension(first_expr, val_expr, var, iter_expr, cond_expr, extras, is_async_comp)
@@ -1941,6 +1957,7 @@ class Parser:
             cond_expr = None
             if self.match(TokenType.IF):
                 cond_expr = self.or_expr()  # Use or_expr to avoid ternary parsing
+            cond_expr = self._parse_extra_comp_if_conditions(cond_expr)
             from .ast_nodes import CompClause
             extras: list[CompClause] = []
             while True:
@@ -1962,6 +1979,7 @@ class Parser:
                 c_expr = None
                 if self.match(TokenType.IF):
                     c_expr = self.or_expr()  # Use or_expr to avoid ternary parsing
+                c_expr = self._parse_extra_comp_if_conditions(c_expr)
                 extras.append(CompClause(vtok, it_expr, c_expr, clause_is_async))
             self.consume(TokenType.RBRACE, "Expected '}' to close set comprehension")
             return SetComprehension(first_expr, var, iter_expr, cond_expr, extras, is_async_comp)
