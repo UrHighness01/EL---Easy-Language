@@ -7,6 +7,16 @@ PI = 3.141592653589793
 E = 2.718281828459045
 TAU = 6.283185307179586
 
+# Python's math module exposes these lowercase (math.pi, math.e, math.tau,
+# math.inf, math.nan) - kept as the primary names so `import math` under
+# pure-stdlib mode matches real Python, with the original uppercase names
+# kept as aliases for any existing EL code already using them.
+pi = PI
+e = E
+tau = TAU
+inf = float("inf")
+nan = float("nan")
+
 # Helpers
 
 def _abs(x):
@@ -80,6 +90,15 @@ def isclose(a, b, rel_tol=0.000000001, abs_tol=0.0):
     if _abs(b) > m:
         m = _abs(b)
     return diff <= m * rel_tol
+
+def isnan(x):
+    return x != x
+
+def isinf(x):
+    return (x == inf or x == -inf) and not isnan(x)
+
+def isfinite(x):
+    return not isnan(x) and not isinf(x)
 
 # Simple aggregations
 
@@ -658,5 +677,5 @@ def modf(x):
 
 
 # Expose names
-__all__ = ['PI', 'E', 'TAU', 'gcd', 'lcm', 'clamp', 'isclose', 'fsum', 'mean', 'sign', 'clamp01', 'lerp', 'map_range', 'ipow', 'median', 'median_low', 'median_high', 'mode', 'round_even', 'variance', 'stdev', 'factorial', 'perm', 'comb', 'sin', 'cos', 'tan', 'asin', 'acos', 'atan', 'atan2', 'degrees', 'radians', 'exp', 'log', 'log10', 'log2', 'sqrt', 'pow', 'sinh', 'cosh', 'tanh', 'ceil', 'floor', 'trunc', 'fabs', 'copysign', 'fmod', 'modf']
+__all__ = ['PI', 'E', 'TAU', 'pi', 'e', 'tau', 'inf', 'nan', 'isnan', 'isinf', 'isfinite', 'gcd', 'lcm', 'clamp', 'isclose', 'fsum', 'mean', 'sign', 'clamp01', 'lerp', 'map_range', 'ipow', 'median', 'median_low', 'median_high', 'mode', 'round_even', 'variance', 'stdev', 'factorial', 'perm', 'comb', 'sin', 'cos', 'tan', 'asin', 'acos', 'atan', 'atan2', 'degrees', 'radians', 'exp', 'log', 'log10', 'log2', 'sqrt', 'pow', 'sinh', 'cosh', 'tanh', 'ceil', 'floor', 'trunc', 'fabs', 'copysign', 'fmod', 'modf']
 
