@@ -2687,6 +2687,29 @@ class Interpreter:
                         raise RuntimeErrorEL("__aexit__ is not callable")
                 return
 
+            # Handle if/elif/else in async context - without this,
+            # `if await f():` fell through to the sync exec_stmt below,
+            # which evaluates the condition with the sync eval_expr and
+            # hits its "must use async execution path" guard whenever
+            # the condition itself contains a direct `await`.
+            if isinstance(stmt, If):
+                cond_val = await self.eval_expr_async(stmt.cond)
+                self.env = saved_env
+                if self.truthy(cond_val):
+                    await self.exec_block_async(stmt.then_branch, self.env)
+                else:
+                    executed = False
+                    for cond, block in stmt.elifs:
+                        cond_val = await self.eval_expr_async(cond)
+                        self.env = saved_env
+                        if self.truthy(cond_val):
+                            await self.exec_block_async(block, self.env)
+                            executed = True
+                            break
+                    if not executed and stmt.else_branch:
+                        await self.exec_block_async(stmt.else_branch, self.env)
+                return
+
             # Handle while loops in async context
             if isinstance(stmt, While):
                 while self.truthy(await self.eval_expr_async(stmt.cond)):
@@ -2710,6 +2733,21 @@ class Interpreter:
         finally:
             # Always restore environment when leaving this method
             self.env = saved_env
+
+    async def _resolve_direct_await(self, a: Expr, saved_env: "Env") -> Expr:
+        """If `a` is itself a direct Await node, evaluate it now and
+        return a Literal of its value; otherwise return `a` unchanged.
+        Used to make literal collections (list/dict/tuple/set) and call
+        arguments safe to hand to the synchronous eval_expr, which
+        refuses any Await once already in an async context. Safe here
+        (unlike inside a comprehension) because none of these introduce
+        a new variable scope the await's own subexpression could depend
+        on."""
+        if isinstance(a, Await):
+            val = await self.eval_expr_async(a)
+            self.env = saved_env
+            return Literal(val)
+        return a
 
     async def eval_expr_async(self, expr: Expr) -> Any:
         """Async version of eval_expr - properly awaits coroutines"""
@@ -2781,8 +2819,20 @@ class Interpreter:
                     self.env = saved_env
                     return result
 
-                # For other operators, fall back to sync version
-                return self.eval_expr(expr)
+                # For other operators (e.g. `await f() == 0`, or a
+                # nested `await f() + 1 == 6`), fully resolve both
+                # operands through the async-aware path first - not just
+                # a direct Await, but anything that might itself contain
+                # one further down (another Binary, a Call, ...) - then
+                # apply the operator to the two already-resolved values.
+                # Otherwise this would fall back to the sync version,
+                # which rejects any unresolved await outright since
+                # we're already in an async context.
+                new_left = await self.eval_expr_async(expr.left)
+                self.env = saved_env
+                new_right = await self.eval_expr_async(expr.right)
+                self.env = saved_env
+                return self.eval_expr(_Binary(Literal(new_left), expr.op, Literal(new_right)))
 
             if isinstance(expr, Call):
                 # Handle function calls that might return coroutines.
@@ -2795,17 +2845,10 @@ class Interpreter:
                 cal = await self.eval_expr_async(expr.callee)
                 self.env = saved_env
 
-                async def _resolve_arg(a: Expr) -> Expr:
-                    if isinstance(a, Await):
-                        val = await self.eval_expr_async(a)
-                        self.env = saved_env
-                        return Literal(val)
-                    return a
-
-                new_args = [await _resolve_arg(a) for a in expr.args]
-                new_kw_args = [(k, await _resolve_arg(v)) for k, v in expr.kw_args]
-                new_star_args = [await _resolve_arg(a) for a in expr.star_args]
-                new_kw_star_args = [await _resolve_arg(a) for a in expr.kw_star_args]
+                new_args = [await self._resolve_direct_await(a, saved_env) for a in expr.args]
+                new_kw_args = [(k, await self._resolve_direct_await(v, saved_env)) for k, v in expr.kw_args]
+                new_star_args = [await self._resolve_direct_await(a, saved_env) for a in expr.star_args]
+                new_kw_star_args = [await self._resolve_direct_await(a, saved_env) for a in expr.kw_star_args]
                 new_expr = Call(
                     callee=Literal(cal),
                     args=new_args,
@@ -3220,7 +3263,40 @@ class Interpreter:
                     result = await run_async_sclauses(-1)
                     return result
 
-            # For most expressions, use sync version
+            # Literal collections (not comprehensions - these don't
+            # introduce a new variable scope, so hoisting a direct
+            # `await` element out ahead of the sync evaluator is safe):
+            # `[await f(), 1]`, `(await f(), await g())`, `{await f()}`,
+            # `{"a": await f()}`.
+            if isinstance(expr, ListLiteral):
+                new_elements = [await self._resolve_direct_await(e, saved_env) for e in expr.elements]
+                return self.eval_expr(ListLiteral(elements=new_elements))
+            if isinstance(expr, TupleLiteral):
+                new_elements = [await self._resolve_direct_await(e, saved_env) for e in expr.elements]
+                return self.eval_expr(TupleLiteral(elements=new_elements))
+            if isinstance(expr, SetLiteral):
+                new_elements = [await self._resolve_direct_await(e, saved_env) for e in expr.elements]
+                return self.eval_expr(SetLiteral(elements=new_elements))
+            if isinstance(expr, DictLiteral):
+                new_entries = [
+                    (await self._resolve_direct_await(k, saved_env),
+                     await self._resolve_direct_await(v, saved_env))
+                    for k, v in expr.entries
+                ]
+                return self.eval_expr(DictLiteral(entries=new_entries))
+
+            # For most expressions, use sync version.
+            #
+            # Known limitation: a plain (non-`async for`) comprehension
+            # whose element/condition contains a direct `await` (e.g.
+            # `[await f(x) for x in xs]`, as opposed to `[x async for x
+            # in gen()]`) still hits the sync evaluator's "must use async
+            # execution path" guard. A generic fix that hoists `await`
+            # subexpressions out before falling back to sync eval_expr
+            # (as done for Call arguments above) is unsound here: the
+            # comprehension's loop variable doesn't exist in scope until
+            # each iteration runs, so hoisting the await out evaluates it
+            # before the loop variable is even bound.
             return self.eval_expr(expr)
         finally:
             # Always restore environment

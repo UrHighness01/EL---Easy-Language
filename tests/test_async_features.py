@@ -203,6 +203,71 @@ result = await main()
         interp = run_code(code)
         assert interp.env.get("result") == [1, 2]
 
+    def test_if_condition_with_direct_await(self):
+        """Regression test: `if await expr():` - no dedicated async
+        handling existed for If statements at all (unlike While, which
+        already evaluated its condition via eval_expr_async), so it fell
+        through to the sync exec_stmt and crashed on its condition's
+        unresolved await."""
+        code = """
+import asyncio
+
+async def get_value():
+    await asyncio.sleep(0.01)
+    return 0
+
+async def main():
+    if await get_value() == 0:
+        return "zero path"
+    else:
+        return "nonzero path"
+
+result = await main()
+"""
+        interp = run_code(code)
+        assert interp.env.get("result") == "zero path"
+
+    def test_literal_collections_with_direct_await(self):
+        """Regression test: a direct `await` as an element of a list/
+        tuple/set/dict literal (not a comprehension) crashed the same
+        way - e.g. `{"a": await f()}`."""
+        code = """
+import asyncio
+
+async def get(n):
+    await asyncio.sleep(0.01)
+    return n
+
+async def main():
+    lst = [await get(1), 2]
+    tup = (await get(3), await get(4))
+    st = {await get(5), 6}
+    d = {"a": await get(7), "b": 8}
+    return [lst, list(tup), sorted(st), d]
+
+result = await main()
+"""
+        interp = run_code(code)
+        assert interp.env.get("result") == [[1, 2], [3, 4], [5, 6], {"a": 7, "b": 8}]
+
+    def test_binary_comparison_with_direct_await(self):
+        """Regression test: `await f() == 0` - a direct await as an
+        operand of a non-and/or binary op - crashed the same way."""
+        code = """
+import asyncio
+
+async def get_value():
+    await asyncio.sleep(0.01)
+    return 5
+
+async def main():
+    return await get_value() + 1 == 6
+
+result = await main()
+"""
+        interp = run_code(code)
+        assert interp.env.get("result") is True
+
     def test_asyncio_create_task(self):
         """Test asyncio.create_task"""
         code = """
