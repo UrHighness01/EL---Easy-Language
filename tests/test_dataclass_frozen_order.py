@@ -1,0 +1,84 @@
+"""Regression test: @dataclass(frozen=true) / @dataclass(order=true)
+crashed with "Unexpected keyword args: frozen" - the pure EL
+dataclasses.dataclass() decorator only ever accepted the bare
+`@dataclass` form (a single positional class argument), never the
+parenthesized keyword-argument form Python's real dataclasses module
+supports.
+"""
+from __future__ import annotations
+from el.interpreter import Interpreter
+from el.lexer import Lexer
+from el.parser import Parser
+
+
+def run(code: str, monkeypatch):
+    monkeypatch.setenv("EL_PURE_STDLIB", "1")
+    interp = Interpreter()
+    interp.exec(Parser(Lexer(code).lex()).parse())
+    return interp.env.values
+
+
+def test_plain_dataclass_still_works(monkeypatch):
+    env = run("""
+from dataclasses import dataclass
+@dataclass
+class Point:
+    x: int
+    y: int
+p1 = Point(1, 2)
+p2 = Point(1, 2)
+eq = (p1 == p2)
+""", monkeypatch)
+    assert env["eq"] is True
+
+
+def test_frozen_blocks_reassignment(monkeypatch):
+    env = run("""
+from dataclasses import dataclass
+@dataclass(frozen=true)
+class Point:
+    x: int
+    y: int
+p = Point(1, 2)
+caught = false
+try:
+    p.x = 5
+except Exception as e:
+    caught = true
+""", monkeypatch)
+    assert env["caught"] is True
+    assert env["p"].x == 1
+
+
+def test_order_enables_comparison(monkeypatch):
+    env = run("""
+from dataclasses import dataclass
+@dataclass(order=true)
+class Ordered:
+    v: int
+a = Ordered(1)
+b = Ordered(2)
+lt = a < b
+gt = a > b
+""", monkeypatch)
+    assert env["lt"] is True
+    assert env["gt"] is False
+
+
+def test_frozen_and_order_together(monkeypatch):
+    env = run("""
+from dataclasses import dataclass
+@dataclass(frozen=true, order=true)
+class P:
+    v: int
+a = P(1)
+b = P(2)
+lt = a < b
+caught = false
+try:
+    a.v = 99
+except Exception as e:
+    caught = true
+""", monkeypatch)
+    assert env["lt"] is True
+    assert env["caught"] is True

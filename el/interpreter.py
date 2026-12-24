@@ -948,6 +948,22 @@ class ELInstance:
     cls: ELClass
     fields: Dict[str, Any] | None = None
 
+    def __getattr__(self, name: str):
+        # Lets native Python machinery that uses the plain `getattr()`
+        # protocol (e.g. str.format()'s "{0.attr}" field access, or any
+        # other FFI code introspecting an ELInstance the normal Python
+        # way) see EL-level attributes, which normally live in
+        # self.fields/the class MRO and are reached via get_attr()
+        # directly from eval_expr rather than through Python's attribute
+        # protocol. Only called by Python when its own normal lookup
+        # (dataclass fields, methods defined on this class) already
+        # failed, so this can't recurse into itself for `self.cls`/
+        # `self.fields` or similar real attributes.
+        try:
+            return self.get_attr(name)
+        except RuntimeErrorEL as e:
+            raise AttributeError(str(e)) from e
+
     def __post_init__(self):
         if self.fields is None:
             self.fields = {}

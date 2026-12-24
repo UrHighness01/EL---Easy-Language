@@ -5,7 +5,7 @@
 
 import pure_json
 
-def _dumps_compact(value):
+def _dumps_compact(value, default=null):
     # Python's default dumps() separators are ", " and ": " (space after
     # comma/colon) even with no indent - pure_json.el's own no-indent
     # path omits that space, so reimplement the compact case here to
@@ -20,11 +20,13 @@ def _dumps_compact(value):
     elif vtype == "NoneType":
         return "null"
     elif vtype == "list":
-        parts = [_dumps_compact(v) for v in value]
+        parts = [_dumps_compact(v, default) for v in value]
         return "[" + ", ".join(parts) + "]"
     elif vtype == "dict":
-        parts = [pure_json.escape_string(k) + ": " + _dumps_compact(value[k]) for k in value]
+        parts = [pure_json.escape_string(k) + ": " + _dumps_compact(value[k], default) for k in value]
         return "{" + ", ".join(parts) + "}"
+    elif default is not null:
+        return _dumps_compact(default(value), default)
     else:
         # vtype is a string for native types (e.g. "int") but the actual
         # ELClass object for instances of user-defined classes, since
@@ -33,16 +35,16 @@ def _dumps_compact(value):
         type_name = vtype if type(vtype) == "str" else vtype.__name__
         raise TypeError("Object of type " + type_name + " is not JSON serializable")
 
-def dumps(obj, indent=null):
+def dumps(obj, indent=null, default=null):
     if indent is null or indent == 0:
-        return _dumps_compact(obj)
+        return _dumps_compact(obj, default)
     return pure_json.dumps(obj, indent)
 
 def loads(s):
     return pure_json.loads(s)
 
-def dump(obj, fp, indent=null):
-    fp.write(dumps(obj, indent))
+def dump(obj, fp, indent=null, default=null):
+    fp.write(dumps(obj, indent, default))
 
 def load(fp):
     return loads(fp.read())

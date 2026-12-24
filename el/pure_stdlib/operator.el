@@ -104,4 +104,10 @@ def attrgetter(*attrs):
         return lambda obj: getattr(obj, name)
     return lambda obj: tuple([getattr(obj, name) for name in attrs])
 
-__all__ = ['add', 'sub', 'mul', 'truediv', 'floordiv', 'mod', 'pow', 'neg', 'pos', 'abs', 'eq', 'ne', 'lt', 'le', 'gt', 'ge', 'and_', 'or_', 'xor', 'not_', 'truth', 'is_', 'is_not', 'contains', 'getitem', 'setitem', 'delitem', 'concat', 'itemgetter', 'attrgetter']
+def methodcaller(name, *args, **kwargs):
+    def caller(obj):
+        method = getattr(obj, name)
+        return method(*args, **kwargs)
+    return caller
+
+__all__ = ['add', 'sub', 'mul', 'truediv', 'floordiv', 'mod', 'pow', 'neg', 'pos', 'abs', 'eq', 'ne', 'lt', 'le', 'gt', 'ge', 'and_', 'or_', 'xor', 'not_', 'truth', 'is_', 'is_not', 'contains', 'getitem', 'setitem', 'delitem', 'concat', 'itemgetter', 'attrgetter', 'methodcaller']

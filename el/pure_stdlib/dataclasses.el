@@ -91,10 +91,42 @@ class _FieldSpec:
 def field(default=null, default_factory=null):
     return _FieldSpec(default, default_factory)
 
-def dataclass(cls):
+def _dataclass_setattr_frozen(name, value):
+    # Allow the very first assignment per field (made by __init__ itself,
+    # via plain `self.x = ...` which also dispatches through
+    # __setattr__), but reject any later reassignment - mirroring
+    # Python's frozen dataclass, which uses object.__setattr__ internally
+    # for its own __init__ and only raises for reassignment afterward.
+    if name in self.__dict__:
+        raise AttributeError("cannot assign to field '" + name + "' (frozen dataclass)")
+    self.__dict__[name] = value
+
+def _dataclass_lt(other):
+    if not is_dataclass(other):
+        return NotImplemented
+    fields = self.__class__._fields
+    i = 0
+    while i < len(fields):
+        fname = fields[i]
+        sv = getattr(self, fname) if hasattr(self, fname) else null
+        ov = getattr(other, fname) if hasattr(other, fname) else null
+        if sv != ov:
+            return sv < ov
+        i = i + 1
+    return false
+
+def dataclass(cls=null, frozen=false, order=false, **ignored_kwargs):
     # Class decorator version of make_dataclass: builds __init__/__repr__/
     # __eq__ from the class's own `name: Type` / `name: Type = value`
     # annotations (in declaration order), honoring field() defaults.
+    #
+    # Supports both the bare `@dataclass` form (cls is the class itself)
+    # and the parenthesized `@dataclass(frozen=true, order=true)` form
+    # (cls is null here; returns a decorator closing over these flags).
+    if cls is null:
+        def decorator(real_cls):
+            return dataclass(real_cls, frozen=frozen, order=order)
+        return decorator
     field_names = getattr(cls, "__annotations__", [])
     cls._is_dataclass = true
     cls._fields = field_names
@@ -131,4 +163,8 @@ def dataclass(cls):
     cls.__repr__ = _dataclass_repr
     cls.__str__ = _dataclass_repr
     cls.__eq__ = _dataclass_eq
+    if order:
+        cls.__lt__ = _dataclass_lt
+    if frozen:
+        cls.__setattr__ = _dataclass_setattr_frozen
     return cls
