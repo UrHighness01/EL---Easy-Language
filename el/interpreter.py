@@ -3665,6 +3665,78 @@ class Interpreter:
                     left_val = right_val
                 return True
 
+            # Generator expression containing a direct await (e.g.
+            # `list(await f(x) for x in xs)`) - iterate with the async
+            # evaluator, collecting like the sync genexpr path does.
+            if isinstance(expr, GeneratorExpression) and _node_contains_await(expr):
+                gen_expr = cast(GeneratorExpression, expr)
+                if gen_expr.is_async or any(clause.is_async for clause in gen_expr.extra_clauses):
+                    raise RuntimeErrorEL("Async generator expressions not yet supported")
+                values: List[Any] = []
+
+                async def run_agclauses(idx: int) -> None:
+                    if idx == -1:
+                        iterable_val = await self.eval_expr_async(gen_expr.iterable)
+                        self.env = saved_env
+                        if isinstance(iterable_val, (ELInstance, ELClass)):
+                            iterable_val = self._to_iterable(iterable_val)
+                        if iterable_val is None or not hasattr(iterable_val, '__iter__'):
+                            raise RuntimeErrorEL("Object is not iterable")
+                        for v in cast(Iterable[Any], iterable_val):
+                            loop_env = Env(self.env)
+                            self._define_comp_var(loop_env, gen_expr.var, v)
+                            prev_env = self.env
+                            try:
+                                self.env = loop_env
+                                if gen_expr.condition is not None and not self.truthy(await self.eval_expr_async(gen_expr.condition)):
+                                    continue
+                                if len(gen_expr.extra_clauses) > 0:
+                                    await run_agclauses(0)
+                                else:
+                                    values.append(await self.eval_expr_async(gen_expr.expr))
+                            finally:
+                                self.env = prev_env
+                    else:
+                        clause = gen_expr.extra_clauses[idx]
+                        iterable_val = await self.eval_expr_async(clause.iterable)
+                        self.env = saved_env
+                        if isinstance(iterable_val, (ELInstance, ELClass)):
+                            iterable_val = self._to_iterable(iterable_val)
+                        if iterable_val is None or not hasattr(iterable_val, '__iter__'):
+                            raise RuntimeErrorEL("Object is not iterable")
+                        for v in cast(Iterable[Any], iterable_val):
+                            loop_env = Env(self.env)
+                            self._define_comp_var(loop_env, clause.var, v)
+                            prev_env = self.env
+                            try:
+                                self.env = loop_env
+                                if clause.condition is not None and not self.truthy(await self.eval_expr_async(clause.condition)):
+                                    continue
+                                if idx + 1 < len(gen_expr.extra_clauses):
+                                    await run_agclauses(idx + 1)
+                                else:
+                                    values.append(await self.eval_expr_async(gen_expr.expr))
+                            finally:
+                                self.env = prev_env
+
+                await run_agclauses(-1)
+
+                def _py_gen():
+                    for val in values:
+                        yield val
+
+                class _AsyncGenExprGenerator:
+                    def __init__(self):
+                        self._python_gen = _py_gen()
+
+                    def __iter__(self):
+                        return self
+
+                    def __next__(self):
+                        return next(self._python_gen)
+
+                return _AsyncGenExprGenerator()
+
             # For most expressions, use sync version.
             return self.eval_expr(expr)
         finally:

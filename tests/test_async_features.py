@@ -748,6 +748,28 @@ result = await main()
             [0, 2, 4], [2, 3], {0: 0, 1: 2}, [0, 2], [0, 1, 2, 3]
         ]
 
+    def test_generator_expression_with_await(self):
+        """Regression test: a generator expression containing `await`
+        (e.g. `list(await f(x) for x in xs)`) hit the sync evaluator's
+        guard - added an await-aware genexpr branch mirroring the
+        plain-comprehension fix."""
+        code = """
+import asyncio
+
+async def double(x):
+    return x * 2
+
+async def main():
+    r1 = list(await double(x) for x in range(3))
+    r2 = sum(await double(x) for x in range(3))
+    r3 = list(await double(x) for x in range(4) if await double(x) > 2)
+    return [r1, r2, r3]
+
+result = await main()
+"""
+        interp = run_code(code)
+        assert interp.env.get("result") == [[0, 2, 4], 6, [4, 6]]
+
     def test_asyncio_create_task(self):
         """Test asyncio.create_task"""
         code = """
