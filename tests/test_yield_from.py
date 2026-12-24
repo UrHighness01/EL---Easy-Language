@@ -52,3 +52,28 @@ for x in g:
     results.append(x)
 """)
     assert interp.env.get('results') == []
+
+
+def test_yield_from_forwards_send_to_delegate():
+    """g.send(value) sent to an outer generator mid-'yield from' must reach
+    the delegate generator too - previously the delegation loop always
+    resumed the delegate with next(it), silently dropping any value sent
+    in from outside and leaving the delegate's `x = yield ...` as None.
+    """
+    interp = run("""
+def inner():
+    x = yield 1
+    received.append(x)
+    yield 2
+
+def outer():
+    yield from inner()
+
+received = []
+o = outer()
+first = next(o)
+second = o.send("hi")
+""")
+    assert interp.env.get('received') == ["hi"]
+    assert interp.env.get('first') == 1
+    assert interp.env.get('second') == 2

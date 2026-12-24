@@ -4732,9 +4732,20 @@ class Interpreter:
                 # silently discards it.
                 last = None
                 it = iter(delegate)
+                started = False
                 while True:
                     try:
-                        val = next(it)
+                        # After the first value, forward whatever the
+                        # outer consumer sent back in via .send() into
+                        # the delegate too - plain next(it) would always
+                        # resume it with None, silently dropping sent
+                        # values (e.g. `x = yield 1` inside the delegate
+                        # would see x is None even after `g.send("hi")`).
+                        if started and hasattr(it, 'send'):
+                            val = it.send(last)
+                        else:
+                            val = next(it)
+                            started = True
                     except StopIteration as stop:
                         last = stop.value
                         break
