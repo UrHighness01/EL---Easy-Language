@@ -906,7 +906,7 @@ def install_builtins(env):
             return el_reduce(interp, fn, seq)
         env.define("reduce", _BuiltinFunction('reduce', _reduce_impl))
 
-        from .interpreter import ELInstance as _ELInstance, ELClass as _ELClass, RuntimeErrorEL as _RTE, UserExceptionEL as _UExc
+        from .interpreter import ELInstance as _ELInstance, ELClass as _ELClass, RuntimeErrorEL as _RTE, UserExceptionEL as _UExc, _type_error as _type_err
 
         def _el_get_attr(obj, name):
             if isinstance(obj, (_ELInstance, _ELClass)):
@@ -1129,19 +1129,47 @@ def install_builtins(env):
                         raise StopIteration
                     raise
 
+        def _getitem_iter(obj, interp_ref):
+            """Old-style iteration protocol fallback: iterate via
+            __getitem__(0), __getitem__(1), ... until it raises an
+            IndexError-tagged error, matching Python's behavior for
+            classes that define __getitem__ but not __iter__."""
+            getitem = obj.get_attr('__getitem__')
+            i = 0
+            while True:
+                try:
+                    yield getitem(interp_ref, [i])
+                except IndexError:
+                    return
+                except _RTE as e:
+                    if getattr(e, 'el_pytype', None) is IndexError:
+                        return
+                    raise
+                except _UExc as ue:
+                    exc_val = ue.value
+                    exc_type = exc_val.get('__type__') if isinstance(exc_val, dict) else None
+                    if exc_type is not None and getattr(exc_type, 'name', None) == 'IndexError':
+                        return
+                    raise
+                i += 1
+
         def _make_iterable(obj, interp_ref):
             """Return a Python iterable for any EL object."""
             if isinstance(obj, _ELInstance):
                 try:
                     iter_method = obj.get_attr('__iter__')
                 except _RTE:
-                    raise TypeError(f"'{obj.cls.name}' object is not iterable")
+                    try:
+                        obj.get_attr('__getitem__')
+                    except _RTE:
+                        raise _type_err(f"'{obj.cls.name}' object is not iterable")
+                    return _getitem_iter(obj, interp_ref)
                 el_iter_obj = iter_method(interp_ref, [])
                 if isinstance(el_iter_obj, _ELInstance):
                     return _ELIteratorAdapter(el_iter_obj, interp_ref)
                 return el_iter_obj
             if obj is None or not hasattr(obj, '__iter__'):
-                raise TypeError(f"object of type '{type(obj).__name__}' is not iterable")
+                raise _type_err(f"object of type '{type(obj).__name__}' is not iterable")
             return iter(obj)
 
         def _raise_stop_iteration(interp):

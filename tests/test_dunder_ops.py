@@ -1393,3 +1393,44 @@ d = D(1)
 r = (c == d)
 """)
     assert env["r"] is True
+
+
+def test_getitem_fallback_iteration_without_iter_dunder():
+    env = run("""
+class Seq:
+    def __init__(items):
+        self.items = items
+    def __getitem__(i):
+        return self.items[i]
+s = Seq([10, 20, 30])
+r = [x for x in s]
+""")
+    assert env["r"] == [10, 20, 30]
+
+
+def test_getitem_fallback_iteration_stops_on_explicit_index_error():
+    env = run("""
+class Seq:
+    def __getitem__(i):
+        if i >= 2:
+            raise IndexError("stop")
+        return i * 10
+s = Seq()
+r = [x for x in s]
+""")
+    assert env["r"] == [0, 10]
+
+
+def test_no_iter_or_getitem_raises_catchable_type_error():
+    env = run("""
+class Plain:
+    pass
+p = Plain()
+caught = false
+try:
+    for x in p:
+        pass
+except TypeError:
+    caught = true
+""")
+    assert env["caught"] is True
