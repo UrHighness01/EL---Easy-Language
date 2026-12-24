@@ -286,3 +286,14 @@ def test_leading_and_trailing_dot_float_literals():
     assert env["c"] == 50.0
     assert env["d"] == 0.5j
     assert env["e"] == 1.5
+
+
+def test_explicit_line_continuation():
+    # Regression test: backslash-newline continuation raised
+    # "Unexpected character '\\'".
+    env = _run(
+        'x = 1 + \\\n'
+        '    2 + \\\n'
+        '    3\n'
+    )
+    assert env["x"] == 6

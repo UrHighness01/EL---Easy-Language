@@ -187,6 +187,21 @@ class Lexer:
             ch = self.peek()
             if ch == "\0":
                 break
+            if ch == "\\":
+                # Explicit line continuation: backslash immediately before a
+                # newline joins the next physical line into the same
+                # logical line (no NEWLINE token emitted).
+                nxt = self.source[self.pos + 1 : self.pos + 2]
+                if nxt == "\n":
+                    self.advance()  # backslash
+                    self.advance()  # newline
+                    continue
+                if nxt == "\r":
+                    self.advance()
+                    self.advance()
+                    if self.peek() == "\n":
+                        self.advance()
+                    continue
             if ch == " ":
                 self.advance()
                 continue
