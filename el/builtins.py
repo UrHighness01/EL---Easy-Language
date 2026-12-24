@@ -1333,6 +1333,27 @@ def install_builtins(env):
 
         env.define("repr", _BuiltinFunction('repr', _repr_impl))
 
+        def _id_impl(interp, args, kwargs):
+            if len(args) != 1:
+                raise RuntimeError("id() takes exactly 1 argument")
+            return id(args[0])
+
+        env.define("id", _BuiltinFunction('id', _id_impl))
+
+        def _ascii_impl(interp, args, kwargs):
+            if len(args) != 1:
+                raise RuntimeError("ascii() takes exactly 1 argument")
+            obj = args[0]
+            if isinstance(obj, _ELInstance):
+                try:
+                    r = obj.get_attr('__repr__')(interp, [])
+                except _RTE:
+                    r = f"<{obj.cls.name} object at {hex(id(obj))}>"
+                return str(r).encode('ascii', 'backslashreplace').decode('ascii')
+            return ascii(obj)
+
+        env.define("ascii", _BuiltinFunction('ascii', _ascii_impl))
+
         from .interpreter import _MISSING as _INTERP_MISSING
 
         def _len_impl(interp, args, kwargs):
