@@ -213,7 +213,25 @@ def install_builtins(env):
         return len(x)
 
     def builtin_range(*args: Any) -> List[int]:
-        return list(range(*[int(a) for a in args]))
+        # Like real Python's range(), each bound must go through
+        # __index__ (falling back to __int__) for a custom int-like
+        # ELInstance - plain Python int() on one just raises a "not a
+        # real number" TypeError since ELInstance has no native Python
+        # __int__/__index__ dunder of its own.
+        from .interpreter import ELInstance as _ELI, _MISSING as _RANGE_MISSING
+        def _as_int(a):
+            if isinstance(a, _ELI):
+                interp_ref = getattr(env, '_interp_ref', None)
+                if interp_ref is not None:
+                    r = interp_ref._try_dunder(a, '__index__', [])
+                    if r is not _RANGE_MISSING:
+                        return int(r)
+                    r = interp_ref._try_dunder(a, '__int__', [])
+                    if r is not _RANGE_MISSING:
+                        return int(r)
+                raise TypeError(f"'{a.cls.name}' object cannot be interpreted as an integer")
+            return int(a)
+        return list(range(*[_as_int(a) for a in args]))
 
     def builtin_int(x: Any) -> int:
         return int(x)
@@ -522,14 +540,33 @@ def install_builtins(env):
     def builtin_translate(s: Any, table: Any) -> str:
         return str(s).translate(table)
 
+    def _el_index(x: Any) -> int:
+        """int(x), but dispatching __index__ (falling back to __int__)
+        for a custom int-like ELInstance - bin()/hex()/oct()/range() all
+        need this the same way the real int() builtin already does,
+        since plain Python int() just raises on an ELInstance (it has
+        no native Python __int__/__index__ dunder of its own)."""
+        from .interpreter import ELInstance as _ELI, _MISSING as _IDX_MISSING
+        if isinstance(x, _ELI):
+            interp_ref = getattr(env, '_interp_ref', None)
+            if interp_ref is not None:
+                r = interp_ref._try_dunder(x, '__index__', [])
+                if r is not _IDX_MISSING:
+                    return int(r)
+                r = interp_ref._try_dunder(x, '__int__', [])
+                if r is not _IDX_MISSING:
+                    return int(r)
+            raise TypeError(f"'{x.cls.name}' object cannot be interpreted as an integer")
+        return int(x)
+
     def builtin_bin(x: Any) -> str:
-        return bin(int(x))
+        return bin(_el_index(x))
 
     def builtin_hex(x: Any) -> str:
-        return hex(int(x))
+        return hex(_el_index(x))
 
     def builtin_oct(x: Any) -> str:
-        return oct(int(x))
+        return oct(_el_index(x))
 
     def builtin_bool(x: Any) -> bool:
         return bool(x)

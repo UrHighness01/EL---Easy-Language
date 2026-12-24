@@ -4292,6 +4292,22 @@ class Interpreter:
                         raise _type_error(
                             f"unsupported operand type(s) for {op}: '{left.cls.name}' and '{right.cls.name}'"
                         )
+                    if op == '*':
+                        # Sequence repetition ("x" * n / [1,2] * n) goes
+                        # through __index__, not __mul__/__rmul__, in
+                        # real Python - a custom int-like ELInstance
+                        # (defining only __index__, no __mul__) with no
+                        # dunder match above would otherwise fall through
+                        # to a raw Python `seq * ELInstance`, which
+                        # raises "can't multiply sequence by non-int".
+                        if isinstance(right, ELInstance) and isinstance(left, (str, list, tuple, bytes, bytearray)):
+                            idx = self._try_dunder(right, '__index__', [])
+                            if idx is not _MISSING:
+                                return left * int(idx)
+                        if isinstance(left, ELInstance) and isinstance(right, (str, list, tuple, bytes, bytearray)):
+                            idx = self._try_dunder(left, '__index__', [])
+                            if idx is not _MISSING:
+                                return right * int(idx)
                 if op == '+': return left + right
                 if op == '-': return left - right
                 if op == '*': return left * right
