@@ -7,6 +7,26 @@ Provides specialized container datatypes.
 # Import Python's collections module
 import collections as _collections_module
 
+# Injected by the EL module loader when available (see functools.py for
+# the same pattern), needed to call an EL-native default_factory with
+# EL's (interp, args) calling convention instead of plain fn().
+_interp_ref = None
+
+
+def _is_el_callable(f):
+    type_name = type(f).__name__
+    return type_name in ('Function', 'AsyncFunction', 'GeneratorFunction',
+                          'BuiltinFunction', 'PythonFunction', 'PythonMethod')
+
+
+def _wrap_factory(f):
+    if f is None or not _is_el_callable(f) or _interp_ref is None:
+        return f
+
+    def wrapped(*args):
+        return f(_interp_ref, list(args))
+    return wrapped
+
 
 def Counter(iterable=None, **kwds):
     """
@@ -44,7 +64,7 @@ def defaultdict(default_factory=None, **kwargs):
         d['key'].append(1)  # No KeyError, creates empty list first
     """
     if default_factory is not None:
-        return _collections_module.defaultdict(default_factory, **kwargs)
+        return _collections_module.defaultdict(_wrap_factory(default_factory), **kwargs)
     return _collections_module.defaultdict(**kwargs)
 
 

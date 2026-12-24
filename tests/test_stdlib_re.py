@@ -306,3 +306,20 @@ import re
 m = re.search("[.][+][*]", "test.+*abc")
 """)
     assert env["m"] is not None
+
+
+def test_sub_with_el_function_repl():
+    # Regression test: re.sub(repl=EL function) passed the EL Function
+    # straight to Python's re.sub, which calls it with the plain calling
+    # convention - crashing with "Function.__call__() missing required
+    # positional argument".
+    env = run("""
+import re
+def repl(m):
+    return m.group(0).upper()
+s = re.sub("a+", repl, "baaanaa")
+sn, n = re.subn("a+", repl, "baaanaa")
+""")
+    assert env["s"] == "bAAAnAA"
+    assert env["sn"] == "bAAAnAA"
+    assert env["n"] == 2

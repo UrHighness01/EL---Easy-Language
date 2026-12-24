@@ -112,3 +112,20 @@ od['b'] = 2
 v = od['a']
 """)
     assert env["v"] == 1
+
+
+def test_defaultdict_with_el_lambda_factory(monkeypatch):
+    # Regression test: defaultdict(lambda: ...) passed the EL Function
+    # straight to Python's collections.defaultdict, which calls it
+    # natively when a key is missing - crashing on the calling
+    # convention. Forces the FFI-backed collections.py (conftest.py
+    # otherwise defaults EL_PURE_STDLIB=1, which resolves to the pure
+    # collections.el that already handles EL callables natively).
+    monkeypatch.setenv("EL_PURE_STDLIB", "0")
+    env = run("""
+from collections import defaultdict
+d = defaultdict(lambda: [1])
+d["a"].append(2)
+r = dict(d)
+""")
+    assert env["r"] == {"a": [1, 2]}

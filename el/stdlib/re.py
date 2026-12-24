@@ -36,6 +36,26 @@ Examples:
 
 import re as _re_module
 
+# Injected by the EL module loader when available (see functools.py for
+# the same pattern), needed to call an EL-native `repl` callback in
+# sub()/subn() with EL's (interp, args) calling convention.
+_interp_ref = None
+
+
+def _is_el_callable(f):
+    type_name = type(f).__name__
+    return type_name in ('Function', 'AsyncFunction', 'GeneratorFunction',
+                          'BuiltinFunction', 'PythonFunction', 'PythonMethod')
+
+
+def _wrap_repl(repl):
+    if repl is None or not _is_el_callable(repl) or _interp_ref is None:
+        return repl
+
+    def wrapped(*args):
+        return repl(_interp_ref, list(args))
+    return wrapped
+
 def compile(pattern, flags=0):
     """
     Compile a regular expression pattern into a pattern object.
@@ -182,7 +202,7 @@ def sub(pattern, repl, string, count=0, flags=0):
         text = re.sub(r"\\d+", "X", "Room 101")
         print(text)  # "Room X"
     """
-    return _re_module.sub(pattern, repl, string, count, flags)
+    return _re_module.sub(pattern, _wrap_repl(repl), string, count, flags)
 
 def subn(pattern, repl, string, count=0, flags=0):
     """
@@ -202,7 +222,7 @@ def subn(pattern, repl, string, count=0, flags=0):
         text, n = re.subn(r"\\d+", "X", "Room 101 and 202")
         print(text, n)  # "Room X and X" 2
     """
-    return _re_module.subn(pattern, repl, string, count, flags)
+    return _re_module.subn(pattern, _wrap_repl(repl), string, count, flags)
 
 def escape(pattern):
     """
