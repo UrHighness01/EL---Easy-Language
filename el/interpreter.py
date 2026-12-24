@@ -1621,7 +1621,15 @@ class Interpreter:
                 _os.path.isdir(pure_stdlib_path):
             self.module_search_path = ['.', pure_stdlib_path, stdlib_path]
         else:
-            self.module_search_path = default_paths
+            # Even without the opt-in, fall back to pure_stdlib (lowest
+            # priority, after '.' and stdlib) for modules that only exist
+            # there (enum, dataclasses, csv, contextlib, fractions,
+            # statistics, uuid, html, ...) - otherwise importing any of
+            # them fails outright by default, which is surprising for
+            # such commonly-needed modules.
+            self.module_search_path = default_paths + (
+                [pure_stdlib_path] if _os.path.isdir(pure_stdlib_path) else []
+            )
 
         self.current_exception = None
         self._current_raw_exception = None
