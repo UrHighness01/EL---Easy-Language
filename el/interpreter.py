@@ -3339,7 +3339,10 @@ class Interpreter:
             # non-`from __future__ import annotations` behavior) and
             # exposed via __annotations__, but never enforced at call time.
             annotation_exprs = getattr(stmt, '_annotation_exprs', None)
-            setattr(fn, '__annotations__', {k: self.eval_expr(v) for k, v in annotation_exprs.items()} if annotation_exprs else {})
+            def _unwrap_annotation(v):
+                ev = self.eval_expr(v)
+                return getattr(ev, '_python_type', ev)
+            setattr(fn, '__annotations__', {k: _unwrap_annotation(v) for k, v in annotation_exprs.items()} if annotation_exprs else {})
 
             # Apply decorators if any (bottom-to-top order)
             if stmt.decorators:

@@ -1175,6 +1175,52 @@ def install_builtins(env):
         _str_bf._python_type = str  # type: ignore[attr-defined]
         env.define("str", _str_bf)
 
+        def _int_impl(interp, args, kwargs):
+            from .interpreter import _wrap_native_exc
+            if len(args) == 0:
+                return 0
+            obj = args[0]
+            if isinstance(obj, _ELInstance):
+                r = interp._try_dunder(obj, '__int__', [])
+                if r is not _INTERP_MISSING:
+                    return int(r)
+                r = interp._try_dunder(obj, '__index__', [])
+                if r is not _INTERP_MISSING:
+                    return int(r)
+                raise RuntimeError(f"int() argument must be a string, a bytes-like object or a real number, not '{obj.cls.name}'")
+            try:
+                if len(args) > 1:
+                    return int(obj, args[1])
+                return int(obj)
+            except (ValueError, TypeError) as e:
+                raise _wrap_native_exc(e)
+
+        _int_bf = _BuiltinFunction('int', _int_impl)
+        _int_bf._python_type = int  # type: ignore[attr-defined]
+        env.define("int", _int_bf)
+
+        def _float_impl(interp, args, kwargs):
+            from .interpreter import _wrap_native_exc
+            if len(args) == 0:
+                return 0.0
+            obj = args[0]
+            if isinstance(obj, _ELInstance):
+                r = interp._try_dunder(obj, '__float__', [])
+                if r is not _INTERP_MISSING:
+                    return float(r)
+                r = interp._try_dunder(obj, '__index__', [])
+                if r is not _INTERP_MISSING:
+                    return float(r)
+                raise RuntimeError(f"float() argument must be a string or a real number, not '{obj.cls.name}'")
+            try:
+                return float(obj)
+            except (ValueError, TypeError) as e:
+                raise _wrap_native_exc(e)
+
+        _float_bf = _BuiltinFunction('float', _float_impl)
+        _float_bf._python_type = float  # type: ignore[attr-defined]
+        env.define("float", _float_bf)
+
         def _is_stop_iteration(exc_obj):
             """True if a UserExceptionEL value represents StopIteration."""
             return (isinstance(exc_obj, dict) and
