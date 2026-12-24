@@ -370,3 +370,42 @@ r = f"{a == b=}"
 """
         interp = run(code)
         assert interp.env.get('r') == "a == b=True"
+
+
+class TestTripleQuotedFStrings:
+    """Regression tests: f"""'"""'""" (triple-quoted f-strings) failed to
+    lex at all - the interpolated-string lexer only recognized a single
+    opening/closing quote char and raised "Unterminated string" the
+    moment it hit the first embedded newline, even though a plain
+    (non-f) triple-quoted string spanning multiple lines already worked.
+    """
+
+    def test_triple_quoted_fstring_multiline(self):
+        code = '''
+name = "world"
+x = f"""
+line1 {name}
+line2
+"""
+r = x
+'''
+        interp = run(code)
+        assert interp.env.get('r') == "\nline1 world\nline2\n"
+
+    def test_triple_quoted_fstring_single_quotes(self):
+        code = """
+name = "world"
+r = f'''hello {name}'''
+"""
+        interp = run(code)
+        assert interp.env.get('r') == "hello world"
+
+    def test_triple_quoted_fstring_with_embedded_single_quote_char(self):
+        # A lone quote character inside the triple-quoted content (not
+        # three in a row) must not terminate the string early.
+        code = '''
+x = f"""it's a "test" value"""
+r = x
+'''
+        interp = run(code)
+        assert interp.env.get('r') == 'it\'s a "test" value'

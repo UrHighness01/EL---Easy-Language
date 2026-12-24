@@ -135,13 +135,22 @@ class Lexer:
                 (self.pos == 0 or not self.source[self.pos - 1].isalnum())):
                 self.advance()  # consume $ or f
                 quote = self.advance()
+                # Triple-quoted f/$-strings (f"""...""" or f'''...''') may
+                # span multiple lines, like a plain triple-quoted string.
+                triple = self.source[self.pos:self.pos + 2] == quote * 2
+                if triple:
+                    self.advance(); self.advance()
                 start_line, start_col = self.line, self.col
                 val = []
                 depth = 0  # brace nesting depth for {...} expression segments
+                closed = False
                 while True:
                     c = self.peek()
-                    if c == "\0" or c == "\n":
+                    if c == "\0" or (c == "\n" and not triple):
                         raise LexError(f"Unterminated interpolated string at {start_line}:{start_col}")
+                    if c == "\n":
+                        val.append(self.advance())
+                        continue
                     if c == "\\":
                         self.advance()
                         esc = self.advance()
@@ -159,9 +168,19 @@ class Lexer:
                         continue
                     # Only terminate on quote when not in an expression segment
                     if c == quote and depth == 0:
+                        if triple:
+                            if self.source[self.pos:self.pos + 3] == quote * 3:
+                                self.advance(); self.advance(); self.advance()
+                                closed = True
+                                break
+                            val.append(self.advance())
+                            continue
                         self.advance()
+                        closed = True
                         break
                     val.append(self.advance())
+                if not closed:
+                    raise LexError(f"Unterminated interpolated string at {start_line}:{start_col}")
                 # Store raw content; parser will split into literals and {expr} parts
                 self.tokens.append(Token(TokenType.ISTRING, "".join(val), start_line, start_col))
                 continue
