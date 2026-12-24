@@ -1410,8 +1410,9 @@ class Parser:
             # yield can have optional value - parse full expression
             if self.peek().type in (TokenType.NEWLINE, TokenType.EOF, TokenType.RPAREN, TokenType.RBRACK, TokenType.RBRACE, TokenType.COMMA):
                 return Yield(None, line=line)
-            # Parse a full expression for the yield value (up to comparison level to avoid issues with 'in')
-            expr = self.comparison()
+            # "yield a, b" (bare tuple, no parens) mirrors "return a, b":
+            # reuse the same implicit-tuple collection as assignment's RHS.
+            expr = self._parse_assignment_rhs()
             return Yield(expr, line=line)
         if self.match(TokenType.NOT):
             return Unary("not", self.unary())
