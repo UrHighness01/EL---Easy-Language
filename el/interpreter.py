@@ -1634,6 +1634,10 @@ class Interpreter:
         # an EL method (e.g. a custom __iter__) on an ELInstance argument.
         self.globals._interp_ref = self  # type: ignore[attr-defined]
         self.install_builtins()
+        # Like Python, a script run directly has __name__ == "__main__"
+        # (load_module overrides this to the module's own name when
+        # executing an imported .el module).
+        self.globals.define('__name__', '__main__')
         self.call_stack: list[tuple[str, int, str]] = []  # (function name, line, file)
         self._class_body_annotated_names_stack: list[list[str]] = []  # tracks `name: Type` order inside a class body, for e.g. @dataclass field discovery
         self.module_cache: dict[str, dict] = {}
@@ -7077,6 +7081,8 @@ class Interpreter:
         mod_interp.module_cache = self.module_cache
         mod_interp.module_search_path = self.module_search_path
         mod_interp.current_file_name = path_found
+        # Inside an imported module, __name__ is the module's dotted name.
+        mod_interp.globals.define('__name__', name)
         mod_interp.exec(prog)
         # Collect exports: all names in module global env not starting with '_'
         exports = {k: v for k, v in mod_interp.env.values.items() if not k.startswith('_')}
