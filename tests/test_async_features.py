@@ -424,6 +424,62 @@ result = await main()
         interp = run_code(code)
         assert interp.env.get("result") == "boom"
 
+    def test_attr_assign_with_direct_await(self):
+        """Regression test: `obj.attr = await f()` crashed - AttrAssign
+        had no dedicated async handling."""
+        code = """
+async def get(n):
+    return n
+
+class Box:
+    def __init__():
+        self.val = 0
+
+async def main():
+    b = Box()
+    b.val = await get(42)
+    return b.val
+
+result = await main()
+"""
+        interp = run_code(code)
+        assert interp.env.get("result") == 42
+
+    def test_index_assign_with_direct_await(self):
+        """Regression test: `d[k] = await f()` crashed - IndexAssign had
+        no dedicated async handling."""
+        code = """
+async def get(n):
+    return n
+
+async def main():
+    d = {}
+    d["k"] = await get(99)
+    return d
+
+result = await main()
+"""
+        interp = run_code(code)
+        assert interp.env.get("result") == {"k": 99}
+
+    def test_slice_assign_with_direct_await_bounds(self):
+        """Regression test: `lst[await f():await g()] = x` crashed -
+        the SliceExpr bounds inside an IndexAssign weren't resolved
+        either."""
+        code = """
+async def get(n):
+    return n
+
+async def main():
+    lst = [1, 2, 3, 4, 5]
+    lst[await get(1):await get(3)] = [9, 9]
+    return lst
+
+result = await main()
+"""
+        interp = run_code(code)
+        assert interp.env.get("result") == [1, 9, 9, 4, 5]
+
     def test_asyncio_create_task(self):
         """Test asyncio.create_task"""
         code = """

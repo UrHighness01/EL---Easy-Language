@@ -2741,6 +2741,24 @@ class Interpreter:
                 new_cause = (await self._resolve_direct_await(stmt.cause, saved_env)) if stmt.cause is not None else None
                 self.exec_stmt(_dc_replace(stmt, expr=new_expr, cause=new_cause))
                 return
+            from .ast_nodes import AttrAssign as _AttrAssign, IndexAssign as _IndexAssign
+            if isinstance(stmt, _AttrAssign):
+                new_obj = await self._resolve_direct_await(stmt.obj, saved_env)
+                new_value = await self._resolve_direct_await(stmt.value, saved_env)
+                self.exec_stmt(_dc_replace(stmt, obj=new_obj, value=new_value))
+                return
+            if isinstance(stmt, _IndexAssign):
+                new_sequence = await self._resolve_direct_await(stmt.sequence, saved_env)
+                if isinstance(stmt.index, SliceExpr):
+                    new_start = (await self._resolve_direct_await(stmt.index.start, saved_env)) if stmt.index.start is not None else None
+                    new_end = (await self._resolve_direct_await(stmt.index.end, saved_env)) if stmt.index.end is not None else None
+                    new_step = (await self._resolve_direct_await(stmt.index.step, saved_env)) if stmt.index.step is not None else None
+                    new_index = _dc_replace(stmt.index, start=new_start, end=new_end, step=new_step)
+                else:
+                    new_index = await self._resolve_direct_await(stmt.index, saved_env)
+                new_value = await self._resolve_direct_await(stmt.value, saved_env)
+                self.exec_stmt(_dc_replace(stmt, sequence=new_sequence, index=new_index, value=new_value))
+                return
 
             # Handle assert statements in async context - without this,
             # `assert await f()` fell through to the sync exec_stmt
