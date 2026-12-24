@@ -1570,7 +1570,11 @@ def install_builtins(env):
                 raise RuntimeError("iter() takes 1 or 2 arguments")
             obj = args[0]
             if len(args) == 2:
-                return iter(obj, args[1])
+                # Two-argument form iter(callable, sentinel): Python calls
+                # the callable directly with no args, so an EL callable
+                # must be wrapped into a plain Python callable first.
+                wrapped = interp._as_native_callable(obj) if callable(obj) else obj
+                return iter(wrapped, args[1])
             return _make_iterable(obj, interp)
 
         def _next_impl(interp, args, kwargs):

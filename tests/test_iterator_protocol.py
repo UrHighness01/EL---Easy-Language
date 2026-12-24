@@ -236,3 +236,20 @@ def test_list_builtin_still_works_for_plain_values():
     assert env["result"] == [1, 2, 3]
     assert env["result2"] == ["a", "b", "c"]
     assert env["result3"] == []
+
+
+def test_iter_two_arg_callable_sentinel_with_el_function():
+    # Regression test: iter(callable, sentinel) passed the EL Function
+    # straight to Python's iter(), which calls it with Python's plain
+    # calling convention - crashing with "Function.__call__() missing
+    # required positional arguments".
+    env = run("""
+counter = [0]
+def inc():
+    counter[0] += 1
+    return counter[0]
+r = list(iter(inc, 4))
+r2 = list(iter(lambda: 7, 7))
+""")
+    assert env["r"] == [1, 2, 3]
+    assert env["r2"] == []
