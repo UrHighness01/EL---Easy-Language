@@ -103,6 +103,11 @@ def _wrap_native_exc(e: BaseException) -> RuntimeErrorEL:
     err = RuntimeErrorEL(str(e))
     if isinstance(e, BaseException):
         err.el_pytype = type(e)
+    # Preserved separately from args[0] so a later _augment_error() call
+    # (which rewrites args[0] into a full traceback dump, for top-level
+    # error reporting) doesn't also corrupt what an `except X as e:`
+    # handler along the way binds `e` to.
+    err._original_message = str(e)
     return err
 
 class ELExceptionGroup:
@@ -3861,7 +3866,7 @@ class Interpreter:
                             # its plain message/value, not the exception
                             # wrapper object).
                             if isinstance(py_exc, RuntimeErrorEL):
-                                self.env.define(var_name, str(py_exc))
+                                self.env.define(var_name, getattr(py_exc, '_original_message', None) or str(py_exc))
                             else:
                                 self.env.define(var_name, py_exc)
                         prev_raw_exc = getattr(self, '_current_raw_exception', None)
@@ -5560,6 +5565,10 @@ class Interpreter:
         pytype = getattr(err, 'el_pytype', None)
         if pytype is not None:
             new_err.el_pytype = pytype
+        # Preserve the clean (pre-traceback) message so a later
+        # `except X as e:` handler sees just the original message, not
+        # this traceback dump meant for top-level error reporting.
+        new_err._original_message = getattr(err, '_original_message', msg)
         return new_err
 
     # Pattern binding for nested destructuring

@@ -114,6 +114,30 @@ except e:
     assert interp.env.get('results') == ["boom", "div"]
 
 
+def test_caught_exception_message_not_polluted_by_traceback_when_raised_in_a_call():
+    # Regression: a raw Python exception (e.g. `raise
+    # NotImplementedError("msg")`) raised from *inside a function call*
+    # gets wrapped with traceback text by _augment_error() as it
+    # propagates up through the call-return path (for eventual
+    # top-level error reporting) - but that traceback-dump message was
+    # also what got bound to `e` in the enclosing `except X as e:`,
+    # instead of the original clean message, even though the exact
+    # same raise at the top level (not inside a call) was unaffected.
+    code = """
+class Animal:
+    def speak():
+        raise NotImplementedError("subclass must implement")
+
+a = Animal()
+try:
+    a.speak()
+except NotImplementedError as e:
+    msg = str(e)
+"""
+    interp = run(code)
+    assert interp.env.get('msg') == "subclass must implement"
+
+
 def test_uncaught_engine_error_still_propagates_without_except():
     # Not wrapping EVERYTHING in a blanket catch -- code with no
     # try/except at all must still see the fault.
