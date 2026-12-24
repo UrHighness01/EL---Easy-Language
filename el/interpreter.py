@@ -464,6 +464,10 @@ class GeneratorFunction:
         if hasattr(self, "_pending_kw_capture"):
             setattr(gen, "_pending_kw_capture", self._pending_kw_capture)
             delattr(self, "_pending_kw_capture")
+        if hasattr(self, "_bound_self"):
+            setattr(gen, "_bound_self", self._bound_self)
+        if hasattr(self, "_bound_class"):
+            setattr(gen, "_bound_class", self._bound_class)
         return gen
 
 
@@ -540,6 +544,15 @@ class Generator:
 
         for k, v in filled.items():
             local_env.define(k, v)
+
+        # Inject implicit 'self' for a generator method bound to an
+        # instance (e.g. `def __iter__(): yield self.val`), mirroring
+        # Function.__call__'s binding - without this, self was simply
+        # undefined inside any generator method body.
+        if hasattr(self, '_bound_self'):
+            local_env.define('self', getattr(self, '_bound_self'))
+            if hasattr(self, '_bound_class'):
+                local_env.define('__bound_class__', getattr(self, '_bound_class'))
 
         self._local_env = local_env
 
@@ -949,6 +962,22 @@ class ELInstance:
             return bind_function(val, self, origin)
         if isinstance(val, AsyncFunction):
             return bind_async_function(val, self, origin)
+        if isinstance(val, (GeneratorFunction, AsyncGeneratorFunction)):
+            # Generator/async-generator methods (def __iter__(): yield ...)
+            # need the same self-binding as plain methods; previously
+            # they were returned completely unbound, so `self` was
+            # undefined inside the generator body.
+            bound = type(val)()
+            bound.name = val.name
+            bound.params = val.params
+            bound.body = val.body
+            bound.closure = val.closure
+            for attr_name in ("_default_exprs", "vararg", "kwvar", "kwonly_count"):
+                if hasattr(val, attr_name):
+                    setattr(bound, attr_name, getattr(val, attr_name))
+            setattr(bound, '_bound_self', self)
+            setattr(bound, '_bound_class', origin)
+            return bound
         return val
 
     def set_attr(self, name: str, value: Any):
@@ -2410,6 +2439,8 @@ class Interpreter:
             if isinstance(expr, YieldFrom):
                 delegate = await self.eval_expr_async(expr.delegate)
                 self.env = saved_env
+                if isinstance(delegate, ELInstance):
+                    delegate = self._to_iterable(delegate)
                 if hasattr(self, '_generator_yields') and self._generator_yields is not None:
                     for val in delegate:
                         self._generator_yields.append(val)
@@ -4369,6 +4400,8 @@ class Interpreter:
         if isinstance(expr, YieldFrom):
             # Evaluate the delegate
             delegate = self.eval_expr(expr.delegate)
+            if isinstance(delegate, ELInstance):
+                delegate = self._to_iterable(delegate)
             gen_channel = getattr(self, '_gen_channel', None)
             if gen_channel is not None:
                 last = None
