@@ -676,16 +676,25 @@ def install_builtins(env):
     def _call1(interp, fn, arg):
         try:
             # Late import to avoid cycles
-            from .interpreter import Function as _ELF, BuiltinFunction as _EBF, ELClass as _ELC
+            from .interpreter import Function as _ELF, BuiltinFunction as _EBF, ELClass as _ELC, ELInstance as _ELI, _MISSING as _CALL1_MISSING
             from .ffi import PythonFunction as _PYF, PythonMethod as _PYM
         except Exception:
-            _ELF = _EBF = _ELC = _PYF = _PYM = None  # type: ignore
+            _ELF = _EBF = _ELC = _ELI = _PYF = _PYM = None  # type: ignore
+            _CALL1_MISSING = object()
         if _ELF is not None and isinstance(fn, _ELF):
             return fn(interp, [arg])
         if _EBF is not None and isinstance(fn, _EBF):
             return fn(interp, [arg])
         if _ELC is not None and isinstance(fn, _ELC):
             return fn(interp, [arg])
+        if _ELI is not None and isinstance(fn, _ELI):
+            # A plain ELInstance whose class implements __call__ (e.g. a
+            # class-based predicate/functor), dispatched the same way a
+            # direct EL call expression would.
+            r = interp._try_dunder(fn, '__call__', [arg])
+            if r is not _CALL1_MISSING:
+                return r
+            raise RuntimeError(f"'{fn.cls.name}' object is not callable")
         if _PYF is not None and isinstance(fn, (_PYF, _PYM)):
             return fn(interp, [arg])
         if callable(fn):
@@ -746,16 +755,22 @@ def install_builtins(env):
     # reduce: reduce(fn, seq[, initial])
     def _call2(interp, fn, a, b):
         try:
-            from .interpreter import Function as _ELF, BuiltinFunction as _EBF, ELClass as _ELC
+            from .interpreter import Function as _ELF, BuiltinFunction as _EBF, ELClass as _ELC, ELInstance as _ELI, _MISSING as _CALL2_MISSING
             from .ffi import PythonFunction as _PYF, PythonMethod as _PYM
         except Exception:
-            _ELF = _EBF = _ELC = _PYF = _PYM = None  # type: ignore
+            _ELF = _EBF = _ELC = _ELI = _PYF = _PYM = None  # type: ignore
+            _CALL2_MISSING = object()
         if _ELF is not None and isinstance(fn, _ELF):
             return fn(interp, [a, b])
         if _EBF is not None and isinstance(fn, _EBF):
             return fn(interp, [a, b])
         if _ELC is not None and isinstance(fn, _ELC):
             return fn(interp, [a, b])
+        if _ELI is not None and isinstance(fn, _ELI):
+            r = interp._try_dunder(fn, '__call__', [a, b])
+            if r is not _CALL2_MISSING:
+                return r
+            raise RuntimeError(f"'{fn.cls.name}' object is not callable")
         if _PYF is not None and isinstance(fn, (_PYF, _PYM)):
             return fn(interp, [a, b])
         if callable(fn):
