@@ -4722,16 +4722,34 @@ class Interpreter:
                 delegate = self._to_iterable(delegate)
             gen_channel = getattr(self, '_gen_channel', None)
             if gen_channel is not None:
+                # Use iter()/next() rather than a plain `for` loop so the
+                # delegate's StopIteration.value (its `return <value>`, if
+                # any) can be captured - Python's own `yield from`
+                # expression evaluates to that value, but a `for` loop
+                # silently discards it.
                 last = None
-                for val in delegate:
+                it = iter(delegate)
+                while True:
+                    try:
+                        val = next(it)
+                    except StopIteration as stop:
+                        last = stop.value
+                        break
                     last = gen_channel._do_yield(self, val)
                 return last
             # Check if we're in a generator context
             if hasattr(self, '_generator_yields') and self._generator_yields is not None:
                 # Iterate the delegate and yield each value
-                for val in delegate:
+                ret_val = None
+                it = iter(delegate)
+                while True:
+                    try:
+                        val = next(it)
+                    except StopIteration as stop:
+                        ret_val = stop.value
+                        break
                     self._generator_yields.append(val)
-                return None
+                return ret_val
             else:
                 raise RuntimeErrorEL("'yield from' outside generator")
 

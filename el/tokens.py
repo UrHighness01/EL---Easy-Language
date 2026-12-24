@@ -85,6 +85,7 @@ class TokenType(Enum):
     LBRACE = auto()
     RBRACE = auto()
     DOT = auto()
+    ELLIPSIS = auto()
     PIPE = auto()
     PIPEEQ = auto()  # |= (dict union assignment)
     AT = auto()  # @ for decorators

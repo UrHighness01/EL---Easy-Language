@@ -884,6 +884,17 @@ def install_builtins(env):
         "__new__": _object_new,
     })
     env.define("range", builtin_range)
+
+    def builtin_slice(*args: Any) -> slice:
+        if len(args) == 1:
+            return slice(args[0])
+        if len(args) == 2:
+            return slice(args[0], args[1])
+        if len(args) == 3:
+            return slice(args[0], args[1], args[2])
+        raise RuntimeError("slice expected 1 to 3 arguments")
+    builtin_slice._python_type = slice  # type: ignore[attr-defined]
+    env.define("slice", builtin_slice)
     env.define("int", int)
     env.define("float", float)
     env.define("str", str)

@@ -1684,6 +1684,9 @@ class Parser:
         if tok.type == TokenType.NULL:
             self.pos += 1
             return Literal(None)
+        if tok.type == TokenType.ELLIPSIS:
+            self.pos += 1
+            return Literal(...)
         if tok.type == TokenType.IDENT:
             self.pos += 1
             return Var(tok.lexeme)

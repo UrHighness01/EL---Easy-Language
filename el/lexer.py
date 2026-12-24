@@ -505,7 +505,13 @@ class Lexer:
                     self.tokens.append(Token(TokenType.COLON, ":", start_line, start_col))
                 continue
             if ch == ".":
-                self.advance(); self.tokens.append(Token(TokenType.DOT, ".", start_line, start_col)); continue
+                self.advance()
+                if self.peek() == "." and self.source[self.pos + 1 : self.pos + 2] == ".":
+                    self.advance(); self.advance()
+                    self.tokens.append(Token(TokenType.ELLIPSIS, "...", start_line, start_col))
+                else:
+                    self.tokens.append(Token(TokenType.DOT, ".", start_line, start_col))
+                continue
             if ch == "|":
                 self.advance()
                 if self.peek() == "=":
