@@ -184,3 +184,26 @@ if (name := "Hello World"):
         interp = run(code)
         assert interp.env.get("name") == "Hello World"
         assert interp.env.get("result") == 11
+
+
+def test_walrus_in_comprehension_binds_enclosing_scope():
+    # Regression test: a walrus inside a comprehension bound into the
+    # comprehension's own env (not marked as a block scope), so the
+    # variable was invisible after the comprehension - Python binds it
+    # in the containing non-comprehension scope.
+    interp = run("""
+r = [y := i * i for i in range(3)]
+""")
+    assert interp.env.get("r") == [0, 1, 4]
+    assert interp.env.get("y") == 4
+
+
+def test_walrus_in_dict_and_genexpr_comprehension_binds_enclosing_scope():
+    interp = run("""
+d = {x: (z := x * 10) for x in range(2)}
+g = list(w := 1 for _ in range(1))
+""")
+    assert interp.env.get("d") == {0: 0, 1: 10}
+    assert interp.env.get("z") == 10
+    assert interp.env.get("g") == [1]
+    assert interp.env.get("w") == 1

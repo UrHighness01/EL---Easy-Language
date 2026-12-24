@@ -3707,7 +3707,7 @@ class Interpreter:
                         if iterable_val is None or not hasattr(iterable_val, '__iter__'):
                             raise RuntimeErrorEL("Object is not iterable")
                         for v in cast(Iterable[Any], iterable_val):
-                            loop_env = Env(self.env)
+                            loop_env = Env(self.env, is_block_scope=True)
                             self._define_comp_var(loop_env, gen_expr.var, v)
                             prev_env = self.env
                             try:
@@ -3729,7 +3729,7 @@ class Interpreter:
                         if iterable_val is None or not hasattr(iterable_val, '__iter__'):
                             raise RuntimeErrorEL("Object is not iterable")
                         for v in cast(Iterable[Any], iterable_val):
-                            loop_env = Env(self.env)
+                            loop_env = Env(self.env, is_block_scope=True)
                             self._define_comp_var(loop_env, clause.var, v)
                             prev_env = self.env
                             try:
@@ -6200,7 +6200,7 @@ class Interpreter:
                         raise RuntimeErrorEL("Object is not iterable")
                     out: List[Any] = []
                     for v in cast(Iterable[Any], iterable_val):
-                        loop_env = Env(self.env)
+                        loop_env = Env(self.env, is_block_scope=True)
                         self._define_comp_var(loop_env, list_comp.var, v)
                         prev_env = self.env
                         try:
@@ -6223,7 +6223,7 @@ class Interpreter:
                         raise RuntimeErrorEL("Object is not iterable")
                     out: List[Any] = []
                     for v in cast(Iterable[Any], iterable_val):
-                        loop_env = Env(self.env)
+                        loop_env = Env(self.env, is_block_scope=True)
                         self._define_comp_var(loop_env, clause.var, v)
                         prev_env = self.env
                         try:
@@ -6255,7 +6255,7 @@ class Interpreter:
                         raise RuntimeErrorEL("Object is not iterable")
                     out: Dict[Any, Any] = {}
                     for v in cast(Iterable[Any], iterable_val):
-                        loop_env = Env(self.env)
+                        loop_env = Env(self.env, is_block_scope=True)
                         self._define_comp_var(loop_env, dict_comp.var, v)
                         prev_env = self.env
                         try:
@@ -6280,7 +6280,7 @@ class Interpreter:
                         raise RuntimeErrorEL("Object is not iterable")
                     out: Dict[Any, Any] = {}
                     for v in cast(Iterable[Any], iterable_val):
-                        loop_env = Env(self.env)
+                        loop_env = Env(self.env, is_block_scope=True)
                         self._define_comp_var(loop_env, clause.var, v)
                         prev_env = self.env
                         try:
@@ -6314,7 +6314,7 @@ class Interpreter:
                         raise RuntimeErrorEL("Object is not iterable")
                     out: set[Any] = set()
                     for v in cast(Iterable[Any], iterable_val):
-                        loop_env = Env(self.env)
+                        loop_env = Env(self.env, is_block_scope=True)
                         self._define_comp_var(loop_env, set_comp.var, v)
                         prev_env = self.env
                         try:
@@ -6337,7 +6337,7 @@ class Interpreter:
                         raise RuntimeErrorEL("Object is not iterable")
                     out: set[Any] = set()
                     for v in cast(Iterable[Any], iterable_val):
-                        loop_env = Env(self.env)
+                        loop_env = Env(self.env, is_block_scope=True)
                         self._define_comp_var(loop_env, clause.var, v)
                         prev_env = self.env
                         try:
@@ -6379,7 +6379,7 @@ class Interpreter:
                         if iterable_val is None or not hasattr(iterable_val, '__iter__'):
                             raise RuntimeErrorEL("Object is not iterable")
                         for v in cast(Iterable[Any], iterable_val):
-                            loop_env = Env(self.env)
+                            loop_env = Env(self.env, is_block_scope=True)
                             self._define_comp_var(loop_env, gen_expr.var, v)
                             prev_env = self.env
                             try:
@@ -6400,7 +6400,7 @@ class Interpreter:
                         if iterable_val is None or not hasattr(iterable_val, '__iter__'):
                             raise RuntimeErrorEL("Object is not iterable")
                         for v in cast(Iterable[Any], iterable_val):
-                            loop_env = Env(self.env)
+                            loop_env = Env(self.env, is_block_scope=True)
                             self._define_comp_var(loop_env, clause.var, v)
                             prev_env = self.env
                             try:
