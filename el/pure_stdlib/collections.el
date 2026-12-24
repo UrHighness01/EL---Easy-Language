@@ -203,6 +203,32 @@ class OrderedDict:
             raise KeyError(key)
         return default
 
+    def move_to_end(key, last=true):
+        # Moves an existing key to either end - relies on plain dict
+        # assignment always appending at the end (EL dicts are
+        # insertion-ordered), so re-inserting after deleting moves it
+        # there; moving to the front instead requires rebuilding.
+        if key not in self.data:
+            raise KeyError(key)
+        value = self.data[key]
+        del self.data[key]
+        if last:
+            self.data[key] = value
+        else:
+            new_data = {key: value}
+            for k in self.data:
+                new_data[k] = self.data[k]
+            self.data = new_data
+
+    def popitem(last=true):
+        if len(self.data) == 0:
+            raise KeyError("dictionary is empty")
+        keys = list(self.data)
+        k = keys[-1] if last else keys[0]
+        value = self.data[k]
+        del self.data[k]
+        return (k, value)
+
     def __repr__():
         return "OrderedDict(" + str(self.data) + ")"
 

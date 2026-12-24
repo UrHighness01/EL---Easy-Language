@@ -111,6 +111,38 @@ r = [od["a"], list(od.keys())]
     assert env["r"] == [1, ["a", "b"]]
 
 
+def test_ordered_dict_move_to_end(monkeypatch):
+    """OrderedDict.move_to_end() was missing entirely ("Attribute
+    'move_to_end' not found")."""
+    env = run("""
+import collections
+od = collections.OrderedDict()
+od["a"] = 1
+od["b"] = 2
+od["c"] = 3
+od.move_to_end("a")
+r_last = list(od.keys())
+od.move_to_end("c", last=false)
+r_first = list(od.keys())
+""", monkeypatch)
+    assert env["r_last"] == ["b", "c", "a"]
+    assert env["r_first"] == ["c", "b", "a"]
+
+
+def test_ordered_dict_popitem(monkeypatch):
+    env = run("""
+import collections
+od = collections.OrderedDict()
+od["a"] = 1
+od["b"] = 2
+od["c"] = 3
+r_last = od.popitem()
+r_first = od.popitem(last=false)
+""", monkeypatch)
+    assert env["r_last"] == ("c", 3)
+    assert env["r_first"] == ("a", 1)
+
+
 def test_deque_append_appendleft_pop_popleft(monkeypatch):
     env = run("""
 import collections
