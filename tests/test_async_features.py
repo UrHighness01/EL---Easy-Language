@@ -1017,3 +1017,24 @@ result = await main()
 """
     interp = run_code(code)
     assert interp.env.get("result") == ["boom", "outer"]
+
+
+def test_nested_def_default_with_await_in_async_function():
+    """Regression test: `def inner(x=await f()):` inside an async
+    function crashed - nested defs fell through to the sync FuncDef
+    handler, which evaluated defaults with the sync evaluator."""
+    code = """
+import asyncio
+
+async def f():
+    return 5
+
+async def main():
+    def inner(x=await f()):
+        return x
+    return [inner(), inner(9)]
+
+result = await main()
+"""
+    interp = run_code(code)
+    assert interp.env.get("result") == [5, 9]

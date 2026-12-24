@@ -3067,6 +3067,42 @@ class Interpreter:
                     _call_cm_fn(exit_fn, [None], is_exit=True)
                 return
 
+            # A nested def/async def whose default values, annotations or
+            # decorators contain `await` (e.g. `def inner(x=await f()):`
+            # inside an async function - legal in Python since those
+            # expressions are evaluated in the enclosing async scope at
+            # def time). Resolve them asynchronously, then let the sync
+            # FuncDef handler build the function from the resolved values.
+            if isinstance(stmt, FuncDef):
+                _def_exprs = getattr(stmt, '_default_exprs', None) or {}
+                _ann_exprs = getattr(stmt, '_annotation_exprs', None) or {}
+                _decs = stmt.decorators or []
+                if (any(_node_contains_await(v) for v in _def_exprs.values())
+                        or any(_node_contains_await(v) for v in _ann_exprs.values())
+                        or any(_node_contains_await(d) for d in _decs)):
+                    import copy as _copy
+                    new_stmt = _copy.copy(stmt)
+                    new_defaults = {}
+                    for _k, _v in _def_exprs.items():
+                        _val = await self.eval_expr_async(_v)
+                        self.env = saved_env
+                        new_defaults[_k] = Literal(_val)
+                    new_stmt._default_exprs = new_defaults
+                    new_anns = {}
+                    for _k, _v in _ann_exprs.items():
+                        _val = await self.eval_expr_async(_v)
+                        self.env = saved_env
+                        new_anns[_k] = Literal(_val)
+                    new_stmt._annotation_exprs = new_anns
+                    new_decs = []
+                    for _d in _decs:
+                        _val = await self.eval_expr_async(_d)
+                        self.env = saved_env
+                        new_decs.append(Literal(_val))
+                    new_stmt.decorators = new_decs
+                    self.exec_stmt(new_stmt)
+                    return
+
             # For other statements, delegate to sync version (they don't contain awaits)
             # But we need to handle them properly
             # NOTE: Keep async context flag set so that any await expressions inside
