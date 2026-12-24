@@ -1092,6 +1092,37 @@ class ELInstance:
                 return str(r)
         return f"<{self.cls.name} object at {hex(id(self))}>"
 
+    def __int__(self):
+        # Bridge EL numeric dunders for native Python conversions (e.g.
+        # "%d" % obj uses PyNumber_Long), mirroring the existing
+        # __repr__/__format__ bridges. Python tries __int__, then
+        # __index__, then __trunc__.
+        interp = getattr(self, '_interp', None)
+        if interp is not None:
+            for dunder in ('__int__', '__index__', '__trunc__'):
+                r = interp._try_dunder(self, dunder, [])
+                if r is not _MISSING:
+                    return r
+        raise TypeError(
+            f"int() argument must be a string, a bytes-like object or a real number, not '{self.cls.name}'"
+        )
+
+    def __float__(self):
+        interp = getattr(self, '_interp', None)
+        if interp is not None:
+            r = interp._try_dunder(self, '__float__', [])
+            if r is not _MISSING:
+                return r
+        raise TypeError(f"float() argument must be a string or a real number, not '{self.cls.name}'")
+
+    def __index__(self):
+        interp = getattr(self, '_interp', None)
+        if interp is not None:
+            r = interp._try_dunder(self, '__index__', [])
+            if r is not _MISSING:
+                return r
+        raise TypeError(f"'{self.cls.name}' object cannot be interpreted as an integer")
+
     def __format__(self, format_spec):
         # Bridges to EL's own __format__ dunder (already used by
         # f-strings via a separate, hand-rolled dispatch path in
