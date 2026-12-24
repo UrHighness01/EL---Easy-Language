@@ -602,8 +602,9 @@ def install_builtins(env):
         return ord(s)
 
     def builtin_chr(codepoint: Any) -> str:
+        from .interpreter import ELInstance as _ELI_chr
         try:
-            cp = int(codepoint)
+            cp = _el_index(codepoint) if isinstance(codepoint, _ELI_chr) else int(codepoint)
         except (ValueError, TypeError):
             raise TypeError("an integer is required")
         if cp < 0 or cp > 0x10FFFF:

@@ -5254,6 +5254,17 @@ class Interpreter:
                 if r is not _MISSING:
                     return r
                 raise _type_error(f"'{seq.cls.name}' object is not subscriptable")
+            # Each bound may itself be a custom int-like ELInstance
+            # (defining __index__) rather than a plain int - matching
+            # Python's own slice bounds, which go through __index__
+            # (PySlice_GetIndices), not a plain isinstance(int) check.
+            def _slice_bound(v):
+                if isinstance(v, ELInstance):
+                    r = self._try_dunder(v, '__index__', [])
+                    if r is not _MISSING:
+                        return r
+                return v
+            start, end, step = _slice_bound(start), _slice_bound(end), _slice_bound(step)
             try:
                 return seq[slice(start, end, step)]
             except Exception as e:

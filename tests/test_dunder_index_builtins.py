@@ -65,3 +65,33 @@ r_rmul_str = MyInt(3) * "ab"
     assert interp.env.get("r_str") == "ababab"
     assert interp.env.get("r_list") == [1, 2, 1, 2]
     assert interp.env.get("r_rmul_str") == "ababab"
+
+
+def test_slice_bounds_accept_dunder_index():
+    """lst[MyInt(1):MyInt(3)] raised "Slice error: slice indices must be
+    integers or None or have an __index__ method" even though MyInt
+    *does* define __index__ - the slice-bound values were passed
+    straight into Python's slice() without ever being dispatched
+    through __index__ first, unlike plain single-element indexing
+    (lst[MyInt(1)]), which already did.
+    """
+    interp = run_code(MYINT_CLASS + """
+lst = [1, 2, 3, 4, 5]
+r_both = lst[MyInt(1):MyInt(3)]
+r_start_only = lst[MyInt(1):]
+r_end_only = lst[:MyInt(2)]
+r_str_slice = "hello world"[MyInt(0):MyInt(5)]
+"""
+    )
+    assert interp.env.get("r_both") == [2, 3]
+    assert interp.env.get("r_start_only") == [2, 3, 4, 5]
+    assert interp.env.get("r_end_only") == [1, 2]
+    assert interp.env.get("r_str_slice") == "hello"
+
+
+def test_chr_accepts_dunder_index():
+    interp = run_code(MYINT_CLASS + """
+result = chr(MyInt(65))
+"""
+    )
+    assert interp.env.get("result") == "A"
