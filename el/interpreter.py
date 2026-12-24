@@ -4525,6 +4525,13 @@ class Interpreter:
                 if isinstance(left_val, (Function, AsyncFunction, GeneratorFunction, AsyncGeneratorFunction)) and attr_name == '__name__' \
                         and '__name__' not in vars(left_val):
                     return left_val.name
+                # Attribute access on a builtin-type wrapper (e.g. `str`,
+                # `int`) for its own classmethods/staticmethods, such as
+                # `str.maketrans(...)`.
+                if isinstance(left_val, BuiltinFunction):
+                    python_type = getattr(left_val, '_python_type', None)
+                    if python_type is not None and hasattr(python_type, attr_name):
+                        return getattr(python_type, attr_name)
                 # Attribute access on Python built-in objects (lists, etc.)
                 if hasattr(left_val, attr_name):
                     return getattr(left_val, attr_name)
