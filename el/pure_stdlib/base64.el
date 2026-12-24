@@ -1,4 +1,11 @@
 # Pure EL base64 encoding/decoding implementation
+#
+# Known divergence from Python's real base64 module: b64encode/b32encode/
+# b16encode return a plain str (not bytes), and the *decode functions
+# return a list of byte values (not bytes) - established, tested
+# behavior across this file (see tests/test_pure_base64.py) that would
+# take a wider breaking change to align with Python's bytes-returning
+# API. Use b64encode_str/b64decode_str for the string round-trip.
 
 def _get_base64_chars():
     return "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/"
