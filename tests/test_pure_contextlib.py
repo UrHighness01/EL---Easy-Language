@@ -181,3 +181,33 @@ with swallow():
     suppressed = false
 """, monkeypatch)
     assert env['suppressed'] is True
+
+
+# ── ExitStack ─────────────────────────────────────────────────────────────────
+
+def test_exit_stack_usable_as_context_manager(monkeypatch):
+    # Regression: _ExitStack had enter_context()/close()/push()/pop_all()
+    # but no __enter__/__exit__, so `with contextlib.ExitStack() as stack:`
+    # - its documented, primary usage - crashed with "Attribute
+    # '__enter__' not found on instance of '_ExitStack'".
+    env = run("""
+import contextlib
+log = []
+class CM:
+    def __init__(n):
+        self.n = n
+    def __enter__():
+        log.append("enter " + str(self.n))
+        return self.n
+    def __exit__(exc):
+        log.append("exit " + str(self.n))
+        return false
+
+with contextlib.ExitStack() as stack:
+    a = stack.enter_context(CM(1))
+    b = stack.enter_context(CM(2))
+""", monkeypatch)
+    assert env['a'] == 1
+    assert env['b'] == 2
+    # Exits run in LIFO order, after the with-block, like Python's ExitStack.
+    assert env['log'] == ["enter 1", "enter 2", "exit 2", "exit 1"]

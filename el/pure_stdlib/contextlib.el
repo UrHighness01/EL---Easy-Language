@@ -79,8 +79,12 @@ def ExitStack():
     return es
 
 class _ExitStack:
-    def push(cb):
-        self._callbacks = append(self._callbacks, cb)
+    def __enter__():
+        return self
+
+    def __exit__(exc):
+        self.close()
+        return false
 
     def push(cb):
         self._callbacks = append(self._callbacks, cb)
