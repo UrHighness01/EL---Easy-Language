@@ -835,10 +835,16 @@ def install_builtins(env):
         else:
             delattr(instance, name)
 
+    def _object_new(cls, *extra_args):
+        from .interpreter import ELInstance as _OSI
+        inst = _OSI(cls)
+        return inst
+
     env.define("object", {
         "__setattr__": _object_setattr,
         "__getattribute__": _object_getattribute,
         "__delattr__": _object_delattr,
+        "__new__": _object_new,
     })
     env.define("range", builtin_range)
     env.define("int", int)

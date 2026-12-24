@@ -689,9 +689,28 @@ class ELClass:
         return f"<class '{self.name}'>"
 
     def __call__(self, interp: "Interpreter", args: List[Any], kwargs: Optional[Dict[str, Any]] = None):
-        # Constructor protocol: if __init__ exists, call it with (self, *args, **kwargs)
-        instance = ELInstance(self)
-        instance._interp = interp
+        # Constructor protocol: __new__ (if defined) creates the instance,
+        # then __init__ (if defined) initializes it - matching Python,
+        # e.g. for a singleton pattern that returns an existing instance.
+        instance = None
+        new_fn = None
+        for cur in _c3_mro(self):
+            if '__new__' in cur.attrs:
+                new_fn = cur.attrs['__new__']
+                break
+        if isinstance(new_fn, Function):
+            bound_new = Function(new_fn.name, new_fn.params, new_fn.body, new_fn.closure)
+            if hasattr(new_fn, "_default_exprs"):
+                setattr(bound_new, "_default_exprs", getattr(new_fn, "_default_exprs"))
+            setattr(bound_new, '_bound_class_only', self)
+            setattr(bound_new, '_bound_class', self)
+            if kwargs:
+                setattr(bound_new, '_pending_kw_values', dict(kwargs))
+            instance = bound_new(interp, list(args))
+        if instance is None:
+            instance = ELInstance(self)
+        if isinstance(instance, ELInstance) and not hasattr(instance, '_interp'):
+            instance._interp = interp
         init = None
         init_origin: Optional['ELClass'] = None
         for cur in _c3_mro(self):
@@ -699,7 +718,7 @@ class ELClass:
                 init = cur.attrs['__init__']
                 init_origin = cur
                 break
-        if isinstance(init, Function):
+        if isinstance(init, Function) and isinstance(instance, ELInstance):
             # Bind 'self', tracking which class in the MRO actually defines
             # __init__ (not necessarily `self`/the class being constructed)
             # so a bare super() inside __init__ can find the next class up.
@@ -733,13 +752,13 @@ class ELClass:
             return tuple(bases)
 
         # Look up the attribute value using MRO (handles multiple inheritance)
-        val = None
+        val = _MISSING
         for cls in _c3_mro(self):
             if name in cls.attrs:
                 val = cls.attrs[name]
                 break
 
-        if val is None:
+        if val is _MISSING:
             raise _attribute_error(f"Attribute '{name}' not found on class '{self.name}'")
 
         # Handle descriptors when accessed on class
@@ -4024,6 +4043,14 @@ class Interpreter:
                 if isinstance(left_val, ELInstance):
                     if not isinstance(attr_name, str):
                         raise RuntimeErrorEL("Invalid attribute name")
+                    # __getattribute__ intercepts every plain `obj.attr`
+                    # access from EL source (not internal interpreter
+                    # lookups, to avoid recursion through its own body
+                    # and interference with method/property resolution).
+                    if not (attr_name.startswith('__') and attr_name.endswith('__')):
+                        ga = self._try_dunder(left_val, '__getattribute__', [attr_name])
+                        if ga is not _MISSING:
+                            return ga
                     try:
                         attr_value = left_val.get_attr(attr_name)
                         # Handle property descriptor access

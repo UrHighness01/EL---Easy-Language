@@ -1482,3 +1482,63 @@ f = Frozen()
 r = f.value
 """)
     assert env["r"] == 1
+
+
+def test_class_attribute_set_to_null_is_still_findable():
+    # Regression: ELClass.get_attr used `val is None` as its "not found"
+    # sentinel, which collided with a class attribute whose actual value
+    # is null/None (e.g. `_instance = null`), making it falsely appear
+    # not to exist.
+    env = run("""
+class C:
+    x = null
+r = C.x
+has = hasattr(C, "x")
+""")
+    assert env["r"] is None
+    assert env["has"] is True
+
+
+def test_getattribute_dunder_dispatch():
+    env = run("""
+class Meter:
+    def __init__(value):
+        self.value = value
+    def __getattribute__(name):
+        if name == "value":
+            return object.__getattribute__(self, "value") * 100
+        return object.__getattribute__(self, name)
+m = Meter(2)
+r = m.value
+""")
+    assert env["r"] == 200
+
+
+def test_new_dunder_implements_singleton_pattern():
+    env = run("""
+class Singleton:
+    _instance = null
+    def __new__():
+        if cls._instance is null:
+            cls._instance = object.__new__(cls)
+        return cls._instance
+    def __init__():
+        pass
+s1 = Singleton()
+s2 = Singleton()
+r = (s1 is s2)
+""")
+    assert env["r"] is True
+
+
+def test_new_dunder_runs_init_on_returned_instance():
+    env = run("""
+class C:
+    def __new__(v):
+        return object.__new__(cls)
+    def __init__(v):
+        self.v = v
+c = C(5)
+r = c.v
+""")
+    assert env["r"] == 5
