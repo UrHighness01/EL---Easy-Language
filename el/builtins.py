@@ -207,7 +207,7 @@ def install_builtins(env):
         x = args[0]
         start = args[1] if len(args) > 1 else kwargs.get('start', 0)
         from .interpreter import ELInstance as _ELInst, _MISSING as _DUNDER_MISSING
-        items = list(x)
+        items = list(interp._to_iterable(x))
         if any(isinstance(v, _ELInst) for v in items) or isinstance(start, _ELInst):
             acc = start
             for v in items:
@@ -242,7 +242,7 @@ def install_builtins(env):
             # iterable (min([a, b, c])) -- 'default' only applies to the
             # single-iterable form, matching Python.
             if len(args) == 1:
-                items = list(args[0])
+                items = list(interp._to_iterable(args[0]))
                 if not items:
                     if default_given:
                         return default
@@ -645,7 +645,7 @@ def install_builtins(env):
         raise RuntimeError("Value is not callable")
 
     def el_sorted(interp, seq: Any, key=None, reverse: Any = False):
-        lst = list(seq)
+        lst = list(interp._to_iterable(seq))
         if key is None:
             try:
                 return sorted(lst, reverse=bool(reverse))
@@ -677,10 +677,10 @@ def install_builtins(env):
             return sorted(lst, key=key_func2, reverse=bool(reverse))
 
     def el_map(interp, fn, seq: Any):
-        return [_call1(interp, fn, x) for x in seq]
+        return [_call1(interp, fn, x) for x in interp._to_iterable(seq)]
 
     def el_filter(interp, fn, seq: Any):
-        return [x for x in seq if bool(_call1(interp, fn, x))]
+        return [x for x in interp._to_iterable(seq) if bool(_call1(interp, fn, x))]
 
     # any/all
     def builtin_any(seq: Any) -> bool:
@@ -688,6 +688,12 @@ def install_builtins(env):
 
     def builtin_all(seq: Any) -> bool:
         return all(bool(x) for x in seq)
+
+    def _any_impl(interp, args, kwargs):
+        return any(interp.truthy(x) for x in interp._to_iterable(args[0]))
+
+    def _all_impl(interp, args, kwargs):
+        return all(interp.truthy(x) for x in interp._to_iterable(args[0]))
 
     # reduce: reduce(fn, seq[, initial])
     def _call2(interp, fn, a, b):
@@ -707,7 +713,7 @@ def install_builtins(env):
         raise RuntimeError("Value is not callable")
 
     def el_reduce(interp, fn, seq: Any, *rest: Any):
-        it = iter(seq)
+        it = iter(interp._to_iterable(seq))
         if rest:
             acc = rest[0]
         else:
@@ -947,6 +953,8 @@ def install_builtins(env):
         env.define("sorted", _BuiltinFunction('sorted', _sorted_impl))
         env.define("map", _BuiltinFunction('map', _map_impl))
         env.define("filter", _BuiltinFunction('filter', _filter_impl))
+        env.define("any", _BuiltinFunction('any', _any_impl))
+        env.define("all", _BuiltinFunction('all', _all_impl))
         def _reduce_impl(interp, args, kwargs):
             if len(args) < 2:
                 raise RuntimeError("reduce(fn, seq[, initial]) expects at least 2 arguments")

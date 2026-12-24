@@ -2720,7 +2720,12 @@ class Interpreter:
                                 return out
                             else:
                                 # Sync iterator in async context
+                                if isinstance(iter_expr_val, ELInstance):
+
+                                    iter_expr_val = self._to_iterable(iter_expr_val)
+
                                 if not hasattr(iter_expr_val, '__iter__'):
+
                                     raise RuntimeErrorEL("Object is not iterable")
                                 out: List[Any] = []
                                 for val in cast(Iterable[Any], iter_expr_val):
@@ -2777,7 +2782,12 @@ class Interpreter:
                                 return out
                             else:
                                 # Sync iterator
+                                if isinstance(iter_expr_val, ELInstance):
+
+                                    iter_expr_val = self._to_iterable(iter_expr_val)
+
                                 if not hasattr(iter_expr_val, '__iter__'):
+
                                     raise RuntimeErrorEL("Object is not iterable")
                                 out: List[Any] = []
                                 for val in cast(Iterable[Any], iter_expr_val):
@@ -2842,7 +2852,12 @@ class Interpreter:
                                 return out
                             else:
                                 # Sync iterator in async context
+                                if isinstance(iter_expr_val, ELInstance):
+
+                                    iter_expr_val = self._to_iterable(iter_expr_val)
+
                                 if not hasattr(iter_expr_val, '__iter__'):
+
                                     raise RuntimeErrorEL("Object is not iterable")
                                 out: Dict[Any, Any] = {}
                                 for val in cast(Iterable[Any], iter_expr_val):
@@ -2901,7 +2916,12 @@ class Interpreter:
                                 return out
                             else:
                                 # Sync iterator
+                                if isinstance(iter_expr_val, ELInstance):
+
+                                    iter_expr_val = self._to_iterable(iter_expr_val)
+
                                 if not hasattr(iter_expr_val, '__iter__'):
+
                                     raise RuntimeErrorEL("Object is not iterable")
                                 out: Dict[Any, Any] = {}
                                 for val in cast(Iterable[Any], iter_expr_val):
@@ -2966,7 +2986,12 @@ class Interpreter:
                                 return out
                             else:
                                 # Sync iterator in async context
+                                if isinstance(iter_expr_val, ELInstance):
+
+                                    iter_expr_val = self._to_iterable(iter_expr_val)
+
                                 if not hasattr(iter_expr_val, '__iter__'):
+
                                     raise RuntimeErrorEL("Object is not iterable")
                                 out: set[Any] = set()
                                 for val in cast(Iterable[Any], iter_expr_val):
@@ -3023,7 +3048,12 @@ class Interpreter:
                                 return out
                             else:
                                 # Sync iterator
+                                if isinstance(iter_expr_val, ELInstance):
+
+                                    iter_expr_val = self._to_iterable(iter_expr_val)
+
                                 if not hasattr(iter_expr_val, '__iter__'):
+
                                     raise RuntimeErrorEL("Object is not iterable")
                                 out: set[Any] = set()
                                 for val in cast(Iterable[Any], iter_expr_val):
@@ -5147,6 +5177,8 @@ class Interpreter:
                 else:
                     clause = list_comp.extra_clauses[idx]
                     iterable_val = self.eval_expr(clause.iterable)
+                    if isinstance(iterable_val, ELInstance):
+                        iterable_val = self._to_iterable(iterable_val)
                     if iterable_val is None or not hasattr(iterable_val, '__iter__'):
                         raise RuntimeErrorEL("Object is not iterable")
                     out: List[Any] = []
@@ -5177,6 +5209,8 @@ class Interpreter:
             def run_dclauses(idx: int) -> Dict[Any, Any]:
                 if idx == -1:
                     iterable_val = self.eval_expr(dict_comp.iterable)
+                    if isinstance(iterable_val, ELInstance):
+                        iterable_val = self._to_iterable(iterable_val)
                     if iterable_val is None or not hasattr(iterable_val, '__iter__'):
                         raise RuntimeErrorEL("Object is not iterable")
                     out: Dict[Any, Any] = {}
@@ -5200,6 +5234,8 @@ class Interpreter:
                 else:
                     clause = dict_comp.extra_clauses[idx]
                     iterable_val = self.eval_expr(clause.iterable)
+                    if isinstance(iterable_val, ELInstance):
+                        iterable_val = self._to_iterable(iterable_val)
                     if iterable_val is None or not hasattr(iterable_val, '__iter__'):
                         raise RuntimeErrorEL("Object is not iterable")
                     out: Dict[Any, Any] = {}
@@ -5232,6 +5268,8 @@ class Interpreter:
             def run_sclauses(idx: int) -> set[Any]:
                 if idx == -1:
                     iterable_val = self.eval_expr(set_comp.iterable)
+                    if isinstance(iterable_val, ELInstance):
+                        iterable_val = self._to_iterable(iterable_val)
                     if iterable_val is None or not hasattr(iterable_val, '__iter__'):
                         raise RuntimeErrorEL("Object is not iterable")
                     out: set[Any] = set()
@@ -5253,6 +5291,8 @@ class Interpreter:
                 else:
                     clause = set_comp.extra_clauses[idx]
                     iterable_val = self.eval_expr(clause.iterable)
+                    if isinstance(iterable_val, ELInstance):
+                        iterable_val = self._to_iterable(iterable_val)
                     if iterable_val is None or not hasattr(iterable_val, '__iter__'):
                         raise RuntimeErrorEL("Object is not iterable")
                     out: set[Any] = set()
@@ -5294,6 +5334,8 @@ class Interpreter:
                 def run_gclauses(idx: int) -> None:
                     if idx == -1:
                         iterable_val = self.eval_expr(gen_expr.iterable)
+                        if isinstance(iterable_val, ELInstance):
+                            iterable_val = self._to_iterable(iterable_val)
                         if iterable_val is None or not hasattr(iterable_val, '__iter__'):
                             raise RuntimeErrorEL("Object is not iterable")
                         for v in cast(Iterable[Any], iterable_val):
@@ -5313,6 +5355,8 @@ class Interpreter:
                     else:
                         clause = gen_expr.extra_clauses[idx]
                         iterable_val = self.eval_expr(clause.iterable)
+                        if isinstance(iterable_val, ELInstance):
+                            iterable_val = self._to_iterable(iterable_val)
                         if iterable_val is None or not hasattr(iterable_val, '__iter__'):
                             raise RuntimeErrorEL("Object is not iterable")
                         for v in cast(Iterable[Any], iterable_val):
