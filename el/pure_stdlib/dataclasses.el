@@ -127,11 +127,21 @@ def dataclass(cls=null, frozen=false, order=false, **ignored_kwargs):
         def decorator(real_cls):
             return dataclass(real_cls, frozen=frozen, order=order)
         return decorator
-    field_names = getattr(cls, "__annotations__", [])
+    own_field_names = getattr(cls, "__annotations__", [])
+    # A dataclass subclassing another dataclass must keep the parent's
+    # fields too (in parent-then-child declaration order, matching
+    # Python), and the parent's per-field default_factory callables -
+    # previously only this class's own __annotations__ were used, so a
+    # subclass silently dropped every inherited field (including its
+    # default_factory, since the base class's field() marker attribute
+    # is deleted off the base class once consumed, leaving nothing for
+    # a subclass to rediscover on its own).
+    inherited_fields = list(getattr(cls, "_fields")) if hasattr(cls, "_fields") else []
+    field_names = inherited_fields + [f for f in own_field_names if f not in inherited_fields]
     cls._is_dataclass = true
     cls._fields = field_names
-    factories = {}
-    for fname in field_names:
+    factories = dict(getattr(cls, "_factories")) if hasattr(cls, "_factories") else {}
+    for fname in own_field_names:
         if hasattr(cls, fname):
             default_val = getattr(cls, fname)
             if isinstance(default_val, _FieldSpec):
@@ -140,6 +150,7 @@ def dataclass(cls=null, frozen=false, order=false, **ignored_kwargs):
                     delattr(cls, fname)
                 else:
                     setattr(cls, fname, default_val.default)
+    cls._factories = factories
 
     def __init__(*args, **kwargs):
         i = 0

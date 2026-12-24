@@ -82,3 +82,32 @@ except Exception as e:
 """, monkeypatch)
     assert env["lt"] is True
     assert env["caught"] is True
+
+
+def test_dataclass_inheritance_keeps_parent_fields_and_factories(monkeypatch):
+    """A dataclass subclassing another dataclass previously only used
+    its own __annotations__ for _fields, silently dropping every
+    inherited field - and losing the parent's field(default_factory=...)
+    callables entirely, since the base class's field() marker attribute
+    is deleted off the base class once consumed during its own
+    decoration, leaving nothing for a subclass to rediscover.
+    """
+    env = run("""
+from dataclasses import dataclass, field
+
+@dataclass
+class Point:
+    x: int
+    y: int = 0
+    tags: list = field(default_factory=list)
+
+@dataclass
+class Point3D(Point):
+    z: int = 0
+
+p1 = Point3D(1, 2, z=3)
+p2 = Point3D(4, 5, z=6)
+p1.tags.append("a")
+r = [p1.x, p1.y, p1.z, p1.tags, p2.tags, p2.tags is p1.tags]
+""", monkeypatch)
+    assert env["r"] == [1, 2, 3, ["a"], [], False]
