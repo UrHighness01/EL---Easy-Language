@@ -681,6 +681,9 @@ class ELClass:
     attrs: Dict[str, Any]
     extra_bases: 'List[ELClass]' = field(default_factory=list)
 
+    def __repr__(self):
+        return f"<class '{self.name}'>"
+
     def __call__(self, interp: "Interpreter", args: List[Any], kwargs: Optional[Dict[str, Any]] = None):
         # Constructor protocol: if __init__ exists, call it with (self, *args, **kwargs)
         instance = ELInstance(self)
@@ -719,6 +722,11 @@ class ELClass:
     def get_attr(self, name: str):
         if name == '__name__':
             return self.name
+        if name == '__mro__':
+            return tuple(_c3_mro(self))
+        if name == '__bases__':
+            bases = ([self.base] if self.base is not None else []) + list(getattr(self, 'extra_bases', []))
+            return tuple(bases)
 
         # Look up the attribute value using MRO (handles multiple inheritance)
         val = None
@@ -2835,6 +2843,23 @@ class Interpreter:
             for k, v in class_env.values.items():
                 attrs[k] = v
             elcls = ELClass(stmt.name, base_cls, attrs, extra_bases)
+
+            # __init_subclass__ hook: called on the nearest ancestor that
+            # defines it, with the new class as the implicit first arg
+            # (mirroring Python's classmethod-implicit-cls convention),
+            # whenever this class has any base at all.
+            if base_cls is not None or extra_bases:
+                for ancestor in _c3_mro(elcls)[1:]:
+                    if '__init_subclass__' in ancestor.attrs:
+                        hook = ancestor.attrs['__init_subclass__']
+                        if isinstance(hook, Function):
+                            bound_hook = Function(hook.name, hook.params, hook.body, hook.closure)
+                            if hasattr(hook, "_default_exprs"):
+                                setattr(bound_hook, "_default_exprs", getattr(hook, "_default_exprs"))
+                            setattr(bound_hook, '_bound_class_only', elcls)
+                            setattr(bound_hook, '_bound_class', ancestor)
+                            bound_hook(self, [])
+                        break
 
             # Apply decorators if any (bottom-to-top order)
             if stmt.decorators:
