@@ -5690,6 +5690,10 @@ class Interpreter:
         if isinstance(target, (Function, AsyncFunction, GeneratorFunction, AsyncGeneratorFunction, BuiltinFunction)):
             setattr(target, attr_name, value)
             return
+        from .ffi import PythonObject as _PyObj
+        if isinstance(target, _PyObj):
+            target.set_attr(attr_name, value)
+            return
         raise RuntimeErrorEL("Cannot set attribute on non-object")
 
     def _bind_pattern(self, pattern, value):
