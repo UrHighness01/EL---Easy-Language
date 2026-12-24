@@ -5687,10 +5687,77 @@ class Interpreter:
         return new_err
 
     # Pattern binding for nested destructuring
+    def _assign_index(self, target, index, value):
+        """Shared by IndexAssign's exec handler and _bind_pattern (for a
+        destructuring target like `d["a"], d["b"] = 1, 2`): assign `value`
+        at `target[index]`."""
+        if isinstance(target, ELInstance):
+            r = self._try_dunder(target, '__setitem__', [index, value])
+            if r is not _MISSING:
+                return
+            raise _type_error(f"'{target.cls.name}' object does not support item assignment")
+        from .ffi import PythonObject as _PO
+        if not isinstance(target, (list, dict, bytearray, _PO)):
+            raise RuntimeErrorEL(f"Cannot assign to index on type {type(target).__name__}")
+        try:
+            target[index] = value  # type: ignore[index]
+        except (TypeError, KeyError) as e:
+            raise RuntimeErrorEL(f"Cannot assign to index: {e}")
+
+    def _assign_attr(self, target, attr_name, value):
+        """Shared by AttrAssign's exec handler and _bind_pattern (for a
+        destructuring target like `obj.a, obj.b = 1, 2`): assign `value`
+        to `target.attr_name`."""
+        if isinstance(target, ELInstance):
+            from .builtins import PropertyDescriptor
+            cur = target.cls
+            prop_descriptor = None
+            while cur is not None:
+                if attr_name in cur.attrs:
+                    potential_prop = cur.attrs[attr_name]
+                    if isinstance(potential_prop, PropertyDescriptor):
+                        prop_descriptor = potential_prop
+                    break
+                cur = cur.base
+            if prop_descriptor is not None:
+                if prop_descriptor.fset is None:
+                    raise _attribute_error(f"property '{attr_name}' has no setter")
+                if isinstance(prop_descriptor.fset, Function):
+                    bound_setter = bind_function(prop_descriptor.fset, target, cur)
+                    bound_setter(self, [value])
+                elif callable(prop_descriptor.fset):
+                    prop_descriptor.fset(target, value)
+                else:
+                    raise RuntimeErrorEL(f"property setter for '{attr_name}' is not callable")
+            else:
+                target.set_attr(attr_name, value)
+            return
+        if isinstance(target, ELClass):
+            target.set_attr(attr_name, value)
+            return
+        if isinstance(target, dict):
+            target[attr_name] = value
+            return
+        if isinstance(target, (Function, AsyncFunction, GeneratorFunction, AsyncGeneratorFunction, BuiltinFunction)):
+            setattr(target, attr_name, value)
+            return
+        raise RuntimeErrorEL("Cannot set attribute on non-object")
+
     def _bind_pattern(self, pattern, value):
         from .ast_nodes import TupleLiteral, Var, StarPattern
         if isinstance(pattern, Var):
             self.env.assign(pattern.name, value)
+            return
+        if isinstance(pattern, Index):
+            target = self.eval_expr(pattern.sequence)
+            index_val = self.eval_expr(pattern.index)
+            self._assign_index(target, index_val, value)
+            return
+        if isinstance(pattern, Binary) and pattern.op == 'attr':
+            if not isinstance(pattern.right, Literal) or not isinstance(pattern.right.value, str):
+                raise RuntimeErrorEL("Invalid attribute name in destructuring target")
+            target = self.eval_expr(pattern.left)
+            self._assign_attr(target, pattern.right.value, value)
             return
         if isinstance(pattern, TupleLiteral):
             if not isinstance(value, (list, tuple)):

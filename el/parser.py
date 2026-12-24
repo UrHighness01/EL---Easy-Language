@@ -260,26 +260,34 @@ class Parser:
         # Check for implicit tuple in assignment (e.g., "a, b = ..." without parens)
         # This handles cases like "a, *rest = ..." or "a, b, c = ..."
         # BUT: Don't do this if expr is already a TupleLiteral (from parentheses)
-        if isinstance(expr, Var) and self.peek().type == TokenType.COMMA:
+        def _is_unpack_target(e: Expr) -> bool:
+            # A valid tuple-unpacking assignment target: a plain name,
+            # `obj[index]`, `obj.attr`, or a nested tuple of these.
+            from .ast_nodes import Binary as _TB
+            if isinstance(e, (Var, Index, TupleLiteral)):
+                return True
+            return isinstance(e, _TB) and e.op == 'attr'
+
+        def _parse_unpack_target_element() -> Expr:
+            if self.match(TokenType.STAR):
+                ident_tok = self.consume(TokenType.IDENT, "Expected variable name after '*'")
+                return StarPattern(ident_tok.lexeme)
+            # A nested tuple `(a, b)`, a plain name, or an `obj[i]`/`obj.attr`
+            # target - self.call() parses any of the latter two generically
+            # via its postfix subscript/attribute-access chain.
+            if self.peek().type == TokenType.LPAREN:
+                return self.expression()
+            target = self.call()
+            if not _is_unpack_target(target):
+                raise ParseError("Left side of destructuring must be variable names, subscripts, attributes, or tuples")
+            return target
+
+        if _is_unpack_target(expr) and not isinstance(expr, TupleLiteral) and self.peek().type == TokenType.COMMA:
             # This is an implicit tuple: a, b, ...
             # We need to parse it as a tuple pattern for destructuring
             elements: List[Expr] = [expr]
             while self.match(TokenType.COMMA):
-                if self.match(TokenType.STAR):
-                    # Star pattern
-                    ident_tok = self.consume(TokenType.IDENT, "Expected variable name after '*'")
-                    elements.append(StarPattern(ident_tok.lexeme))
-                else:
-                    # Regular variable or nested tuple
-                    # Check if it's a nested tuple (starts with LPAREN)
-                    if self.peek().type == TokenType.LPAREN:
-                        # Parse as nested tuple expression
-                        nested = self.expression()
-                        elements.append(nested)
-                    else:
-                        # Regular variable
-                        var_tok = self.consume(TokenType.IDENT, "Expected variable name")
-                        elements.append(Var(var_tok.lexeme))
+                elements.append(_parse_unpack_target_element())
                 # Break if we see '=' (end of left-hand side)
                 if self.peek().type == TokenType.EQ:
                     break
@@ -290,15 +298,7 @@ class Parser:
             # Build implicit tuple with the already-parsed tuple as first element
             elements: List[Expr] = [expr]
             while self.match(TokenType.COMMA):
-                if self.match(TokenType.STAR):
-                    ident_tok = self.consume(TokenType.IDENT, "Expected variable name after '*'")
-                    elements.append(StarPattern(ident_tok.lexeme))
-                elif self.peek().type == TokenType.LPAREN:
-                    nested = self.expression()
-                    elements.append(nested)
-                else:
-                    var_tok = self.consume(TokenType.IDENT, "Expected variable name")
-                    elements.append(Var(var_tok.lexeme))
+                elements.append(_parse_unpack_target_element())
                 if self.peek().type == TokenType.EQ:
                     break
             expr = TupleLiteral(elements)
@@ -407,8 +407,10 @@ class Parser:
                 if isinstance(el, TupleLiteral):
                     flat = False
                     break
-                if not isinstance(el, Var) and not isinstance(el, TupleLiteral) and not isinstance(el, StarPattern):
-                    raise ParseError("Left side of destructuring must be variable names or tuples")
+                if not _is_unpack_target(el) and not isinstance(el, StarPattern):
+                    raise ParseError("Left side of destructuring must be variable names, subscripts, attributes, or tuples")
+                if isinstance(el, (Index,)) or (isinstance(el, _Bin) and el.op == 'attr'):
+                    flat = False
             # Validate that each tuple level has at most one star pattern
             def _validate_star_counts(tup: TupleLiteral):
                 from .ast_nodes import StarPattern as _Star, TupleLiteral as _TL
