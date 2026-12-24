@@ -4244,7 +4244,7 @@ class Interpreter:
                 kw_evaluated: Dict[str, Any] = {}
                 for name, aexpr in expr.kw_args:
                     if name in kw_evaluated:
-                        raise RuntimeErrorEL(f"Duplicate keyword argument '{name}'")
+                        raise _type_error(f"Duplicate keyword argument '{name}'")
                     kw_evaluated[name] = self.eval_expr(aexpr)
                 # kw ** unpack
                 for ksa in getattr(expr, 'kw_star_args', []) or []:
@@ -4253,7 +4253,7 @@ class Interpreter:
                         raise RuntimeErrorEL("Object after ** is not a dict")
                     for k, v in mapping.items():
                         if k in kw_evaluated:
-                            raise RuntimeErrorEL(f"Duplicate keyword '{k}' in ** unpacking")
+                            raise _type_error(f"Duplicate keyword '{k}' in ** unpacking")
                         kw_evaluated[k] = v
                 if isinstance(cal, Function):
                     if kw_evaluated:
@@ -4263,7 +4263,7 @@ class Interpreter:
                             posonly_params = cal.params[:posonly_count]
                             for param_name in posonly_params:
                                 if param_name in kw_evaluated:
-                                    raise RuntimeErrorEL(f"parameter '{param_name}' is positional-only but was passed as keyword argument")
+                                    raise _type_error(f"parameter '{param_name}' is positional-only but was passed as keyword argument")
                         # Check for conflicts between positional and keyword arguments
                         # (params after a vararg/keyword-only marker are never
                         # filled positionally, so exclude them here too)
@@ -4273,7 +4273,7 @@ class Interpreter:
                         for i in range(min(num_positional, max_positional)):
                             param_name = cal.params[i]
                             if param_name in kw_evaluated:
-                                raise RuntimeErrorEL(f"Duplicate parameter '{param_name}' (passed both positionally and as keyword)")
+                                raise _type_error(f"Duplicate parameter '{param_name}' (passed both positionally and as keyword)")
                         # Store keyword arguments for Function.__call__ to process
                         # It will fill them into the correct parameter positions
                         setattr(cal, '_pending_kw_values', kw_evaluated)
@@ -4291,7 +4291,7 @@ class Interpreter:
                             invalid = [k for k in kw_evaluated.keys() if k not in cal.params]
                             if invalid:
                                 unexpected = ", ".join(invalid)
-                                raise RuntimeErrorEL(f"Unexpected keyword args: {unexpected}")
+                                raise _type_error(f"Unexpected keyword args: {unexpected}")
                     if getattr(cal, 'vararg', None):
                         setattr(cal, 'vararg', getattr(cal, 'vararg'))
                     # Push frame
@@ -4316,13 +4316,13 @@ class Interpreter:
                             posonly_params = cal.params[:posonly_count]
                             for param_name in posonly_params:
                                 if param_name in kw_evaluated:
-                                    raise RuntimeErrorEL(f"parameter '{param_name}' is positional-only but was passed as keyword argument")
+                                    raise _type_error(f"parameter '{param_name}' is positional-only but was passed as keyword argument")
                         # Check for conflicts between positional and keyword arguments
                         num_positional = len(positional)
                         for i in range(min(num_positional, len(cal.params))):
                             param_name = cal.params[i]
                             if param_name in kw_evaluated:
-                                raise RuntimeErrorEL(f"Duplicate parameter '{param_name}' (passed both positionally and as keyword)")
+                                raise _type_error(f"Duplicate parameter '{param_name}' (passed both positionally and as keyword)")
                         # Store keyword arguments for AsyncFunction.__call__ to process
                         setattr(cal, '_pending_kw_values', kw_evaluated)
                         # Separate kwvar-only items if **kwargs exists
@@ -4339,7 +4339,7 @@ class Interpreter:
                             invalid = [k for k in kw_evaluated.keys() if k not in cal.params]
                             if invalid:
                                 unexpected = ", ".join(invalid)
-                                raise RuntimeErrorEL(f"Unexpected keyword args: {unexpected}")
+                                raise _type_error(f"Unexpected keyword args: {unexpected}")
                     if getattr(cal, 'vararg', None):
                         setattr(cal, 'vararg', getattr(cal, 'vararg'))
                     # Push frame (coroutine will be returned, not executed yet)
@@ -4373,7 +4373,7 @@ class Interpreter:
                                 kw_evaluated = {}
                             else:
                                 unexpected = ", ".join(kw_evaluated.keys())
-                                raise RuntimeErrorEL(f"Unexpected keyword args: {unexpected}")
+                                raise _type_error(f"Unexpected keyword args: {unexpected}")
                     if getattr(cal, 'vararg', None):
                         setattr(cal, 'vararg', getattr(cal, 'vararg'))
                     # Push frame (generator will be returned)
@@ -4409,7 +4409,7 @@ class Interpreter:
                             invalid = [k for k in kw_evaluated.keys() if k not in cal.params]
                             if invalid:
                                 unexpected = ", ".join(invalid)
-                                raise RuntimeErrorEL(f"Unexpected keyword args: {unexpected}")
+                                raise _type_error(f"Unexpected keyword args: {unexpected}")
                         setattr(cal, '_pending_kw_values', kw_evaluated)
                     if getattr(cal, 'vararg', None):
                         setattr(cal, 'vararg', getattr(cal, 'vararg'))

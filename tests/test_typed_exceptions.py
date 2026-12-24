@@ -92,3 +92,45 @@ except KeyError as e:
 """
     interp = run(code)
     assert str(interp.env.get('msg')) == "'missing'"
+
+
+def test_positional_only_as_keyword_raises_catchable_type_error():
+    code = """
+def f(a, /, b):
+    return a + b
+caught = false
+try:
+    f(a=1, b=2)
+except TypeError:
+    caught = true
+"""
+    interp = run(code)
+    assert interp.env.get('caught') is True
+
+
+def test_unexpected_keyword_arg_raises_catchable_type_error():
+    code = """
+def f(a, b):
+    return a + b
+caught = false
+try:
+    f(a=1, b=2, c=3)
+except TypeError:
+    caught = true
+"""
+    interp = run(code)
+    assert interp.env.get('caught') is True
+
+
+def test_duplicate_positional_and_keyword_arg_raises_catchable_type_error():
+    code = """
+def f(a, b):
+    return a + b
+caught = false
+try:
+    f(1, 2, a=3)
+except TypeError:
+    caught = true
+"""
+    interp = run(code)
+    assert interp.env.get('caught') is True
