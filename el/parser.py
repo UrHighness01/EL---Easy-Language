@@ -1326,26 +1326,29 @@ class Parser:
         return expr
 
     def factor(self) -> Expr:
-        expr = self.power()
+        expr = self.unary()
         while True:
             if self.match(TokenType.STAR):
-                expr = Binary(expr, "*", self.power())
+                expr = Binary(expr, "*", self.unary())
             elif self.match(TokenType.SLASH):
-                expr = Binary(expr, "/", self.power())
+                expr = Binary(expr, "/", self.unary())
             elif self.match(TokenType.SLASH2):
-                expr = Binary(expr, "//", self.power())
+                expr = Binary(expr, "//", self.unary())
             elif self.match(TokenType.PERCENT):
-                expr = Binary(expr, "%", self.power())
+                expr = Binary(expr, "%", self.unary())
             elif self.match(TokenType.AT):
-                expr = Binary(expr, "@", self.power())
+                expr = Binary(expr, "@", self.unary())
             else:
                 break
         return expr
 
     def power(self) -> Expr:
-        expr = self.unary()
-        while self.match(TokenType.POW):
-            expr = Binary(expr, "**", self.unary())
+        expr = self.call()
+        if self.match(TokenType.POW):
+            # '**' is right-associative, and binds tighter than a leading
+            # unary '-'/'+'/'~' on its right-hand side (e.g. 2 ** -1), so
+            # the RHS recurses into unary() rather than power().
+            return Binary(expr, "**", self.unary())
         return expr
 
     def unary(self) -> Expr:
@@ -1367,12 +1370,13 @@ class Parser:
         if self.match(TokenType.NOT):
             return Unary("not", self.unary())
         if self.match(TokenType.MINUS):
+            # Unary '-'/'+'/'~' bind looser than '**', so -2 ** 2 == -(2 ** 2).
             return Unary("-", self.unary())
         if self.match(TokenType.PLUS):
             return Unary("+", self.unary())
         if self.match(TokenType.TILDE):
             return Unary("~", self.unary())
-        return self.call()
+        return self.power()
 
     def _parse_comp_loop_var(self, err_msg: str) -> "str | tuple":
         """Parse a comprehension/genexpr loop variable: either a bare name
