@@ -77,3 +77,31 @@ second = o.send("hi")
     assert interp.env.get('received') == ["hi"]
     assert interp.env.get('first') == 1
     assert interp.env.get('second') == 2
+
+
+def test_yield_from_forwards_throw_to_delegate():
+    """g.throw(exc) sent to an outer generator mid-'yield from' must be
+    offered to the delegate's own try/except first (matching Python's
+    'yield from' semantics) - previously it propagated straight out of
+    the outer frame, skipping the delegate's except block entirely.
+    """
+    interp = run("""
+def inner():
+    try:
+        yield 1
+        yield 2
+    except ValueError as e:
+        caught.append(str(e))
+        yield 99
+
+def outer():
+    yield from inner()
+
+caught = []
+o = outer()
+first = next(o)
+second = o.throw(ValueError('boom'))
+""")
+    assert interp.env.get('caught') == ["boom"]
+    assert interp.env.get('first') == 1
+    assert interp.env.get('second') == 99

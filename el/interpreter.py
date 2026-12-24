@@ -4733,23 +4733,38 @@ class Interpreter:
                 last = None
                 it = iter(delegate)
                 started = False
+                resume_kind = 'next'  # 'next' | 'send' | 'throw'
+                resume_payload = None
                 while True:
                     try:
-                        # After the first value, forward whatever the
-                        # outer consumer sent back in via .send() into
-                        # the delegate too - plain next(it) would always
-                        # resume it with None, silently dropping sent
-                        # values (e.g. `x = yield 1` inside the delegate
-                        # would see x is None even after `g.send("hi")`).
-                        if started and hasattr(it, 'send'):
-                            val = it.send(last)
-                        else:
+                        # Forward whatever the outer consumer did last
+                        # (send a value in, or throw an exception in)
+                        # into the delegate too - plain next(it) would
+                        # always resume it with None/nothing, silently
+                        # dropping sent values (e.g. `x = yield 1` inside
+                        # the delegate would see x is None even after
+                        # `g.send("hi")`) and never offering the delegate
+                        # a chance to handle a thrown-in exception itself.
+                        if not started:
                             val = next(it)
                             started = True
+                        elif resume_kind == 'throw':
+                            if hasattr(it, 'throw'):
+                                val = it.throw(resume_payload)
+                            else:
+                                raise resume_payload
+                        elif resume_kind == 'send' and hasattr(it, 'send'):
+                            val = it.send(resume_payload)
+                        else:
+                            val = next(it)
                     except StopIteration as stop:
                         last = stop.value
                         break
-                    last = gen_channel._do_yield(self, val)
+                    try:
+                        last = gen_channel._do_yield(self, val)
+                        resume_kind, resume_payload = 'send', last
+                    except BaseException as exc:
+                        resume_kind, resume_payload = 'throw', exc
                 return last
             # Check if we're in a generator context
             if hasattr(self, '_generator_yields') and self._generator_yields is not None:
