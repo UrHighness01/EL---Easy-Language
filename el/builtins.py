@@ -164,7 +164,18 @@ def install_builtins(env):
     def _print_impl(interp, args, kwargs):
         sep = kwargs.pop('sep', ' ')
         end = kwargs.pop('end', '\n')
-        print(*args, sep=sep, end=end)
+        from .interpreter import ELInstance as _ELInst, _MISSING as _DUNDER_MISSING
+        def _el_str(v):
+            if isinstance(v, _ELInst):
+                r = interp._try_dunder(v, '__str__', [])
+                if r is not _DUNDER_MISSING:
+                    return str(r)
+                r = interp._try_dunder(v, '__repr__', [])
+                if r is not _DUNDER_MISSING:
+                    return str(r)
+                return f"<{v.cls.name} object at {hex(id(v))}>"
+            return v
+        print(*[_el_str(a) for a in args], sep=sep, end=end)
 
     def builtin_len(x: Any) -> int:
         return len(x)

@@ -2866,10 +2866,12 @@ class Interpreter:
             return
         if isinstance(stmt, DestructureAssign):
             val = self.eval_expr(stmt.value)
-            if not isinstance(val, (list, tuple)):
-                raise RuntimeErrorEL("Right side of destructuring must be list or tuple")
+            if isinstance(val, ELInstance):
+                val = list(self._to_iterable(val))
+            elif not isinstance(val, (list, tuple)):
+                raise _type_error("Right side of destructuring must be list or tuple")
             if len(val) != len(stmt.names):
-                raise RuntimeErrorEL("Destructuring arity mismatch")
+                raise _type_error("Destructuring arity mismatch")
             for name, item in zip(stmt.names, val):
                 self.env.assign(name, item)
             return
@@ -4561,7 +4563,9 @@ class Interpreter:
             for e in expr.elements:
                 if isinstance(e, Spread):
                     spread_val = self.eval_expr(e.value)
-                    if spread_val is None or not hasattr(spread_val, '__iter__'):
+                    if isinstance(spread_val, ELInstance):
+                        spread_val = self._to_iterable(spread_val)
+                    elif spread_val is None or not hasattr(spread_val, '__iter__'):
                         raise _type_error(f"Cannot unpack non-iterable with * in list literal (got {type(spread_val).__name__})")
                     result_list.extend(spread_val)
                 else:
@@ -4875,7 +4879,9 @@ class Interpreter:
             for e in expr.elements:
                 if isinstance(e, Spread):
                     spread_val = self.eval_expr(e.value)
-                    if spread_val is None or not hasattr(spread_val, '__iter__'):
+                    if isinstance(spread_val, ELInstance):
+                        spread_val = self._to_iterable(spread_val)
+                    elif spread_val is None or not hasattr(spread_val, '__iter__'):
                         raise _type_error(f"Cannot unpack non-iterable with * in set literal (got {type(spread_val).__name__})")
                     result_set.update(spread_val)
                 else:
@@ -4886,7 +4892,9 @@ class Interpreter:
             for e in expr.elements:
                 if isinstance(e, Spread):
                     spread_val = self.eval_expr(e.value)
-                    if spread_val is None or not hasattr(spread_val, '__iter__'):
+                    if isinstance(spread_val, ELInstance):
+                        spread_val = self._to_iterable(spread_val)
+                    elif spread_val is None or not hasattr(spread_val, '__iter__'):
                         raise _type_error(f"Cannot unpack non-iterable with * in tuple literal (got {type(spread_val).__name__})")
                     tuple_items.extend(spread_val)
                 elif isinstance(e, StarPattern):
@@ -4896,7 +4904,9 @@ class Interpreter:
                     # (pattern) context, which is handled by _bind_pattern
                     # and never reaches eval_expr.
                     spread_val = self.env.get(e.name)
-                    if spread_val is None or not hasattr(spread_val, '__iter__'):
+                    if isinstance(spread_val, ELInstance):
+                        spread_val = self._to_iterable(spread_val)
+                    elif spread_val is None or not hasattr(spread_val, '__iter__'):
                         raise _type_error(f"Cannot unpack non-iterable with * in tuple literal (got {type(spread_val).__name__})")
                     tuple_items.extend(spread_val)
                 else:

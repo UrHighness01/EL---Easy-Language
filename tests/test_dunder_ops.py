@@ -1257,3 +1257,73 @@ r = bool(p)
 def test_issubclass_bool_int_still_works_after_bool_builtin_change():
     env = run('r = issubclass(bool, int)')
     assert env["r"] is True
+
+
+def test_print_dispatches_repr_dunder(capsys):
+    run("""
+class V:
+    def __init__(x):
+        self.x = x
+    def __repr__():
+        return f"V({self.x})"
+v = V(5)
+print(v)
+""")
+    captured = capsys.readouterr()
+    assert captured.out == "V(5)\n"
+
+
+def test_print_dispatches_str_dunder_over_repr(capsys):
+    run("""
+class V:
+    def __init__(x):
+        self.x = x
+    def __str__():
+        return "str-form"
+    def __repr__():
+        return "repr-form"
+v = V(5)
+print(v)
+""")
+    captured = capsys.readouterr()
+    assert captured.out == "str-form\n"
+
+
+def test_print_falls_back_to_default_without_str_or_repr(capsys):
+    run("""
+class Plain:
+    pass
+p = Plain()
+print(p)
+""")
+    captured = capsys.readouterr()
+    assert "Plain object at" in captured.out
+
+
+def test_list_spread_dispatches_iter_dunder():
+    env = run("""
+class Pair:
+    def __init__(a, b):
+        self.a = a
+        self.b = b
+    def __iter__():
+        return iter([self.a, self.b])
+p = Pair(1, 2)
+r = [*p, 3]
+""")
+    assert env["r"] == [1, 2, 3]
+
+
+def test_tuple_destructure_assign_dispatches_iter_dunder():
+    env = run("""
+class Pair:
+    def __init__(a, b):
+        self.a = a
+        self.b = b
+    def __iter__():
+        return iter([self.a, self.b])
+p = Pair(1, 2)
+x, y = p
+""")
+    assert env["x"] == 1
+    assert env["y"] == 2
