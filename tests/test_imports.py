@@ -36,3 +36,18 @@ import does_not_exist
         assert False, 'Expected error'
     except RuntimeErrorEL as e:
         assert 'not found' in str(e)
+
+
+def test_parenthesized_from_import_list():
+    # Regression test: `from math import (sin, cos)` (parenthesized,
+    # possibly multi-line import list) failed with "Expected symbol name".
+    interp = run("""
+from math import (sin, cos,
+                  tan)
+from os.path import (join,
+                     exists)
+r1 = round(sin(0))
+r2 = join("a", "b")
+""")
+    assert interp.env.get('r1') == 0
+    assert interp.env.get('r2') == "a/b"

@@ -917,6 +917,20 @@ class Parser:
         # support star import: from mod import *
         if self.match(TokenType.STAR):
             names.append(("*", "*"))
+        elif self.match(TokenType.LPAREN):
+            # Parenthesized import list spanning lines:
+            # `from mod import (a, b)` (lexer already suppresses newlines
+            # inside brackets).
+            while not self.match(TokenType.RPAREN):
+                orig_tok = self.consume(TokenType.IDENT, "Expected symbol name")
+                alias = orig_tok.lexeme
+                if self.match(TokenType.AS):
+                    alias_tok = self.consume(TokenType.IDENT, "Expected alias")
+                    alias = alias_tok.lexeme
+                names.append((orig_tok.lexeme, alias))
+                if not self.match(TokenType.COMMA):
+                    self.consume(TokenType.RPAREN, "Expected ')' in import list")
+                    break
         else:
             while True:
                 orig_tok = self.consume(TokenType.IDENT, "Expected symbol name")
