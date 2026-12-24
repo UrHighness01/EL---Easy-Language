@@ -7,7 +7,7 @@ import sys
 
 from .lexer import Lexer, LexError
 from .parser import Parser, ParseError
-from .interpreter import Interpreter, RuntimeErrorEL
+from .interpreter import Interpreter, RuntimeErrorEL, UserExceptionEL
 from .optimizer import optimize_block
 
 
@@ -504,6 +504,26 @@ def handle_run(ns, cfg: Dict[str, Any], provided_args: list[str], version: str) 
                     sys.exit(1)
     except (LexError, ParseError, RuntimeErrorEL) as e:
         print(f"Error: {e}", file=sys.stderr)
+        sys.exit(1)
+    except Exception as e:
+        # Any other uncaught exception (e.g. a raw Python ZeroDivisionError
+        # or UserExceptionEL from EL code with no matching except clause)
+        # should still exit cleanly instead of dumping a raw Python
+        # traceback, matching the VM engine's error handling above.
+        if os.getenv('EL_DEBUG_TRACE'):
+            import traceback as _tb
+            _tb.print_exc()
+        if isinstance(e, UserExceptionEL):
+            exc_val = e.value
+            if isinstance(exc_val, dict):
+                exc_type = exc_val.get('__type__')
+                type_name = getattr(exc_type, 'name', 'Exception')
+                msg = exc_val.get('value', '')
+                print(f"Error: {type_name}: {msg}", file=sys.stderr)
+            else:
+                print(f"Error: {exc_val}", file=sys.stderr)
+        else:
+            print(f"Error: {e}", file=sys.stderr)
         sys.exit(1)
 
 
