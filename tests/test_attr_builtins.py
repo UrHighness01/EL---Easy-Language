@@ -236,3 +236,51 @@ a = getattr(p, "age")
 """)
     assert env["n"] == "Alice"
     assert env["a"] == 30
+
+
+def test_getattr_hasattr_dispatch_getattr_dunder():
+    # Regression test: getattr()/hasattr() bypassed an EL class's
+    # __getattr__ fallback entirely (unlike obj.attr access), so
+    # hasattr returned False and getattr failed even though obj.x worked.
+    env = run("""
+class Dyn:
+    def __getattr__(name):
+        if name == "ok":
+            return "yes"
+        raise AttributeError("no attr " + name)
+
+d = Dyn()
+v = getattr(d, "ok")
+h_ok = hasattr(d, "ok")
+h_no = hasattr(d, "nope")
+""")
+    assert env["v"] == "yes"
+    assert env["h_ok"] is True
+    assert env["h_no"] is False
+
+
+def test_getattr_missing_raises_attribute_error():
+    env = run("""
+class Foo:
+    pass
+f = Foo()
+caught = false
+try:
+    getattr(f, "missing")
+except AttributeError:
+    caught = true
+""")
+    assert env["caught"] is True
+
+
+def test_delattr_dispatch_delattr_dunder():
+    env = run("""
+class D:
+    def __delattr__(name):
+        object.__setattr__(self, "del:" + name, true)
+
+d = D()
+delattr(d, "y")
+ok = hasattr(d, "del:y")
+""")
+    assert env["ok"] is True

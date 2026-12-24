@@ -1144,8 +1144,21 @@ def install_builtins(env):
 
         from .interpreter import ELInstance as _ELInstance, ELClass as _ELClass, RuntimeErrorEL as _RTE, UserExceptionEL as _UExc, _type_error as _type_err
 
-        def _el_get_attr(obj, name):
-            if isinstance(obj, (_ELInstance, _ELClass)):
+        def _el_get_attr(obj, name, interp=None):
+            if isinstance(obj, _ELInstance):
+                try:
+                    return obj.get_attr(name)
+                except _RTE:
+                    # Dispatch an EL-level __getattr__ fallback, matching
+                    # normal attribute-access dispatch (previously
+                    # getattr()/hasattr() bypassed __getattr__ entirely).
+                    if interp is not None:
+                        from .interpreter import _MISSING as _INTERP_MISSING
+                        r = interp._try_dunder(obj, '__getattr__', [name])
+                        if r is not _INTERP_MISSING:
+                            return r
+                    raise AttributeError(name)
+            if isinstance(obj, _ELClass):
                 try:
                     return obj.get_attr(name)
                 except _RTE:
@@ -1164,8 +1177,14 @@ def install_builtins(env):
             else:
                 raise _RTE(f"Cannot set attribute '{name}' on {type(obj).__name__}")
 
-        def _el_del_attr(obj, name):
+        from .interpreter import _MISSING as _INTERP_MISSING_DEL
+
+        def _el_del_attr(obj, name, interp=None):
             if isinstance(obj, _ELInstance):
+                if interp is not None:
+                    r = interp._try_dunder(obj, '__delattr__', [name])
+                    if r is not _INTERP_MISSING_DEL:
+                        return
                 fields = obj.fields if obj.fields is not None else {}
                 if name not in fields:
                     raise _RTE(f"Attribute '{name}' not found")
@@ -1184,7 +1203,7 @@ def install_builtins(env):
                 raise RuntimeError("hasattr(obj, name) expects 2 arguments")
             obj, name = args[0], str(args[1])
             try:
-                _el_get_attr(obj, name)
+                _el_get_attr(obj, name, interp)
                 return True
             except (AttributeError, KeyError, _RTE):
                 return False
@@ -1195,10 +1214,10 @@ def install_builtins(env):
             obj, name = args[0], str(args[1])
             default = args[2] if len(args) > 2 else _MISSING
             try:
-                return _el_get_attr(obj, name)
+                return _el_get_attr(obj, name, interp)
             except (AttributeError, KeyError, _RTE):
                 if default is _MISSING:
-                    raise _RTE(f"Attribute '{name}' not found")
+                    raise AttributeError(f"Attribute '{name}' not found")
                 return default
 
         def _setattr_impl(interp, args, kwargs):
@@ -1211,7 +1230,7 @@ def install_builtins(env):
             if len(args) < 2:
                 raise RuntimeError("delattr(obj, name) expects 2 arguments")
             obj, name = args[0], str(args[1])
-            _el_del_attr(obj, name)
+            _el_del_attr(obj, name, interp)
 
         env.define("hasattr", _BuiltinFunction('hasattr', _hasattr_impl))
         env.define("getattr", _BuiltinFunction('getattr', _getattr_impl))
