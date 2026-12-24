@@ -3758,12 +3758,16 @@ class Interpreter:
                 if isinstance(obj, dict):
                     if name in obj:
                         return obj[name]
+                from .ffi import PythonObject as _WithPyObj
+                if isinstance(obj, _WithPyObj):
+                    return obj.get_attr(name)
                 if hasattr(obj, name):
                     return getattr(obj, name)
                 raise RuntimeErrorEL("Object used in 'with' must define __enter__ and __exit__")
 
             def _call_cm_fn(fn, args):
-                if isinstance(fn, (Function, BuiltinFunction)):
+                from .ffi import PythonMethod as _WithPyMethod
+                if isinstance(fn, (Function, BuiltinFunction, _WithPyMethod)):
                     return fn(self, args)
                 if callable(fn):
                     return fn(*args)
