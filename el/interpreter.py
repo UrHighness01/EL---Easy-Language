@@ -4610,6 +4610,19 @@ class Interpreter:
                 # Bitwise OR for integers
                 if isinstance(l, int) and isinstance(r, int):
                     return l | r
+                # PEP 604 union type hint (`int | str`): not enforced
+                # anywhere, but still eagerly evaluated as part of a
+                # function's __annotations__, so it must not crash. A
+                # plain tuple of the real types is returned, which is
+                # also directly usable as isinstance()'s second argument,
+                # unlike Python's own types.UnionType (not worth
+                # replicating here since EL never enforces annotations).
+                l_type = getattr(l, '_python_type', None) if (callable(l) and not isinstance(l, type)) else (l if isinstance(l, (type, ELClass)) else None)
+                r_type = getattr(r, '_python_type', None) if (callable(r) and not isinstance(r, type)) else (r if isinstance(r, (type, ELClass)) else None)
+                if l_type is not None and r_type is not None:
+                    l_parts = l_type if isinstance(l_type, tuple) else (l_type,)
+                    r_parts = r_type if isinstance(r_type, tuple) else (r_type,)
+                    return l_parts + r_parts
                 # Fallback for other types (e.g., sets)
                 try:
                     return l | r
