@@ -348,8 +348,16 @@ class _GeneratorCloseSignal(Exception):
     """Internal control-flow signal raised inside a Generator's worker
     thread when close() is called, so any try/finally in the generator
     body still runs (mirrors Python's GeneratorExit) before the thread
-    unwinds."""
-    pass
+    unwinds. Deliberately subclasses plain Exception (not the real
+    GeneratorExit, a BaseException) so it still passes through EL's own
+    `except Exception as py_exc:` dispatch wrapper around every try
+    statement - genuinely subclassing GeneratorExit would make this
+    signal skip that wrapper entirely (matching real Python, where
+    `except Exception:` never catches GeneratorExit), so instead it's
+    tagged with el_pytype, the same bridge RuntimeErrorEL already uses
+    to stand in for a Python exception type it can't literally be an
+    instance of."""
+    el_pytype = GeneratorExit
 
 
 class AsyncGeneratorFunction:
@@ -1521,6 +1529,7 @@ class Interpreter:
             self.module_search_path = default_paths
 
         self.current_exception = None
+        self._current_raw_exception = None
         self._install_exception_classes()
         self.current_file_name: str = "<script>"
         self.last_stmt_line: int = 0
@@ -1551,11 +1560,13 @@ class Interpreter:
         runtime_err = ExceptionClass('RuntimeError', base)
         stop_iter = ExceptionClass('StopIteration', base)
         stop_async_iter = ExceptionClass('StopAsyncIteration', base)
+        generator_exit = ExceptionClass('GeneratorExit', base)
         self.globals.define('BaseException', base)
         self.globals.define('ValueError', value_err)
         self.globals.define('RuntimeError', runtime_err)
         self.globals.define('StopIteration', stop_iter)
         self.globals.define('StopAsyncIteration', stop_async_iter)
+        self.globals.define('GeneratorExit', generator_exit)
         # Register common Python exception types so EL code can catch them
         self.globals.define('TypeError', TypeError)
         self.globals.define('AttributeError', AttributeError)
@@ -3575,6 +3586,14 @@ class Interpreter:
             return
         if isinstance(stmt, RaiseStmt):
             if stmt.expr is None:
+                # A bare `raise` inside an `except SomeType as e:` handler
+                # for a raw Python exception (not an EL UserExceptionEL
+                # value) must re-raise that actual exception object, not
+                # wrap self.current_exception (which is never set along
+                # that path) into a bogus UserExceptionEL(None).
+                raw = getattr(self, '_current_raw_exception', None)
+                if raw is not None:
+                    raise raw
                 if self.current_exception is None:
                     raise UserExceptionEL(None)
                 # re-raise currently stored one
@@ -3806,7 +3825,12 @@ class Interpreter:
                                 self.env.define(var_name, str(py_exc))
                             else:
                                 self.env.define(var_name, py_exc)
-                        self.exec_block(block, self.env)
+                        prev_raw_exc = getattr(self, '_current_raw_exception', None)
+                        self._current_raw_exception = py_exc
+                        try:
+                            self.exec_block(block, self.env)
+                        finally:
+                            self._current_raw_exception = prev_raw_exc
                         handled = True
                         break
 
