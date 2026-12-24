@@ -637,6 +637,71 @@ result = await main()
         interp = run_code(code)
         assert interp.env.get("result") == 7
 
+    def test_nested_await_in_call_arguments(self):
+        """Regression test: an await nested inside a larger expression
+        passed as a call argument (e.g. `print(d[await k()])`,
+        `print(f"{await g()}")`, `print(x if await c() else y)`,
+        `print(not await h())`) crashed - the Call branch only resolved
+        a *bare* top-level Await argument, leaving nested awaits for the
+        sync evaluator."""
+        code = """
+import asyncio
+
+async def get(v):
+    return v
+
+async def main():
+    d = {"a": 1}
+    r1 = d[await get("a")]
+    r2 = "yes" if await get(true) else "no"
+    r3 = f"val={await get(5)}"
+    r4 = not await get(false)
+    r5 = -await get(3)
+    return [r1, r2, r3, r4, r5]
+
+result = await main()
+"""
+        interp = run_code(code)
+        assert interp.env.get("result") == [1, "yes", "val=5", True, -3]
+
+    def test_subscript_and_slice_read_with_direct_await(self):
+        code = """
+import asyncio
+
+async def get(v):
+    return v
+
+async def main():
+    lst = [10, 20, 30, 40]
+    a = lst[await get(1)]
+    b = lst[await get(1):await get(3)]
+    return [a, list(b)]
+
+result = await main()
+"""
+        interp = run_code(code)
+        assert interp.env.get("result") == [20, [20, 30]]
+
+    def test_star_args_with_direct_await(self):
+        code = """
+import asyncio
+
+async def get(v):
+    return v
+
+def add(a, b):
+    return a + b
+
+async def main():
+    r1 = add(*await get([1, 2]))
+    r2 = add(**await get({"a": 3, "b": 4}))
+    return [r1, r2]
+
+result = await main()
+"""
+        interp = run_code(code)
+        assert interp.env.get("result") == [3, 7]
+
     def test_asyncio_create_task(self):
         """Test asyncio.create_task"""
         code = """

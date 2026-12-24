@@ -3088,10 +3088,29 @@ class Interpreter:
                 cal = await self.eval_expr_async(expr.callee)
                 self.env = saved_env
 
-                new_args = [await self._resolve_direct_await(a, saved_env) for a in expr.args]
-                new_kw_args = [(k, await self._resolve_direct_await(v, saved_env)) for k, v in expr.kw_args]
-                new_star_args = [await self._resolve_direct_await(a, saved_env) for a in expr.star_args]
-                new_kw_star_args = [await self._resolve_direct_await(a, saved_env) for a in expr.kw_star_args]
+                # Resolve every argument fully through the async evaluator,
+                # not just a bare top-level Await - an argument can be an
+                # arbitrarily nested expression containing an await deep
+                # inside it (e.g. `print(d[await get_key()])`,
+                # `print(f"{await g()}")`, `print(x if await c() else y)`).
+                # Those nested awaits must be resolved here too, since the
+                # sync evaluator below would recursively evaluate them and
+                # hit its "must use async execution path" guard. The
+                # __STAR_SENTINEL__ placeholder Var entries (used to mark
+                # *args positions among positional args) are left as-is
+                # - the sync evaluator expects those markers.
+                from .ast_nodes import Var as _Var
+                async def _resolve_arg_full(a: Expr) -> Expr:
+                    if isinstance(a, _Var) and a.name == "__STAR_SENTINEL__":
+                        return a
+                    val = await self.eval_expr_async(a)
+                    self.env = saved_env
+                    return Literal(val)
+
+                new_args = [await _resolve_arg_full(a) for a in expr.args]
+                new_kw_args = [(k, await _resolve_arg_full(v)) for k, v in expr.kw_args]
+                new_star_args = [await _resolve_arg_full(a) for a in expr.star_args]
+                new_kw_star_args = [await _resolve_arg_full(a) for a in expr.kw_star_args]
                 new_expr = Call(
                     callee=Literal(cal),
                     args=new_args,
@@ -3527,6 +3546,61 @@ class Interpreter:
                     for k, v in expr.entries
                 ]
                 return self.eval_expr(DictLiteral(entries=new_entries))
+
+            # Subscript reads / slices whose sequence or index contains a
+            # direct `await` - e.g. `d[await get_key()]` or
+            # `lst[await a():await b()]`.
+            if isinstance(expr, Index):
+                seq_val = await self.eval_expr_async(expr.sequence)
+                self.env = saved_env
+                idx_val = await self.eval_expr_async(expr.index)
+                self.env = saved_env
+                return self.eval_expr(Index(Literal(seq_val), Literal(idx_val)))
+            if isinstance(expr, SliceExpr):
+                seq_val = await self.eval_expr_async(expr.sequence)
+                self.env = saved_env
+                start_val = (await self.eval_expr_async(expr.start)) if expr.start is not None else None
+                self.env = saved_env
+                end_val = (await self.eval_expr_async(expr.end)) if expr.end is not None else None
+                self.env = saved_env
+                step_val = (await self.eval_expr_async(expr.step)) if expr.step is not None else None
+                self.env = saved_env
+                return self.eval_expr(SliceExpr(
+                    Literal(seq_val),
+                    Literal(start_val) if expr.start is not None else None,
+                    Literal(end_val) if expr.end is not None else None,
+                    Literal(step_val) if expr.step is not None else None,
+                ))
+
+            # Unary ops (`not await f()`, `-await f()`, ...).
+            from .ast_nodes import Unary as _Unary, ConditionalExpr as _CondExpr
+            if isinstance(expr, _Unary):
+                right_val = await self.eval_expr_async(expr.right)
+                self.env = saved_env
+                return self.eval_expr(_Unary(expr.op, Literal(right_val)))
+
+            # Ternary conditionals: `x if await cond() else y`.
+            if isinstance(expr, _CondExpr):
+                cond_val = await self.eval_expr_async(expr.condition)
+                self.env = saved_env
+                if self.truthy(cond_val):
+                    return await self.eval_expr_async(expr.true_value)
+                return await self.eval_expr_async(expr.false_value)
+
+            # f-strings with `await` inside a replacement field.
+            if isinstance(expr, InterpString):
+                from dataclasses import replace as _dc_replace
+                new_parts = []
+                for part in expr.parts:
+                    if isinstance(part, FormattedValue):
+                        val = await self.eval_expr_async(part.value)
+                        self.env = saved_env
+                        new_parts.append(_dc_replace(part, value=Literal(val)))
+                    else:
+                        val = await self.eval_expr_async(part)
+                        self.env = saved_env
+                        new_parts.append(Literal(val))
+                return self.eval_expr(InterpString(parts=new_parts))
 
             # For most expressions, use sync version.
             #
