@@ -140,19 +140,35 @@ def cbrt(x: float) -> float:
 
 
 # Rounding and absolute value
-def ceil(x: float) -> int:
-    """Return the ceiling of x as an integer (smallest integer >= x)."""
-    return _math_module.ceil(x)
+# ceil/floor/trunc are tagged _el_raw_args so an EL class defining
+# __ceil__/__floor__/__trunc__ is dispatched like Python's math module
+# does, instead of the generic FFI boundary first flattening the
+# instance into a dict (which then fails with "must be real number,
+# not dict"). The wrapper still accepts plain Python calls ceil(x) --
+# math.py is also imported directly as a Python module in tests.
+def _make_dunder_aware(py_fn, dunder, name):
+    def wrapper(*args, **kwargs):
+        if len(args) == 2 and not kwargs:
+            interp, x = args
+        elif len(args) == 1 and list(kwargs.keys()) == ['x']:
+            interp, x = args[0], kwargs['x']
+        else:
+            return py_fn(*args, **kwargs)
+        from el.interpreter import ELInstance, _MISSING
+        if isinstance(x, ELInstance):
+            r = interp._try_dunder(x, dunder, [])
+            if r is not _MISSING:
+                return r
+        return py_fn(x)
+    wrapper.__name__ = name
+    wrapper.__doc__ = py_fn.__doc__
+    wrapper._el_raw_args = True
+    return wrapper
 
 
-def floor(x: float) -> int:
-    """Return the floor of x as an integer (largest integer <= x)."""
-    return _math_module.floor(x)
-
-
-def trunc(x: float) -> int:
-    """Return x truncated to an integer (removing fractional part)."""
-    return _math_module.trunc(x)
+ceil = _make_dunder_aware(_math_module.ceil, '__ceil__', 'ceil')
+floor = _make_dunder_aware(_math_module.floor, '__floor__', 'floor')
+trunc = _make_dunder_aware(_math_module.trunc, '__trunc__', 'trunc')
 
 
 def fabs(x: float) -> float:

@@ -225,3 +225,35 @@ def test_itertools_takewhile_dropwhile_filterfalse_on_el_lambda_ffi(monkeypatch)
     assert interp.env.get('dropped') == [6, 3]
     assert interp.env.get('kept') == [1, 3]
     assert interp.env.get('grouped') == [(1, [1, 1]), (2, [2]), (3, [3, 3])]
+
+
+def test_math_floor_ceil_trunc_dispatch_dunders():
+    # Regression test: the FFI-backed math.floor/ceil/trunc flattened an
+    # ELInstance to a dict before calling Python's math, failing with
+    # "must be real number, not dict" even when the class defined
+    # __floor__/__ceil__/__trunc__ (the pure math.el already dispatched them).
+    interp = run("""
+    import math
+    class V:
+        def __init__(x):
+            self.x = x
+        def __floor__():
+            return 10
+        def __ceil__():
+            return 20
+        def __trunc__():
+            return 30
+    v = V(1)
+    a = math.floor(v)
+    b = math.ceil(v)
+    c = math.trunc(v)
+    d = math.floor(3.7)
+    e = math.ceil(3.2)
+    f = math.trunc(-3.7)
+    """)
+    assert interp.env.get('a') == 10
+    assert interp.env.get('b') == 20
+    assert interp.env.get('c') == 30
+    assert interp.env.get('d') == 3
+    assert interp.env.get('e') == 4
+    assert interp.env.get('f') == -3
