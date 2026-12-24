@@ -751,6 +751,29 @@ def install_builtins(env):
             return fn(arg)
         raise RuntimeError("Value is not callable")
 
+    def _call_many(interp, fn, args):
+        args = list(args)
+        if len(args) == 1:
+            return _call1(interp, fn, args[0])
+        if len(args) == 2:
+            return _call2(interp, fn, args[0], args[1])
+        try:
+            from .interpreter import Function as _ELF, BuiltinFunction as _EBF, ELClass as _ELC, ELInstance as _ELI, _MISSING as _CALLN_MISSING
+            from .ffi import PythonFunction as _PYF, PythonMethod as _PYM
+        except Exception:
+            _ELF = _EBF = _ELC = _ELI = _PYF = _PYM = None  # type: ignore
+            _CALLN_MISSING = object()
+        if _ELF is not None and isinstance(fn, (_ELF, _EBF, _ELC, _PYF, _PYM)):
+            return fn(interp, args)
+        if _ELI is not None and isinstance(fn, _ELI):
+            r = interp._try_dunder(fn, '__call__', args)
+            if r is not _CALLN_MISSING:
+                return r
+            raise RuntimeError(f"'{fn.cls.name}' object is not callable")
+        if callable(fn):
+            return fn(*args)
+        raise RuntimeError("Value is not callable")
+
     def el_sorted(interp, seq: Any, key=None, reverse: Any = False):
         lst = list(interp._to_iterable(seq))
         if key is None:
@@ -783,8 +806,11 @@ def install_builtins(env):
             key_func2 = cast(Any, (lambda x: _call1(interp, key, x)))
             return sorted(lst, key=key_func2, reverse=bool(reverse))
 
-    def el_map(interp, fn, seq: Any):
-        return [_call1(interp, fn, x) for x in interp._to_iterable(seq)]
+    def el_map(interp, fn, seq: Any, *more):
+        iterables = [interp._to_iterable(seq)] + [interp._to_iterable(s) for s in more]
+        if len(iterables) == 1:
+            return [_call1(interp, fn, x) for x in iterables[0]]
+        return [_call_many(interp, fn, args) for args in zip(*iterables)]
 
     def el_filter(interp, fn, seq: Any):
         # Python's filter(None, iterable) keeps the truthy items (using
@@ -1071,8 +1097,8 @@ def install_builtins(env):
         def _map_impl(interp, args, kwargs):
             if len(args) < 2:
                 raise RuntimeError("map(fn, seq) expects 2 arguments")
-            fn, seq = args[0], args[1]
-            return el_map(interp, fn, seq)
+            fn = args[0]
+            return el_map(interp, fn, *args[1:])
 
         def _filter_impl(interp, args, kwargs):
             if len(args) < 2:

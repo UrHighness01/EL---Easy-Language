@@ -74,3 +74,14 @@ r = list(filter(null, [E(), 1, L(), 2, "", "x", 0]))
     interp = Interpreter()
     interp.exec(Parser(Lexer(code).lex()).parse())
     assert interp.env.get("r") == [1, 2, "x"]
+
+
+def test_map_multiple_iterables():
+    # Regression test: map(fn, iter1, iter2) failed - map only accepted a
+    # single iterable (Python's map takes any number).
+    interp = run("""
+r1 = list(map(lambda a, b: a + b, [1, 2, 3], [10, 20, 30]))
+r2 = list(map(lambda a, b, c: a + b + c, [1], [2], [3]))
+""")
+    assert interp.env.get('r1') == [11, 22, 33]
+    assert interp.env.get('r2') == [6]
