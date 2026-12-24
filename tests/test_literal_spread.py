@@ -117,3 +117,15 @@ except TypeError:
 """
     interp = run(code)
     assert interp.env.get('caught') is True
+
+
+def test_tuple_spread_arbitrary_expression():
+    # Regression test: `(*expr, 3)` only accepted a bare identifier after
+    # `*` ("Expected name after * in pattern"); arbitrary expressions
+    # like a function call or await were parse errors.
+    interp = run("""
+def pair():
+    return [1, 2]
+r = (*pair(), 3, 4)
+""")
+    assert interp.env.get('r') == (1, 2, 3, 4)

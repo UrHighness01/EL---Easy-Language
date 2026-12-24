@@ -901,3 +901,32 @@ result = await main()
 
 if __name__ == "__main__":
     pytest.main([__file__, "-v"])
+
+
+def test_await_spread_in_literals():
+    """Regression test: spanned `*await f()` / `**await f()` inside
+    literal collections crashed (the literal async branches only
+    resolved bare await elements, not Spread entries)."""
+    code = """
+import asyncio
+
+async def get(v):
+    return v
+
+def get_sync(v):
+    return v
+
+async def main():
+    r1 = [*await get([1, 2]), 3]
+    r2 = (*await get([1, 2]), 3)
+    r3 = sorted({*await get([1, 2]), 3})
+    r4 = {**await get({"a": 1}), "b": 2}
+    r5 = (*get_sync([4, 5]), 6)
+    return [r1, list(r2), r3, r4, list(r5)]
+
+result = await main()
+"""
+    interp = run_code(code)
+    assert interp.env.get("result") == [
+        [1, 2, 3], [1, 2, 3], [1, 2, 3], {"a": 1, "b": 2}, [4, 5, 6]
+    ]

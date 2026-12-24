@@ -3034,6 +3034,23 @@ class Interpreter:
             return Literal(val)
         return a
 
+    async def _resolve_async_literal_elem(self, e: Expr, saved_env: "Env") -> Expr:
+        """Resolve one element/entry of a list/tuple/set/dict literal fully
+        through the async evaluator (so any nested `await`, not just a
+        bare top-level one, is resolved before the sync evaluator sees
+        the literal). Spread entries (`*expr`, `**expr`) resolve their
+        inner expression; bare `*name` tuple-pattern entries are left as
+        StarPattern for the sync evaluator's env lookup."""
+        if isinstance(e, Spread):
+            val = await self.eval_expr_async(e.value)
+            self.env = saved_env
+            return Spread(Literal(val))
+        if isinstance(e, StarPattern):
+            return e
+        val = await self.eval_expr_async(e)
+        self.env = saved_env
+        return Literal(val)
+
     async def eval_expr_async(self, expr: Expr) -> Any:
         """Async version of eval_expr - properly awaits coroutines"""
         from .ast_nodes import Yield, YieldFrom
@@ -3573,20 +3590,27 @@ class Interpreter:
             # `[await f(), 1]`, `(await f(), await g())`, `{await f()}`,
             # `{"a": await f()}`.
             if isinstance(expr, ListLiteral):
-                new_elements = [await self._resolve_direct_await(e, saved_env) for e in expr.elements]
+                new_elements = [await self._resolve_async_literal_elem(e, saved_env) for e in expr.elements]
                 return self.eval_expr(ListLiteral(elements=new_elements))
             if isinstance(expr, TupleLiteral):
-                new_elements = [await self._resolve_direct_await(e, saved_env) for e in expr.elements]
+                new_elements = [await self._resolve_async_literal_elem(e, saved_env) for e in expr.elements]
                 return self.eval_expr(TupleLiteral(elements=new_elements))
             if isinstance(expr, SetLiteral):
-                new_elements = [await self._resolve_direct_await(e, saved_env) for e in expr.elements]
+                new_elements = [await self._resolve_async_literal_elem(e, saved_env) for e in expr.elements]
                 return self.eval_expr(SetLiteral(elements=new_elements))
             if isinstance(expr, DictLiteral):
-                new_entries = [
-                    (await self._resolve_direct_await(k, saved_env),
-                     await self._resolve_direct_await(v, saved_env))
-                    for k, v in expr.entries
-                ]
+                new_entries = []
+                for k, v in expr.entries:
+                    if k is None:
+                        val = await self.eval_expr_async(v)
+                        self.env = saved_env
+                        new_entries.append((None, Literal(val)))
+                    else:
+                        kval = await self.eval_expr_async(k)
+                        self.env = saved_env
+                        vval = await self.eval_expr_async(v)
+                        self.env = saved_env
+                        new_entries.append((Literal(kval), Literal(vval)))
                 return self.eval_expr(DictLiteral(entries=new_entries))
 
             # Subscript reads / slices whose sequence or index contains a

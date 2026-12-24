@@ -2037,11 +2037,20 @@ class Parser:
                 self.consume(TokenType.RPAREN, "Expected ')' after expression")
                 return TupleLiteral([])
 
-            # Allow leading star pattern in tuple literal (e.g. (*rest, a))
+            # Allow a starred element in a tuple literal: bare `*name`
+            # stays a StarPattern (so unpacking targets like
+            # `(*rest, a) = ...` keep working), while any other
+            # expression after `*` (e.g. `(*await f(), 1)`,
+            # `(*items(), 1)`) parses as a Spread - matching Python.
+            def _parse_tuple_star_element():
+                if self.peek().type == TokenType.IDENT and self.peek_ahead(1).type in (TokenType.COMMA, TokenType.RPAREN):
+                    ident_tok = self.consume(TokenType.IDENT, "Expected name after * in pattern")
+                    return StarPattern(ident_tok.lexeme)
+                return Spread(self.expression())
+
             if self.peek().type == TokenType.STAR:
                 self.consume(TokenType.STAR, "Expected '*'")
-                ident_tok = self.consume(TokenType.IDENT, "Expected name after * in pattern")
-                first = StarPattern(ident_tok.lexeme)
+                first = _parse_tuple_star_element()
             else:
                 # Parse first expression - could be start of generator expression
                 checkpoint = self.pos
@@ -2062,8 +2071,7 @@ class Parser:
                     return TupleLiteral(elements)
                 while True:
                     if self.match(TokenType.STAR):
-                        ident_tok = self.consume(TokenType.IDENT, "Expected name after * in pattern")
-                        elements.append(StarPattern(ident_tok.lexeme))
+                        elements.append(_parse_tuple_star_element())
                     else:
                         elements.append(self.expression())
                     if not self.match(TokenType.COMMA):
