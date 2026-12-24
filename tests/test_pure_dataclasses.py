@@ -251,3 +251,37 @@ p = Point(1, 2)
 r = [p.x, p.y]
 """, monkeypatch)
     assert env['r'] == [1, 2]
+
+
+def test_astuple(monkeypatch):
+    env = run("""
+import dataclasses
+
+@dataclasses.dataclass
+class P:
+    x: int
+    y: int = 5
+
+t = dataclasses.astuple(P(1))
+""", monkeypatch)
+    assert env['t'] == (1, 5)
+
+
+def test_replace(monkeypatch):
+    env = run("""
+import dataclasses
+
+@dataclasses.dataclass
+class P:
+    x: int
+    y: int = 5
+
+p = P(1)
+q = dataclasses.replace(p, y=9)
+same = q is p
+p_y = p.y
+q_y = q.y
+""", monkeypatch)
+    assert env['same'] is False
+    assert env['p_y'] == 5
+    assert env['q_y'] == 9

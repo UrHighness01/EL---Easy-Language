@@ -72,6 +72,36 @@ def asdict(obj):
         i = i + 1
     return result
 
+def astuple(obj):
+    # Returns this dataclass instance as a tuple of its field values, in
+    # declaration order - matching Python's dataclasses.astuple.
+    fnames = obj.__class__._fields
+    result = []
+    i = 0
+    while i < len(fnames):
+        fname = fnames[i]
+        if hasattr(obj, fname):
+            result = append(result, getattr(obj, fname))
+        i = i + 1
+    return tuple(result)
+
+def replace(obj, **changes):
+    # Returns a new instance of the same class, with the given field
+    # values replaced by `changes` - matching Python's
+    # dataclasses.replace.
+    cls = obj.__class__
+    fnames = cls._fields
+    values = {}
+    i = 0
+    while i < len(fnames):
+        fname = fnames[i]
+        if fname in changes:
+            values[fname] = changes[fname]
+        elif hasattr(obj, fname):
+            values[fname] = getattr(obj, fname)
+        i = i + 1
+    return cls(**values)
+
 def is_dataclass(obj):
     if not hasattr(obj, "_is_dataclass"):
         return false
