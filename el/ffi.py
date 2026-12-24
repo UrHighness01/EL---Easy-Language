@@ -195,6 +195,20 @@ class PythonFunction:
     def __repr__(self) -> str:
         return f"<PythonFunction '{self.func_name}'>"
 
+    def __getattr__(self, name: str) -> Any:
+        # Proxy attribute access through to the wrapped Python callable
+        # (e.g. a decorator-produced object exposing .cache_info()/
+        # .cache_clear(), like functools.lru_cache's return value) -
+        # only consulted when normal lookup (func_name/py_func/module_name)
+        # already failed, so it never shadows this wrapper's own attrs.
+        try:
+            val = getattr(self.py_func, name)
+        except AttributeError:
+            raise AttributeError(name) from None
+        if callable(val):
+            return PythonFunction(name, val)
+        return python_to_el(val)
+
 
 class PythonMethod:
     """Wrapper for Python methods (bound to an object)"""

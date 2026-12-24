@@ -89,3 +89,71 @@ def concat(a, b):
 s = functools.reduce(concat, ['a', 'b', 'c', 'd'])
 """)
     assert env["s"] == "abcd"
+
+
+def test_lru_cache_bare_decorator_recursive():
+    # @functools.lru_cache with no parentheses, on a recursive EL function -
+    # exercises the real (FFI-backed) stdlib module, not the pure_stdlib
+    # overlay. Regression test: lru_cache used to delegate straight to
+    # Python's own functools.lru_cache, which calls the wrapped object as
+    # a plain Python callable - breaking EL's (interp, args) convention.
+    env = run("""
+import functools
+
+@functools.lru_cache
+def fib(n):
+    return n if n < 2 else fib(n-1) + fib(n-2)
+
+result = fib(15)
+info = fib.cache_info()
+fib.cache_clear()
+after_clear = fib.cache_info()
+""")
+    assert env["result"] == 610
+    assert env["info"]["hits"] > 0
+    assert env["after_clear"]["currsize"] == 0
+
+
+def test_lru_cache_with_maxsize():
+    env = run("""
+import functools
+
+@functools.lru_cache(maxsize=2)
+def square(n):
+    return n * n
+
+a = square(1)
+b = square(2)
+c = square(3)
+info = square.cache_info()
+""")
+    assert env["a"] == 1
+    assert env["b"] == 4
+    assert env["c"] == 9
+    assert env["info"]["maxsize"] == 2
+    assert env["info"]["currsize"] == 2
+
+
+def test_cache_decorator():
+    env = run("""
+import functools
+
+@functools.cache
+def cube(n):
+    return n * n * n
+
+r = cube(3)
+""")
+    assert env["r"] == 27
+
+
+def test_cmp_to_key_sorts_descending():
+    env = run("""
+import functools
+
+def cmp(a, b):
+    return b - a
+
+result = sorted([3, 1, 2], key=functools.cmp_to_key(cmp))
+""")
+    assert env["result"] == [3, 2, 1]

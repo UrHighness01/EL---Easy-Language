@@ -93,6 +93,64 @@ def partial(func, *args, **kwargs):
     return _functools_module.partial(func, *args, **kwargs)
 
 
+class _ELLruCacheWrapper:
+    """Memoizing wrapper around an EL callable (mirrors _ELPartial's EL
+    calling convention). Python's own functools.lru_cache can't be used
+    directly on an EL Function - it calls the wrapped object as a plain
+    Python callable (fn(*args)), not EL's (interp, args) convention.
+    """
+
+    def __init__(self, func, maxsize, typed):
+        self.func = func
+        self.maxsize = maxsize
+        self.typed = typed
+        self.cache = {}
+        self.order = []
+        self.hits = 0
+        self.misses = 0
+        self.__name__ = getattr(func, '__name__', '<lru_cache>')
+
+    def _call_func(self, args, kwargs):
+        if _is_el_callable(self.func) and _interp_ref is not None:
+            if kwargs:
+                self.func._pending_kw_values = dict(kwargs)
+            try:
+                return self.func(_interp_ref, list(args))
+            except TypeError:
+                return self.func(_interp_ref, list(args), dict(kwargs))
+        return self.func(*args, **kwargs)
+
+    def __call__(self, *args, **kwargs):
+        key = (args, tuple(sorted(kwargs.items())))
+        if self.typed:
+            key += (tuple(type(a) for a in args),)
+        if key in self.cache:
+            self.hits += 1
+            return self.cache[key]
+        self.misses += 1
+        result = self._call_func(args, kwargs)
+        self.cache[key] = result
+        self.order.append(key)
+        if self.maxsize is not None and len(self.order) > self.maxsize:
+            oldest = self.order.pop(0)
+            del self.cache[oldest]
+        return result
+
+    def cache_clear(self):
+        self.cache.clear()
+        self.order.clear()
+        self.hits = 0
+        self.misses = 0
+
+    def cache_info(self):
+        # A plain dict (not Python's CacheInfo namedtuple): a real
+        # namedtuple loses its field names/repr once python_to_el
+        # flattens it to a plain EL list, which is worse than a dict here.
+        return {"hits": self.hits, "misses": self.misses,
+                "maxsize": self.maxsize, "currsize": len(self.cache)}
+
+
+
 def lru_cache(maxsize=128, typed=False):
     """
     Decorator to wrap a function with a memoizing callable that saves
@@ -112,7 +170,17 @@ def lru_cache(maxsize=128, typed=False):
                 return n
             return fib(n-1) + fib(n-2)
     """
-    return _functools_module.lru_cache(maxsize=maxsize, typed=typed)
+    # Support the plain-decorator form (@lru_cache with no parens/call),
+    # where the function itself arrives as 'maxsize'.
+    if callable(maxsize) and not isinstance(maxsize, (int, type(None))):
+        func = maxsize
+        return lru_cache()(func)
+
+    def decorator(func):
+        if _is_el_callable(func):
+            return _ELLruCacheWrapper(func, maxsize, typed)
+        return _functools_module.lru_cache(maxsize=maxsize, typed=typed)(func)
+    return decorator
 
 
 def wraps(wrapped, assigned=None, updated=None):
@@ -158,11 +226,41 @@ def cache(user_function):
         def factorial(n):
             return n * factorial(n-1) if n else 1
     """
-    # Check if Python 3.9+ cache is available
-    if hasattr(_functools_module, 'cache'):
-        return _functools_module.cache(user_function)
-    # Fallback to lru_cache with unlimited size
-    return _functools_module.lru_cache(maxsize=None)(user_function)
+    return lru_cache(maxsize=None)(user_function)
+
+
+def cmp_to_key(mycmp):
+    """
+    Convert an old-style comparison function (returning negative/zero/
+    positive) to a key function, for use with sort()/sorted()/etc.
+    """
+    def _compare(a, b):
+        if _is_el_callable(mycmp) and _interp_ref is not None:
+            return _el_call(_interp_ref, mycmp, [a, b])
+        return mycmp(a, b)
+
+    class _K:
+        __slots__ = ('obj',)
+
+        def __init__(self, obj):
+            self.obj = obj
+
+        def __lt__(self, other):
+            return _compare(self.obj, other.obj) < 0
+
+        def __gt__(self, other):
+            return _compare(self.obj, other.obj) > 0
+
+        def __eq__(self, other):
+            return _compare(self.obj, other.obj) == 0
+
+        def __le__(self, other):
+            return _compare(self.obj, other.obj) <= 0
+
+        def __ge__(self, other):
+            return _compare(self.obj, other.obj) >= 0
+
+    return _K
 
 
 def total_ordering(cls):
@@ -193,5 +291,6 @@ __all__ = [
     'lru_cache',
     'wraps',
     'cache',
+    'cmp_to_key',
     'total_ordering',
 ]
