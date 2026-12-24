@@ -2609,7 +2609,10 @@ class Interpreter:
 
                 # Bind the variable in current environment
                 if stmt.var is not None:
-                    self.env.define(stmt.var, enter_val)
+                    if isinstance(stmt.var, str):
+                        self.env.define(stmt.var, enter_val)
+                    else:
+                        self._bind_pattern(stmt.var, enter_val)
 
                 try:
                     await self.exec_block_async(stmt.body, self.env)
@@ -4107,7 +4110,10 @@ class Interpreter:
 
                     # Bind the variable in current environment
                     if stmt.var is not None:
-                        self.env.define(stmt.var, enter_val)
+                        if isinstance(stmt.var, str):
+                            self.env.define(stmt.var, enter_val)
+                        else:
+                            self._bind_pattern(stmt.var, enter_val)
 
                     try:
                         await self.exec_block_async(stmt.body, self.env)
@@ -4188,9 +4194,14 @@ class Interpreter:
                 raise
             # Call __enter__
             enter_val = _call_cm_fn(enter_fn, [])
-            # Bind the variable in current environment
+            # Bind the variable in current environment - a plain name,
+            # or a (possibly nested) tuple-unpacking pattern for
+            # `with CM() as (a, b):`.
             if stmt.var is not None:
-                self.env.define(stmt.var, enter_val)
+                if isinstance(stmt.var, str):
+                    self.env.define(stmt.var, enter_val)
+                else:
+                    self._bind_pattern(stmt.var, enter_val)
             try:
                 self.exec_block(stmt.body, self.env)
             except UserExceptionEL as ue:

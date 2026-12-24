@@ -102,3 +102,39 @@ with Ctx() as r:
 """
     with pytest.raises(Exception):
         run(code)
+
+
+def test_with_tuple_unpacking_target():
+    """`with CM() as (a, b):` raised "Expected variable name after 'as'"
+    - the with-statement's `as` target parser only ever accepted a
+    plain name, never a parenthesized tuple-unpacking pattern, unlike
+    for-loop targets and comprehension loop variables (both fixed in
+    an earlier cycle).
+    """
+    code = """
+class Ctx:
+    def __enter__():
+        return (1, 2)
+    def __exit__(exc):
+        return null
+
+with Ctx() as (a, b):
+    r = [a, b]
+"""
+    interp = run(code)
+    assert interp.env.get('r') == [1, 2]
+
+
+def test_with_nested_tuple_unpacking_target():
+    code = """
+class Ctx:
+    def __enter__():
+        return (1, (2, 3))
+    def __exit__(exc):
+        return null
+
+with Ctx() as (a, (b, c)):
+    r = [a, b, c]
+"""
+    interp = run(code)
+    assert interp.env.get('r') == [1, 2, 3]

@@ -636,6 +636,31 @@ class Parser:
             else_body = self.block()
         return While(cond, body, line=wtok.line, else_body=else_body)
 
+    def _parse_target_pattern_element(self) -> Expr:
+        """Parse one element of a binding-target pattern: a star
+        pattern, a plain name, or a parenthesized (possibly nested)
+        sub-pattern of the same - shared by `for` loop targets and
+        `with ... as (...)` targets. Deliberately never calls
+        self.expression() for the parenthesized case, since the full
+        expression grammar's 'in' operator would otherwise swallow a
+        for-loop's own trailing "in <iterable>" as if it were a
+        membership test inside the parens."""
+        if self.match(TokenType.STAR):
+            ident_tok = self.consume(TokenType.IDENT, "Expected variable name after '*'")
+            return StarPattern(ident_tok.lexeme)
+        if self.match(TokenType.LPAREN):
+            sub_elements: List[Expr] = []
+            if self.peek().type != TokenType.RPAREN:
+                sub_elements.append(self._parse_target_pattern_element())
+                while self.match(TokenType.COMMA):
+                    if self.peek().type == TokenType.RPAREN:
+                        break
+                    sub_elements.append(self._parse_target_pattern_element())
+            self.consume(TokenType.RPAREN, "Expected ')'")
+            return TupleLiteral(sub_elements)
+        var_tok = self.consume(TokenType.IDENT, "Expected variable name")
+        return Var(var_tok.lexeme)
+
     def for_stmt(self) -> For:
         # Check for async keyword
         is_async = False
@@ -650,36 +675,13 @@ class Parser:
         # name, or a star pattern, mirroring assignment's
         # _parse_unpack_target_element() (not reused directly since it's
         # a closure local to statement(), but the same element grammar).
-        def _parse_for_target_element() -> Expr:
-            if self.match(TokenType.STAR):
-                ident_tok = self.consume(TokenType.IDENT, "Expected variable name after '*'")
-                return StarPattern(ident_tok.lexeme)
-            if self.match(TokenType.LPAREN):
-                # A nested sub-pattern, e.g. "for a, (b, c) in pairs:" -
-                # parsed with this same restricted element grammar
-                # (never self.expression()), since the full expression
-                # grammar's 'in' operator would otherwise swallow the
-                # for-loop's own trailing "in <iterable>" as if it were
-                # a membership test inside the parens.
-                sub_elements: List[Expr] = []
-                if self.peek().type != TokenType.RPAREN:
-                    sub_elements.append(_parse_for_target_element())
-                    while self.match(TokenType.COMMA):
-                        if self.peek().type == TokenType.RPAREN:
-                            break
-                        sub_elements.append(_parse_for_target_element())
-                self.consume(TokenType.RPAREN, "Expected ')'")
-                return TupleLiteral(sub_elements)
-            var_tok = self.consume(TokenType.IDENT, "Expected variable name")
-            return Var(var_tok.lexeme)
-
-        first_elem = _parse_for_target_element()
+        first_elem = self._parse_target_pattern_element()
         if self.peek().type == TokenType.COMMA:
             elements: List[Expr] = [first_elem]
             while self.match(TokenType.COMMA):
                 if self.peek().type == TokenType.IN:
                     break
-                elements.append(_parse_for_target_element())
+                elements.append(self._parse_target_pattern_element())
             var: str | Expr = TupleLiteral(elements)
         elif isinstance(first_elem, Var):
             # Simple variable - keep the historical plain-string
@@ -946,12 +948,22 @@ class Parser:
         # manager still runs in the correct reverse order on the way out,
         # exactly as if they'd been written as nested `with` statements by
         # hand. No AST/interpreter/optimizer changes needed for this.
-        managers: list[tuple[Expr, Optional[str]]] = []
+        managers: list[tuple[Expr, Optional[str | Expr]]] = []
         while True:
             expr = self.expression()
-            var: Optional[str] = None
+            var: Optional[str | Expr] = None
             if self.match(TokenType.AS):
-                var = self.consume(TokenType.IDENT, "Expected variable name after 'as'").lexeme
+                # "as (a, b)" (possibly nested) tuple-unpacking target,
+                # e.g. `with CM() as (a, (b, c)):` - matching a context
+                # manager's __enter__ returning a tuple. A bare
+                # "as a, b" (no parens) is NOT tuple unpacking: that's
+                # two separate context managers (`a` and the next
+                # manager `b`, with no `as` of its own), so this only
+                # takes the parenthesized form.
+                if self.peek().type == TokenType.LPAREN:
+                    var = self._parse_target_pattern_element()
+                else:
+                    var = self.consume(TokenType.IDENT, "Expected variable name after 'as'").lexeme
             managers.append((expr, var))
             if not self.match(TokenType.COMMA):
                 break
