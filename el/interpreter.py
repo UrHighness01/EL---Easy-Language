@@ -5143,18 +5143,19 @@ class Interpreter:
                         val = _el_str(val)
                     elif conversion == 'a':
                         val = ascii(val)
+                    spec = self._resolve_nested_format_spec(part.spec or "")
                     if isinstance(val, ELInstance):
-                        r = self._try_dunder(val, '__format__', [part.spec or ""])
+                        r = self._try_dunder(val, '__format__', [spec])
                         if r is not _MISSING:
                             out_parts.append(r)
                             continue
-                        if not part.spec:
+                        if not spec:
                             out_parts.append(_el_str(val))
                             continue
                     try:
-                        out_parts.append(format(val, part.spec))
+                        out_parts.append(format(val, spec))
                     except (ValueError, TypeError) as e:
-                        raise RuntimeErrorEL(f"Invalid format spec '{part.spec}': {e}")
+                        raise RuntimeErrorEL(f"Invalid format spec '{spec}': {e}")
                 else:
                     val = self.eval_expr(part)
                     out_parts.append(_el_str(val))
@@ -5486,6 +5487,46 @@ class Interpreter:
                 env.define(name, v)
         else:
             env.define(var, value)
+
+    def _resolve_nested_format_spec(self, spec: str) -> str:
+        """Resolve nested replacement fields in an f-string format spec,
+        e.g. f"{name:>{width}}" where the spec itself is "{width}". Each
+        '{expr}' inside the spec is evaluated against the current
+        environment and substituted with its string value."""
+        if '{' not in spec:
+            return spec
+        from .lexer import Lexer as _L
+        out = []
+        i = 0
+        n = len(spec)
+        while i < n:
+            ch = spec[i]
+            if ch == '{':
+                j = i + 1
+                depth = 1
+                while j < n and depth > 0:
+                    if spec[j] == '{':
+                        depth += 1
+                    elif spec[j] == '}':
+                        depth -= 1
+                        if depth == 0:
+                            break
+                    j += 1
+                if j >= n or spec[j] != '}':
+                    out.append(ch)
+                    i += 1
+                    continue
+                inner_src = spec[i + 1:j]
+                inner_tokens = _L(inner_src).lex()
+                from .parser import Parser as _P
+                inner_expr = _P(inner_tokens).expression()
+                val = self.eval_expr(inner_expr)
+                out.append(str(val))
+                i = j + 1
+            else:
+                out.append(ch)
+                i += 1
+        return "".join(out)
 
     def _try_dunder(self, obj: Any, name: str, args: List[Any]) -> Any:
         """Call obj.__<name>__ with args if it exists; return _MISSING sentinel otherwise."""
