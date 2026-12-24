@@ -1129,7 +1129,10 @@ def install_builtins(env):
             obj = args[0]
             r = interp._try_dunder(obj, '__len__', [])
             if r is not _INTERP_MISSING:
-                return int(r)
+                r = int(r)
+                if r < 0:
+                    raise ValueError("__len__() should return >= 0")
+                return r
             return len(obj)
 
         env.define("len", _BuiltinFunction('len', _len_impl))

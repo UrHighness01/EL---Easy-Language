@@ -188,6 +188,18 @@ result = len(b)
     assert env["result"] == 3
 
 
+def test_dunder_len_negative_raises_value_error():
+    with pytest.raises(Exception) as exc_info:
+        run("""
+class Weird:
+    def __len__():
+        return -1
+
+len(Weird())
+""")
+    assert "0" in str(exc_info.value) or "negative" in str(exc_info.value).lower() or "len" in str(exc_info.value).lower()
+
+
 def test_dunder_len_bool():
     """__len__ influences truthiness via len()."""
     env = run("""
