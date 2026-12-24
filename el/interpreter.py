@@ -7178,6 +7178,10 @@ class Interpreter:
                     return True
             return False
         if isinstance(pat, LiteralPattern):
+            # PEP 634: True/False/None literal patterns compare by identity
+            # (so `case true:` must not match 1); other literals use ==.
+            if pat.value is None or isinstance(pat.value, bool):
+                return value is pat.value
             return value == pat.value
         from .ast_nodes import AsPattern as _AsPattern
         if isinstance(pat, _AsPattern):

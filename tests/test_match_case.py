@@ -335,3 +335,63 @@ r2 = f(1)
     interp.exec(Parser(Lexer(code).lex()).parse())
     assert interp.env.get("r1") == "one-tuple"
     assert interp.env.get("r2") == "other"
+
+
+def test_negative_number_literal_pattern():
+    # Regression test: `case -1:` was a parse error ("Invalid pattern") -
+    # signed number literal patterns weren't accepted.
+    code = """
+def f(v):
+    match v:
+        case -1:
+            return "neg one"
+        case true:
+            return "yes"
+        case null:
+            return "none"
+        case _:
+            return "other"
+
+r1 = f(-1)
+r2 = f(1)
+r3 = f(true)
+r4 = f(null)
+"""
+    interp = Interpreter()
+    interp.exec(Parser(Lexer(code).lex()).parse())
+    assert interp.env.get("r1") == "neg one"
+    assert interp.env.get("r2") == "other"
+    assert interp.env.get("r3") == "yes"
+    assert interp.env.get("r4") == "none"
+
+
+def test_bool_and_none_literal_patterns_use_identity():
+    # Regression test: `case true:` matched 1 because literal patterns
+    # compared with `==` (and True == 1) - PEP 634 specifies identity
+    # comparison for True/False/None literal patterns.
+    code = """
+def f(v):
+    match v:
+        case true:
+            return "true"
+        case _:
+            return "other"
+
+def g(v):
+    match v:
+        case 1:
+            return "one"
+        case _:
+            return "other"
+
+r1 = f(1)
+r2 = f(true)
+r3 = g(true)
+r4 = g(1)
+"""
+    interp = Interpreter()
+    interp.exec(Parser(Lexer(code).lex()).parse())
+    assert interp.env.get("r1") == "other"
+    assert interp.env.get("r2") == "true"
+    assert interp.env.get("r3") == "one"
+    assert interp.env.get("r4") == "one"

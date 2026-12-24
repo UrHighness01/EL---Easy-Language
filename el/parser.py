@@ -1089,6 +1089,13 @@ class Parser:
                             break
                 self.consume(TokenType.RPAREN, "Expected ')' in class pattern")
                 return ClassPattern(class_name, args, kw_args)
+            # signed number literal pattern: `case -1:`
+            if tok.type == TokenType.MINUS and self.peek_ahead(1).type == TokenType.NUMBER:
+                self.pos += 1
+                lit = self.primary()
+                from .ast_nodes import Literal as _Lit
+                if isinstance(lit, _Lit):
+                    return LiteralPattern(-lit.value)
             # literal
             if tok.type in (TokenType.NUMBER, TokenType.STRING, TokenType.TRUE, TokenType.FALSE, TokenType.NULL):
                 lit = self.primary()
