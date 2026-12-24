@@ -1281,6 +1281,13 @@ class BuiltinFunction:
     impl: Callable[["Interpreter", List[Any], Dict[str, Any]], Any]
 
     def __repr__(self):
+        # A builtin type wrapper (int/float/bool/str/...), tagged with
+        # _python_type so isinstance()/issubclass() see the real type,
+        # should also *print* like that type, not like a function -
+        # matching Python's `str(int)` == "<class 'int'>".
+        python_type = getattr(self, '_python_type', None)
+        if python_type is not None:
+            return f"<class '{python_type.__name__}'>"
         return f"<built-in function {self.name}>"
 
     def __call__(self, interp: "Interpreter", args: List[Any]):
@@ -4992,6 +4999,27 @@ class Interpreter:
                 if r is not _MISSING:
                     return r
                 raise _type_error(f"'{seq.cls.name}' object is not subscriptable")
+            if isinstance(seq, ELClass):
+                # __class_getitem__ (e.g. `Container[int]`, matching
+                # Python's generic-class subscript syntax) - implicitly a
+                # classmethod even without @classmethod, like Python's
+                # own __class_getitem__, so bind `cls` the same way
+                # __new__/__init_subclass__ do.
+                for cur in _c3_mro(seq):
+                    if '__class_getitem__' in cur.attrs:
+                        fn = cur.attrs['__class_getitem__']
+                        if isinstance(fn, Function):
+                            bound = Function(fn.name, fn.params, fn.body, fn.closure)
+                            for _attr_name in ("_default_exprs", "vararg", "kwvar", "kwonly_count"):
+                                if hasattr(fn, _attr_name):
+                                    setattr(bound, _attr_name, getattr(fn, _attr_name))
+                            setattr(bound, '_bound_class_only', seq)
+                            setattr(bound, '_bound_class', cur)
+                            return bound(self, [idx])
+                        elif callable(fn):
+                            return fn(idx)
+                        break
+                raise _type_error(f"'{seq.name}' object is not subscriptable")
             if isinstance(idx, ELInstance):
                 r = self._try_dunder(idx, '__index__', [])
                 if r is not _MISSING:

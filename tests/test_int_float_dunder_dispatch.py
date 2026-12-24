@@ -59,3 +59,18 @@ d = float()
     assert interp.env.get("b") == 2.5
     assert interp.env.get("c") == 0
     assert interp.env.get("d") == 0.0
+
+
+def test_builtin_type_wrapper_repr_matches_python():
+    # Regression: wrapping int/float as a dunder-dispatching
+    # BuiltinFunction (to fix __int__/__float__ dispatch) changed their
+    # repr from "<class 'int'>" to "<built-in function int>", which is
+    # wrong/confusing wherever the type itself gets printed or
+    # stringified (e.g. inside an f-string, or via a custom
+    # __class_getitem__ printing its subscript argument).
+    interp = run_code("""
+r_int = str(int)
+r_float = str(float)
+""")
+    assert interp.env.get("r_int") == "<class 'int'>"
+    assert interp.env.get("r_float") == "<class 'float'>"
