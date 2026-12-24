@@ -726,6 +726,118 @@ def modf(x):
     return [x - i, i]
 
 
+# ---- Inverse hyperbolic / precision helpers / gamma / frexp ----
+
+def asinh(x):
+    """Inverse hyperbolic sine."""
+    if x < 0:
+        return -log(-x + sqrt(x * x + 1))
+    return log(x + sqrt(x * x + 1))
+
+
+def acosh(x):
+    """Inverse hyperbolic cosine (x >= 1)."""
+    if x < 1:
+        raise ValueError("math domain error")
+    return log(x + sqrt(x * x - 1))
+
+
+def atanh(x):
+    """Inverse hyperbolic tangent (-1 < x < 1)."""
+    if x <= -1 or x >= 1:
+        raise ValueError("math domain error")
+    return 0.5 * log((1 + x) / (1 - x))
+
+
+def expm1(x):
+    """exp(x) - 1, accurate for small |x| via a Taylor series."""
+    if _abs(x) < 0.0001:
+        term = x
+        total = x
+        i = 1
+        while i < 8:
+            term = term * x / (i + 1)
+            total = total + term
+            i = i + 1
+        return total
+    return exp(x) - 1.0
+
+
+def log1p(x):
+    """log(1 + x), accurate for small |x| via a Taylor series."""
+    if _abs(x) < 0.0001:
+        term = x
+        total = x
+        i = 2
+        while i <= 8:
+            term = -term * x
+            total = total + term / i
+            i = i + 1
+        return total
+    return log(1.0 + x)
+
+
+def ldexp(x, i):
+    """Return x * (2 ** i)."""
+    return x * (2.0 ** int(i))
+
+
+def frexp(x):
+    """Break x into mantissa and exponent: x == m * 2**e, 0.5 <= |m| < 1."""
+    if x == 0:
+        return (0.0, 0)
+    sign = 1
+    if x < 0:
+        sign = -1
+        x = -x
+    e = int(_floor(log2(x))) + 1
+    m = sign * (x / (2.0 ** e))
+    while _abs(m) >= 1:
+        m = m / 2.0
+        e = e + 1
+    while _abs(m) < 0.5:
+        m = m * 2.0
+        e = e - 1
+    return (m, e)
+
+
+def erf(x):
+    """Error function (Abramowitz & Stegun 7.1.26 approximation, ~1e-7)."""
+    sign = 1
+    if x < 0:
+        sign = -1
+        x = -x
+    t = 1.0 / (1.0 + 0.3275911 * x)
+    y = 1.0 - (((((1.061405429 * t - 1.453152027) * t) + 1.421413741) * t - 0.284496736) * t + 0.254829592) * t * exp(-x * x)
+    return sign * y
+
+
+def gamma(x):
+    """Gamma function (Lanczos approximation, g=7)."""
+    if x == 0:
+        raise ValueError("math domain error")
+    if x < 0.5:
+        return PI / (sin(PI * x) * gamma(1.0 - x))
+    x = x - 1.0
+    a = 0.99999999999980993
+    a = a + 676.5203681218851 / (x + 1)
+    a = a + -1259.1392167224028 / (x + 2)
+    a = a + 771.32342877765313 / (x + 3)
+    a = a + -176.61502916214059 / (x + 4)
+    a = a + 12.507343278686905 / (x + 5)
+    a = a + -0.13857109526572012 / (x + 6)
+    a = a + 0.0000099843695780195716 / (x + 7)
+    a = a + 0.00000015056327351493116 / (x + 8)
+    t = x + 7.5
+    return sqrt(TAU) * (t ** (x + 0.5)) * exp(-t) * a
+
+
+def lgamma(x):
+    """Natural log of abs(gamma(x))."""
+    if x <= 0:
+        raise ValueError("math domain error")
+    return log(gamma(x))
+
 # Expose names
-__all__ = ['PI', 'E', 'TAU', 'pi', 'e', 'tau', 'inf', 'nan', 'isnan', 'isinf', 'isfinite', 'gcd', 'lcm', 'clamp', 'isclose', 'fsum', 'mean', 'sign', 'clamp01', 'lerp', 'map_range', 'ipow', 'median', 'median_low', 'median_high', 'mode', 'round_even', 'variance', 'stdev', 'factorial', 'perm', 'comb', 'sin', 'cos', 'tan', 'asin', 'acos', 'atan', 'atan2', 'degrees', 'radians', 'exp', 'log', 'log10', 'log2', 'sqrt', 'isqrt', 'hypot', 'dist', 'remainder', 'prod', 'pow', 'sinh', 'cosh', 'tanh', 'ceil', 'floor', 'trunc', 'fabs', 'copysign', 'fmod', 'modf']
+__all__ = ['PI', 'E', 'TAU', 'pi', 'e', 'tau', 'inf', 'nan', 'isnan', 'isinf', 'isfinite', 'gcd', 'lcm', 'clamp', 'isclose', 'fsum', 'mean', 'sign', 'clamp01', 'lerp', 'map_range', 'ipow', 'median', 'median_low', 'median_high', 'mode', 'round_even', 'variance', 'stdev', 'factorial', 'perm', 'comb', 'sin', 'cos', 'tan', 'asin', 'acos', 'atan', 'atan2', 'degrees', 'radians', 'exp', 'log', 'log10', 'log2', 'sqrt', 'isqrt', 'hypot', 'dist', 'remainder', 'prod', 'pow', 'sinh', 'cosh', 'tanh', 'ceil', 'floor', 'trunc', 'fabs', 'copysign', 'fmod', 'modf', 'asinh', 'acosh', 'atanh', 'expm1', 'log1p', 'ldexp', 'frexp', 'erf', 'gamma', 'lgamma']
 

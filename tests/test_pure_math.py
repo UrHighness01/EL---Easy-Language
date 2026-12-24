@@ -257,3 +257,58 @@ r_negative = math.remainder(5, 3)
 """, monkeypatch)
     assert env["r"] == 1
     assert env["r_negative"] == -1
+
+
+def test_inverse_hyperbolic_functions(monkeypatch):
+    env = run("""
+import math
+a = math.asinh(1)
+b = math.acosh(2)
+c = math.atanh(0.5)
+""", monkeypatch)
+    assert abs(env["a"] - 0.881373587019543) < 1e-6
+    assert abs(env["b"] - 1.3169578969248168) < 1e-6
+    assert abs(env["c"] - 0.5493061443340549) < 1e-6
+
+
+def test_expm1_and_log1p_small(monkeypatch):
+    env = run("""
+import math
+a = math.expm1(0.001)
+b = math.log1p(0.001)
+""", monkeypatch)
+    assert abs(env["a"] - 0.0010005001667083417) < 1e-9
+    assert abs(env["b"] - 0.0009995003330835331) < 1e-9
+
+
+def test_ldexp_and_frexp(monkeypatch):
+    env = run("""
+import math
+a = math.ldexp(3, 2)
+b = math.frexp(8)
+""", monkeypatch)
+    assert env["a"] == 12.0
+    assert env["b"][0] == 0.5
+    assert env["b"][1] == 4
+
+
+def test_erf(monkeypatch):
+    env = run("""
+import math
+a = math.erf(0.5)
+b = math.erf(-0.5)
+""", monkeypatch)
+    assert abs(env["a"] - 0.5204998778130465) < 1e-6
+    assert abs(env["b"] + 0.5204998778130465) < 1e-6
+
+
+def test_gamma_and_lgamma(monkeypatch):
+    env = run("""
+import math
+a = math.gamma(5)
+b = math.lgamma(5)
+c = math.gamma(0.5)
+""", monkeypatch)
+    assert abs(env["a"] - 24.0) < 1e-3
+    assert abs(env["b"] - 3.178053830347945) < 1e-4
+    assert abs(env["c"] - 1.7724538509055159) < 1e-5
