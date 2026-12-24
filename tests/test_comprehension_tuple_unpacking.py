@@ -58,3 +58,54 @@ r = [a + b + c for a, b in outer for c in inner]
 """
     interp = run(code)
     assert interp.env.get('r') == [13, 23, 17, 27]
+
+
+def test_list_comprehension_nested_tuple_unpacking():
+    """`a, (b, c) for a, (b, c) in pairs` previously raised "Expected
+    loop variable in comprehension" - the comprehension loop-variable
+    parser only accepted a flat tuple-unpacking pattern, never a
+    nested sub-pattern.
+    """
+    code = """
+pairs = [(1, (2, 3)), (4, (5, 6))]
+r = [a + b + c for a, (b, c) in pairs]
+"""
+    interp = run(code)
+    assert interp.env.get('r') == [6, 15]
+
+
+def test_dict_comprehension_nested_tuple_unpacking():
+    code = """
+pairs = [(1, (2, 3)), (4, (5, 6))]
+r = {a: b + c for a, (b, c) in pairs}
+"""
+    interp = run(code)
+    assert interp.env.get('r') == {1: 5, 4: 11}
+
+
+def test_set_comprehension_nested_tuple_unpacking():
+    code = """
+pairs = [(1, (2, 3)), (4, (5, 6))]
+r = {b + c for a, (b, c) in pairs}
+"""
+    interp = run(code)
+    assert interp.env.get('r') == {5, 11}
+
+
+def test_generator_expression_nested_tuple_unpacking():
+    code = """
+pairs = [(1, (2, 3)), (4, (5, 6))]
+g = (a + b + c for a, (b, c) in pairs)
+total = sum(g)
+"""
+    interp = run(code)
+    assert interp.env.get('total') == 21
+
+
+def test_deeply_nested_tuple_unpacking_in_comprehension():
+    code = """
+data = [(1, (2, (3, 4)))]
+r = [a + b + c + d for a, (b, (c, d)) in data]
+"""
+    interp = run(code)
+    assert interp.env.get('r') == [10]

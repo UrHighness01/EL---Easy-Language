@@ -5604,7 +5604,11 @@ class Interpreter:
             if len(values) != len(var):
                 raise RuntimeErrorEL(f"Cannot unpack {len(values)} values into {len(var)} loop variables")
             for name, v in zip(var, values):
-                env.define(name, v)
+                # Each element may itself be a nested sub-pattern (e.g.
+                # "a, (b, c) for a, (b, c) in ...") rather than a plain
+                # name, so recurse the same way a nested tuple on the
+                # left of '=' does.
+                self._define_comp_var(env, name, v)
         else:
             env.define(var, value)
 

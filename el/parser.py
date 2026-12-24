@@ -1413,25 +1413,35 @@ class Parser:
         return self.power()
 
     def _parse_comp_loop_var(self, err_msg: str) -> "str | tuple":
-        """Parse a comprehension/genexpr loop variable: either a bare name
-        (x for x in ...) or a flat tuple-unpacking pattern (k, v for k, v
-        in ... / (k, v) for (k, v) in ...), returning a plain str for the
-        former and a tuple of names for the latter. Star patterns and
-        nested tuples aren't supported here (only in full `for` statements)
-        - this covers the common dict.items()-style unpacking case."""
-        had_paren = self.match(TokenType.LPAREN)
-        first_tok = self.consume(TokenType.IDENT, err_msg)
-        if self.peek().type != TokenType.COMMA:
-            if had_paren:
+        """Parse a comprehension/genexpr loop variable: a bare name
+        (x for x in ...), a tuple-unpacking pattern (k, v for k, v in
+        ... / (k, v) for (k, v) in ...), or a nested sub-pattern within
+        either (a, (b, c) for a, (b, c) in ...) - returns a plain str
+        for a bare name, or a (possibly nested) tuple of str/tuple for
+        a pattern. Star patterns aren't supported here (only in full
+        `for` statements) - this covers the common dict.items()-style
+        and nested-unpacking cases."""
+        def parse_element() -> "str | tuple":
+            if self.match(TokenType.LPAREN):
+                items: List["str | tuple"] = []
+                if self.peek().type != TokenType.RPAREN:
+                    items.append(parse_element())
+                    while self.match(TokenType.COMMA):
+                        if self.peek().type == TokenType.RPAREN:
+                            break
+                        items.append(parse_element())
                 self.consume(TokenType.RPAREN, "Expected ')' after loop variable")
-            return first_tok.lexeme
-        names = [first_tok.lexeme]
+                return tuple(items)
+            return self.consume(TokenType.IDENT, err_msg).lexeme
+
+        first = parse_element()
+        if self.peek().type != TokenType.COMMA:
+            return first
+        names: List["str | tuple"] = [first]
         while self.match(TokenType.COMMA):
-            if had_paren and self.peek().type == TokenType.RPAREN:
+            if self.peek().type == TokenType.IN:
                 break
-            names.append(self.consume(TokenType.IDENT, err_msg).lexeme)
-        if had_paren:
-            self.consume(TokenType.RPAREN, "Expected ')' after loop variable")
+            names.append(parse_element())
         return tuple(names)
 
     def _parse_extra_comp_if_conditions(self, cond: Optional[Expr]) -> Optional[Expr]:
