@@ -4383,7 +4383,7 @@ class Interpreter:
                     except RuntimeErrorEL as e:
                         raise self._augment_error(e)
                     except Exception as e:
-                        raise self._augment_error(RuntimeErrorEL(str(e)))
+                        raise self._augment_error(_wrap_native_exc(e))
                     finally:
                         self.call_stack.pop()
                 # AsyncFunction support - same as Function but returns a coroutine
@@ -4432,7 +4432,7 @@ class Interpreter:
                     except RuntimeErrorEL as e:
                         raise self._augment_error(e)
                     except Exception as e:
-                        raise self._augment_error(RuntimeErrorEL(str(e)))
+                        raise self._augment_error(_wrap_native_exc(e))
                     finally:
                         self.call_stack.pop()
                 # AsyncGeneratorFunction support - returns an AsyncGenerator when called
@@ -4466,7 +4466,7 @@ class Interpreter:
                     except RuntimeErrorEL as e:
                         raise self._augment_error(e)
                     except Exception as e:
-                        raise self._augment_error(RuntimeErrorEL(str(e)))
+                        raise self._augment_error(_wrap_native_exc(e))
                     finally:
                         self.call_stack.pop()
                 # GeneratorFunction support - returns a Generator when called
@@ -4503,7 +4503,7 @@ class Interpreter:
                     except RuntimeErrorEL as e:
                         raise self._augment_error(e)
                     except Exception as e:
-                        raise self._augment_error(RuntimeErrorEL(str(e)))
+                        raise self._augment_error(_wrap_native_exc(e))
                     finally:
                         self.call_stack.pop()
                 # BuiltinFunction support
@@ -4520,7 +4520,7 @@ class Interpreter:
                     except RuntimeErrorEL as e:
                         raise self._augment_error(e)
                     except Exception as e:
-                        raise self._augment_error(RuntimeErrorEL(str(e)))
+                        raise self._augment_error(_wrap_native_exc(e))
                 # Python FFI support
                 from .ffi import PythonFunction, PythonMethod, PythonClass
                 if isinstance(cal, (PythonFunction, PythonMethod, PythonClass)):
@@ -4530,7 +4530,7 @@ class Interpreter:
                     except RuntimeErrorEL as e:
                         raise self._augment_error(e)
                     except Exception as e:
-                        raise self._augment_error(RuntimeErrorEL(str(e)))
+                        raise self._augment_error(_wrap_native_exc(e))
                 # EL class construction: call with interpreter and evaluated args
                 from .interpreter import ELClass as _ELClass  # type: ignore
                 if isinstance(cal, _ELClass):
@@ -4540,7 +4540,7 @@ class Interpreter:
                     except RuntimeErrorEL as e:
                         raise self._augment_error(e)
                     except Exception as e:
-                        raise self._augment_error(RuntimeErrorEL(str(e)))
+                        raise self._augment_error(_wrap_native_exc(e))
                 if callable(cal):
                     if kw_evaluated:
                         try:
@@ -4565,7 +4565,7 @@ class Interpreter:
                     try:
                         return cal(self, positional, kw_evaluated)
                     except Exception as e:
-                        raise self._augment_error(RuntimeErrorEL(str(e)))
+                        raise self._augment_error(_wrap_native_exc(e))
                 # Instance call protocol: dispatch to __call__ if defined
                 if isinstance(cal, ELInstance):
                     r = self._try_dunder(cal, '__call__', positional)

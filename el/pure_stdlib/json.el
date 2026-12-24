@@ -26,7 +26,12 @@ def _dumps_compact(value):
         parts = [pure_json.escape_string(k) + ": " + _dumps_compact(value[k]) for k in value]
         return "{" + ", ".join(parts) + "}"
     else:
-        raise TypeError("Cannot serialize type: " + vtype)
+        # vtype is a string for native types (e.g. "int") but the actual
+        # ELClass object for instances of user-defined classes, since
+        # type() returns the class itself rather than a name string in
+        # that case - normalize to a name before concatenating.
+        type_name = vtype if type(vtype) == "str" else vtype.__name__
+        raise TypeError("Object of type " + type_name + " is not JSON serializable")
 
 def dumps(obj, indent=null):
     if indent is null or indent == 0:

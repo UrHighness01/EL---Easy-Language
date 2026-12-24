@@ -215,3 +215,52 @@ except ValueError:
 """
     interp = run(code)
     assert interp.env.get('caught') is True
+
+
+def test_raw_python_exception_from_function_body_preserves_type():
+    code = """
+def boom():
+    raise TypeError("bad")
+
+caught = false
+try:
+    boom()
+except TypeError:
+    caught = true
+"""
+    interp = run(code)
+    assert interp.env.get('caught') is True
+
+
+def test_raw_python_exception_from_nested_function_calls_preserves_type():
+    code = """
+def inner():
+    raise ValueError("deep")
+
+def outer():
+    inner()
+
+caught = false
+try:
+    outer()
+except ValueError:
+    caught = true
+"""
+    interp = run(code)
+    assert interp.env.get('caught') is True
+
+
+def test_json_dumps_unsupported_type_raises_catchable_type_error():
+    code = """
+import json
+class Foo:
+    pass
+f = Foo()
+caught = false
+try:
+    json.dumps(f)
+except TypeError:
+    caught = true
+"""
+    interp = run(code)
+    assert interp.env.get('caught') is True
