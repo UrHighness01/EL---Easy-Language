@@ -702,6 +702,26 @@ result = await main()
         interp = run_code(code)
         assert interp.env.get("result") == [3, 7]
 
+    def test_chained_comparison_with_direct_await(self):
+        """Regression test: `1 < await f() < 3` - ChainedComparison had
+        no async handling, so it fell through to the sync evaluator."""
+        code = """
+import asyncio
+
+async def get(v):
+    return v
+
+async def main():
+    r1 = 1 < await get(2) < 3
+    r2 = 1 < await get(5) < 3
+    r3 = await get(2) == 2 == 2
+    return [r1, r2, r3]
+
+result = await main()
+"""
+        interp = run_code(code)
+        assert interp.env.get("result") == [True, False, True]
+
     def test_asyncio_create_task(self):
         """Test asyncio.create_task"""
         code = """

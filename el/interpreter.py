@@ -3602,6 +3602,27 @@ class Interpreter:
                         new_parts.append(Literal(val))
                 return self.eval_expr(InterpString(parts=new_parts))
 
+            # Chained comparisons with a direct await operand, e.g.
+            # `1 < await f() < 3` - mirrors the sync implementation,
+            # evaluating each operand once and short-circuiting
+            # pairwise left to right.
+            from .ast_nodes import ChainedComparison as _ChainedComparison2
+            if isinstance(expr, _ChainedComparison2):
+                left_val = await self.eval_expr_async(expr.operands[0])
+                self.env = saved_env
+                negate_list = getattr(expr, 'negate', None) or [False] * len(expr.ops)
+                for i, op in enumerate(expr.ops):
+                    right_val = await self.eval_expr_async(expr.operands[i + 1])
+                    self.env = saved_env
+                    pair_result = self.eval_expr(Binary(Literal(left_val), op, Literal(right_val)))
+                    truth = self.truthy(pair_result)
+                    if negate_list[i]:
+                        truth = not truth
+                    if not truth:
+                        return False
+                    left_val = right_val
+                return True
+
             # For most expressions, use sync version.
             #
             # Known limitation: a plain (non-`async for`) comprehension
