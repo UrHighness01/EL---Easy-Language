@@ -96,3 +96,22 @@ result = await main()
 """
     interp = run_code(code)
     assert interp.env.get("result") == [1, 2]
+
+
+def test_aiter_builtin():
+    # Regression test: aiter() didn't exist at all.
+    code = """
+async def agen():
+    yield 1
+    yield 2
+
+async def main():
+    it = aiter(agen())
+    a = await anext(it)
+    b = await anext(it)
+    return [a, b]
+
+result = await main()
+"""
+    interp = run_code(code)
+    assert interp.env.get("result") == [1, 2]

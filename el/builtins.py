@@ -1701,6 +1701,17 @@ def install_builtins(env):
 
         env.define("anext", _BuiltinFunction('anext', _anext_impl))
 
+        def _aiter_impl(interp, args, kwargs):
+            if len(args) != 1:
+                raise _RTE("aiter() takes exactly 1 argument")
+            from .interpreter import _resolve_aiter
+            resolved = _resolve_aiter(interp, args[0])
+            if resolved is None:
+                raise _RTE(f"'{type(args[0]).__name__}' object is not an async iterable")
+            return resolved
+
+        env.define("aiter", _BuiltinFunction('aiter', _aiter_impl))
+
         # Expose adapter factory for the interpreter's for-loop
         env._el_make_iterable = _make_iterable  # type: ignore[attr-defined]
     else:
