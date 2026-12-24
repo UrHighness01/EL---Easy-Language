@@ -1,0 +1,94 @@
+from el.lexer import Lexer
+from el.parser import Parser
+from el.interpreter import Interpreter
+
+
+def run(code: str):
+    toks = Lexer(code).lex()
+    tree = Parser(toks).parse()
+    interp = Interpreter()
+    interp.exec(tree)
+    return interp
+
+
+def test_param_annotations_parse_and_execute():
+    interp = run("""
+def f(x: int, y: str = "a") -> bool:
+    return x > 0
+r = f(5)
+""")
+    assert interp.env.get('r') is True
+
+
+def test_function_annotations_dict():
+    interp = run("""
+def f(x: int, y: str = "a") -> bool:
+    return x > 0
+ann = f.__annotations__
+has_x = "x" in ann
+has_return = "return" in ann
+""")
+    assert interp.env.get('has_x') is True
+    assert interp.env.get('has_return') is True
+    assert interp.env.get('ann')['x'] is int
+
+
+def test_vararg_and_kwvar_annotations_parse():
+    interp = run("""
+def f(*args: int, **kwargs: str) -> null:
+    return len(args) + len(kwargs)
+r = f(1, 2, a="x")
+""")
+    assert interp.env.get('r') == 3
+
+
+def test_class_body_bare_annotation_is_noop():
+    interp = run("""
+class Point:
+    x: int
+    y: int
+    def __init__(x, y):
+        self.x = x
+        self.y = y
+p = Point(1, 2)
+r = p.x + p.y
+""")
+    assert interp.env.get('r') == 3
+
+
+def test_module_level_annotated_assignment():
+    interp = run("""
+count: int = 5
+r = count + 1
+""")
+    assert interp.env.get('r') == 6
+
+
+def test_module_level_bare_annotation_does_not_define_variable():
+    code = """
+caught = false
+try:
+    print(my_annotated_var)
+except NameError:
+    caught = true
+my_annotated_var: int
+"""
+    interp = run(code)
+    assert interp.env.get('caught') is True
+
+
+def test_typing_module_generics_parse_and_import():
+    interp = run("""
+from typing import List, Optional, Dict
+
+def g(items: List[int]) -> Optional[int]:
+    if len(items) == 0:
+        return null
+    return items[0]
+
+r1 = g([1, 2, 3])
+r2 = g([])
+d: Dict[str, int] = {}
+""")
+    assert interp.env.get('r1') == 1
+    assert interp.env.get('r2') is None

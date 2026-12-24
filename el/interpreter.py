@@ -150,6 +150,9 @@ class Function:
     body: Block
     closure: "Env"
 
+    def __repr__(self):
+        return f"<function {self.name or '<lambda>'}>"
+
     def __call__(self, interp: "Interpreter", args: List[Any]):
         # If this is a bound method, we'll inject 'self' into the local env,
         # not into the positional arguments. Methods in EL don't declare 'self'.
@@ -1020,6 +1023,9 @@ class ELSuper:
 class BuiltinFunction:
     name: str
     impl: Callable[["Interpreter", List[Any], Dict[str, Any]], Any]
+
+    def __repr__(self):
+        return f"<built-in function {self.name}>"
 
     def __call__(self, interp: "Interpreter", args: List[Any]):
         # Keyword args are captured on the callee similarly to Function
@@ -3159,6 +3165,11 @@ class Interpreter:
             kwonly_count = getattr(stmt, 'kwonly_count', 0)
             if kwonly_count > 0:
                 setattr(fn, 'kwonly_count', kwonly_count)
+            # Type annotations are evaluated eagerly (like Python's default,
+            # non-`from __future__ import annotations` behavior) and
+            # exposed via __annotations__, but never enforced at call time.
+            annotation_exprs = getattr(stmt, '_annotation_exprs', None)
+            setattr(fn, '__annotations__', {k: self.eval_expr(v) for k, v in annotation_exprs.items()} if annotation_exprs else {})
 
             # Apply decorators if any (bottom-to-top order)
             if stmt.decorators:

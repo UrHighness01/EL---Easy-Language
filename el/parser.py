@@ -243,6 +243,20 @@ class Parser:
         start_line = self.peek().line
         expr = self.expression()
 
+        # Variable annotation: `name: Type` (bare declaration, a no-op at
+        # runtime like Python's own un-assigned annotation) or
+        # `name: Type = value` (annotated assignment - the annotation
+        # itself is parsed and discarded, never enforced).
+        if isinstance(expr, Var) and self.peek().type == TokenType.COLON:
+            self.consume(TokenType.COLON, "Expected ':'")
+            self.expression()  # annotation expression, not enforced
+            if self.match(TokenType.EQ):
+                value = self.expression()
+                self.optional_newlines()
+                return Assign(expr.name, value, start_line)
+            self.optional_newlines()
+            return PassStmt(start_line)
+
         # Check for implicit tuple in assignment (e.g., "a, b = ..." without parens)
         # This handles cases like "a, *rest = ..." or "a, b, c = ..."
         # BUT: Don't do this if expr is already a TupleLiteral (from parentheses)
@@ -473,6 +487,7 @@ class Parser:
         defaults: dict[str, Expr] = {}
         posonly_count: int = 0
         kwonly_start: Optional[int] = None  # index into params where keyword-only params begin
+        annotations: dict[str, Expr] = {}  # param/return name -> annotation expr (not enforced, like Python)
         if self.peek().type != TokenType.RPAREN:
             while True:
                 # Check for / separator (positional-only marker)
@@ -485,6 +500,8 @@ class Parser:
                 if self.match(TokenType.POW):
                     ident_tok = self.consume(TokenType.IDENT, "Expected kwvar name")
                     kwvar = ident_tok.lexeme
+                    if self.match(TokenType.COLON):
+                        annotations[kwvar] = self.expression()
                     if self.peek().type != TokenType.RPAREN:
                         raise ParseError("**kwargs must be last parameter")
                     break
@@ -501,6 +518,8 @@ class Parser:
                         continue
                     ident_tok = self.consume(TokenType.IDENT, "Expected vararg name")
                     vararg = ident_tok.lexeme
+                    if self.match(TokenType.COLON):
+                        annotations[vararg] = self.expression()
                     kwonly_start = len(params)
                     # Allow keyword-only params (with optional defaults) and/or
                     # **kwargs after *vararg, e.g. def f(*args, key=1, **kw):
@@ -510,9 +529,13 @@ class Parser:
                         if self.match(TokenType.POW):
                             ident_tok = self.consume(TokenType.IDENT, "Expected kwvar name")
                             kwvar = ident_tok.lexeme
+                            if self.match(TokenType.COLON):
+                                annotations[kwvar] = self.expression()
                             break
                         ident_tok = self.consume(TokenType.IDENT, "Expected parameter name")
                         ident = ident_tok.lexeme
+                        if self.match(TokenType.COLON):
+                            annotations[ident] = self.expression()
                         if self.match(TokenType.EQ):
                             val_expr = self.expression()
                             defaults[ident] = val_expr
@@ -522,6 +545,8 @@ class Parser:
                     break
                 ident_tok = self.consume(TokenType.IDENT, "Expected parameter name")
                 ident = ident_tok.lexeme
+                if self.match(TokenType.COLON):
+                    annotations[ident] = self.expression()
                 if self.match(TokenType.EQ):
                     val_expr = self.expression()
                     defaults[ident] = val_expr
@@ -531,6 +556,8 @@ class Parser:
                 if self.peek().type == TokenType.RPAREN:
                     break
         self.consume(TokenType.RPAREN, "Expected ')'")
+        if self.match(TokenType.ARROW):
+            annotations['return'] = self.expression()
         self.consume(TokenType.COLON, "Expected ':' after function header")
         self.consume(TokenType.NEWLINE, "Expected newline after ':'")
         self.skip_newlines()
@@ -542,6 +569,8 @@ class Parser:
         setattr(fn, "_default_exprs", defaults)
         if kwonly_start is not None:
             setattr(fn, "kwonly_count", len(params) - kwonly_start)
+        if annotations:
+            setattr(fn, "_annotation_exprs", annotations)
         return fn
 
     def block(self) -> Block:
@@ -1380,6 +1409,18 @@ class Parser:
                     expr_index = first
                     if expr_index is None:
                         raise ParseError("Invalid index expression")
+                    # Multi-arg subscript, e.g. Dict[str, int] - Python
+                    # parses this as indexing with a tuple; EL's own
+                    # list/dict indexing never uses multiple args, but
+                    # typing-style generics (and NumPy-style multi-dim
+                    # indexing) rely on this.
+                    if self.peek().type == TokenType.COMMA:
+                        index_elements = [expr_index]
+                        while self.match(TokenType.COMMA):
+                            if self.peek().type == TokenType.RBRACK:
+                                break
+                            index_elements.append(self.expression())
+                        expr_index = TupleLiteral(index_elements)
                     self.consume(TokenType.RBRACK, "Expected ']' after index")
                     expr = Index(expr, expr_index)
                     continue

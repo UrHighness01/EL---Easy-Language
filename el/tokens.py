@@ -63,6 +63,7 @@ class TokenType(Enum):
     EQEQ = auto()
     PLUSEQ = auto()
     MINUSEQ = auto()
+    ARROW = auto()  # -> for function return type annotations
     STAREQ = auto()
     SLASHEQ = auto()
     SLASH2EQ = auto()

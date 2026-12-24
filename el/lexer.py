@@ -348,6 +348,8 @@ class Lexer:
                 self.advance()
                 if self.peek() == "=":
                     self.advance(); self.tokens.append(Token(TokenType.MINUSEQ, "-=", start_line, start_col))
+                elif self.peek() == ">":
+                    self.advance(); self.tokens.append(Token(TokenType.ARROW, "->", start_line, start_col))
                 else:
                     self.tokens.append(Token(TokenType.MINUS, "-", start_line, start_col))
                 continue
