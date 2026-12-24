@@ -159,9 +159,11 @@ def cache(func):
     return lru_cache(maxsize=null)(func)
 
 def update_wrapper(wrapper, wrapped):
-    # Mirrors Python's functools.update_wrapper (the common __name__ case;
-    # EL functions don't carry __doc__/__module__/__dict__ the way Python's do).
+    # Mirrors Python's functools.update_wrapper (the common __name__/
+    # __doc__ case; EL functions don't carry __module__/__dict__ the
+    # way Python's do).
     wrapper.__name__ = wrapped.__name__
+    wrapper.__doc__ = wrapped.__doc__
     wrapper.__wrapped__ = wrapped
     return wrapper
 

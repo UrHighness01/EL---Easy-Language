@@ -2193,6 +2193,21 @@ class Interpreter:
             return None
         return (str(Path(default_file).resolve()), line, cond)
 
+    def _extract_docstring(self, block: Block) -> Optional[str]:
+        """A function/class body's leading bare string-literal statement
+        is its docstring, matching Python - previously never extracted
+        anywhere, so `.__doc__` on a def/class fell through to whatever
+        unrelated attribute Python's own attribute-lookup protocol found
+        (e.g. the dataclass-generated `__doc__` on Function's own class,
+        a constructor-signature string having nothing to do with the
+        actual docstring)."""
+        if not block.statements:
+            return None
+        first = block.statements[0]
+        if isinstance(first, ExprStmt) and isinstance(first.expr, Literal) and isinstance(first.expr.value, str):
+            return first.expr.value
+        return None
+
     def _contains_yield(self, block: Block) -> bool:
         """Check if a block contains any yield expressions"""
         from .ast_nodes import Yield, YieldFrom, ExprStmt, Assign, Return, If, While, For, TryExcept, With, FuncDef
@@ -3271,6 +3286,7 @@ class Interpreter:
                 attrs[k] = v
             if annotated_names:
                 attrs['__annotations__'] = annotated_names
+            attrs['__doc__'] = self._extract_docstring(stmt.body)
             elcls = ELClass(stmt.name, base_cls, attrs, extra_bases)
 
             # __set_name__ hook: any class-body value that is itself an
@@ -3572,6 +3588,7 @@ class Interpreter:
                 ev = self.eval_expr(v)
                 return getattr(ev, '_python_type', ev)
             setattr(fn, '__annotations__', {k: _unwrap_annotation(v) for k, v in annotation_exprs.items()} if annotation_exprs else {})
+            setattr(fn, '__doc__', self._extract_docstring(stmt.body))
 
             # Apply decorators if any (bottom-to-top order)
             if stmt.decorators:
