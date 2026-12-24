@@ -3271,7 +3271,13 @@ class Interpreter:
                 if _is_typing_generic_placeholder(base_val):
                     base_val = None
                 if base_val is not None and not isinstance(base_val, ELClass):
-                    raise RuntimeErrorEL("Base class must be a class")
+                    # Known limitation: subclassing a native builtin type
+                    # (list, dict, str, ...) isn't supported - those are
+                    # plain Python types, never ELClass instances, so
+                    # there's nothing to attach a derived ELClass to.
+                    raise RuntimeErrorEL(
+                        f"Base class must be a class (subclassing the builtin '{stmt.base.name}' is not supported)"
+                    )
                 base_cls = base_val
             # Temporary env to collect methods as Functions and attributes
             class_env = Env(self.env)
@@ -3864,7 +3870,13 @@ class Interpreter:
                     if match:
                         # Use current environment - don't create separate scope
                         if var_name:
-                            # For EL exceptions (dicts), extract value; for Python exceptions, use as-is
+                            # For EL exceptions (dicts), extract value; for Python exceptions, use as-is.
+                            # Known limitation: this discards the dict's own '__cause__'/
+                            # '__context__'/'__suppress_context__' entries (set by 'raise X from Y'),
+                            # so `except RuntimeError as e: e.__cause__` is not reachable here - `e`
+                            # is only ever the bare message value, never an object. Rebinding to the
+                            # dict itself would fix that but changes what `e` equals/prints as
+                            # everywhere else, which many existing tests depend on.
                             if isinstance(exc_obj, dict) and 'value' in exc_obj:
                                 self.env.define(var_name, exc_obj.get('value'))
                             else:
