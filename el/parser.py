@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from typing import List, Optional
+from typing import Dict, List, Optional
 
 from .tokens import Token, TokenType
 from .ast_nodes import (
@@ -1146,6 +1146,7 @@ class Parser:
         params: List[str] = []
         vararg: Optional[str] = None
         kwvar: Optional[str] = None
+        default_exprs: Dict[str, Expr] = {}
         if self.peek().type != TokenType.COLON:
             while True:
                 if self.match(TokenType.STAR):
@@ -1154,13 +1155,19 @@ class Parser:
                     else:
                         vararg = self.consume(TokenType.IDENT, "Expected name after '*'").lexeme
                 else:
-                    params.append(self.consume(TokenType.IDENT, "Expected parameter name").lexeme)
+                    pname = self.consume(TokenType.IDENT, "Expected parameter name").lexeme
+                    params.append(pname)
+                    if self.match(TokenType.EQ):
+                        default_exprs[pname] = self.conditional_expr()
                 if not self.match(TokenType.COMMA):
                     break
         self.consume(TokenType.COLON, "Expected ':' after lambda parameters")
         body = self.expression()
         from .ast_nodes import Lambda
-        return Lambda(params, body, line, vararg, kwvar)
+        lam = Lambda(params, body, line, vararg, kwvar)
+        if default_exprs:
+            lam._default_exprs = default_exprs  # type: ignore[attr-defined]
+        return lam
 
     def conditional_expr(self) -> Expr:
         """Parse ternary conditional: expr if condition else expr"""

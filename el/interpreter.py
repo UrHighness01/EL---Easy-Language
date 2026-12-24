@@ -3548,7 +3548,10 @@ class Interpreter:
             cond = self.eval_expr(stmt.expr)
             if not self.truthy(cond):
                 msg = self.eval_expr(stmt.message) if stmt.message is not None else "Assertion failed"
-                raise RuntimeErrorEL(str(msg), getattr(stmt, 'line', None))
+                exc = RuntimeErrorEL(str(msg), getattr(stmt, 'line', None))
+                exc.el_pytype = AssertionError
+                exc._original_message = str(msg)
+                raise exc
             return
         if isinstance(stmt, GlobalStmt):
             for name in stmt.names:
@@ -4675,6 +4678,9 @@ class Interpreter:
             fn = Function(name="<lambda>", params=list(expr.params), body=body_block, closure=self.env)
             fn.vararg = expr.vararg
             fn.kwvar = expr.kwvar
+            default_exprs = getattr(expr, '_default_exprs', None)
+            if default_exprs:
+                fn._default_exprs = default_exprs
             return fn
 
         # Handle Yield expression
