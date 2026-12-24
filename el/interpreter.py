@@ -41,6 +41,7 @@ from .ast_nodes import (
     Break,
     Continue,
     PassStmt,
+    AnnAssign,
     AssertStmt,
     RaiseStmt,
     DelStmt,
@@ -1252,6 +1253,7 @@ class Interpreter:
         self.globals._interp_ref = self  # type: ignore[attr-defined]
         self.install_builtins()
         self.call_stack: list[tuple[str, int, str]] = []  # (function name, line, file)
+        self._class_body_annotated_names_stack: list[list[str]] = []  # tracks `name: Type` order inside a class body, for e.g. @dataclass field discovery
         self.module_cache: dict[str, dict] = {}
 
         # Add stdlib directory to module search path
@@ -2839,15 +2841,19 @@ class Interpreter:
             # Temporary env to collect methods as Functions and attributes
             class_env = Env(self.env)
             prev_env = self.env
+            self._class_body_annotated_names_stack.append([])
             try:
                 self.env = class_env
                 self.exec_block(stmt.body, class_env)
             finally:
                 self.env = prev_env
+                annotated_names = self._class_body_annotated_names_stack.pop()
             # Collect attributes (functions and literals) from class_env
             attrs: Dict[str, Any] = {}
             for k, v in class_env.values.items():
                 attrs[k] = v
+            if annotated_names:
+                attrs['__annotations__'] = annotated_names
             elcls = ELClass(stmt.name, base_cls, attrs, extra_bases)
 
             # __init_subclass__ hook: called on the nearest ancestor that
@@ -3191,6 +3197,12 @@ class Interpreter:
         if isinstance(stmt, Continue):
             raise ContinueSignal()
         if isinstance(stmt, PassStmt):
+            return
+        if isinstance(stmt, AnnAssign):
+            if self._class_body_annotated_names_stack:
+                self._class_body_annotated_names_stack[-1].append(stmt.name)
+            if stmt.value is not None:
+                self.env.assign(stmt.name, self.eval_expr(stmt.value))
             return
         if isinstance(stmt, AssertStmt):
             cond = self.eval_expr(stmt.expr)

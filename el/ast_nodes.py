@@ -313,6 +313,16 @@ class Continue(Stmt):
 class PassStmt(Stmt):
     line: int = 0
 
+@dataclass
+class AnnAssign(Stmt):
+    """A variable annotation: `name: Type` (value=None) or `name: Type = value`.
+    The annotation expr is tracked for ordered field discovery (e.g. by a
+    @dataclass decorator) but never type-checked/enforced."""
+    name: str
+    annotation: Expr
+    value: "Expr | None"
+    line: int = 0
+
 
 @dataclass
 class AssertStmt(Stmt):

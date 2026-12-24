@@ -932,6 +932,10 @@ def install_builtins(env):
                 if name not in fields:
                     raise _RTE(f"Attribute '{name}' not found")
                 del fields[name]
+            elif isinstance(obj, _ELClass):
+                if name not in obj.attrs:
+                    raise _RTE(f"Attribute '{name}' not found on class '{obj.name}'")
+                del obj.attrs[name]
             elif hasattr(obj, name):
                 delattr(obj, name)
             else:

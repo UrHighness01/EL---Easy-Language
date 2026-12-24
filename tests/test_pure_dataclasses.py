@@ -128,3 +128,88 @@ c_str = str(c)
     assert env["c_fields"] == ["r", "g", "b"]
     assert env["p_str"] == "Point(x=1, y=2)"
     assert env["c_str"] == "Color(r=255, g=0, b=0)"
+
+
+def test_dataclass_decorator_basic(monkeypatch):
+    env = run("""
+from dataclasses import dataclass
+
+@dataclass
+class Point:
+    x: int
+    y: int = 0
+
+p = Point(1, 2)
+r_x = p.x
+r_y = p.y
+r_repr = str(p)
+""", monkeypatch)
+    assert env['r_x'] == 1
+    assert env['r_y'] == 2
+    assert env['r_repr'] == "Point(x=1, y=2)"
+
+
+def test_dataclass_decorator_default_applied(monkeypatch):
+    env = run("""
+from dataclasses import dataclass
+
+@dataclass
+class Point:
+    x: int
+    y: int = 0
+
+p = Point(1)
+r_y = p.y
+""", monkeypatch)
+    assert env['r_y'] == 0
+
+
+def test_dataclass_decorator_eq(monkeypatch):
+    env = run("""
+from dataclasses import dataclass
+
+@dataclass
+class Point:
+    x: int
+    y: int
+
+r_eq = (Point(1, 2) == Point(1, 2))
+r_neq = (Point(1, 2) == Point(1, 3))
+""", monkeypatch)
+    assert env['r_eq'] is True
+    assert env['r_neq'] is False
+
+
+def test_dataclass_decorator_field_default_factory_not_shared(monkeypatch):
+    env = run("""
+from dataclasses import dataclass, field
+
+@dataclass
+class Box:
+    items: list = field(default_factory=list)
+
+b1 = Box()
+b1.items.append(1)
+b2 = Box()
+r1 = b1.items
+r2 = b2.items
+""", monkeypatch)
+    assert env['r1'] == [1]
+    assert env['r2'] == []
+
+
+def test_dataclass_decorator_kwargs(monkeypatch):
+    env = run("""
+from dataclasses import dataclass
+
+@dataclass
+class Point:
+    x: int
+    y: int
+
+p = Point(x=5, y=10)
+r_x = p.x
+r_y = p.y
+""", monkeypatch)
+    assert env['r_x'] == 5
+    assert env['r_y'] == 10

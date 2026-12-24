@@ -92,3 +92,27 @@ d: Dict[str, int] = {}
 """)
     assert interp.env.get('r1') == 1
     assert interp.env.get('r2') is None
+
+
+def test_class_annotations_ordered_and_exposed():
+    interp = run("""
+class Point:
+    x: int
+    y: int = 0
+ann = Point.__annotations__
+has_x_attr = hasattr(Point, "x")
+has_y_attr = hasattr(Point, "y")
+""")
+    assert interp.env.get('ann') == ['x', 'y']
+    assert interp.env.get('has_x_attr') is False
+    assert interp.env.get('has_y_attr') is True
+
+
+def test_delattr_on_class_removes_attribute():
+    interp = run("""
+class Foo:
+    bar = 5
+delattr(Foo, "bar")
+r = hasattr(Foo, "bar")
+""")
+    assert interp.env.get('r') is False

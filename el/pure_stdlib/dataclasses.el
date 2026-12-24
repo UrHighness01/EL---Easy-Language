@@ -79,3 +79,54 @@ def is_dataclass(obj):
 
 def fields(obj):
     return obj.__class__._fields
+
+class _FieldSpec:
+    # Sentinel returned by field(), recognized by @dataclass to build a
+    # field whose default comes from calling default_factory() per
+    # instance (so mutable defaults like [] aren't shared across instances).
+    def __init__(default=null, default_factory=null):
+        self.default = default
+        self.default_factory = default_factory
+
+def field(default=null, default_factory=null):
+    return _FieldSpec(default, default_factory)
+
+def dataclass(cls):
+    # Class decorator version of make_dataclass: builds __init__/__repr__/
+    # __eq__ from the class's own `name: Type` / `name: Type = value`
+    # annotations (in declaration order), honoring field() defaults.
+    field_names = getattr(cls, "__annotations__", [])
+    cls._is_dataclass = true
+    cls._fields = field_names
+    factories = {}
+    for fname in field_names:
+        if hasattr(cls, fname):
+            default_val = getattr(cls, fname)
+            if isinstance(default_val, _FieldSpec):
+                if default_val.default_factory is not null:
+                    factories[fname] = default_val.default_factory
+                    delattr(cls, fname)
+                else:
+                    setattr(cls, fname, default_val.default)
+
+    def __init__(*args, **kwargs):
+        i = 0
+        while i < len(field_names):
+            fname = field_names[i]
+            if i < len(args):
+                setattr(self, fname, args[i])
+            elif fname in kwargs:
+                setattr(self, fname, kwargs[fname])
+            elif fname in factories:
+                setattr(self, fname, factories[fname]())
+            elif hasattr(self.__class__, fname):
+                setattr(self, fname, getattr(self.__class__, fname))
+            else:
+                setattr(self, fname, null)
+            i = i + 1
+
+    cls.__init__ = __init__
+    cls.__repr__ = _dataclass_repr
+    cls.__str__ = _dataclass_repr
+    cls.__eq__ = _dataclass_eq
+    return cls

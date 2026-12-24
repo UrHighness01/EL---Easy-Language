@@ -41,6 +41,7 @@ from .ast_nodes import (
     Break,
     Continue,
     PassStmt,
+    AnnAssign,
     SliceExpr,
     RaiseStmt,
     TryExcept,
@@ -249,13 +250,12 @@ class Parser:
         # itself is parsed and discarded, never enforced).
         if isinstance(expr, Var) and self.peek().type == TokenType.COLON:
             self.consume(TokenType.COLON, "Expected ':'")
-            self.expression()  # annotation expression, not enforced
+            annotation_expr = self.expression()  # not enforced, but tracked for field discovery
+            value = None
             if self.match(TokenType.EQ):
                 value = self.expression()
-                self.optional_newlines()
-                return Assign(expr.name, value, start_line)
             self.optional_newlines()
-            return PassStmt(start_line)
+            return AnnAssign(expr.name, annotation_expr, value, start_line)
 
         # Check for implicit tuple in assignment (e.g., "a, b = ..." without parens)
         # This handles cases like "a, *rest = ..." or "a, b, c = ..."
