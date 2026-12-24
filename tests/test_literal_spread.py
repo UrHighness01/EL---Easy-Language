@@ -80,3 +80,40 @@ except TypeError:
 """
     interp = run(code)
     assert interp.env.get('caught') is True
+
+
+def test_set_spread_at_start():
+    interp = run("""
+s = {1, 2}
+r = sorted({*s, 3, 4})
+""")
+    assert interp.env.get('r') == [1, 2, 3, 4]
+
+
+def test_set_spread_in_middle():
+    interp = run("""
+s = {1, 2}
+r = sorted({0, *s, 5})
+""")
+    assert interp.env.get('r') == [0, 1, 2, 5]
+
+
+def test_tuple_spread_at_start():
+    interp = run("""
+t = (1, 2)
+r = (*t, 3, 4)
+""")
+    assert interp.env.get('r') == (1, 2, 3, 4)
+
+
+def test_tuple_spread_non_iterable_raises_type_error():
+    code = """
+x = 5
+caught = false
+try:
+    r = (*x, 1)
+except TypeError:
+    caught = true
+"""
+    interp = run(code)
+    assert interp.env.get('caught') is True

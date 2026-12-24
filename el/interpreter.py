@@ -4871,9 +4871,37 @@ class Interpreter:
                     result[self.eval_expr(k)] = self.eval_expr(v)
             return result
         if isinstance(expr, SetLiteral):
-            return {self.eval_expr(e) for e in expr.elements}
+            result_set: set = set()
+            for e in expr.elements:
+                if isinstance(e, Spread):
+                    spread_val = self.eval_expr(e.value)
+                    if spread_val is None or not hasattr(spread_val, '__iter__'):
+                        raise _type_error(f"Cannot unpack non-iterable with * in set literal (got {type(spread_val).__name__})")
+                    result_set.update(spread_val)
+                else:
+                    result_set.add(self.eval_expr(e))
+            return result_set
         if isinstance(expr, TupleLiteral):
-            return tuple(self.eval_expr(e) for e in expr.elements)
+            tuple_items: List[Any] = []
+            for e in expr.elements:
+                if isinstance(e, Spread):
+                    spread_val = self.eval_expr(e.value)
+                    if spread_val is None or not hasattr(spread_val, '__iter__'):
+                        raise _type_error(f"Cannot unpack non-iterable with * in tuple literal (got {type(spread_val).__name__})")
+                    tuple_items.extend(spread_val)
+                elif isinstance(e, StarPattern):
+                    # A bare `*name` used in an expression (value) context,
+                    # e.g. `(*t1, 3, 4)`, is a spread of that variable's
+                    # value - distinct from `*name` in an assignment target
+                    # (pattern) context, which is handled by _bind_pattern
+                    # and never reaches eval_expr.
+                    spread_val = self.env.get(e.name)
+                    if spread_val is None or not hasattr(spread_val, '__iter__'):
+                        raise _type_error(f"Cannot unpack non-iterable with * in tuple literal (got {type(spread_val).__name__})")
+                    tuple_items.extend(spread_val)
+                else:
+                    tuple_items.append(self.eval_expr(e))
+            return tuple(tuple_items)
         raise RuntimeErrorEL(f"Unknown expression {expr}")
 
     def _as_native_callable(self, v: Any) -> Any:

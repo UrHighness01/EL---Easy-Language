@@ -1629,6 +1629,20 @@ class Parser:
                         entries.append((key, value))
                 self.consume(TokenType.RBRACE, "Expected '}' to close dict")
                 return DictLiteral(entries)
+            # A leading '*expr' (single star) unambiguously means a set
+            # literal with a spread entry, e.g. {*other, 3, 4}.
+            if self.peek().type == TokenType.STAR:
+                self.consume(TokenType.STAR, "Expected '*'")
+                set_elements: List[Expr] = [Spread(self.expression())]
+                while self.match(TokenType.COMMA):
+                    if self.peek().type == TokenType.RBRACE:
+                        break
+                    if self.match(TokenType.STAR):
+                        set_elements.append(Spread(self.expression()))
+                    else:
+                        set_elements.append(self.expression())
+                self.consume(TokenType.RBRACE, "Expected '}' to close set")
+                return SetLiteral(set_elements)
             # Parse first expression to disambiguate dict vs set
             first_expr = self.expression()
             # Dict path if followed by ':'
@@ -1717,7 +1731,10 @@ class Parser:
                         # allow trailing comma before '}'
                         if self.peek().type == TokenType.RBRACE:
                             break
-                        elements.append(self.expression())
+                        if self.match(TokenType.STAR):
+                            elements.append(Spread(self.expression()))
+                        else:
+                            elements.append(self.expression())
                     self.consume(TokenType.RBRACE, "Expected '}' to close set")
                     return SetLiteral(elements)
             elif self.match(TokenType.FOR):
@@ -1729,7 +1746,10 @@ class Parser:
                     # allow trailing comma before '}'
                     if self.peek().type == TokenType.RBRACE:
                         break
-                    elements.append(self.expression())
+                    if self.match(TokenType.STAR):
+                        elements.append(Spread(self.expression()))
+                    else:
+                        elements.append(self.expression())
                 self.consume(TokenType.RBRACE, "Expected '}' to close set")
                 return SetLiteral(elements)
 
