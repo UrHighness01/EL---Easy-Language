@@ -35,13 +35,16 @@ class Binary(Expr):
 
 @dataclass
 class ChainedComparison(Expr):
-    """A Python-style chained comparison (`a < b < c`), equivalent to
-    `a < b and b < c` but evaluating each operand only once. Not
-    representable as a plain left-associative Binary tree, since that
-    would evaluate `(a < b) < c` instead - a different (and generally
-    wrong) computation."""
+    """A Python-style chained comparison (`a < b == c in d`), equivalent
+    to `a < b and b == c and c in d` but evaluating each operand only
+    once. Not representable as a plain left-associative Binary tree,
+    since that would evaluate `((a < b) == c) in d` instead - a
+    different (and generally wrong) computation. `negate[i]` is True
+    for a `not in`/`is not` link, negating just that one pairwise
+    result (ops[i] is still the positive form, 'in'/'is')."""
     operands: List[Expr]
     ops: List[str]
+    negate: List[bool] = field(default_factory=list)
 
 
 @dataclass

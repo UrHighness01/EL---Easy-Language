@@ -500,7 +500,15 @@ def optimize_expr(e: Expr) -> Expr:
     from .ast_nodes import ChainedComparison as _ChainedCmp
     if isinstance(e, _ChainedCmp):
         operands = [optimize_expr(o) for o in e.operands]
-        if _FOLD_CHAINED_CMP:
+        negate = list(getattr(e, 'negate', None) or [False] * len(e.ops))
+        # Only fold the purely-relational, non-negated case (<,<=,>,>=):
+        # '==' needs the same dunder-dispatch-aware equality the
+        # interpreter uses (not Python's own `==`), and 'in'/'is' can
+        # invoke __contains__/arbitrary identity even for seemingly
+        # literal operands, so this intentionally leaves those (and any
+        # `not in`/`is not` link) unfolded rather than risk folding to
+        # the wrong value.
+        if _FOLD_CHAINED_CMP and not any(negate) and all(op in ('<', '<=', '>', '>=') for op in e.ops):
             try:
                 if all(isinstance(o, Literal) for o in operands):
                     vals = [cast(Any, cast(Literal, o).value) for o in operands]
@@ -519,7 +527,7 @@ def optimize_expr(e: Expr) -> Expr:
                     return Literal(bool(res))
             except Exception:
                 pass
-        return _ChainedCmp(operands, list(e.ops))
+        return _ChainedCmp(operands, list(e.ops), negate)
     if isinstance(e, Call):
         cal = optimize_expr(e.callee)
         args = [optimize_expr(a) for a in e.args]

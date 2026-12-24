@@ -4286,10 +4286,14 @@ class Interpreter:
             # NotImplemented handling, etc.) by wrapping the
             # already-evaluated values in Literal nodes.
             left_val = self.eval_expr(expr.operands[0])
+            negate_list = getattr(expr, 'negate', None) or [False] * len(expr.ops)
             for i, op in enumerate(expr.ops):
                 right_val = self.eval_expr(expr.operands[i + 1])
                 pair_result = self.eval_expr(Binary(Literal(left_val), op, Literal(right_val)))
-                if not self.truthy(pair_result):
+                truth = self.truthy(pair_result)
+                if negate_list[i]:
+                    truth = not truth
+                if not truth:
                     return False
                 left_val = right_val
             return True

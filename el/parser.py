@@ -1192,36 +1192,52 @@ class Parser:
         return expr
 
     def equality(self) -> Expr:
-        expr = self.not_expr()
+        # Chains repeated ==, !=, in, not in, is, is not links together
+        # correctly (`a == b == c`), the same way comparison() already
+        # does for </<=/>/>=. Each operand is kept fully opaque (parsed
+        # via not_expr(), never decomposed) rather than merged with
+        # whatever comparison()-tier chain or parenthesized sub-
+        # expression it might already be - a Binary/ChainedComparison
+        # node looks identical whether it came from an adjacent
+        # unparenthesized `<` link or from a deliberately parenthesized
+        # `(a < b)`, so unpacking it here would wrongly flatten the
+        # latter. This means a single expression mixing both tiers
+        # unparenthesized (`1 < 2 == 2`) still evaluates the older,
+        # simpler way rather than as one fully Python-accurate chain -
+        # a narrower, pre-existing limitation, not a regression.
+        operands: list[Expr] = [self.not_expr()]
+        ops: list[str] = []
+        negate: list[bool] = []
         while True:
             if self.match(TokenType.EQEQ):
-                expr = Binary(expr, "==", self.not_expr())
+                op, neg = "==", False
             elif self.match(TokenType.BANGEQ):
-                expr = Binary(expr, "!=", self.not_expr())
-            # membership: 'in' and 'not in'
+                op, neg = "!=", False
             elif self.match(TokenType.IN):
-                right = self.not_expr()
-                expr = Binary(expr, "in", right)
+                op, neg = "in", False
             elif self.match(TokenType.NOT):
-                # check for 'not in'
                 if self.match(TokenType.IN):
-                    right = self.not_expr()
-                    inner = Binary(expr, "in", right)
-                    expr = Unary("not", inner)
+                    op, neg = "in", True
                 else:
                     raise ParseError("'not' must be followed by 'in' in this context")
-            # identity: 'is' and 'is not'
             elif self.match(TokenType.IS):
                 if self.match(TokenType.NOT):
-                    right = self.not_expr()
-                    inner = Binary(expr, "is", right)
-                    expr = Unary("not", inner)
+                    op, neg = "is", True
                 else:
-                    right = self.not_expr()
-                    expr = Binary(expr, "is", right)
+                    op, neg = "is", False
             else:
                 break
-        return expr
+            ops.append(op)
+            negate.append(neg)
+            operands.append(self.not_expr())
+        if not ops:
+            return operands[0]
+        if len(ops) == 1:
+            if negate[0]:
+                return Unary("not", Binary(operands[0], ops[0], operands[1]))
+            return Binary(operands[0], ops[0], operands[1])
+        from .ast_nodes import ChainedComparison as _ChainedComparison
+        return _ChainedComparison(operands, ops, negate)
 
     def not_expr(self) -> Expr:
         """Handle 'not' operator (logical negation)"""
@@ -1260,7 +1276,7 @@ class Parser:
         # comparing the previous comparison's bool result against the
         # next operand instead of comparing the actual operands.
         from .ast_nodes import ChainedComparison
-        return ChainedComparison(operands, ops)
+        return ChainedComparison(operands, ops, [False] * len(ops))
 
     def bitwise_or(self) -> Expr:
         """Parse bitwise OR (|) operator"""
