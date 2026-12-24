@@ -141,3 +141,32 @@ def test_repr_in_print():
     """repr() value is printable."""
     out = run_output("print(repr('hi'))")
     assert out.strip() == "'hi'"
+
+
+def test_percent_format_s_uses_str_dunder():
+    # Regression test: "%s" % obj (Python-level str()) preferred the
+    # EL class's __repr__ because ELInstance.__str__ was aliased to
+    # __repr__ - so "%s" produced the repr text instead of __str__.
+    from el.interpreter import Interpreter
+    from el.lexer import Lexer
+    from el.parser import Parser
+    code = """
+class V:
+    def __str__():
+        return "S"
+    def __repr__():
+        return "R"
+v = V()
+r1 = "%s" % v
+r2 = "%r" % v
+r3 = "%s" % [v]
+r4 = "{}".format(v)
+r5 = f"{v}"
+"""
+    interp = Interpreter()
+    interp.exec(Parser(Lexer(code).lex()).parse())
+    assert interp.env.get("r1") == "S"
+    assert interp.env.get("r2") == "R"
+    assert interp.env.get("r3") == "[R]"
+    assert interp.env.get("r4") == "S"
+    assert interp.env.get("r5") == "S"

@@ -1076,7 +1076,21 @@ class ELInstance:
                 return str(r)
         return f"<{self.cls.name} object at {hex(id(self))}>"
 
-    __str__ = __repr__
+    def __str__(self):
+        # Prefer the EL __str__ dunder (falling back to __repr__), so
+        # native Python str() - used by "%s" % obj, str.format(), etc. -
+        # matches EL's own str() builtin instead of always preferring
+        # __repr__. (Previously __str__ was aliased to __repr__, which
+        # tries __repr__ first.)
+        interp = getattr(self, '_interp', None)
+        if interp is not None:
+            r = interp._try_dunder(self, '__str__', [])
+            if r is not _MISSING:
+                return str(r)
+            r = interp._try_dunder(self, '__repr__', [])
+            if r is not _MISSING:
+                return str(r)
+        return f"<{self.cls.name} object at {hex(id(self))}>"
 
     def __format__(self, format_spec):
         # Bridges to EL's own __format__ dunder (already used by
