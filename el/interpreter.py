@@ -4177,14 +4177,18 @@ class Interpreter:
                                   '/': '__truediv__', '//': '__floordiv__',
                                   '%': '__mod__', '**': '__pow__'}
                     r = self._try_dunder(left, _OP_DUNDER[op], [right])
-                    if r is not _MISSING:
+                    if r is not _MISSING and r is not NotImplemented:
                         return r
                     r = self._try_dunder(right, {'__add__': '__radd__', '__sub__': '__rsub__',
                         '__mul__': '__rmul__', '__truediv__': '__rtruediv__',
                         '__floordiv__': '__rfloordiv__', '__mod__': '__rmod__',
                         '__pow__': '__rpow__'}[_OP_DUNDER[op]], [left])
-                    if r is not _MISSING:
+                    if r is not _MISSING and r is not NotImplemented:
                         return r
+                    if isinstance(left, ELInstance) and isinstance(right, ELInstance):
+                        raise _type_error(
+                            f"unsupported operand type(s) for {op}: '{left.cls.name}' and '{right.cls.name}'"
+                        )
                 if op == '+': return left + right
                 if op == '-': return left - right
                 if op == '*': return left * right
@@ -4203,11 +4207,11 @@ class Interpreter:
                         return r
                 if isinstance(left, ELInstance):
                     r = self._try_dunder(left, '__matmul__', [right])
-                    if r is not _MISSING:
+                    if r is not _MISSING and r is not NotImplemented:
                         return r
                 if isinstance(right, ELInstance):
                     r = self._try_dunder(right, '__rmatmul__', [left])
-                    if r is not _MISSING:
+                    if r is not _MISSING and r is not NotImplemented:
                         return r
                 raise _type_error(f"unsupported operand type(s) for @: '{type(left).__name__}' and '{type(right).__name__}'")
 
@@ -4528,11 +4532,11 @@ class Interpreter:
                         return v
                 if isinstance(l, ELInstance):
                     v = self._try_dunder(l, _BIT_DUNDER[op], [r])
-                    if v is not _MISSING:
+                    if v is not _MISSING and v is not NotImplemented:
                         return v
                 if isinstance(r, ELInstance):
                     v = self._try_dunder(r, _BIT_RDUNDER[op], [l])
-                    if v is not _MISSING:
+                    if v is not _MISSING and v is not NotImplemented:
                         return v
                 raise RuntimeErrorEL(f"unsupported operand type(s) for {op}: '{type(l).__name__}' and '{type(r).__name__}'")
             if op == "|":

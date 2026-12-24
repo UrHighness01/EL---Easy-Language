@@ -1674,3 +1674,69 @@ b = C(2)
 r_le = sorted([b, a], key=lambda c: c.v) == [a, b]
 """)
     assert env["r_le"] is True
+
+
+def test_arithmetic_raises_type_error_when_both_sides_notimplemented():
+    # Regression: the fast-path arithmetic dispatch (+, -, *, /, //, %,
+    # **) only checked `r is not _MISSING` before returning, so when a
+    # class's __add__ (and the other side's __radd__) both explicitly
+    # returned NotImplemented, the literal NotImplemented sentinel was
+    # returned as the *result* of `a + b` instead of raising TypeError
+    # like Python's own `+` does.
+    with pytest.raises(Exception) as exc_info:
+        run("""
+class AlwaysNotImplemented:
+    def __add__(other):
+        return NotImplemented
+    def __radd__(other):
+        return NotImplemented
+
+x = AlwaysNotImplemented() + 5
+""")
+    assert "type" in str(exc_info.value).lower() or "unsupported" in str(exc_info.value).lower()
+
+
+def test_arithmetic_falls_back_to_reflected_when_notimplemented():
+    env = run("""
+class Coerce:
+    def __init__(v):
+        self.v = v
+    def __add__(other):
+        return NotImplemented
+    def __radd__(other):
+        return other + self.v
+    def __repr__():
+        return "Coerce(" + str(self.v) + ")"
+
+r = 3 + Coerce(5)
+""")
+    assert env["r"] == 8
+
+
+def test_bitwise_raises_type_error_when_both_sides_notimplemented():
+    with pytest.raises(Exception) as exc_info:
+        run("""
+class AlwaysNotImplemented:
+    def __or__(other):
+        return NotImplemented
+    def __ror__(other):
+        return NotImplemented
+
+x = AlwaysNotImplemented() | 5
+""")
+    assert "type" in str(exc_info.value).lower() or "unsupported" in str(exc_info.value).lower()
+
+
+def test_bitwise_falls_back_to_reflected_when_notimplemented():
+    env = run("""
+class Coerce:
+    def __init__(v):
+        self.v = v
+    def __or__(other):
+        return NotImplemented
+    def __ror__(other):
+        return other | self.v
+
+r = 4 | Coerce(1)
+""")
+    assert env["r"] == 5
