@@ -167,3 +167,31 @@ def f(*args):
 result = f(*t)
 """)
     assert interp.env.get("result") == (1, 2, 3)
+
+
+def test_enumerate_over_custom_iterable():
+    # Regression: enumerate() never dispatched __iter__ (or the
+    # __len__/__getitem__ fallback protocol) for a custom ELInstance,
+    # raising "'ELInstance' object is not iterable".
+    interp = run_code("""
+class CustomRange:
+    def __init__(n):
+        self.n = n
+    def __len__():
+        return self.n
+    def __getitem__(i):
+        if i < 0 or i >= self.n:
+            raise IndexError("out of range")
+        return i * i
+
+cr = CustomRange(4)
+result = list(enumerate(cr))
+""")
+    assert interp.env.get("result") == [(0, 0), (1, 1), (2, 4), (3, 9)]
+
+
+def test_zip_over_custom_iterable():
+    interp = run_code(TREE_CLASS + """
+result = list(zip(t, ["a", "b", "c"]))
+""")
+    assert interp.env.get("result") == [(1, "a"), (2, "b"), (3, "c")]
