@@ -90,6 +90,22 @@ def pairwise(iterable):
         yield (items[i], items[i + 1])
         i = i + 1
 
+def batched(iterable, n, strict=false):
+    # Python 3.12+'s itertools.batched: yields successive n-length
+    # tuples, with a shorter final batch if the iterable doesn't divide
+    # evenly - or raises ValueError on that short final batch if
+    # strict=true, matching real Python.
+    if n < 1:
+        raise ValueError("n must be at least one")
+    items = list(iterable)
+    i = 0
+    while i < len(items):
+        batch = tuple(items[i:i + n])
+        if strict and len(batch) < n:
+            raise ValueError("batched(): incomplete batch")
+        yield batch
+        i = i + n
+
 def compress(data, selectors):
     data_list = list(data)
     sel_list = list(selectors)
@@ -251,4 +267,4 @@ def tee(iterable, n=2):
         i = i + 1
     return tuple(result)
 
-__all__ = ['chain', 'count', 'cycle', 'repeat', 'islice', 'accumulate', 'pairwise', 'compress', 'dropwhile', 'takewhile', 'filterfalse', 'starmap', 'product', 'permutations', 'combinations', 'combinations_with_replacement', 'zip_longest', 'groupby', 'tee']
+__all__ = ['chain', 'count', 'cycle', 'repeat', 'islice', 'accumulate', 'pairwise', 'batched', 'compress', 'dropwhile', 'takewhile', 'filterfalse', 'starmap', 'product', 'permutations', 'combinations', 'combinations_with_replacement', 'zip_longest', 'groupby', 'tee']

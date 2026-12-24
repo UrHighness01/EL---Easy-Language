@@ -52,3 +52,26 @@ r = list(itertools.zip_longest([1, 2, 3], [4, 5], fillvalue=0))
 """)
     assert interp.env.get("r") == [(1, 4), (2, 5), (3, 0)]
     assert all(isinstance(x, tuple) for x in interp.env.get("r"))
+
+
+def test_batched():
+    """itertools.batched (Python 3.12+) didn't exist at all."""
+    interp = run_code("""
+import itertools
+r = list(itertools.batched([1, 2, 3, 4, 5], 2))
+exact = list(itertools.batched([1, 2, 3, 4], 2))
+""")
+    assert interp.env.get("r") == [(1, 2), (3, 4), (5,)]
+    assert interp.env.get("exact") == [(1, 2), (3, 4)]
+
+
+def test_batched_strict_rejects_incomplete_final_batch():
+    interp = run_code("""
+import itertools
+caught = false
+try:
+    list(itertools.batched([1, 2, 3], 2, strict=true))
+except ValueError:
+    caught = true
+""")
+    assert interp.env.get("caught") is True
