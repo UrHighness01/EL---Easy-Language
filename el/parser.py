@@ -213,8 +213,18 @@ class Parser:
             from .ast_nodes import DelStmt as _DelStmt
             self.pos += 1
             target = self.expression()
+            targets = [_DelStmt(target, getattr(target, 'line', 0))]
+            # `del a, b[0], c.attr` - comma-separated multiple targets in
+            # one del statement.
+            while self.match(TokenType.COMMA):
+                if self.peek().type in (TokenType.NEWLINE, TokenType.EOF):
+                    break
+                next_target = self.expression()
+                targets.append(_DelStmt(next_target, getattr(next_target, 'line', 0)))
             self.optional_newlines()
-            return _DelStmt(target, getattr(target, 'line', 0))
+            if len(targets) == 1:
+                return targets[0]
+            return Block(targets)
         if tok == TokenType.RAISE:
             self.pos += 1
             expr = None
