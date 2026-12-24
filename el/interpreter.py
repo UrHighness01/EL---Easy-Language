@@ -3247,8 +3247,10 @@ class Interpreter:
             return
         if isinstance(stmt, DestructureAssignNested):
             val = self.eval_expr(stmt.value)
+            if isinstance(val, ELInstance):
+                val = list(self._to_iterable(val))
             # Allow strings as iterables (they unpack to characters)
-            if not isinstance(val, (list, tuple, str)):
+            elif not isinstance(val, (list, tuple, str)):
                 raise RuntimeErrorEL("Right side of destructuring must be list, tuple, or string")
             # Convert string to list of characters for unpacking
             if isinstance(val, str):
@@ -4748,6 +4750,8 @@ class Interpreter:
                 # Evaluate star args first into lists in order
                 for sa in getattr(expr, 'star_args', []) or []:
                     seq_val = self.eval_expr(sa)
+                    if isinstance(seq_val, ELInstance):
+                        seq_val = self._to_iterable(seq_val)
                     if seq_val is None or not hasattr(seq_val, '__iter__'):
                         raise RuntimeErrorEL("Object after * is not iterable")
                     star_items_lists.append(list(cast(Iterable[Any], seq_val)))

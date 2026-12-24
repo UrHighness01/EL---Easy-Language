@@ -103,3 +103,67 @@ def test_comprehensions_second_clause_over_custom_iterable():
 pairs = [(a, b) for a in [1, 2] for b in t]
 """)
     assert interp.env.get("pairs") == [(1, 1), (1, 2), (1, 3), (2, 1), (2, 2), (2, 3)]
+
+
+def test_starred_destructuring_over_custom_iterable():
+    # Regression: plain destructuring (`a, b = r`) already dispatched
+    # __iter__ for a custom ELInstance, but *starred* destructuring
+    # (`a, b, *c = r`) used a separate code path that only accepted a
+    # raw list/tuple/str, breaking on the exact same object.
+    interp = run_code(TREE_CLASS + """
+items = [v for v in t]
+a, b, *c = t
+""")
+    assert interp.env.get("a") == 1
+    assert interp.env.get("b") == 2
+    assert interp.env.get("c") == [3]
+
+
+def test_set_and_frozenset_over_custom_iterable():
+    # Regression: set()/frozenset() never dispatched __iter__ for an
+    # ELInstance at all (unlike list()/tuple(), which already had this
+    # fix), raising "'ELInstance' object is not iterable".
+    interp = run_code(TREE_CLASS + """
+r_set = set(t)
+r_frozenset = frozenset(t)
+""")
+    assert interp.env.get("r_set") == {1, 2, 3}
+    assert interp.env.get("r_frozenset") == frozenset({1, 2, 3})
+
+
+def test_dict_constructor_and_fromkeys():
+    # Regression: `dict` was not registered as a builtin name at all -
+    # only the {} literal worked, so `dict(...)`/`dict.fromkeys(...)`
+    # (both common Python idioms) raised "Undefined variable 'dict'".
+    interp = run_code("""
+class Pair:
+    def __init__(a, b):
+        self.a = a
+        self.b = b
+    def __iter__():
+        yield self.a
+        yield self.b
+
+d1 = dict([("a", 1), ("b", 2)])
+d2 = dict([Pair("x", 1), Pair("y", 2)])
+d3 = dict(a=1, b=2)
+d4 = dict.fromkeys([1, 2, 3], 0)
+""")
+    assert interp.env.get("d1") == {"a": 1, "b": 2}
+    assert interp.env.get("d2") == {"x": 1, "y": 2}
+    assert interp.env.get("d3") == {"a": 1, "b": 2}
+    assert interp.env.get("d4") == {1: 0, 2: 0, 3: 0}
+
+
+def test_star_spread_call_argument_over_custom_iterable():
+    # Regression: f(*x) (a star-spread call argument) never dispatched
+    # __iter__ for a custom ELInstance, raising "Object after * is not
+    # iterable" - the analogous spread in list/set/tuple *literals*
+    # already had this fix, but the call-argument spread path didn't.
+    interp = run_code(TREE_CLASS + """
+def f(*args):
+    return args
+
+result = f(*t)
+""")
+    assert interp.env.get("result") == (1, 2, 3)

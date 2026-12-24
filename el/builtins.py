@@ -457,11 +457,25 @@ def install_builtins(env):
             return x.cls
         return type(x).__name__
 
+    def _el_iter_for_builtin(x: Any) -> Any:
+        """Shared helper for set()/frozenset(): dispatch __iter__ for an
+        ELInstance the same way list()/tuple() already do above, since
+        they're bare callables too (passed as factories into real Python
+        code) and so can't take an `interp` parameter directly."""
+        from .interpreter import ELInstance as _ELI
+        if isinstance(x, _ELI):
+            interp_ref = getattr(env, '_interp_ref', None)
+            make_iter = getattr(env, '_el_make_iterable', None)
+            if interp_ref is not None and make_iter is not None:
+                return make_iter(x, interp_ref)
+            raise TypeError(f"'{x.cls.name}' object is not iterable")
+        return x
+
     def builtin_set(x: Any = None) -> Any:
-        return set() if x is None else set(x)
+        return set() if x is None else set(_el_iter_for_builtin(x))
 
     def builtin_frozenset(x: Any = None) -> Any:
-        return frozenset() if x is None else frozenset(x)
+        return frozenset() if x is None else frozenset(_el_iter_for_builtin(x))
 
     def builtin_complex(real: Any = 0, imag: Any = 0) -> Any:
         if isinstance(real, str):
@@ -964,6 +978,37 @@ def install_builtins(env):
                 return el_reduce(interp, fn, seq, initial)
             return el_reduce(interp, fn, seq)
         env.define("reduce", _BuiltinFunction('reduce', _reduce_impl))
+
+        def _dict_pair_items(interp, arg):
+            from .interpreter import ELInstance as _DictELInst
+            for item in interp._to_iterable(arg):
+                if isinstance(item, _DictELInst):
+                    item = list(interp._to_iterable(item))
+                yield item[0], item[1]
+
+        def _dict_impl(interp, args, kwargs):
+            if not args:
+                result = {}
+            else:
+                arg = args[0]
+                if isinstance(arg, dict):
+                    result = dict(arg)
+                else:
+                    result = {k: v for k, v in _dict_pair_items(interp, arg)}
+            result.update(kwargs)
+            return result
+
+        def _dict_fromkeys_impl(interp, args, kwargs):
+            if not args:
+                raise RuntimeError("fromkeys() expects at least 1 argument")
+            iterable = args[0]
+            value = args[1] if len(args) > 1 else kwargs.get('value')
+            return {k: value for k in interp._to_iterable(iterable)}
+
+        _dict_bf = _BuiltinFunction('dict', _dict_impl)
+        _dict_bf._python_type = dict  # type: ignore[attr-defined]
+        setattr(_dict_bf, 'fromkeys', _BuiltinFunction('fromkeys', _dict_fromkeys_impl))
+        env.define("dict", _dict_bf)
 
         from .interpreter import ELInstance as _ELInstance, ELClass as _ELClass, RuntimeErrorEL as _RTE, UserExceptionEL as _UExc, _type_error as _type_err
 
