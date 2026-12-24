@@ -1,0 +1,41 @@
+"""
+EL ipaddress Standard Library Module
+
+Thin FFI wrapper around Python's real ipaddress module.
+"""
+
+import ipaddress as _ipaddress_module
+
+
+def ip_address(address):
+    return _ipaddress_module.ip_address(address)
+
+
+def ip_network(address, strict=True):
+    return _ipaddress_module.ip_network(address, strict)
+
+
+def ip_interface(address):
+    return _ipaddress_module.ip_interface(address)
+
+
+def IPv4Address(address):
+    return _ipaddress_module.IPv4Address(address)
+
+
+def IPv6Address(address):
+    return _ipaddress_module.IPv6Address(address)
+
+
+def IPv4Network(address, strict=True):
+    return _ipaddress_module.IPv4Network(address, strict)
+
+
+def IPv6Network(address, strict=True):
+    return _ipaddress_module.IPv6Network(address, strict)
+
+
+__all__ = [
+    'ip_address', 'ip_network', 'ip_interface',
+    'IPv4Address', 'IPv6Address', 'IPv4Network', 'IPv6Network',
+]

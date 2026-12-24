@@ -302,6 +302,15 @@ def python_to_el(value: Any) -> Any:
     if isinstance(value, set):
         return {python_to_el(item) for item in value}
 
+    # A real class/type (including an ABCMeta-based abstract class like
+    # numbers.Integral) passes through unwrapped, so it stays usable with
+    # isinstance()/issubclass() (which require their second argument to
+    # actually be a type) - checked before the callable-wrapping branch
+    # below, since every class is itself callable (constructing an
+    # instance) and would otherwise be wrongly wrapped as a PythonFunction.
+    if isinstance(value, type):
+        return value
+
     # Functions and methods - wrap them
     if isfunction(value) or ismethod(value) or callable(value):
         return PythonFunction(getattr(value, '__name__', 'anonymous'), value)
