@@ -1642,6 +1642,7 @@ def install_builtins(env):
     env.define("bytearray", builtin_bytearray)
     env.define("bytes_fromhex", builtin_bytes_fromhex)
     env.define("str_encode", builtin_str_encode)
+    env.define("memoryview", memoryview)
     env.define("open", builtin_open)
     if _BuiltinFunction is not None:
         env.define("format", _BuiltinFunction('format', _format_impl))

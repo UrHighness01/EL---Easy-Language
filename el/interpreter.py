@@ -5881,7 +5881,7 @@ class Interpreter:
             # the raw unconverted slice, matching the read path).
             index = slice(self._slice_bound(index.start), self._slice_bound(index.stop), self._slice_bound(index.step))
         from .ffi import PythonObject as _PO
-        if not isinstance(target, (list, dict, bytearray, _PO)):
+        if not isinstance(target, (list, dict, bytearray, memoryview, _PO)):
             raise RuntimeErrorEL(f"Cannot assign to index on type {type(target).__name__}")
         try:
             target[index] = value  # type: ignore[index]
