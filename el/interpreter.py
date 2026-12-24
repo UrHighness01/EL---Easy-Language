@@ -7233,14 +7233,16 @@ class Interpreter:
         if isinstance(pat, DictPattern):
             if not isinstance(value, dict):
                 return False
-            for key, p in pat.entries:
+            matched_keys = []
+            for raw_key, p in pat.entries:
+                key = self.eval_expr(raw_key) if isinstance(raw_key, Expr) else raw_key
                 if key not in value:
                     return False
                 if not self._match_pattern(p, value[key], env):
                     return False
+                matched_keys.append(key)
             rest_name = getattr(pat, 'rest', None)
             if rest_name is not None:
-                matched_keys = [key for key, _ in pat.entries]
                 env.define(rest_name, {k: v for k, v in value.items() if k not in matched_keys})
             return True
         return False

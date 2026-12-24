@@ -1160,10 +1160,15 @@ class Parser:
                             break
                         key_expr = self.expression()
                         from .ast_nodes import Literal as _Lit
-                        if not isinstance(key_expr, _Lit) or not isinstance(key_expr.value, str):
-                            raise ParseError("Dict pattern keys must be string literals")
+                        if isinstance(key_expr, _Lit):
+                            # Literal keys (str/int/float/bool/null/bytes)
+                            key_val = key_expr.value
+                        else:
+                            # Dotted value-pattern key (e.g. Status.PENDING):
+                            # evaluated and compared by == at match time.
+                            key_val = key_expr
                         self.consume(TokenType.COLON, "Expected ':' in dict pattern")
-                        entries.append((key_expr.value, self.parse_pattern()))
+                        entries.append((key_val, self.parse_pattern()))
                         if not self.match(TokenType.COMMA):
                             break
                 self.consume(TokenType.RBRACE, "Expected '}' in dict pattern")

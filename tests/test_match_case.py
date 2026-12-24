@@ -247,3 +247,38 @@ r3 = g({"x": 1})
     assert interp.env.get("r1") == {"b": 2, "c": 3}
     assert interp.env.get("r2") == "no match"
     assert interp.env.get("r3") == {"x": 1}
+
+
+def test_mapping_pattern_non_string_and_value_keys():
+    # Regression test: mapping pattern keys were limited to string
+    # literals ("Dict pattern keys must be string literals"); Python
+    # allows any literal and dotted value patterns.
+    code = """
+class K:
+    A = "keyA"
+
+def f(d):
+    match d:
+        case {1: v}:
+            return v
+        case _:
+            return "no"
+
+def g(d):
+    match d:
+        case {K.A: v}:
+            return v
+        case _:
+            return "no g"
+
+r1 = f({1: "a"})
+r2 = f({2: "b"})
+r3 = g({"keyA": 42})
+r4 = g({"keyA": 1, "extra": 2})
+"""
+    interp = Interpreter()
+    interp.exec(Parser(Lexer(code).lex()).parse())
+    assert interp.env.get("r1") == "a"
+    assert interp.env.get("r2") == "no"
+    assert interp.env.get("r3") == 42
+    assert interp.env.get("r4") == 1
