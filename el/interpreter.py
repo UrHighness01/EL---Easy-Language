@@ -4411,7 +4411,7 @@ class Interpreter:
                         # Handle property descriptor access
                         if isinstance(attr_value, _PropertyAccessor):
                             # Invoke the property getter
-                            from .builtins import PropertyDescriptor
+                            from .builtins import PropertyDescriptor, CachedPropertyDescriptor
                             prop = attr_value.prop
                             if not isinstance(prop, PropertyDescriptor):
                                 raise RuntimeErrorEL("Internal error: _PropertyAccessor with non-PropertyDescriptor")
@@ -4425,12 +4425,18 @@ class Interpreter:
                                 else:
                                     bound_getter = bind_function(prop.fget, attr_value.instance, attr_value.owner_class)  # type: ignore
                                 # Call with empty args (self is already bound)
-                                return bound_getter(self, [])
+                                result = bound_getter(self, [])
                             elif callable(prop.fget):
                                 # Python callable or other callable
-                                return prop.fget(attr_value.instance)
+                                result = prop.fget(attr_value.instance)
                             else:
                                 raise RuntimeErrorEL(f"property getter for '{attr_name}' is not callable (type: {type(prop.fget).__name__})")
+                            if isinstance(prop, CachedPropertyDescriptor):
+                                inst = attr_value.instance
+                                if inst.fields is None:
+                                    inst.fields = {}
+                                inst.fields[attr_name] = result
+                            return result
                         return attr_value
                     except RuntimeErrorEL:
                         # Fallback: if a special __outer_self__ dict was injected (to emulate super), use it.

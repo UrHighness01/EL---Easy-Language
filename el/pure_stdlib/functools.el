@@ -1,6 +1,11 @@
 # Functional Programming Utilities
 # Higher-order functions and function manipulation
 
+# cached_property is a builtin (like property/staticmethod/classmethod),
+# but real Python code spells it functools.cached_property - re-export
+# the global under this module's own namespace so that works.
+cached_property = cached_property
+
 def partial(func, *fixed_args, **fixed_kwargs):
     def wrapper(*args, **kwargs):
         all_args = list(fixed_args) + list(args)
@@ -132,6 +137,22 @@ def lru_cache(maxsize=128, typed=false):
         wrapper.cache_info = cache_info
         return update_wrapper(wrapper, func)
     return decorator
+
+def cmp_to_key(mycmp):
+    class K:
+        def __init__(obj):
+            self.obj = obj
+        def __lt__(other):
+            return mycmp(self.obj, other.obj) < 0
+        def __gt__(other):
+            return mycmp(self.obj, other.obj) > 0
+        def __eq__(other):
+            return mycmp(self.obj, other.obj) == 0
+        def __le__(other):
+            return mycmp(self.obj, other.obj) <= 0
+        def __ge__(other):
+            return mycmp(self.obj, other.obj) >= 0
+    return K
 
 def cache(func):
     # Unbounded caching, like Python's functools.cache (lru_cache(maxsize=None)).

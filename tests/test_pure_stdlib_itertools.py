@@ -1,7 +1,7 @@
 """Tests for pure EL itertools module (itertools.el) - verified against
-Python's real itertools module (oracle) where output shapes match
-(pairs/tuples are lists here except pairwise, matching this codebase's
-existing convention)."""
+Python's real itertools module (oracle); functions whose real
+counterpart yields tuples (product/permutations/combinations/
+combinations_with_replacement/zip_longest) match that here too."""
 from __future__ import annotations
 import itertools as _oracle
 import sys
@@ -80,8 +80,8 @@ r = []
 for pair in itertools.zip_longest([1, 2, 3], [10, 20], fillvalue=0):
     r = r + [pair]
 """, monkeypatch)
-    oracle = [list(p) for p in _oracle.zip_longest([1, 2, 3], [10, 20], fillvalue=0)]
-    assert env["r"] == oracle == [[1, 10], [2, 20], [3, 0]]
+    oracle = list(_oracle.zip_longest([1, 2, 3], [10, 20], fillvalue=0))
+    assert env["r"] == oracle == [(1, 10), (2, 20), (3, 0)]
 
 
 def test_product_with_repeat_kwarg(monkeypatch):

@@ -1,11 +1,20 @@
 # Pure EL itertools - drop-in-style replacement for Python's itertools
-# module. Pairs/tuples are returned as lists (EL's established
-# convention in this codebase), not Python tuples.
+# module. Functions whose real Python counterpart yields tuples
+# (product/permutations/combinations/combinations_with_replacement/
+# zip_longest) match that here too; functions that yield a single item
+# per iteration (chain, filterfalse, ...) are unaffected either way.
 
 def chain(*iterables):
     for iterable in iterables:
         for item in iterable:
             yield item
+
+def _chain_from_iterable(iterables):
+    for iterable in iterables:
+        for item in iterable:
+            yield item
+
+chain.from_iterable = _chain_from_iterable
 
 def count(start=0, step=1):
     n = start
@@ -73,9 +82,8 @@ def accumulate(iterable, func=null):
 
 def pairwise(iterable):
     # Returns real tuples, matching Python's itertools.pairwise exactly
-    # (unlike the other EL-list-returning pair/combo generators below,
-    # which follow this codebase's existing convention of using plain
-    # lists for product()/permutations()/combinations()/zip_longest()).
+    # (as do product()/permutations()/combinations()/
+    # combinations_with_replacement()/zip_longest() below).
     items = list(iterable)
     i = 0
     while i < len(items) - 1:
@@ -210,7 +218,7 @@ def zip_longest(*iterables, fillvalue=null):
                 row.append(it[i])
             else:
                 row.append(fillvalue)
-        yield row
+        yield tuple(row)
         i = i + 1
 
 def groupby(iterable, key=null):
@@ -234,4 +242,13 @@ def groupby(iterable, key=null):
     for pair in groups:
         yield pair
 
-__all__ = ['chain', 'count', 'cycle', 'repeat', 'islice', 'accumulate', 'pairwise', 'compress', 'dropwhile', 'takewhile', 'filterfalse', 'starmap', 'product', 'permutations', 'combinations', 'combinations_with_replacement', 'zip_longest', 'groupby']
+def tee(iterable, n=2):
+    items = list(iterable)
+    result = []
+    i = 0
+    while i < n:
+        result.append(list(items))
+        i = i + 1
+    return tuple(result)
+
+__all__ = ['chain', 'count', 'cycle', 'repeat', 'islice', 'accumulate', 'pairwise', 'compress', 'dropwhile', 'takewhile', 'filterfalse', 'starmap', 'product', 'permutations', 'combinations', 'combinations_with_replacement', 'zip_longest', 'groupby', 'tee']

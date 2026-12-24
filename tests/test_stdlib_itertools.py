@@ -104,7 +104,7 @@ result = []
 for pair in itertools.zip_longest([1, 2, 3], [10, 20], fillvalue=0):
     result = result + [pair]
 """)
-    assert env["result"] == [[1, 10], [2, 20], [3, 0]]
+    assert env["result"] == [(1, 10), (2, 20), (3, 0)]
 
 
 def test_repeat():

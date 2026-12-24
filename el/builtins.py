@@ -128,6 +128,25 @@ class PropertyDescriptor:
         return PropertyDescriptor(fget=args[0], fset=self.fset, fdel=self.fdel, doc=self.__doc__)
 
 
+class CachedPropertyDescriptor(PropertyDescriptor):
+    """Implements functools.cached_property: like a read-only property,
+    but the interpreter's attribute-access site (where this type is
+    specifically checked for, since isinstance(obj, CachedPropertyDescriptor)
+    is more specific than the PropertyDescriptor check it inherits from)
+    caches the computed value into the instance's own fields dict after
+    the first access, so later lookups hit the plain instance-attribute
+    fast path instead of recomputing - matching Python's
+    cached_property, which is deliberately a non-data descriptor for
+    exactly this reason."""
+    def __init__(self, fget=None):
+        super().__init__(fget=fget)
+
+    def __call__(self, interp, args):
+        if len(args) != 1:
+            raise RuntimeError("cached_property() takes exactly one argument")
+        return CachedPropertyDescriptor(fget=args[0])
+
+
 class StaticMethodDescriptor:
     """Implements Python's staticmethod descriptor protocol."""
     def __init__(self, func=None):
@@ -657,13 +676,15 @@ def install_builtins(env):
     def _call1(interp, fn, arg):
         try:
             # Late import to avoid cycles
-            from .interpreter import Function as _ELF, BuiltinFunction as _EBF
+            from .interpreter import Function as _ELF, BuiltinFunction as _EBF, ELClass as _ELC
             from .ffi import PythonFunction as _PYF, PythonMethod as _PYM
         except Exception:
-            _ELF = _EBF = _PYF = _PYM = None  # type: ignore
+            _ELF = _EBF = _ELC = _PYF = _PYM = None  # type: ignore
         if _ELF is not None and isinstance(fn, _ELF):
             return fn(interp, [arg])
         if _EBF is not None and isinstance(fn, _EBF):
+            return fn(interp, [arg])
+        if _ELC is not None and isinstance(fn, _ELC):
             return fn(interp, [arg])
         if _PYF is not None and isinstance(fn, (_PYF, _PYM)):
             return fn(interp, [arg])
@@ -725,13 +746,15 @@ def install_builtins(env):
     # reduce: reduce(fn, seq[, initial])
     def _call2(interp, fn, a, b):
         try:
-            from .interpreter import Function as _ELF, BuiltinFunction as _EBF
+            from .interpreter import Function as _ELF, BuiltinFunction as _EBF, ELClass as _ELC
             from .ffi import PythonFunction as _PYF, PythonMethod as _PYM
         except Exception:
-            _ELF = _EBF = _PYF = _PYM = None  # type: ignore
+            _ELF = _EBF = _ELC = _PYF = _PYM = None  # type: ignore
         if _ELF is not None and isinstance(fn, _ELF):
             return fn(interp, [a, b])
         if _EBF is not None and isinstance(fn, _EBF):
+            return fn(interp, [a, b])
+        if _ELC is not None and isinstance(fn, _ELC):
             return fn(interp, [a, b])
         if _PYF is not None and isinstance(fn, (_PYF, _PYM)):
             return fn(interp, [a, b])
@@ -1511,10 +1534,12 @@ def install_builtins(env):
     property_factory = PropertyDescriptor()  # Empty instance that acts as decorator factory
     staticmethod_factory = StaticMethodDescriptor()
     classmethod_factory = ClassMethodDescriptor()
+    cached_property_factory = CachedPropertyDescriptor()  # Empty instance that acts as decorator factory
 
     env.define("property", property_factory)
     env.define("staticmethod", staticmethod_factory)
     env.define("classmethod", classmethod_factory)
+    env.define("cached_property", cached_property_factory)
     env.define("ord", builtin_ord)
     env.define("chr", builtin_chr)
     builtin_bytes._python_type = bytes  # type: ignore[attr-defined]
