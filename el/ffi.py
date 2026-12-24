@@ -168,6 +168,17 @@ class PythonFunction:
 
     def __call__(self, interp: Any, args: List[Any], kwargs: dict | None = None) -> Any:
         """Call Python function with EL arguments"""
+        # A function tagged _el_raw_args (e.g. pickle.dumps/loads, which
+        # need to see real ELInstance objects to round-trip class
+        # identity rather than the lossy dict-of-fields el_to_python
+        # normally reduces them to) receives/returns EL values as-is,
+        # with no conversion in either direction.
+        if getattr(self.py_func, '_el_raw_args', False):
+            try:
+                return self.py_func(interp, *args, **(kwargs or {}))
+            except Exception as e:
+                from .interpreter import RuntimeErrorEL
+                raise RuntimeErrorEL(f"Error calling {self.func_name}: {e}")
         # Convert EL arguments to Python
         py_args = [el_to_python(arg) for arg in args]
         py_kwargs = {k: el_to_python(v) for k, v in (kwargs or {}).items()}

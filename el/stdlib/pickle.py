@@ -4,25 +4,100 @@ EL Pickle Standard Library Module
 Thin FFI wrapper around Python's real pickle module. Serialization
 format compatibility (not a pure-EL algorithmic concern) is exactly
 why this stays an FFI wrapper rather than a pure_stdlib reimplementation.
+
+dumps/loads/dump/load are tagged _el_raw_args so they receive real EL
+values (ELInstance, etc.) rather than the generic FFI boundary's
+el_to_python conversion, which reduces any ELInstance to a bare dict
+of its fields and would otherwise silently lose the object's class
+identity on every round-trip.
 """
 
 import pickle as _pickle
 
 
-def dumps(obj, protocol=None):
-    return _pickle.dumps(obj, protocol)
+def _is_el_instance(obj):
+    return type(obj).__name__ == 'ELInstance'
 
 
-def loads(data):
-    return _pickle.loads(data)
+def _to_pickleable(obj, seen=None):
+    """Recursively convert EL values to a plain, real-pickle-able
+    structure, wrapping each ELInstance in an envelope that records its
+    class name and field values so _from_pickled can reconstruct it."""
+    if seen is None:
+        seen = set()
+    if _is_el_instance(obj):
+        fields = obj.fields or {}
+        return {
+            '__el_pickle_class__': obj.cls.name,
+            '__el_pickle_fields__': {k: _to_pickleable(v, seen) for k, v in fields.items()},
+        }
+    if isinstance(obj, dict):
+        return {k: _to_pickleable(v, seen) for k, v in obj.items()}
+    if isinstance(obj, list):
+        return [_to_pickleable(v, seen) for v in obj]
+    if isinstance(obj, tuple):
+        return tuple(_to_pickleable(v, seen) for v in obj)
+    if isinstance(obj, set):
+        return {_to_pickleable(v, seen) for v in obj}
+    return obj
 
 
-def dump(obj, file, protocol=None):
-    _pickle.dump(obj, file, protocol)
+def _from_pickled(obj, interp):
+    """Reverse of _to_pickleable: reconstruct ELInstances from their
+    envelopes, looking up the class by name in the interpreter's
+    globals (falls back to a plain dict if the class no longer exists,
+    rather than failing the whole load)."""
+    if isinstance(obj, dict) and '__el_pickle_class__' in obj and '__el_pickle_fields__' in obj:
+        fields = {k: _from_pickled(v, interp) for k, v in obj['__el_pickle_fields__'].items()}
+        cls = None
+        if interp is not None:
+            try:
+                cls = interp.globals.get(obj['__el_pickle_class__'])
+            except Exception:
+                cls = None
+        from el.interpreter import ELClass, ELInstance
+        if isinstance(cls, ELClass):
+            instance = ELInstance(cls, fields)
+            instance._interp = interp
+            return instance
+        return fields
+    if isinstance(obj, dict):
+        return {k: _from_pickled(v, interp) for k, v in obj.items()}
+    if isinstance(obj, list):
+        return [_from_pickled(v, interp) for v in obj]
+    if isinstance(obj, tuple):
+        return tuple(_from_pickled(v, interp) for v in obj)
+    if isinstance(obj, set):
+        return {_from_pickled(v, interp) for v in obj}
+    return obj
 
 
-def load(file):
-    return _pickle.load(file)
+def dumps(interp, obj, protocol=None):
+    return _pickle.dumps(_to_pickleable(obj), protocol)
+
+
+dumps._el_raw_args = True
+
+
+def loads(interp, data):
+    return _from_pickled(_pickle.loads(data), interp)
+
+
+loads._el_raw_args = True
+
+
+def dump(interp, obj, file, protocol=None):
+    _pickle.dump(_to_pickleable(obj), file, protocol)
+
+
+dump._el_raw_args = True
+
+
+def load(interp, file):
+    return _from_pickled(_pickle.load(file), interp)
+
+
+load._el_raw_args = True
 
 
 PickleError = _pickle.PickleError
