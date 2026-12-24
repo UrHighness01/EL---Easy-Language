@@ -23,8 +23,23 @@ class _EnumMember:
     def __hash__():
         return hash((self._owner.__name__, self.name))
 
+class auto:
+    # Minimal stand-in for enum.auto(): each use increments a shared
+    # counter so `X = auto()` assigns sequential ints like Python's.
+    # The counter is reset to 0 at the start of each Enum subclass's
+    # __init_subclass__ processing, so each class's auto() sequence
+    # starts fresh at 1, matching Python's enum.
+    _counter = 0
+    def __init__():
+        auto._counter = auto._counter + 1
+        self.value = auto._counter
+
 class Enum:
     def __init_subclass__():
+        # auto()'s counter is reset per class, matching Python's enum
+        # (each class's auto() sequence starts at 1, independent of any
+        # other Enum class defined earlier).
+        auto._counter = 0
         members = []
         for name in list(keys(cls.__dict__)):
             if name.startswith("_"):
@@ -32,6 +47,8 @@ class Enum:
             val = cls.__dict__[name]
             if isinstance(val, _EnumMember):
                 continue
+            if isinstance(val, auto):
+                val = val.value
             member = _EnumMember(cls, name, val)
             setattr(cls, name, member)
             members = members + [member]
@@ -57,11 +74,3 @@ class IntEnum(Enum):
 
 class Flag(Enum):
     pass
-
-class auto:
-    # Minimal stand-in for enum.auto(): each use increments a shared
-    # counter so `X = auto()` assigns sequential ints like Python's.
-    _counter = 0
-    def __init__():
-        auto._counter = auto._counter + 1
-        self.value = auto._counter
