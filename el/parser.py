@@ -723,6 +723,22 @@ class Parser:
             if self.match(TokenType.EQ):
                 self.expression()  # keyword class argument, discarded
                 return None
+            # A subscripted generic base (e.g. `class Box(Generic[T]):`
+            # or `class Pair(Generic[K, V]):`) - EL doesn't enforce
+            # generics/type parameters at all, so the subscript is
+            # parsed and discarded; the base itself is just `Generic`.
+            if self.peek().type == TokenType.LBRACK:
+                depth = 0
+                while True:
+                    if self.peek().type == TokenType.LBRACK:
+                        depth += 1
+                    elif self.peek().type == TokenType.RBRACK:
+                        depth -= 1
+                    elif self.peek().type == TokenType.EOF:
+                        raise ParseError("Unclosed '[' in generic base class")
+                    self.pos += 1
+                    if depth == 0:
+                        break
             return _Var(name)
 
         if self.match(TokenType.LPAREN):

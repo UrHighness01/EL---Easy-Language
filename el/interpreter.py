@@ -3156,21 +3156,36 @@ class Interpreter:
                     else:
                         raise RuntimeErrorEL(f"Cannot resolve base class '{dotted_name}'")
                 return cur
+            def _is_typing_generic_placeholder(bv) -> bool:
+                # `class Box(Generic[T]):` - the subscript is already
+                # discarded by the parser, leaving just a reference to
+                # typing.Generic, which EL represents as a plain
+                # _GenericAlias instance (never an ELClass, since EL
+                # doesn't implement real generics). Since it contributes
+                # no actual behavior, treat it as if it weren't listed
+                # as a base at all, rather than erroring.
+                return (isinstance(bv, ELInstance) and bv.cls.name == '_GenericAlias'
+                        and bv.fields is not None and bv.fields.get('name') == 'Generic')
             base_cls = None
             extra_bases: List[ELClass] = []
             if stmt.bases is not None and len(stmt.bases) > 0:
                 # Multiple inheritance path
-                for i, base_var in enumerate(stmt.bases):
+                resolved_bases = []
+                for base_var in stmt.bases:
                     bv = _resolve_base(base_var.name)
+                    if _is_typing_generic_placeholder(bv):
+                        continue
                     if not isinstance(bv, ELClass):
                         raise RuntimeErrorEL(f"Base class '{base_var.name}' must be a class")
-                    if i == 0:
-                        base_cls = bv
-                    else:
-                        extra_bases.append(bv)
+                    resolved_bases.append(bv)
+                if resolved_bases:
+                    base_cls = resolved_bases[0]
+                    extra_bases = resolved_bases[1:]
             elif stmt.base is not None:
                 base_val = _resolve_base(stmt.base.name)
-                if not isinstance(base_val, ELClass):
+                if _is_typing_generic_placeholder(base_val):
+                    base_val = None
+                if base_val is not None and not isinstance(base_val, ELClass):
                     raise RuntimeErrorEL("Base class must be a class")
                 base_cls = base_val
             # Temporary env to collect methods as Functions and attributes
