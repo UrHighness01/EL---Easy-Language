@@ -129,7 +129,7 @@ def product(*iterables, repeat=1):
                 new_result.append(partial + [item])
         result = new_result
     for combo in result:
-        yield combo
+        yield tuple(combo)
 
 def permutations(iterable, r=null):
     items = list(iterable)
@@ -139,7 +139,7 @@ def permutations(iterable, r=null):
 
     def backtrack(chosen, used):
         if len(chosen) == r:
-            yield list(chosen)
+            yield tuple(chosen)
             return
         i = 0
         while i < n:
@@ -162,7 +162,7 @@ def combinations(iterable, r):
 
     def backtrack(start, chosen):
         if len(chosen) == r:
-            yield list(chosen)
+            yield tuple(chosen)
             return
         i = start
         while i < n:
@@ -181,7 +181,7 @@ def combinations_with_replacement(iterable, r):
 
     def backtrack(start, chosen):
         if len(chosen) == r:
-            yield list(chosen)
+            yield tuple(chosen)
             return
         i = start
         while i < n:

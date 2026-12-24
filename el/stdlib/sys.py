@@ -25,6 +25,13 @@ version_info = _sys_module.version_info
 path = _sys_module.path
 
 
+# Largest value supported by the platform's Py_ssize_t type
+maxsize = _sys_module.maxsize
+
+# Byte order of the host platform ('little' or 'big')
+byteorder = _sys_module.byteorder
+
+
 def exit(code: int = 0) -> None:
     """
     Exit the program with the given exit code.
@@ -64,7 +71,7 @@ stderr = _sys_module.stderr
 # Module exports
 __all__ = [
     # Variables
-    'argv', 'platform', 'version', 'version_info', 'path',
+    'argv', 'platform', 'version', 'version_info', 'path', 'maxsize', 'byteorder',
     # Functions
     'exit', 'getrecursionlimit', 'setrecursionlimit',
     # Streams

@@ -91,8 +91,8 @@ r = []
 for p in itertools.product([1, 2], [3, 4]):
     r = r + [p]
 """, monkeypatch)
-    oracle = [list(p) for p in _oracle.product([1, 2], [3, 4])]
-    assert env["r"] == oracle == [[1, 3], [1, 4], [2, 3], [2, 4]]
+    oracle = list(_oracle.product([1, 2], [3, 4]))
+    assert env["r"] == oracle == [(1, 3), (1, 4), (2, 3), (2, 4)]
 
 
 def test_permutations_with_r(monkeypatch):
@@ -102,7 +102,7 @@ r = []
 for p in itertools.permutations([1, 2, 3], 2):
     r = r + [p]
 """, monkeypatch)
-    oracle = [list(p) for p in _oracle.permutations([1, 2, 3], 2)]
+    oracle = list(_oracle.permutations([1, 2, 3], 2))
     assert sorted(env["r"]) == sorted(oracle)
     assert len(env["r"]) == 6
 
@@ -114,7 +114,7 @@ r = []
 for c in itertools.combinations([1, 2, 3, 4], 2):
     r = r + [c]
 """, monkeypatch)
-    oracle = [list(c) for c in _oracle.combinations([1, 2, 3, 4], 2)]
+    oracle = list(_oracle.combinations([1, 2, 3, 4], 2))
     assert env["r"] == oracle
 
 
@@ -123,7 +123,7 @@ def test_combinations_with_replacement(monkeypatch):
 import itertools
 r = list(itertools.combinations_with_replacement([1, 2], 2))
 """, monkeypatch)
-    oracle = [list(c) for c in _oracle.combinations_with_replacement([1, 2], 2)]
+    oracle = list(_oracle.combinations_with_replacement([1, 2], 2))
     assert env["r"] == oracle
 
 

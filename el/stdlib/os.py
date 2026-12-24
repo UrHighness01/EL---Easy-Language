@@ -217,6 +217,8 @@ def getenv(key: str, default: str | None = None) -> str | None:
 # Path separator
 sep = _os_module.sep
 pathsep = _os_module.pathsep
+linesep = _os_module.linesep
+name = _os_module.name
 
 
 # Module exports
@@ -232,5 +234,5 @@ __all__ = [
     # Environment
     'getenv',
     # Constants
-    'sep', 'pathsep',
+    'sep', 'pathsep', 'linesep', 'name',
 ]

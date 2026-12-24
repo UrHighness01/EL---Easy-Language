@@ -32,7 +32,7 @@ result = []
 for p in itertools.product([1, 2], [3, 4]):
     result = result + [p]
 """)
-    assert env["result"] == [[1, 3], [1, 4], [2, 3], [2, 4]]
+    assert env["result"] == [(1, 3), (1, 4), (2, 3), (2, 4)]
 
 
 def test_permutations():
