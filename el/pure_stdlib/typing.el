@@ -40,6 +40,59 @@ Literal = _GenericAlias("Literal")
 Any = "Any"
 NoReturn = "NoReturn"
 
+class NamedTuple:
+    # Class-based `class Point(NamedTuple): x: int; y: int` form,
+    # mirroring collections.namedtuple's _NamedTupleBase behavior:
+    # attribute access by field name, positional indexing,
+    # iteration/unpacking, length, equality, and repr.
+    def __init_subclass__():
+        cls._fields = list(getattr(cls, "__annotations__", []))
+
+    def __init__(*args, **kwargs):
+        field_names = self.__class__._fields
+        i = 0
+        while i < len(field_names):
+            fname = field_names[i]
+            if i < len(args):
+                setattr(self, fname, args[i])
+            elif fname in kwargs:
+                setattr(self, fname, kwargs[fname])
+            elif hasattr(self.__class__, fname):
+                setattr(self, fname, getattr(self.__class__, fname))
+            else:
+                raise TypeError(self.__class__.__name__ + "() missing required argument: '" + fname + "'")
+            i = i + 1
+
+    def _astuple():
+        return tuple([getattr(self, f) for f in self.__class__._fields])
+
+    def __iter__():
+        return iter(self._astuple())
+
+    def __getitem__(i):
+        return self._astuple()[i]
+
+    def __len__():
+        return len(self.__class__._fields)
+
+    def __eq__(other):
+        if not isinstance(other, self.__class__):
+            return NotImplemented
+        return self._astuple() == other._astuple()
+
+    def __hash__():
+        return hash(self._astuple())
+
+    def __repr__():
+        parts = [f + "=" + repr(getattr(self, f)) for f in self.__class__._fields]
+        return self.__class__.__name__ + "(" + ", ".join(parts) + ")"
+
+    def _asdict():
+        result = {}
+        for f in self.__class__._fields:
+            result[f] = getattr(self, f)
+        return result
+
 def TypeVar(name, *constraints, **kwargs):
     return name
 

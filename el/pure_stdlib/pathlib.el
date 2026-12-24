@@ -159,8 +159,20 @@ class _Path:
     def write_text(content):
         _builtin_write_text(self._path, str(content))
 
-    def mkdir(mode=null):
-        _builtin_mkdir(self._path)
+    def mkdir(mode=null, parents=false, exist_ok=false):
+        if parents:
+            _os = py_import("os")
+            try:
+                _os.makedirs(self._path, exist_ok=exist_ok)
+            except FileExistsError:
+                if not exist_ok:
+                    raise
+            return
+        try:
+            _builtin_mkdir(self._path)
+        except FileExistsError:
+            if not exist_ok:
+                raise
 
     def rmdir():
         _os = py_import("os")

@@ -200,6 +200,9 @@ def splitext(path: str) -> tuple:
 
 
 # Environment variables
+environ = _os_module.environ
+
+
 def getenv(key: str, default: str | None = None) -> str | None:
     """
     Get an environment variable.
@@ -232,7 +235,7 @@ __all__ = [
     # Path operations
     'abspath', 'basename', 'dirname', 'join', 'splitext',
     # Environment
-    'getenv',
+    'getenv', 'environ',
     # Constants
     'sep', 'pathsep', 'linesep', 'name',
 ]
