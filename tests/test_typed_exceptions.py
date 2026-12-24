@@ -134,3 +134,84 @@ except TypeError:
 """
     interp = run(code)
     assert interp.env.get('caught') is True
+
+
+def test_attribute_not_found_on_instance_raises_catchable_attribute_error():
+    code = """
+class A:
+    def method():
+        return 1
+a = A()
+caught = false
+try:
+    a.nonexistent
+except AttributeError:
+    caught = true
+"""
+    interp = run(code)
+    assert interp.env.get('caught') is True
+
+
+def test_attribute_not_found_on_class_raises_catchable_attribute_error():
+    code = """
+class A:
+    def method():
+        return 1
+caught = false
+try:
+    A.nonexistent
+except AttributeError:
+    caught = true
+"""
+    interp = run(code)
+    assert interp.env.get('caught') is True
+
+
+def test_undefined_variable_raises_catchable_name_error():
+    code = """
+caught = false
+try:
+    x = undefined_thing
+except NameError:
+    caught = true
+"""
+    interp = run(code)
+    assert interp.env.get('caught') is True
+
+
+def test_dict_missing_key_raises_catchable_key_error():
+    code = """
+d = {"a": 1}
+caught = false
+try:
+    d["b"]
+except KeyError:
+    caught = true
+"""
+    interp = run(code)
+    assert interp.env.get('caught') is True
+
+
+def test_list_out_of_range_raises_catchable_index_error():
+    code = """
+l = [1, 2, 3]
+caught = false
+try:
+    l[10]
+except IndexError:
+    caught = true
+"""
+    interp = run(code)
+    assert interp.env.get('caught') is True
+
+
+def test_native_int_conversion_raises_catchable_value_error():
+    code = """
+caught = false
+try:
+    int("abc")
+except ValueError:
+    caught = true
+"""
+    interp = run(code)
+    assert interp.env.get('caught') is True

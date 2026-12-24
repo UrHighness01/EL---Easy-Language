@@ -85,6 +85,26 @@ def _attribute_error(msg: str) -> RuntimeErrorEL:
     err.el_pytype = AttributeError
     return err
 
+def _name_error(msg: str) -> RuntimeErrorEL:
+    """RuntimeErrorEL tagged so an EL `except NameError:` can match it."""
+    err = RuntimeErrorEL(msg)
+    err.el_pytype = NameError
+    return err
+
+_COMMON_PY_EXC_TYPES = (ValueError, KeyError, IndexError, TypeError,
+                         AttributeError, NameError, ZeroDivisionError,
+                         ArithmeticError, LookupError, OverflowError)
+
+def _wrap_native_exc(e: Exception) -> RuntimeErrorEL:
+    """Wrap a raw Python exception raised from a native callable (e.g.
+    int("abc") raising ValueError) into a RuntimeErrorEL tagged with the
+    original exception's type, so EL's `except ValueError:` etc. can match
+    it instead of only ever catching a generic/untyped error."""
+    err = RuntimeErrorEL(str(e))
+    if isinstance(e, _COMMON_PY_EXC_TYPES):
+        err.el_pytype = type(e)
+    return err
+
 class ELExceptionGroup:
     """EL implementation of ExceptionGroup — a container of multiple exceptions."""
     def __init__(self, message: str, exceptions: list):
@@ -707,7 +727,7 @@ class ELClass:
                 break
 
         if val is None:
-            raise RuntimeErrorEL(f"Attribute '{name}' not found on class '{self.name}'")
+            raise _attribute_error(f"Attribute '{name}' not found on class '{self.name}'")
 
         # Handle descriptors when accessed on class
         # Always bind to self (the class being accessed), not the defining class
@@ -826,7 +846,7 @@ class ELInstance:
                 break
 
         if origin is None:
-            raise RuntimeErrorEL(f"Attribute '{name}' not found on instance of '{self.cls.name}'")
+            raise _attribute_error(f"Attribute '{name}' not found on instance of '{self.cls.name}'")
 
         # Handle descriptors
         # Property descriptor - return a wrapper that will be invoked by the attribute access handler
@@ -971,7 +991,7 @@ class ELSuper:
                     return _PropertyAccessor(val, self.instance, base)
                 return val
             base = base.base
-        raise RuntimeErrorEL(f"Attribute '{name}' not found in super of '{self.current_class.name}'")
+        raise _attribute_error(f"Attribute '{name}' not found in super of '{self.current_class.name}'")
 
 
 @dataclass
@@ -1147,19 +1167,19 @@ class Env:
                 e = e.parent
             if name in e.values:
                 return e.values[name]
-            raise RuntimeErrorEL(f"Undefined variable '{name}'")
+            raise _name_error(f"Undefined variable '{name}'")
         if name in self._nonlocal_names:
             p = self.parent
             while p is not None:
                 if name in p.values:
                     return p.values[name]
                 p = p.parent
-            raise RuntimeErrorEL(f"Undefined variable '{name}'")
+            raise _name_error(f"Undefined variable '{name}'")
         if name in self.values:
             return self.values[name]
         if self.parent:
             return self.parent.get(name)
-        raise RuntimeErrorEL(f"Undefined variable '{name}'")
+        raise _name_error(f"Undefined variable '{name}'")
 
 
 class Interpreter:
@@ -3163,12 +3183,12 @@ class Interpreter:
                     if obj.fields and attr in obj.fields:
                         del obj.fields[attr]
                     else:
-                        raise RuntimeErrorEL(f"Attribute '{attr}' not found on instance")
+                        raise _attribute_error(f"Attribute '{attr}' not found on instance")
                 elif hasattr(obj, '__dict__'):
                     try:
                         delattr(obj, attr)
                     except AttributeError:
-                        raise RuntimeErrorEL(f"Attribute '{attr}' not found")
+                        raise _attribute_error(f"Attribute '{attr}' not found")
                 else:
                     raise RuntimeErrorEL(f"Cannot delete attribute '{attr}' on {type(obj).__name__}")
             elif isinstance(target, SliceExpr):
@@ -3382,11 +3402,13 @@ class Interpreter:
                                 # generator). Match by name against the real
                                 # exception's MRO so those still get caught.
                                 py_builtin = __builtins__.get(cls.name) if isinstance(__builtins__, dict) else getattr(__builtins__, cls.name, None)
-                                if (isinstance(py_builtin, type) and issubclass(py_builtin, BaseException)
-                                        and isinstance(py_exc, py_builtin)):
-                                    match = True
-                                else:
-                                    match = False
+                                if isinstance(py_builtin, type) and issubclass(py_builtin, BaseException):
+                                    if isinstance(py_exc, py_builtin):
+                                        match = True
+                                    else:
+                                        tagged = getattr(py_exc, 'el_pytype', None)
+                                        if tagged is not None and isinstance(tagged, type) and issubclass(tagged, py_builtin):
+                                            match = True
                             else:
                                 # Unknown type, treat as catch-all
                                 if var_name is None:
@@ -3731,7 +3753,7 @@ class Interpreter:
                 if var_name in env.values:
                     return env.values[var_name]
                 env = env.parent
-            raise RuntimeErrorEL(f"Undefined variable '{var_name}'")
+            raise _name_error(f"Undefined variable '{var_name}'")
 
         # Fast path for Binary (third most common - arithmetic and comparisons)
         # Inline common operators to avoid isinstance() overhead
@@ -3915,9 +3937,9 @@ class Interpreter:
                                 # Link into parent for future accesses
                                 left_val[attr_name] = sub_mod
                             except RuntimeErrorEL:
-                                raise RuntimeErrorEL(f"Attribute '{attr_name}' not found")
+                                raise _attribute_error(f"Attribute '{attr_name}' not found")
                         else:
-                            raise RuntimeErrorEL(f"Attribute '{attr_name}' not found")
+                            raise _attribute_error(f"Attribute '{attr_name}' not found")
                     return left_val[attr_name]
                 # Attribute access on instances
                 if isinstance(left_val, ELInstance):
@@ -4122,7 +4144,7 @@ class Interpreter:
                     raise RuntimeErrorEL("Left side of '.' must be a module (dict)")
                 attr_name = r
                 if attr_name not in l:
-                    raise RuntimeErrorEL(f"Attribute '{attr_name}' not found")
+                    raise _attribute_error(f"Attribute '{attr_name}' not found")
                 return l[attr_name]
             raise RuntimeErrorEL(f"Unknown binary operator {op}")
         # 'not in' is parsed as Unary('not', Binary('in')) and handled by the above branches
@@ -4478,7 +4500,7 @@ class Interpreter:
                             raise self._augment_error(e)
                         except StopIteration: raise
                         except Exception as e:
-                            raise self._augment_error(RuntimeErrorEL(str(e)))
+                            raise self._augment_error(_wrap_native_exc(e))
                     try:
                         return cal(*positional)
                     except UserExceptionEL: raise
@@ -4486,7 +4508,7 @@ class Interpreter:
                         raise self._augment_error(e)
                     except StopIteration: raise
                     except Exception as e:
-                        raise self._augment_error(RuntimeErrorEL(str(e)))
+                        raise self._augment_error(_wrap_native_exc(e))
                 # ELClass call constructs instance
                 if isinstance(cal, ELClass):
                     try:
@@ -4513,6 +4535,10 @@ class Interpreter:
                     idx = r
             try:
                 return seq[idx]
+            except (KeyError, IndexError, TypeError) as e:
+                err = RuntimeErrorEL(f"Indexing error: {e}")
+                err.el_pytype = type(e)
+                raise err
             except Exception as e:
                 raise RuntimeErrorEL(f"Indexing error: {e}")
         if isinstance(expr, SliceExpr):
