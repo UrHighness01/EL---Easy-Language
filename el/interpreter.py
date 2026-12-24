@@ -857,6 +857,49 @@ class ELInstance:
                 return bool(r)
         return self is other
 
+    def _dispatch_cmp(self, other, name):
+        interp = getattr(self, '_interp', None)
+        if interp is None or not isinstance(other, ELInstance):
+            return NotImplemented
+        r = interp._try_dunder(self, name, [other])
+        if r is not _MISSING and r is not NotImplemented:
+            return r
+        return NotImplemented
+
+    def __lt__(self, other):
+        # Lets native Python APIs (list.sort(), min(), max(), sorted())
+        # that compare ELInstance objects with plain `<` work without a
+        # key= function, as long as the class defines __lt__ in EL.
+        r = self._dispatch_cmp(other, '__lt__')
+        return r if r is not NotImplemented else NotImplemented
+
+    def __le__(self, other):
+        r = self._dispatch_cmp(other, '__le__')
+        if r is not NotImplemented:
+            return r
+        lt = self._dispatch_cmp(other, '__lt__')
+        if lt is not NotImplemented:
+            return bool(lt) or self == other
+        return NotImplemented
+
+    def __gt__(self, other):
+        r = self._dispatch_cmp(other, '__gt__')
+        if r is not NotImplemented:
+            return r
+        lt = self._dispatch_cmp(other, '__lt__')
+        if lt is not NotImplemented:
+            return not bool(lt) and self != other
+        return NotImplemented
+
+    def __ge__(self, other):
+        r = self._dispatch_cmp(other, '__ge__')
+        if r is not NotImplemented:
+            return r
+        lt = self._dispatch_cmp(other, '__lt__')
+        if lt is not NotImplemented:
+            return not bool(lt)
+        return NotImplemented
+
     def __hash__(self):
         interp = getattr(self, '_interp', None)
         if interp is not None:

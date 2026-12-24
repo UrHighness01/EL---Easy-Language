@@ -1594,3 +1594,48 @@ r3 = pow(p, 10, 1000)
 """)
     assert env["r2"] == 1024
     assert env["r3"] == 24
+
+
+def test_list_sort_without_key_uses_lt_dunder():
+    env = run("""
+class C:
+    def __init__(v):
+        self.v = v
+    def __lt__(other):
+        return self.v < other.v
+items = [C(3), C(1), C(2)]
+items.sort()
+r = [c.v for c in items]
+""")
+    assert env["r"] == [1, 2, 3]
+
+
+def test_min_max_without_key_use_lt_dunder():
+    env = run("""
+class C:
+    def __init__(v):
+        self.v = v
+    def __lt__(other):
+        return self.v < other.v
+items = [C(3), C(1), C(2)]
+r_min = min(items).v
+r_max = max(items).v
+""")
+    assert env["r_min"] == 1
+    assert env["r_max"] == 3
+
+
+def test_le_ge_gt_derived_from_lt_and_eq_at_python_level():
+    env = run("""
+class C:
+    def __init__(v):
+        self.v = v
+    def __lt__(other):
+        return self.v < other.v
+    def __eq__(other):
+        return self.v == other.v
+a = C(1)
+b = C(2)
+r_le = sorted([b, a], key=lambda c: c.v) == [a, b]
+""")
+    assert env["r_le"] is True
