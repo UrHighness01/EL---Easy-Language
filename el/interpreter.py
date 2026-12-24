@@ -4642,7 +4642,7 @@ class Interpreter:
                     v = self._try_dunder(r, _BIT_RDUNDER[op], [l])
                     if v is not _MISSING and v is not NotImplemented:
                         return v
-                raise RuntimeErrorEL(f"unsupported operand type(s) for {op}: '{type(l).__name__}' and '{type(r).__name__}'")
+                raise _type_error(f"unsupported operand type(s) for {op}: '{type(l).__name__}' and '{type(r).__name__}'")
             if op == "|":
                 # Dict union operator (Python 3.9+)
                 if isinstance(l, dict) and isinstance(r, dict):
@@ -5290,7 +5290,7 @@ class Interpreter:
             def run_lclauses(idx: int) -> List[Any]:
                 if idx == -1:
                     iterable_val = self.eval_expr(list_comp.iterable)
-                    if isinstance(iterable_val, ELInstance):
+                    if isinstance(iterable_val, (ELInstance, ELClass)):
                         iterable_val = self._to_iterable(iterable_val)
                     if iterable_val is None or not hasattr(iterable_val, '__iter__'):
                         raise RuntimeErrorEL("Object is not iterable")
@@ -5313,7 +5313,7 @@ class Interpreter:
                 else:
                     clause = list_comp.extra_clauses[idx]
                     iterable_val = self.eval_expr(clause.iterable)
-                    if isinstance(iterable_val, ELInstance):
+                    if isinstance(iterable_val, (ELInstance, ELClass)):
                         iterable_val = self._to_iterable(iterable_val)
                     if iterable_val is None or not hasattr(iterable_val, '__iter__'):
                         raise RuntimeErrorEL("Object is not iterable")
@@ -5345,7 +5345,7 @@ class Interpreter:
             def run_dclauses(idx: int) -> Dict[Any, Any]:
                 if idx == -1:
                     iterable_val = self.eval_expr(dict_comp.iterable)
-                    if isinstance(iterable_val, ELInstance):
+                    if isinstance(iterable_val, (ELInstance, ELClass)):
                         iterable_val = self._to_iterable(iterable_val)
                     if iterable_val is None or not hasattr(iterable_val, '__iter__'):
                         raise RuntimeErrorEL("Object is not iterable")
@@ -5370,7 +5370,7 @@ class Interpreter:
                 else:
                     clause = dict_comp.extra_clauses[idx]
                     iterable_val = self.eval_expr(clause.iterable)
-                    if isinstance(iterable_val, ELInstance):
+                    if isinstance(iterable_val, (ELInstance, ELClass)):
                         iterable_val = self._to_iterable(iterable_val)
                     if iterable_val is None or not hasattr(iterable_val, '__iter__'):
                         raise RuntimeErrorEL("Object is not iterable")
@@ -5404,7 +5404,7 @@ class Interpreter:
             def run_sclauses(idx: int) -> set[Any]:
                 if idx == -1:
                     iterable_val = self.eval_expr(set_comp.iterable)
-                    if isinstance(iterable_val, ELInstance):
+                    if isinstance(iterable_val, (ELInstance, ELClass)):
                         iterable_val = self._to_iterable(iterable_val)
                     if iterable_val is None or not hasattr(iterable_val, '__iter__'):
                         raise RuntimeErrorEL("Object is not iterable")
@@ -5427,7 +5427,7 @@ class Interpreter:
                 else:
                     clause = set_comp.extra_clauses[idx]
                     iterable_val = self.eval_expr(clause.iterable)
-                    if isinstance(iterable_val, ELInstance):
+                    if isinstance(iterable_val, (ELInstance, ELClass)):
                         iterable_val = self._to_iterable(iterable_val)
                     if iterable_val is None or not hasattr(iterable_val, '__iter__'):
                         raise RuntimeErrorEL("Object is not iterable")
@@ -5470,7 +5470,7 @@ class Interpreter:
                 def run_gclauses(idx: int) -> None:
                     if idx == -1:
                         iterable_val = self.eval_expr(gen_expr.iterable)
-                        if isinstance(iterable_val, ELInstance):
+                        if isinstance(iterable_val, (ELInstance, ELClass)):
                             iterable_val = self._to_iterable(iterable_val)
                         if iterable_val is None or not hasattr(iterable_val, '__iter__'):
                             raise RuntimeErrorEL("Object is not iterable")
@@ -5491,7 +5491,7 @@ class Interpreter:
                     else:
                         clause = gen_expr.extra_clauses[idx]
                         iterable_val = self.eval_expr(clause.iterable)
-                        if isinstance(iterable_val, ELInstance):
+                        if isinstance(iterable_val, (ELInstance, ELClass)):
                             iterable_val = self._to_iterable(iterable_val)
                         if iterable_val is None or not hasattr(iterable_val, '__iter__'):
                             raise RuntimeErrorEL("Object is not iterable")
@@ -5660,7 +5660,7 @@ class Interpreter:
 
     def _to_iterable(self, obj: Any) -> Any:
         """Convert an ELInstance with __iter__ to a Python iterable; pass-through otherwise."""
-        if isinstance(obj, ELInstance):
+        if isinstance(obj, (ELInstance, ELClass)):
             make_iter = None
             e = self.env
             while e is not None:

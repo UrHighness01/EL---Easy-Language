@@ -444,13 +444,14 @@ def install_builtins(env):
         # into real Python code, e.g. collections.defaultdict(list)), so
         # it can't take an `interp` parameter directly - it reaches one
         # via the reference stashed on `env` at interpreter construction.
-        from .interpreter import ELInstance as _ELI
-        if isinstance(x, _ELI):
+        from .interpreter import ELInstance as _ELI, ELClass as _ELC
+        if isinstance(x, (_ELI, _ELC)):
             interp_ref = getattr(env, '_interp_ref', None)
             make_iter = getattr(env, '_el_make_iterable', None)
             if interp_ref is not None and make_iter is not None:
                 return list(make_iter(x, interp_ref))
-            raise TypeError(f"'{x.cls.name}' object is not iterable")
+            name = x.cls.name if isinstance(x, _ELI) else x.name
+            raise TypeError(f"'{name}' object is not iterable")
         # Type checker doesn't know x is iterable, but we handle it at runtime
         return list(x)  # type: ignore[arg-type]
 
@@ -458,13 +459,14 @@ def install_builtins(env):
         """Convert an iterable to a tuple"""
         if x is None:
             return ()
-        from .interpreter import ELInstance as _ELI
-        if isinstance(x, _ELI):
+        from .interpreter import ELInstance as _ELI, ELClass as _ELC
+        if isinstance(x, (_ELI, _ELC)):
             interp_ref = getattr(env, '_interp_ref', None)
             make_iter = getattr(env, '_el_make_iterable', None)
             if interp_ref is not None and make_iter is not None:
                 return tuple(make_iter(x, interp_ref))
-            raise TypeError(f"'{x.cls.name}' object is not iterable")
+            name = x.cls.name if isinstance(x, _ELI) else x.name
+            raise TypeError(f"'{name}' object is not iterable")
         return tuple(x)  # type: ignore[arg-type]
 
     def builtin_type(x: Any, bases: Any = None, namespace: Any = None) -> Any:
@@ -1433,6 +1435,35 @@ def install_builtins(env):
 
         def _make_iterable(obj, interp_ref):
             """Return a Python iterable for any EL object."""
+            if isinstance(obj, _ELClass):
+                from .interpreter import _c3_mro, Function as _ELFunction
+                # Iterating a *class* itself (e.g. `list(Color)`/`for m in
+                # Color:` for an Enum subclass) dispatches a classmethod
+                # __iter__ defined anywhere in its MRO - unlike instance
+                # __iter__, this never went through get_attr/_try_dunder
+                # at all, so `__iter__` on a class was simply invisible to
+                # every iteration entry point (list()/tuple()/iter()/for).
+                for cur in _c3_mro(obj):
+                    if '__iter__' in cur.attrs:
+                        fn = cur.attrs['__iter__']
+                        if isinstance(fn, ClassMethodDescriptor):
+                            fn = fn.func
+                        if isinstance(fn, _ELFunction):
+                            bound = _ELFunction(fn.name, fn.params, fn.body, fn.closure)
+                            for _attr_name in ("_default_exprs", "vararg", "kwvar", "kwonly_count"):
+                                if hasattr(fn, _attr_name):
+                                    setattr(bound, _attr_name, getattr(fn, _attr_name))
+                            setattr(bound, '_bound_class_only', obj)
+                            setattr(bound, '_bound_class', cur)
+                            el_iter_obj = bound(interp_ref, [])
+                        elif callable(fn):
+                            el_iter_obj = fn(obj)
+                        else:
+                            continue
+                        if isinstance(el_iter_obj, _ELInstance):
+                            return _ELIteratorAdapter(el_iter_obj, interp_ref)
+                        return iter(el_iter_obj)
+                raise _type_err(f"'{obj.name}' object is not iterable")
             if isinstance(obj, _ELInstance):
                 try:
                     iter_method = obj.get_attr('__iter__')

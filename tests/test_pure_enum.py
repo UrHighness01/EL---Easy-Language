@@ -159,3 +159,72 @@ r_c = Mix.C.value
     assert env["r_a"] == 1
     assert env["r_b"] == 10
     assert env["r_c"] == 2
+
+
+def test_list_of_enum_class_iterates_members(monkeypatch):
+    """list(Color)/for m in Color: previously raised "'ELClass' object
+    is not iterable" - every iteration entry point (list()/tuple()/
+    iter()/for) only ever dispatched __iter__ for an ELInstance, never
+    for the class itself, even though Enum.__iter__ is a classmethod
+    specifically meant to make the class iterable.
+    """
+    env = run("""
+from enum import Enum
+class Color(Enum):
+    RED = 1
+    GREEN = 2
+    BLUE = 3
+as_list = list(Color)
+names = [m.name for m in Color]
+""", monkeypatch)
+    assert [m.name for m in env["as_list"]] == ["RED", "GREEN", "BLUE"]
+    assert env["names"] == ["RED", "GREEN", "BLUE"]
+
+
+def test_int_flag_missing_class_and_bitwise_combination(monkeypatch):
+    """enum.IntFlag didn't exist at all ("Cannot resolve base class
+    'enum.IntFlag'"), and Flag members couldn't be bitwise-combined
+    (`Flags.A | Flags.B` raised "unsupported operand type(s) for |").
+    """
+    env = run("""
+from enum import Flag, IntFlag
+
+class Flags(Flag):
+    A = 1
+    B = 2
+    C = 4
+
+combo = Flags.A | Flags.B
+r_contains_a = Flags.A in combo
+r_contains_c = Flags.C in combo
+r_and = (combo & Flags.A) == Flags.A
+
+class IntFlags(IntFlag):
+    X = 1
+    Y = 2
+
+ix = IntFlags.X | IntFlags.Y
+r_int_contains = IntFlags.X in ix
+""", monkeypatch)
+    assert env["r_contains_a"] is True
+    assert env["r_contains_c"] is False
+    assert env["r_and"] is True
+    assert env["r_int_contains"] is True
+
+
+def test_plain_enum_does_not_support_bitwise_or(monkeypatch):
+    """Only Flag/IntFlag members combine with |; a plain Enum's members
+    must still raise, matching real Python (Color.RED | Color.GREEN is
+    a TypeError there too)."""
+    env = run("""
+from enum import Enum
+class Color(Enum):
+    RED = 1
+    GREEN = 2
+caught = false
+try:
+    Color.RED | Color.GREEN
+except TypeError:
+    caught = true
+""", monkeypatch)
+    assert env["caught"] is True

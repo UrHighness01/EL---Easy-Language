@@ -22,6 +22,36 @@ class _EnumMember:
         return self is other
     def __hash__():
         return hash((self._owner.__name__, self.name))
+    # Flag/IntFlag members can be bitwise-combined (`Flags.A | Flags.B`),
+    # unlike plain Enum members - gated on the owning class opting in via
+    # _is_flag_enum (set by Flag below), since EL's member class is
+    # shared across every Enum subclass (no per-class metaclass to give
+    # Flag its own member type the way real Python's EnumMeta does).
+    def __or__(other):
+        if not isinstance(other, _EnumMember) or not getattr(self._owner, '_is_flag_enum', false):
+            return NotImplemented
+        return self._owner._combined_member(self.value | other.value)
+    def __and__(other):
+        if not isinstance(other, _EnumMember) or not getattr(self._owner, '_is_flag_enum', false):
+            return NotImplemented
+        return self._owner._combined_member(self.value & other.value)
+    def __xor__(other):
+        if not isinstance(other, _EnumMember) or not getattr(self._owner, '_is_flag_enum', false):
+            return NotImplemented
+        return self._owner._combined_member(self.value ^ other.value)
+    def __invert__():
+        if not getattr(self._owner, '_is_flag_enum', false):
+            return NotImplemented
+        mask = 0
+        for m in self._owner._members_:
+            mask = mask | m.value
+        return self._owner._combined_member((~self.value) & mask)
+    def __contains__(other):
+        if not isinstance(other, _EnumMember) or not getattr(self._owner, '_is_flag_enum', false):
+            return false
+        return (self.value & other.value) == other.value
+    def __bool__():
+        return self.value != 0
 
 class auto:
     # Minimal stand-in for enum.auto(): each use increments a shared
@@ -69,8 +99,33 @@ class Enum:
     def __iter__():
         return iter(cls._members_)
 
+    @classmethod
+    def _combined_member(value):
+        # Builds the pseudo-member for a Flag bitwise combination (e.g.
+        # Flags.A | Flags.B), decomposing `value` into the names of
+        # whichever single-bit members it contains, joined with "|" -
+        # not registered in cls._members_, matching Python's own
+        # unnamed-combination Flag members. If the combination's value
+        # exactly matches an existing named member (e.g. combo & A ==
+        # A), return that canonical member itself rather than a fresh
+        # pseudo-member - _EnumMember.__eq__ compares by identity, so a
+        # fresh one would never compare equal to the real member even
+        # though it represents the exact same flag combination.
+        for m in cls._members_:
+            if m.value == value:
+                return m
+        parts = []
+        for m in cls._members_:
+            if m.value != 0 and (m.value & value) == m.value:
+                parts = parts + [m.name]
+        name = "|".join(parts) if parts else str(value)
+        return _EnumMember(cls, name, value)
+
 class IntEnum(Enum):
     pass
 
 class Flag(Enum):
+    _is_flag_enum = true
+
+class IntFlag(Flag):
     pass
