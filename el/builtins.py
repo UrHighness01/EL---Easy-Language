@@ -1614,6 +1614,30 @@ def install_builtins(env):
         raise TypeError(f"vars() argument must have __dict__ attribute")
 
     env.define("vars", builtin_vars)
+
+    def _dir_impl(interp, args, kwargs):
+        from .interpreter import ELInstance as _ELInst, ELClass as _ELCls, _c3_mro as _mro, _MISSING as _DIR_MISSING
+        if not args:
+            return sorted(env.values.keys())
+        x = args[0]
+        if isinstance(x, _ELInst):
+            r = interp._try_dunder(x, '__dir__', [])
+            if r is not _DIR_MISSING:
+                return sorted(list(r))
+            names = set(x.fields.keys() if x.fields else ())
+            for cur in _mro(x.cls):
+                names.update(cur.attrs.keys())
+            return sorted(names)
+        if isinstance(x, _ELCls):
+            names = set()
+            for cur in _mro(x):
+                names.update(cur.attrs.keys())
+            return sorted(names)
+        return sorted(dir(x))
+
+    if _BuiltinFunction is not None:
+        env.define("dir", _BuiltinFunction('dir', _dir_impl))
+
     if _BuiltinFunction is not None:
         env.define("round", _BuiltinFunction('round', _round_impl))
         env.define("divmod", _BuiltinFunction('divmod', _divmod_impl))
