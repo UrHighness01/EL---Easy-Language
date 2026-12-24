@@ -320,3 +320,86 @@ def pow(base, exp):
         i = i + 1
 
     return result
+
+# ---- Python-parity helpers ----
+
+def pvariance(data):
+    # Population variance (divisor n), matching statistics.pvariance.
+    return variance(data, false)
+
+def pstdev(data):
+    # Population standard deviation, matching statistics.pstdev.
+    return stdev(data, false)
+
+def fmean(data):
+    # Float mean (E's `/` always yields float, so mean() already does this).
+    if len(data) == 0:
+        return null
+    return mean(data)
+
+def median_low(data):
+    # Low median: for even lengths, the lower of the two middle values.
+    if len(data) == 0:
+        return null
+    sorted_data = sorted(data)
+    n = len(sorted_data)
+    return sorted_data[(n - 1) // 2]
+
+def median_high(data):
+    # High median: for even lengths, the higher of the two middle values.
+    if len(data) == 0:
+        return null
+    sorted_data = sorted(data)
+    n = len(sorted_data)
+    return sorted_data[n // 2]
+
+def multimode(data):
+    # List of all most-common values, in order of first appearance.
+    if len(data) == 0:
+        return []
+    counts = {}
+    order = []
+    i = 0
+    while i < len(data):
+        key = str(data[i])
+        if key in counts:
+            counts[key] = counts[key] + 1
+        else:
+            counts[key] = 1
+            order = append(order, data[i])
+        i = i + 1
+    max_count = 0
+    for k in keys(counts):
+        if counts[k] > max_count:
+            max_count = counts[k]
+    result = []
+    i = 0
+    while i < len(order):
+        if counts[str(order[i])] == max_count:
+            result = append(result, order[i])
+        i = i + 1
+    return result
+
+def quantiles(data, n=4, method="exclusive"):
+    # Cut points dividing data into n intervals with equal probability -
+    # mirrors CPython's statistics.quantiles for both methods.
+    m = len(data)
+    if n < 1 or m < 2:
+        return null
+    sorted_data = sorted(data)
+    result = []
+    i = 1
+    while i < n:
+        if method == "inclusive":
+            span = m - 1
+            j = (i * span) // n
+            delta = i * span - j * n
+            value = (sorted_data[j] * (n - delta) + sorted_data[j + 1] * delta) / n
+        else:
+            span = m + 1
+            j = (i * span) // n
+            delta = i * span - j * n
+            value = (sorted_data[j - 1] * (n - delta) + sorted_data[j] * delta) / n
+        result = append(result, value)
+        i = i + 1
+    return result

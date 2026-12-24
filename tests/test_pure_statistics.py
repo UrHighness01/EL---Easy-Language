@@ -99,3 +99,49 @@ import statistics
 c = statistics.correlation([1, 2, 3, 4, 5], [2, 4, 6, 8, 10])
 """, monkeypatch)
     assert abs(env["c"] - 1.0) < 0.001
+
+
+def test_pstdev_and_pvariance(monkeypatch):
+    env = run("""
+import statistics
+s = statistics.pstdev([1, 2, 3, 4, 5])
+v = statistics.pvariance([1, 2, 3, 4, 5])
+""", monkeypatch)
+    assert abs(env["s"] - 1.4142135623730951) < 1e-9
+    assert env["v"] == 2
+
+
+def test_median_low_and_high(monkeypatch):
+    env = run("""
+import statistics
+lo = statistics.median_low([1, 2, 3, 4])
+hi = statistics.median_high([1, 2, 3, 4])
+""", monkeypatch)
+    assert env["lo"] == 2
+    assert env["hi"] == 3
+
+
+def test_multimode(monkeypatch):
+    env = run("""
+import statistics
+r = statistics.multimode([1, 1, 2, 2, 3])
+""", monkeypatch)
+    assert env["r"] == [1, 2]
+
+
+def test_fmean(monkeypatch):
+    env = run("""
+import statistics
+r = statistics.fmean([1, 2, 3, 4, 5])
+""", monkeypatch)
+    assert env["r"] == 3.0
+
+
+def test_quantiles(monkeypatch):
+    env = run("""
+import statistics
+q1 = statistics.quantiles([1, 2, 3, 4])
+q2 = statistics.quantiles([1, 2, 3, 4, 5, 6], n=3)
+""", monkeypatch)
+    assert env["q1"] == [1.25, 2.5, 3.75]
+    assert env["q2"] == [2.3333333333333335, 4.666666666666667]
