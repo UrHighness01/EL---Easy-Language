@@ -1002,6 +1002,31 @@ class Parser:
                             elements.append(self.parse_pattern())
                 self.consume(TokenType.RPAREN, "Expected ')' in pattern")
                 return TuplePattern(elements)
+            # list/sequence pattern: [pat, ...] (supports a single *name
+            # rest) - matched the same way as a tuple pattern, since
+            # Python's match treats `[...]` and `(...)` sequence patterns
+            # identically (both match any list or tuple at runtime).
+            if tok.type == TokenType.LBRACK:
+                self.pos += 1
+                elements = []
+                if self.peek().type != TokenType.RBRACK:
+                    if self.match(TokenType.STAR):
+                        ident_tok = self.consume(TokenType.IDENT, "Expected name after * in pattern")
+                        from .ast_nodes import StarRestPattern as _StarRest
+                        elements.append(_StarRest(ident_tok.lexeme))
+                    else:
+                        elements.append(self.parse_pattern())
+                    while self.match(TokenType.COMMA):
+                        if self.peek().type == TokenType.RBRACK:
+                            break
+                        if self.match(TokenType.STAR):
+                            ident_tok = self.consume(TokenType.IDENT, "Expected name after * in pattern")
+                            from .ast_nodes import StarRestPattern as _StarRest
+                            elements.append(_StarRest(ident_tok.lexeme))
+                        else:
+                            elements.append(self.parse_pattern())
+                self.consume(TokenType.RBRACK, "Expected ']' in pattern")
+                return TuplePattern(elements)
             # dict pattern: {"k": pat, ...}
             if tok.type == TokenType.LBRACE:
                 self.pos += 1
