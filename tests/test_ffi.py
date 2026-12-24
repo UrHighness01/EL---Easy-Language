@@ -85,3 +85,61 @@ if __name__ == '__main__':
     print("✅ Math test passed")
     print("\n✅ All FFI tests successful!")
 
+
+
+def test_ffi_list_conversion_does_not_corrupt_caller_instances():
+    # Regression test: el_to_python converted list elements in place,
+    # permanently replacing ELInstance objects with plain dicts in the
+    # caller's list just from passing it to an FFI function.
+    code = """
+import random
+class N:
+    def __init__(v):
+        self.v = v
+    def __repr__():
+        return f"N({self.v})"
+a = [N(1), N(2)]
+picked = random.choice(a)
+still_inst = repr(a[0]) == "N(1)"
+attr_ok = a[0].v == 1
+"""
+    interp = Interpreter()
+    interp.exec(Parser(Lexer(code).lex()).parse())
+    assert interp.env.get("still_inst") is True
+    assert interp.env.get("attr_ok") is True
+
+
+def test_ffi_dict_conversion_does_not_corrupt_caller_instances():
+    code = """
+class N:
+    def __init__(v):
+        self.v = v
+    def __repr__():
+        return f"N({self.v})"
+js = py_import("json")
+d = {"x": N(5)}
+s = js.dumps(d)
+still_inst = repr(d["x"]) == "N(5)"
+"""
+    interp = Interpreter()
+    interp.exec(Parser(Lexer(code).lex()).parse())
+    assert interp.env.get("still_inst") is True
+    assert interp.env.get("s") == '{"x": {"v": 5}}'
+
+
+def test_ffi_heapq_and_bisect_still_mutate_primitive_lists_in_place():
+    code = """
+import heapq
+import bisect
+h = [5, 1, 3]
+heapq.heapify(h)
+heapq.heappush(h, 0)
+r1 = h
+a = [1, 3, 5]
+bisect.insort(a, 4)
+r2 = a
+"""
+    interp = Interpreter()
+    interp.exec(Parser(Lexer(code).lex()).parse())
+    assert interp.env.get("r1") == [0, 1, 3, 5]
+    assert interp.env.get("r2") == [1, 3, 4, 5]

@@ -249,23 +249,32 @@ def el_to_python(value: Any) -> Any:
     if isinstance(value, (int, float, complex, str, bool, bytes, bytearray)):
         return value
 
-    # Lists: convert elements in place and keep the same object identity, so
-    # that Python functions which mutate the list (heapq, bisect.insort, etc.)
-    # mutate the caller's actual EL list rather than a throwaway copy.
+    # Lists: keep the same object identity when no element changes on
+    # conversion (so Python functions that mutate the list - heapq,
+    # bisect.insort, etc. - mutate the caller's actual EL list); when an
+    # element does need conversion (e.g. an ELInstance -> dict), return a
+    # converted copy instead of replacing the caller's elements in place,
+    # which used to permanently corrupt the original list's objects.
     if isinstance(value, list):
-        for i in range(len(value)):
-            value[i] = el_to_python(value[i])
-        return value
+        converted = [el_to_python(v) for v in value]
+        if all(c is o for c, o in zip(converted, value)):
+            return value
+        return converted
 
-    # Dicts
+    # Dicts: same copy-on-change rule as lists above.
     if isinstance(value, dict):
         # Check if it's a module dict (has __name__)
         if '__name__' in value and '__file__' in value:
             # It's an EL module, not a regular dict
             return value
-        for k in list(value.keys()):
-            value[k] = el_to_python(value[k])
-        return value
+        converted_d = {}
+        changed = False
+        for k, v in value.items():
+            cv = el_to_python(v)
+            if cv is not v:
+                changed = True
+            converted_d[k] = cv
+        return converted_d if changed else value
 
     # Tuples
     if isinstance(value, tuple):
