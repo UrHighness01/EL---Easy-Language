@@ -76,6 +76,22 @@ r_call = f()
     assert interp.env.get("r_call") == 1
 
 
+def test_lambda_doc_is_null_not_dataclass_garbage():
+    """A lambda's body is always a single expression, so it can never
+    have a docstring, but .__doc__ on one previously fell through to
+    the same Function dataclass-generated class-level __doc__ garbage
+    (a constructor-signature string) that def/class had before this
+    cycle's fix.
+    """
+    interp = run_code('''
+l = lambda x: x * 2
+r_doc = l.__doc__
+r_call = l(5)
+''')
+    assert interp.env.get("r_doc") is None
+    assert interp.env.get("r_call") == 10
+
+
 def test_functools_wraps_preserves_docstring():
     interp = run_code('''
 import functools

@@ -4815,6 +4815,13 @@ class Interpreter:
             from .ast_nodes import Return as _Return, Block as _Block
             body_block = _Block([_Return(expr.body, expr.line)])
             fn = Function(name="<lambda>", params=list(expr.params), body=body_block, closure=self.env)
+            # A lambda's body is always a single expression, never a
+            # statement sequence, so it can never have a docstring -
+            # but without setting this explicitly, .__doc__ fell through
+            # to Function's dataclass-generated class-level __doc__ (a
+            # garbage constructor-signature string), the same bug just
+            # fixed for def/class.
+            fn.__doc__ = None
             fn.vararg = expr.vararg
             fn.kwvar = expr.kwvar
             default_exprs = getattr(expr, '_default_exprs', None)
