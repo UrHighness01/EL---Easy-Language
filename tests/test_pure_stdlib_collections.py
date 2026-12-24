@@ -158,3 +158,75 @@ dq = collections.deque([1, 2, 3])
 r = [dq[0], dq[2], len(dq), 2 in dq]
 """, monkeypatch)
     assert env["r"] == [1, 3, 3, True]
+
+
+def test_namedtuple_attribute_access(monkeypatch):
+    env = run("""
+import collections
+Point = collections.namedtuple("Point", ["x", "y"])
+p = Point(1, 2)
+rx = p.x
+ry = p.y
+""", monkeypatch)
+    assert env['rx'] == 1
+    assert env['ry'] == 2
+
+
+def test_namedtuple_repr(monkeypatch):
+    env = run("""
+import collections
+Point = collections.namedtuple("Point", ["x", "y"])
+p = Point(1, 2)
+r = str(p)
+""", monkeypatch)
+    assert env['r'] == "Point(x=1, y=2)"
+
+
+def test_namedtuple_unpacking_and_indexing(monkeypatch):
+    env = run("""
+import collections
+Point = collections.namedtuple("Point", ["x", "y"])
+p = Point(1, 2)
+x, y = p
+r0 = p[0]
+r1 = p[1]
+""", monkeypatch)
+    assert env['x'] == 1
+    assert env['y'] == 2
+    assert env['r0'] == 1
+    assert env['r1'] == 2
+
+
+def test_namedtuple_equality(monkeypatch):
+    env = run("""
+import collections
+Point = collections.namedtuple("Point", ["x", "y"])
+r_eq = (Point(1, 2) == Point(1, 2))
+r_neq = (Point(1, 2) == Point(1, 3))
+""", monkeypatch)
+    assert env['r_eq'] is True
+    assert env['r_neq'] is False
+
+
+def test_namedtuple_field_names_from_string(monkeypatch):
+    env = run("""
+import collections
+Point = collections.namedtuple("Point", "x y")
+p = Point(3, 4)
+rx = p.x
+ry = p.y
+""", monkeypatch)
+    assert env['rx'] == 3
+    assert env['ry'] == 4
+
+
+def test_namedtuple_keyword_construction(monkeypatch):
+    env = run("""
+import collections
+Point = collections.namedtuple("Point", ["x", "y"])
+p = Point(x=5, y=6)
+rx = p.x
+ry = p.y
+""", monkeypatch)
+    assert env['rx'] == 5
+    assert env['ry'] == 6
