@@ -230,3 +230,46 @@ ry = p.y
 """, monkeypatch)
     assert env['rx'] == 5
     assert env['ry'] == 6
+
+
+def test_namedtuple_replace(monkeypatch):
+    """namedtuple._replace() was missing entirely ("Attribute
+    '_replace' not found")."""
+    env = run("""
+import collections
+Point = collections.namedtuple("Point", ["x", "y"])
+p = Point(1, 2)
+p2 = p._replace(x=10)
+r_new = [p2.x, p2.y]
+r_unchanged = [p.x, p.y]
+""", monkeypatch)
+    assert env['r_new'] == [10, 2]
+    assert env['r_unchanged'] == [1, 2]
+
+
+def test_namedtuple_replace_unknown_field_raises(monkeypatch):
+    env = run("""
+import collections
+Point = collections.namedtuple("Point", ["x", "y"])
+p = Point(1, 2)
+caught = false
+try:
+    p._replace(z=10)
+except ValueError:
+    caught = true
+""", monkeypatch)
+    assert env['caught'] is True
+
+
+def test_deque_repr_includes_maxlen(monkeypatch):
+    """deque's repr previously omitted the ", maxlen=N)" suffix real
+    Python includes when a deque was constructed with one."""
+    env = run("""
+import collections
+dq = collections.deque([1, 2, 3], 3)
+r_with_maxlen = repr(dq)
+dq2 = collections.deque([1, 2, 3])
+r_without_maxlen = repr(dq2)
+""", monkeypatch)
+    assert env['r_with_maxlen'] == "deque([1, 2, 3], maxlen=3)"
+    assert env['r_without_maxlen'] == "deque([1, 2, 3])"

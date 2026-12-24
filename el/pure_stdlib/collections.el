@@ -287,6 +287,8 @@ class deque:
         return self.items == other.items
 
     def __repr__():
+        if self.maxlen is not null:
+            return "deque(" + str(self.items) + ", maxlen=" + str(self.maxlen) + ")"
         return "deque(" + str(self.items) + ")"
 
 
@@ -399,6 +401,18 @@ class _NamedTupleBase:
         for f in self.__class__._fields:
             result[f] = getattr(self, f)
         return result
+    def _replace(**kwargs):
+        # Returns a new instance with the given fields replaced,
+        # matching Python's namedtuple._replace - raises on an unknown
+        # field name, the same way the real one does.
+        values = {}
+        for f in self.__class__._fields:
+            values[f] = getattr(self, f)
+        for k in kwargs:
+            if k not in values:
+                raise ValueError("Got unexpected field names: [" + repr(k) + "]")
+            values[k] = kwargs[k]
+        return self.__class__(**values)
 
 def namedtuple(typename, field_names):
     if type(field_names) == "str":
