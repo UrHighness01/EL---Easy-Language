@@ -787,7 +787,11 @@ def install_builtins(env):
         return [_call1(interp, fn, x) for x in interp._to_iterable(seq)]
 
     def el_filter(interp, fn, seq: Any):
-        return [x for x in interp._to_iterable(seq) if bool(_call1(interp, fn, x))]
+        # Python's filter(None, iterable) keeps the truthy items (using
+        # EL's truthiness so EL class __bool__/__len__ dispatch works).
+        if fn is None:
+            return [x for x in interp._to_iterable(seq) if interp.truthy(x)]
+        return [x for x in interp._to_iterable(seq) if interp.truthy(_call1(interp, fn, x))]
 
     # any/all
     def builtin_any(seq: Any) -> bool:

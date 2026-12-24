@@ -54,3 +54,23 @@ D = difference(A,B)
     assert interp.env.get("U") == {1,2,3}
     assert interp.env.get("I") == {2}
     assert interp.env.get("D") == {1}
+
+
+def test_filter_none_keeps_truthy_items():
+    # Regression test: filter(None, iterable) raised "Value is not
+    # callable" - Python's filter accepts None to keep truthy items.
+    from el.interpreter import Interpreter
+    from el.lexer import Lexer
+    from el.parser import Parser
+    code = """
+class E:
+    def __bool__():
+        return false
+class L:
+    def __len__():
+        return 0
+r = list(filter(null, [E(), 1, L(), 2, "", "x", 0]))
+"""
+    interp = Interpreter()
+    interp.exec(Parser(Lexer(code).lex()).parse())
+    assert interp.env.get("r") == [1, 2, "x"]
