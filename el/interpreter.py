@@ -152,6 +152,22 @@ def _exc_type_of(value):
     return type(value)
 
 
+def _exc_matches_elclass(exc_obj, cls) -> bool:
+    """True if a caught exception value is an instance of the EL class
+    `cls` (or an EL subclass of it). Exception values may be an
+    ELInstance directly, or a dict {'__type__': BaseException, 'value':
+    ELInstance} - produced when raising a plain EL class instance. Used
+    by try/except matching so `except MyError:` tests the actual class
+    instead of falling back to the unconditional legacy catch-all
+    (which previously matched *any* exception type)."""
+    inst = exc_obj
+    if isinstance(exc_obj, dict) and '__type__' in exc_obj:
+        inst = exc_obj.get('value')
+    if not isinstance(inst, ELInstance):
+        return False
+    return any(c is cls for c in _c3_mro(inst.cls))
+
+
 @dataclass
 class ExceptionClass:
     name: str
@@ -2441,6 +2457,8 @@ class Interpreter:
                                     ex_matches = (isinstance(ex, dict) and
                                                   isinstance(ex.get('__type__'), ExceptionClass) and
                                                   ex['__type__'].name == cls.name)
+                                elif isinstance(cls, ELClass):
+                                    ex_matches = _exc_matches_elclass(ex, cls)
                                 if ex_matches:
                                     matched.append(ex)
                                 else:
@@ -4252,6 +4270,8 @@ class Interpreter:
                                 ex_matches = (isinstance(ex, dict) and
                                               isinstance(ex.get('__type__'), ExceptionClass) and
                                               ex['__type__'].name == cls.name)
+                            elif isinstance(cls, ELClass):
+                                ex_matches = _exc_matches_elclass(ex, cls)
                             if ex_matches:
                                 matched.append(ex)
                             else:
@@ -4303,6 +4323,12 @@ class Interpreter:
                             elif isinstance(cls, type) and issubclass(cls, BaseException):
                                 # Check if the caught exception is a Python exception of this type
                                 if isinstance(exc_obj, cls):
+                                    match = True
+                            elif isinstance(cls, ELClass):
+                                # User-defined EL class in `except MyError:` -
+                                # match only instances of that class (or a
+                                # subclass), not act as a catch-all.
+                                if _exc_matches_elclass(exc_obj, cls):
                                     match = True
                             else:
                                 # treat it as variable name (legacy syntax 'except e:')
@@ -4396,6 +4422,9 @@ class Interpreter:
                                         tagged = getattr(py_exc, 'el_pytype', None)
                                         if tagged is not None and isinstance(tagged, type) and issubclass(tagged, py_builtin):
                                             match = True
+                            elif isinstance(cls, ELClass):
+                                if _exc_matches_elclass(py_exc, cls):
+                                    match = True
                             else:
                                 # Unknown type, treat as catch-all
                                 if var_name is None:
@@ -4769,6 +4798,9 @@ class Interpreter:
                     elif isinstance(cls, type) and issubclass(cls, BaseException):
                         if isinstance(exc_obj, cls):
                             match = True
+                    elif isinstance(cls, ELClass):
+                        if _exc_matches_elclass(exc_obj, cls):
+                            match = True
                     else:
                         if var_name is None:
                             var_name = type_name
@@ -4823,6 +4855,9 @@ class Interpreter:
                                 tagged = getattr(py_exc, 'el_pytype', None)
                                 if tagged is not None and isinstance(tagged, type) and issubclass(tagged, py_builtin):
                                     match = True
+                    elif isinstance(cls, ELClass):
+                        if _exc_matches_elclass(py_exc, cls):
+                            match = True
                     else:
                         if var_name is None:
                             var_name = type_name

@@ -147,3 +147,71 @@ x = 1 / 0
 """
     with pytest.raises(Exception):
         run(code)
+
+
+def test_except_el_class_does_not_catch_unrelated_exception():
+    # Regression test: an EL class used in `except MyError:` fell into
+    # the legacy "unknown type -> catch-all" branch and matched *any*
+    # exception, so `except ValueError` after it was unreachable.
+    code = """
+class MyError:
+    def __init__(msg):
+        self.msg = msg
+
+outcome = ""
+try:
+    raise ValueError("serious")
+except MyError:
+    outcome = "wrongly caught"
+except ValueError as e:
+    outcome = "caught ValueError: " + str(e)
+"""
+    interp = run(code)
+    assert interp.env.get('outcome') == "caught ValueError: serious"
+
+
+def test_except_el_class_catches_its_own_instance_and_subclass():
+    code = """
+class MyError:
+    def __init__(msg):
+        self.msg = msg
+class SubError(MyError):
+    pass
+
+r1 = ""
+try:
+    raise MyError("base")
+except MyError as e:
+    r1 = e.msg
+
+r2 = ""
+try:
+    raise SubError("sub")
+except MyError as e:
+    r2 = e.msg
+"""
+    interp = run(code)
+    assert interp.env.get('r1') == "base"
+    assert interp.env.get('r2') == "sub"
+
+
+def test_except_el_class_matching_in_async_function():
+    code = """
+import asyncio
+
+class MyError:
+    def __init__(msg):
+        self.msg = msg
+
+async def main():
+    try:
+        raise ValueError("serious")
+    except MyError:
+        return "wrongly caught"
+    except ValueError as e:
+        return "caught: " + str(e)
+
+result = asyncio.run(main())
+"""
+    interp = run(code)
+    assert interp.env.get('result') == "caught: serious"
