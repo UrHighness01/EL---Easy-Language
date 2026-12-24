@@ -87,6 +87,8 @@ class InterpString(Expr):
 class FormattedValue(Expr):
     value: Expr    # the expression to format
     spec: str      # the format spec string (e.g. ".2f", ">10", "x")
+    conversion: str | None = None  # 'r', 's', or 'a' from !r/!s/!a
+    self_doc: str | None = None    # the original source text for f"{expr=}"
 
 @dataclass
 class CompClause:

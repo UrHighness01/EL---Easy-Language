@@ -327,3 +327,46 @@ class TestFStringLiteralBraceEscapes:
         code = 'y = f"{{}}"\n'
         interp = run(code)
         assert interp.env.get('y') == "{}"
+
+
+class TestFStringConversionsAndSelfDoc:
+    """Test !r/!s/!a conversions and the self-documenting {expr=} syntax."""
+
+    def test_repr_conversion(self):
+        interp = run('r = f"{\'hi\'!r}"')
+        assert interp.env.get('r') == "'hi'"
+
+    def test_str_conversion(self):
+        interp = run('r = f"{42!s}"')
+        assert interp.env.get('r') == "42"
+
+    def test_repr_conversion_with_format_spec(self):
+        interp = run('r = f"{3!r:>5}"')
+        assert interp.env.get('r') == "    3"
+
+    def test_self_doc_defaults_to_repr(self):
+        code = """
+x = 'hi'
+r = f"{x=}"
+"""
+        interp = run(code)
+        assert interp.env.get('r') == "x='hi'"
+
+    def test_self_doc_with_format_spec_uses_format_not_repr(self):
+        code = """
+pi = 3.14159
+r = f"{pi=:.2f}"
+"""
+        interp = run(code)
+        assert interp.env.get('r') == "pi=3.14"
+
+    def test_self_doc_does_not_misfire_on_equality_expr(self):
+        # f"{a == b=}" -- the FIRST top-level '=' belongs to '==', so only
+        # the trailing bare '=' should trigger self-doc.
+        code = """
+a = 1
+b = 1
+r = f"{a == b=}"
+"""
+        interp = run(code)
+        assert interp.env.get('r') == "a == b=True"

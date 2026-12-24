@@ -4535,10 +4535,29 @@ class Interpreter:
                     if r is not _MISSING:
                         return str(r)
                 return str(v)
+            def _el_repr(v):
+                if isinstance(v, ELInstance):
+                    r = self._try_dunder(v, '__repr__', [])
+                    if r is not _MISSING:
+                        return str(r)
+                    return f"<{v.cls.name} object at {hex(id(v))}>"
+                return repr(v)
             out_parts: list[str] = []
             for part in expr.parts:
                 if isinstance(part, FormattedValue):
                     val = self.eval_expr(part.value)
+                    conversion = getattr(part, 'conversion', None)
+                    self_doc = getattr(part, 'self_doc', None)
+                    if self_doc:
+                        out_parts.append(self_doc)
+                        if conversion is None and not part.spec:
+                            conversion = 'r'
+                    if conversion == 'r':
+                        val = _el_repr(val)
+                    elif conversion == 's':
+                        val = _el_str(val)
+                    elif conversion == 'a':
+                        val = ascii(val)
                     if isinstance(val, ELInstance):
                         r = self._try_dunder(val, '__format__', [part.spec or ""])
                         if r is not _MISSING:

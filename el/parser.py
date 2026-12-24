@@ -1456,14 +1456,30 @@ class Parser:
                     if colon_pos != -1:
                         fmt_spec = expr_src[colon_pos + 1:]
                         expr_src = expr_src[:colon_pos]
+                    # Detect a top-level '!r'/'!s'/'!a' conversion suffix
+                    # (must come after the expression, before any ':' spec,
+                    # and not be part of a '!=' comparison).
+                    conversion: str | None = None
+                    if (len(expr_src) >= 2 and expr_src[-2] == '!'
+                            and expr_src[-1] in ('r', 's', 'a')):
+                        conversion = expr_src[-1]
+                        expr_src = expr_src[:-2]
+                    # Detect the self-documenting f"{expr=}" suffix: a
+                    # trailing '=' not part of '==', '!=', '<=', '>='.
+                    self_doc: str | None = None
+                    stripped = expr_src.rstrip()
+                    if (stripped.endswith('=')
+                            and not stripped.endswith(('==', '!=', '<=', '>='))):
+                        self_doc = expr_src
+                        expr_src = stripped[:-1]
                     # Parse inner expression
                     from .lexer import Lexer as _L
                     inner_tokens = _L(expr_src).lex()
                     # Create a tiny parser to parse a single expression
                     inner_p = Parser(inner_tokens)
                     inner_expr = inner_p.expression()
-                    if fmt_spec:
-                        parts.append(FormattedValue(inner_expr, fmt_spec))
+                    if fmt_spec or conversion or self_doc:
+                        parts.append(FormattedValue(inner_expr, fmt_spec, conversion, self_doc))
                     else:
                         parts.append(inner_expr)
                     i = j + 1
