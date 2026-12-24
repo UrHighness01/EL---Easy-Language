@@ -152,6 +152,22 @@ def _exc_type_of(value):
     return type(value)
 
 
+def _node_contains_await(node) -> bool:
+    """True if any Await node appears anywhere inside this expression AST.
+    Used to decide whether a plain (non-`async for`) comprehension must
+    be evaluated through the await-aware path even though it isn't
+    declared async - e.g. `[await f(x) for x in xs]`."""
+    if isinstance(node, Await):
+        return True
+    if isinstance(node, (list, tuple)):
+        return any(_node_contains_await(x) for x in node)
+    if hasattr(node, '__dataclass_fields__'):
+        for f in node.__dataclass_fields__:
+            if _node_contains_await(getattr(node, f, None)):
+                return True
+    return False
+
+
 def _exc_matches_elclass(exc_obj, cls) -> bool:
     """True if a caught exception value is an instance of the EL class
     `cls` (or an EL subclass of it). Exception values may be an
@@ -3155,7 +3171,7 @@ class Interpreter:
 
             # Handle async comprehensions
             if isinstance(expr, ListComprehension):
-                if expr.is_async or any(clause.is_async for clause in expr.extra_clauses):
+                if expr.is_async or any(clause.is_async for clause in expr.extra_clauses) or _node_contains_await(expr):
                     # Async list comprehension
                     async def run_async_lclauses(idx: int) -> List[Any]:
                         if idx == -1:
@@ -3286,7 +3302,7 @@ class Interpreter:
                     return result
 
             if isinstance(expr, DictComprehension):
-                if expr.is_async or any(clause.is_async for clause in expr.extra_clauses):
+                if expr.is_async or any(clause.is_async for clause in expr.extra_clauses) or _node_contains_await(expr):
                     # Async dict comprehension
                     async def run_async_dclauses(idx: int) -> Dict[Any, Any]:
                         if idx == -1:
@@ -3421,7 +3437,7 @@ class Interpreter:
                     return result
 
             if isinstance(expr, SetComprehension):
-                if expr.is_async or any(clause.is_async for clause in expr.extra_clauses):
+                if expr.is_async or any(clause.is_async for clause in expr.extra_clauses) or _node_contains_await(expr):
                     # Async set comprehension
                     async def run_async_sclauses(idx: int) -> set[Any]:
                         if idx == -1:
@@ -3650,17 +3666,6 @@ class Interpreter:
                 return True
 
             # For most expressions, use sync version.
-            #
-            # Known limitation: a plain (non-`async for`) comprehension
-            # whose element/condition contains a direct `await` (e.g.
-            # `[await f(x) for x in xs]`, as opposed to `[x async for x
-            # in gen()]`) still hits the sync evaluator's "must use async
-            # execution path" guard. A generic fix that hoists `await`
-            # subexpressions out before falling back to sync eval_expr
-            # (as done for Call arguments above) is unsound here: the
-            # comprehension's loop variable doesn't exist in scope until
-            # each iteration runs, so hoisting the await out evaluates it
-            # before the loop variable is even bound.
             return self.eval_expr(expr)
         finally:
             # Always restore environment

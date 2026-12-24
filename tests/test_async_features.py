@@ -722,6 +722,32 @@ result = await main()
         interp = run_code(code)
         assert interp.env.get("result") == [True, False, True]
 
+    def test_plain_comprehension_with_await(self):
+        """Regression test: a plain (non-async-for) comprehension whose
+        element/condition contains `await` - `[await f(x) for x in xs]`
+        - hit the sync evaluator's "must use async execution path" guard.
+        Now routed through the await-aware comprehension path."""
+        code = """
+import asyncio
+
+async def double(x):
+    return x * 2
+
+async def main():
+    r1 = [await double(x) for x in range(3)]
+    r2 = [x for x in range(4) if await double(x) > 2]
+    r3 = {x: await double(x) for x in range(2)}
+    r4 = {await double(x) for x in range(2)}
+    r5 = [await double(x) + y for x in range(2) for y in range(2)]
+    return [r1, r2, r3, sorted(r4), r5]
+
+result = await main()
+"""
+        interp = run_code(code)
+        assert interp.env.get("result") == [
+            [0, 2, 4], [2, 3], {0: 0, 1: 2}, [0, 2], [0, 1, 2, 3]
+        ]
+
     def test_asyncio_create_task(self):
         """Test asyncio.create_task"""
         code = """
