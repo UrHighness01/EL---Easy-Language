@@ -269,3 +269,20 @@ def test_triple_quoted_prefixed_strings():
     assert env["b"] == "a\\nb"
     assert env["c"] == b"a\\nb"
     assert env["d"] == "l1\\n7\nl2"
+
+
+def test_leading_and_trailing_dot_float_literals():
+    # Regression test: `.5` lexed as DOT + NUMBER and `1.` as NUMBER + DOT
+    # ("Expected attribute name") - both are valid Python float literals.
+    env = _run(
+        'a = .5\n'
+        'b = 1.\n'
+        'c = .5e2\n'
+        'd = .5j\n'
+        'e = 1. + .5\n'
+    )
+    assert env["a"] == 0.5
+    assert env["b"] == 1.0
+    assert env["c"] == 50.0
+    assert env["d"] == 0.5j
+    assert env["e"] == 1.5

@@ -423,7 +423,9 @@ class Lexer:
                         num.append(self.advance())
                     else:
                         self.advance()
-                if self.peek() == "." and self.source[self.pos + 1 : self.pos + 2].isdigit():
+                # Fractional part: `1.5`, or a trailing dot `1.` (Python
+                # accepts both; `1.` is only ambiguous with `..`/ellipsis).
+                if self.peek() == "." and self.source[self.pos + 1 : self.pos + 2] != ".":
                     num.append(self.advance())
                     while self.peek().isdigit() or self.peek() == "_":
                         if self.peek() != "_":
@@ -446,6 +448,34 @@ class Lexer:
                             else:
                                 self.advance()
                 # Imaginary literal suffix: 4j, 3.14j, 1e10j
+                if self.peek().lower() == "j":
+                    num.append(self.advance())
+                self.tokens.append(Token(TokenType.NUMBER, "".join(num), start_line, start_col))
+                continue
+
+            # Leading-dot float literals: `.5`, `.5e2`, `.5j`
+            if ch == "." and self.source[self.pos + 1 : self.pos + 2].isdigit():
+                start_line, start_col = self.line, self.col
+                num = [self.advance()]  # '.'
+                while self.peek().isdigit() or self.peek() == "_":
+                    if self.peek() != "_":
+                        num.append(self.advance())
+                    else:
+                        self.advance()
+                if self.peek().lower() == "e":
+                    exp_pos = self.pos
+                    look = exp_pos + 1
+                    if look < len(self.source) and self.source[look] in "+-":
+                        look += 1
+                    if look < len(self.source) and self.source[look].isdigit():
+                        num.append(self.advance())
+                        if self.peek() in "+-":
+                            num.append(self.advance())
+                        while self.peek().isdigit() or self.peek() == "_":
+                            if self.peek() != "_":
+                                num.append(self.advance())
+                            else:
+                                self.advance()
                 if self.peek().lower() == "j":
                     num.append(self.advance())
                 self.tokens.append(Token(TokenType.NUMBER, "".join(num), start_line, start_col))
