@@ -78,3 +78,24 @@ import urllib
 joined = urllib.urljoin("https://example.com/base/", "/other.html")
 """)
     assert env["joined"] == "https://example.com/other.html"
+
+
+def test_urllib_parse_submodule_importable():
+    # Regression test: `import urllib.parse` (the standard Python form,
+    # distinct from the flattened `urllib.urlparse(...)` above) didn't
+    # exist at all.
+    env = run("""
+import urllib.parse
+scheme = urllib.parse.urlparse("https://example.com/path?q=1")[0]
+quoted = urllib.parse.quote("hello world")
+""")
+    assert env["scheme"] == "https"
+    assert env["quoted"] == "hello%20world"
+
+
+def test_urllib_parse_qs():
+    env = run("""
+import urllib.parse
+parsed = urllib.parse.parse_qs("a=1&b=2")
+""")
+    assert env["parsed"] == {"a": ["1"], "b": ["2"]}
