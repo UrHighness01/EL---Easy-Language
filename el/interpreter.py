@@ -6025,6 +6025,28 @@ class Interpreter:
             return
         raise RuntimeErrorEL("Invalid destructuring pattern")
 
+    def _ensure_parent_packages_linked(self, parts: list) -> None:
+        """For a dotted import like 'a.b.c', make sure 'a' and 'a.b' are
+        each in module_cache and linked to their own parent, loading the
+        real module when one exists at that path (e.g. a package that
+        has both its own <pkg>.py/.el content AND a same-named
+        subdirectory, like 'os' + 'os/path.py') rather than assuming an
+        empty namespace placeholder - which would otherwise silently
+        shadow that real module's content for a later plain `import a`."""
+        parent_name_prev = None
+        for i in range(1, len(parts)):
+            pname = '.'.join(parts[:i])
+            if pname not in self.module_cache:
+                try:
+                    self.load_module(pname)
+                except RuntimeErrorEL:
+                    # No real module at this path - namespace-only package.
+                    self.module_cache[pname] = {'__name__': pname}
+            if parent_name_prev is not None:
+                parent_obj = self.module_cache[parent_name_prev]
+                parent_obj[parts[i - 1]] = self.module_cache[pname]
+            parent_name_prev = pname
+
     # Module loading
     def load_module(self, name: str) -> dict:
         if name in self.module_cache:
@@ -6127,25 +6149,20 @@ class Interpreter:
                 py_module._interp_ref = self
 
             self.module_cache[name] = module_dict
+            # Ensure parent packages exist in cache and are linked (e.g.
+            # `import os.path` resolving straight to a .py leaf module
+            # must still populate/link self.module_cache['os'] - without
+            # this, plain `import os.path` crashed with KeyError('os')
+            # since nothing had ever registered the parent package).
+            if len(parts) > 1 and base_found is not None:
+                self._ensure_parent_packages_linked(parts)
+                parent_name = '.'.join(parts[:-1])
+                if parent_name in self.module_cache:
+                    self.module_cache[parent_name][parts[-1]] = module_dict
             return module_dict
         # Ensure parent packages exist in cache and are linked
         if len(parts) > 1 and base_found is not None:
-            parent_name_prev = None
-            for i in range(1, len(parts)):
-                pname = '.'.join(parts[:i])
-                if pname not in self.module_cache:
-                    p_dir = os.path.join(base_found, *parts[:i])
-                    p_init = os.path.join(p_dir, '__init__.el')
-                    if os.path.isfile(p_init):
-                        # load actual package
-                        self.load_module(pname)
-                    else:
-                        # create namespace-like package
-                        self.module_cache[pname] = {'__name__': pname}
-                if parent_name_prev is not None:
-                    parent_obj = self.module_cache[parent_name_prev]
-                    parent_obj[parts[i-1]] = self.module_cache[pname]
-                parent_name_prev = pname
+            self._ensure_parent_packages_linked(parts)
         # Pre-register module placeholder so relative imports during init can resolve current module
         module_dict: dict[str, Any] = {'__name__': name, '__file__': path_found}
         if os.path.basename(path_found) == '__init__.el':

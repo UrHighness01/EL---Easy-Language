@@ -63,3 +63,30 @@ x = u['X']
 """
     interp = run_with_path(code, base)
     assert interp.env.get('x') == 130
+
+
+def test_import_submodule_without_alias_links_parent():
+    # Regression test: `import os.path` (a real top-level module 'os.py'
+    # with a same-named 'os/' subdirectory containing 'path.py') crashed
+    # with KeyError('os') - the submodule resolved straight to a .py leaf
+    # file, which returned before the parent-package-linking logic ever
+    # ran, so self.module_cache['os'] was never populated for the
+    # no-alias binding `self.env.assign('os', self.module_cache['os'])`.
+    toks = Lexer("import os.path\nr = os.path.join('a', 'b')\n").lex()
+    tree = Parser(toks).parse()
+    interp = Interpreter()
+    interp.exec(tree)
+    assert interp.env.get('r') == 'a/b'
+
+
+def test_import_submodule_then_plain_parent_still_has_real_content():
+    # Regression test: after `import os.path`, a later plain `import os`
+    # used to return a stale empty namespace placeholder instead of the
+    # real os module, since the parent-package step only ever created an
+    # empty {'__name__': ...} dict without first checking whether a real
+    # module existed at that path.
+    toks = Lexer("import os.path\nimport os\nr = os.getcwd()\n").lex()
+    tree = Parser(toks).parse()
+    interp = Interpreter()
+    interp.exec(tree)
+    assert interp.env.get('r') != ""
