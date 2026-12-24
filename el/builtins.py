@@ -1252,8 +1252,8 @@ def install_builtins(env):
         env.define("len", _BuiltinFunction('len', _len_impl))
 
         def _pow_impl(interp, args, kwargs):
-            base = args[0]
-            exp = args[1]
+            base = args[0] if len(args) > 0 else kwargs['base']
+            exp = args[1] if len(args) > 1 else kwargs['exp']
             mod = args[2] if len(args) > 2 else kwargs.get('mod', None)
             if isinstance(base, _ELInstance) and mod is not None:
                 r = interp._try_dunder(base, '__pow__', [exp, mod])

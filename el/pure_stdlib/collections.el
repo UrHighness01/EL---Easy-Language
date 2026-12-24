@@ -290,7 +290,74 @@ class deque:
         return "deque(" + str(self.items) + ")"
 
 
-__all__ = ['Counter', 'defaultdict', 'deque', 'OrderedDict']
+class ChainMap:
+    def __init__(*maps):
+        if len(maps) == 0:
+            self.maps = [{}]
+        else:
+            self.maps = list(maps)
+
+    def __getitem__(key):
+        for m in self.maps:
+            if key in m:
+                return m[key]
+        raise KeyError(key)
+
+    def __setitem__(key, value):
+        self.maps[0][key] = value
+
+    def __delitem__(key):
+        if key in self.maps[0]:
+            del self.maps[0][key]
+        else:
+            raise KeyError(key)
+
+    def __contains__(key):
+        for m in self.maps:
+            if key in m:
+                return true
+        return false
+
+    def __iter__():
+        seen = set()
+        result = []
+        for m in self.maps:
+            for k in m:
+                if k not in seen:
+                    seen.add(k)
+                    result.append(k)
+        return iter(result)
+
+    def __len__():
+        return len(list(iter(self)))
+
+    def get(key, default=null):
+        if key in self:
+            return self[key]
+        return default
+
+    def keys():
+        return list(iter(self))
+
+    def values():
+        return [self[k] for k in self]
+
+    def items():
+        return [(k, self[k]) for k in self]
+
+    def new_child(m=null):
+        child = m if m is not null else {}
+        return ChainMap(*([child] + self.maps))
+
+    @property
+    def parents():
+        return ChainMap(*self.maps[1:])
+
+    def __repr__():
+        return "ChainMap(" + ", ".join([str(m) for m in self.maps]) + ")"
+
+
+__all__ = ['Counter', 'defaultdict', 'deque', 'OrderedDict', 'ChainMap']
 
 class _NamedTupleBase:
     # Base class whose instances behave like a Python namedtuple:

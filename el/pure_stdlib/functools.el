@@ -1,10 +1,13 @@
 # Functional Programming Utilities
 # Higher-order functions and function manipulation
 
-def partial(func, *fixed_args):
-    def wrapper(*args):
+def partial(func, *fixed_args, **fixed_kwargs):
+    def wrapper(*args, **kwargs):
         all_args = list(fixed_args) + list(args)
-        return func(*all_args)
+        all_kwargs = dict(fixed_kwargs)
+        for k in kwargs:
+            all_kwargs[k] = kwargs[k]
+        return func(*all_args, **all_kwargs)
     return wrapper
 
 def reduce_list(func, iterable, initial=null):
@@ -145,6 +148,35 @@ def wraps(wrapped):
     def decorator(wrapper):
         return update_wrapper(wrapper, wrapped)
     return decorator
+
+def singledispatch(func):
+    # A simplified functools.singledispatch: dispatches on the type of
+    # the first positional argument via isinstance() against each
+    # registered type, in registration order (first match wins) -
+    # rather than Python's full MRO-based "most specific match", since
+    # EL's isinstance()/type() don't expose enough to replicate that
+    # faithfully for builtin types. Covers the common case of a handful
+    # of unrelated registered types.
+    registry = []
+
+    def wrapper(*args, **kwargs):
+        if len(args) > 0:
+            for cls, impl in registry:
+                if isinstance(args[0], cls):
+                    return impl(*args, **kwargs)
+        return func(*args, **kwargs)
+
+    def register(cls, impl=null):
+        if impl is null:
+            def decorator(f):
+                registry.append((cls, f))
+                return f
+            return decorator
+        registry.append((cls, impl))
+        return impl
+
+    wrapper.register = register
+    return wrapper
 
 def total_ordering(cls):
     # Class decorator that fills in missing comparison dunders from
