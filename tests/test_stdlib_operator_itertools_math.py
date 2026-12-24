@@ -177,3 +177,51 @@ def test_pure_operator_attrgetter_dotted(monkeypatch):
     v = operator.attrgetter('inner.v')(o)
     """)
     assert interp.env.get('v') == 9
+
+
+def test_heapq_nlargest_nsmallest_key_ffi(monkeypatch):
+    # Regression test: the FFI-backed heapq.nlargest/nsmallest didn't even
+    # accept a 'key' keyword argument at all.
+    interp = _run_ffi_backed("""
+    import heapq
+    class P:
+        def __init__(x):
+            self.x = x
+    pts = [P(3), P(1), P(2)]
+    largest = [p.x for p in heapq.nlargest(2, pts, key=lambda p: p.x)]
+    smallest = [p.x for p in heapq.nsmallest(2, pts, key=lambda p: p.x)]
+    """, monkeypatch)
+    assert interp.env.get('largest') == [3, 2]
+    assert interp.env.get('smallest') == [1, 2]
+
+
+def test_heapq_nlargest_nsmallest_key_pure():
+    interp = run("""
+    import heapq
+    class P:
+        def __init__(x):
+            self.x = x
+    pts = [P(3), P(1), P(2)]
+    largest = [p.x for p in heapq.nlargest(2, pts, key=lambda p: p.x)]
+    smallest = [p.x for p in heapq.nsmallest(2, pts, key=lambda p: p.x)]
+    """)
+    assert interp.env.get('largest') == [3, 2]
+    assert interp.env.get('smallest') == [1, 2]
+
+
+def test_itertools_takewhile_dropwhile_filterfalse_on_el_lambda_ffi(monkeypatch):
+    # Regression test: the FFI-backed itertools.takewhile/dropwhile/
+    # filterfalse/groupby handed an EL lambda straight to Python's own
+    # itertools, which calls it as plain_fn(x) - crashing on EL's
+    # (interp, args) calling convention.
+    interp = _run_ffi_backed("""
+    import itertools
+    taken = list(itertools.takewhile(lambda x: x < 5, [1, 2, 6, 3]))
+    dropped = list(itertools.dropwhile(lambda x: x < 5, [1, 2, 6, 3]))
+    kept = list(itertools.filterfalse(lambda x: x % 2 == 0, [1, 2, 3, 4]))
+    grouped = [(k, list(g)) for k, g in itertools.groupby([1, 1, 2, 3, 3], key=lambda x: x)]
+    """, monkeypatch)
+    assert interp.env.get('taken') == [1, 2]
+    assert interp.env.get('dropped') == [6, 3]
+    assert interp.env.get('kept') == [1, 3]
+    assert interp.env.get('grouped') == [(1, [1, 1]), (2, [2]), (3, [3, 3])]

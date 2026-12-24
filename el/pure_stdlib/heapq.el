@@ -63,36 +63,26 @@ def heapify(x):
         _siftup(x, i)
         i = i - 1
 
-def nsmallest(n, iterable):
+def nsmallest(n, iterable, key=null):
+    # Sort-based rather than the heap-negation trick: negating items only
+    # works for plain numbers, not arbitrary objects/key functions.
     items = list(iterable)
     if n <= 0:
         return []
-    h = []
-    i = 0
-    while i < len(items):
-        heappush(h, items[i])
-        i = i + 1
-    result = []
-    count = 0
-    while count < n and len(h) > 0:
-        append(result, heappop(h))
-        count = count + 1
-    return result
+    if key is null:
+        items_sorted = sorted(items)
+    else:
+        items_sorted = sorted(items, key=key)
+    return items_sorted[:n]
 
-def nlargest(n, iterable):
+def nlargest(n, iterable, key=null):
     items = list(iterable)
     if n <= 0:
         return []
-    h = []
-    i = 0
-    while i < len(items):
-        heappush(h, -items[i])
-        i = i + 1
-    result = []
-    count = 0
-    while count < n and len(h) > 0:
-        append(result, -heappop(h))
-        count = count + 1
-    return result
+    if key is null:
+        items_sorted = sorted(items, reverse=true)
+    else:
+        items_sorted = sorted(items, key=key, reverse=true)
+    return items_sorted[:n]
 
 __all__ = ['heappush', 'heappop', 'heappushpop', 'heapreplace', 'heapify', 'nsmallest', 'nlargest']

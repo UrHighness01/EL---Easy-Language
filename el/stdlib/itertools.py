@@ -58,6 +58,16 @@ def _el_call(func, args):
     return func(*args)
 
 
+def _el_unary(func):
+    """Wrap a single-argument EL/Python callable so it's safe to hand to a
+    Python itertools function that will call it as plain_fn(x). Needed for
+    the same reason as _el_call: an EL Function object only accepts the
+    (interp, args) calling convention."""
+    if func is None or not _is_el_callable(func):
+        return func
+    return lambda x: _el_call(func, [x])
+
+
 # Infinite iterators
 def count(start=0, step=1):
     """
@@ -296,7 +306,7 @@ def dropwhile(predicate, iterable):
         list(itertools.dropwhile(lambda x: x < 5, [1, 4, 6, 3, 8]))
         # [6, 3, 8]
     """
-    return _itertools_module.dropwhile(predicate, iterable)
+    return _itertools_module.dropwhile(_el_unary(predicate), iterable)
 
 def filterfalse(predicate, iterable):
     """
@@ -313,7 +323,7 @@ def filterfalse(predicate, iterable):
         list(itertools.filterfalse(lambda x: x % 2, [1, 2, 3, 4]))
         # [2, 4]
     """
-    return _itertools_module.filterfalse(predicate, iterable)
+    return _itertools_module.filterfalse(_el_unary(predicate), iterable)
 
 def groupby(iterable, key=None):
     """
@@ -331,7 +341,7 @@ def groupby(iterable, key=None):
         for k, g in itertools.groupby(data):
             print(k, list(g))  # 1 [1, 1], 2 [2, 2], 3 [3]
     """
-    return _itertools_module.groupby(iterable, key)
+    return _itertools_module.groupby(iterable, _el_unary(key))
 
 def islice(iterable, *args):
     """
@@ -382,7 +392,7 @@ def takewhile(predicate, iterable):
         list(itertools.takewhile(lambda x: x < 5, [1, 4, 6, 3, 8]))
         # [1, 4]
     """
-    return _itertools_module.takewhile(predicate, iterable)
+    return _itertools_module.takewhile(_el_unary(predicate), iterable)
 
 def tee(iterable, n=2):
     """
