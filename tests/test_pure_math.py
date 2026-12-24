@@ -189,3 +189,71 @@ r_trunc = math.trunc(3.8)
     assert interp.env.get("r_ceil") == 4
     assert interp.env.get("r_floor") == 3
     assert interp.env.get("r_trunc") == 3
+
+
+def test_isqrt(monkeypatch):
+    """math.isqrt() was missing entirely."""
+    env = run("""
+import math
+r_exact = math.isqrt(9)
+r_floor = math.isqrt(10)
+r_zero = math.isqrt(0)
+""", monkeypatch)
+    assert env["r_exact"] == 3
+    assert env["r_floor"] == 3
+    assert env["r_zero"] == 0
+
+
+def test_isqrt_negative_raises(monkeypatch):
+    env = run("""
+import math
+caught = false
+try:
+    math.isqrt(-1)
+except ValueError:
+    caught = true
+""", monkeypatch)
+    assert env["caught"] is True
+
+
+def test_hypot(monkeypatch):
+    """math.hypot() was missing entirely."""
+    env = run("""
+import math
+r = math.hypot(3, 4)
+r_three_args = math.hypot(2, 3, 6)
+""", monkeypatch)
+    assert env["r"] == 5.0
+    assert abs(env["r_three_args"] - 7.0) < 1e-9
+
+
+def test_dist(monkeypatch):
+    """math.dist() was missing entirely."""
+    env = run("""
+import math
+r = math.dist((0, 0), (3, 4))
+""", monkeypatch)
+    assert env["r"] == 5.0
+
+
+def test_prod(monkeypatch):
+    """math.prod() was missing entirely."""
+    env = run("""
+import math
+r = math.prod([1, 2, 3, 4])
+r_with_start = math.prod([1, 2, 3], 10)
+""", monkeypatch)
+    assert env["r"] == 24
+    assert env["r_with_start"] == 60
+
+
+def test_remainder(monkeypatch):
+    """math.remainder() was missing entirely - unlike fmod()/'%', its
+    result can be negative even when x is positive."""
+    env = run("""
+import math
+r = math.remainder(10, 3)
+r_negative = math.remainder(5, 3)
+""", monkeypatch)
+    assert env["r"] == 1
+    assert env["r_negative"] == -1

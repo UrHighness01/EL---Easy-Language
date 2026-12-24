@@ -585,6 +585,56 @@ def sqrt(x):
     return guess
 
 
+def isqrt(n):
+    """Integer square root (floor(sqrt(n))), exact for arbitrarily
+    large integers unlike sqrt()'s float-based Newton-Raphson."""
+    if n < 0:
+        raise ValueError('isqrt() argument must be nonnegative')
+    if n == 0:
+        return 0
+    x = int(n ** 0.5)
+    while x * x > n:
+        x = x - 1
+    while (x + 1) * (x + 1) <= n:
+        x = x + 1
+    return x
+
+
+def hypot(*coords):
+    """Euclidean norm: sqrt(sum(c**2 for c in coords))."""
+    s = 0
+    for c in coords:
+        s = s + c * c
+    return sqrt(s)
+
+
+def dist(p, q):
+    """Euclidean distance between two points of equal dimension."""
+    s = 0
+    i = 0
+    while i < len(p):
+        d = p[i] - q[i]
+        s = s + d * d
+        i = i + 1
+    return sqrt(s)
+
+
+def remainder(x, y):
+    """IEEE 754-style remainder: x - n*y, where n is the integer
+    closest to x/y (ties to even) - unlike fmod()/the '%' operator,
+    the result can be negative even when x is positive."""
+    n = round_even(x / y)
+    return x - n * y
+
+
+def prod(iterable, start=1):
+    """Product of all elements, like sum() but multiplying."""
+    result = start
+    for x in iterable:
+        result = result * x
+    return result
+
+
 def pow(x, y):
     """Power function x^y."""
     if x == 0:
@@ -677,5 +727,5 @@ def modf(x):
 
 
 # Expose names
-__all__ = ['PI', 'E', 'TAU', 'pi', 'e', 'tau', 'inf', 'nan', 'isnan', 'isinf', 'isfinite', 'gcd', 'lcm', 'clamp', 'isclose', 'fsum', 'mean', 'sign', 'clamp01', 'lerp', 'map_range', 'ipow', 'median', 'median_low', 'median_high', 'mode', 'round_even', 'variance', 'stdev', 'factorial', 'perm', 'comb', 'sin', 'cos', 'tan', 'asin', 'acos', 'atan', 'atan2', 'degrees', 'radians', 'exp', 'log', 'log10', 'log2', 'sqrt', 'pow', 'sinh', 'cosh', 'tanh', 'ceil', 'floor', 'trunc', 'fabs', 'copysign', 'fmod', 'modf']
+__all__ = ['PI', 'E', 'TAU', 'pi', 'e', 'tau', 'inf', 'nan', 'isnan', 'isinf', 'isfinite', 'gcd', 'lcm', 'clamp', 'isclose', 'fsum', 'mean', 'sign', 'clamp01', 'lerp', 'map_range', 'ipow', 'median', 'median_low', 'median_high', 'mode', 'round_even', 'variance', 'stdev', 'factorial', 'perm', 'comb', 'sin', 'cos', 'tan', 'asin', 'acos', 'atan', 'atan2', 'degrees', 'radians', 'exp', 'log', 'log10', 'log2', 'sqrt', 'isqrt', 'hypot', 'dist', 'remainder', 'prod', 'pow', 'sinh', 'cosh', 'tanh', 'ceil', 'floor', 'trunc', 'fabs', 'copysign', 'fmod', 'modf']
 
