@@ -4205,32 +4205,36 @@ class Interpreter:
                     return getattr(obj, name)
                 raise RuntimeErrorEL("Object used in 'with' must define __enter__ and __exit__")
 
+            def _needs_three_arg_exit(raw_py_callable):
+                # A genuine external Python object's __exit__ - e.g.
+                # tempfile.TemporaryDirectory()/tarfile.open() - expects
+                # Python's own (exc_type, exc_value, traceback) 3-arg
+                # convention. EL's own Python-implemented classes (e.g.
+                # ELFile) follow EL's single-exception-value convention
+                # instead, so distinguish by how many parameters __exit__
+                # actually declares rather than assuming every raw
+                # callable wants 3.
+                try:
+                    import inspect as _inspect
+                    return len(_inspect.signature(raw_py_callable).parameters) >= 3
+                except (TypeError, ValueError):
+                    return True
+
             def _call_cm_fn(fn, args, is_exit=False):
                 from .ffi import PythonMethod as _WithPyMethod
-                if isinstance(fn, (Function, BuiltinFunction, _WithPyMethod)):
+                if isinstance(fn, _WithPyMethod):
+                    if is_exit and _needs_three_arg_exit(fn.py_method):
+                        exc_value = args[0] if args else None
+                        exc_type = _exc_type_of(exc_value) if exc_value is not None else None
+                        return fn(self, [exc_type, exc_value, None])
+                    return fn(self, args)
+                if isinstance(fn, (Function, BuiltinFunction)):
                     return fn(self, args)
                 if callable(fn):
-                    # A raw (unwrapped) *external* Python object's
-                    # __exit__ - e.g. tempfile.TemporaryDirectory(),
-                    # called directly rather than through a
-                    # PythonObject/PythonMethod wrapper - expects Python's
-                    # own (exc_type, exc_value, traceback) 3-arg
-                    # convention. EL's own Python-implemented classes
-                    # (e.g. ELFile) follow EL's single-exception-value
-                    # convention instead, so distinguish by how many
-                    # parameters __exit__ actually declares rather than
-                    # assuming every raw callable wants 3.
-                    if is_exit:
-                        needs_three_args = True
-                        try:
-                            import inspect as _inspect
-                            needs_three_args = len(_inspect.signature(fn).parameters) >= 3
-                        except (TypeError, ValueError):
-                            pass
-                        if needs_three_args:
-                            exc_value = args[0] if args else None
-                            exc_type = _exc_type_of(exc_value) if exc_value is not None else None
-                            return fn(exc_type, exc_value, None)
+                    if is_exit and _needs_three_arg_exit(fn):
+                        exc_value = args[0] if args else None
+                        exc_type = _exc_type_of(exc_value) if exc_value is not None else None
+                        return fn(exc_type, exc_value, None)
                     return fn(*args)
                 raise RuntimeErrorEL(f"Context manager method is not callable: {type(fn).__name__}")
 
