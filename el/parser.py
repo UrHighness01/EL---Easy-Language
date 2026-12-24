@@ -1238,24 +1238,28 @@ class Parser:
         return expr
 
     def equality(self) -> Expr:
-        # Chains repeated ==, !=, in, not in, is, is not links together
-        # correctly (`a == b == c`), the same way comparison() already
-        # does for </<=/>/>=. Each operand is kept fully opaque (parsed
-        # via not_expr(), never decomposed) rather than merged with
-        # whatever comparison()-tier chain or parenthesized sub-
-        # expression it might already be - a Binary/ChainedComparison
-        # node looks identical whether it came from an adjacent
-        # unparenthesized `<` link or from a deliberately parenthesized
-        # `(a < b)`, so unpacking it here would wrongly flatten the
-        # latter. This means a single expression mixing both tiers
-        # unparenthesized (`1 < 2 == 2`) still evaluates the older,
-        # simpler way rather than as one fully Python-accurate chain -
-        # a narrower, pre-existing limitation, not a regression.
+        # All of Python's comparison operators (<, <=, >, >=, ==, !=, in,
+        # not in, is, is not) sit at one precedence level and chain
+        # together into a single `and`-of-adjacent-pairs comparison, e.g.
+        # `1 < 2 == 2` means `1 < 2 and 2 == 2` (True), not `(1 < 2) ==
+        # 2` (False) - so they're all parsed by one loop here rather
+        # than split across two tiers (which previously only chained
+        # correctly within each tier separately, silently falling back
+        # to evaluating the first tier's bool result against the next
+        # operand whenever a mix like `<` then `==` appeared unparenthesized).
         operands: list[Expr] = [self.not_expr()]
         ops: list[str] = []
         negate: list[bool] = []
         while True:
-            if self.match(TokenType.EQEQ):
+            if self.match(TokenType.LT):
+                op, neg = "<", False
+            elif self.match(TokenType.LTE):
+                op, neg = "<=", False
+            elif self.match(TokenType.GT):
+                op, neg = ">", False
+            elif self.match(TokenType.GTE):
+                op, neg = ">=", False
+            elif self.match(TokenType.EQEQ):
                 op, neg = "==", False
             elif self.match(TokenType.BANGEQ):
                 op, neg = "!=", False
@@ -1290,39 +1294,16 @@ class Parser:
         if self.match(TokenType.NOT):
             if self.peek().type == TokenType.IN:
                 self.pos -= 1
-                return self.comparison()
-            else:
-                expr = self.not_expr()
-                return Unary("not", expr)
-        return self.comparison()
-
-    def comparison(self) -> Expr:
-        expr = self.bitwise_or()
-        operands: list[Expr] = [expr]
-        ops: list[str] = []
-        while True:
-            if self.match(TokenType.LT):
-                op = "<"
-            elif self.match(TokenType.LTE):
-                op = "<="
-            elif self.match(TokenType.GT):
-                op = ">"
-            elif self.match(TokenType.GTE):
-                op = ">="
-            else:
-                break
-            ops.append(op)
-            operands.append(self.bitwise_or())
-        if not ops:
-            return expr
-        if len(ops) == 1:
-            return Binary(operands[0], ops[0], operands[1])
-        # Chained comparison (`a < b <= c < d`): NOT a left-associative
-        # Binary tree - that would wrongly compute `(a < b) <= c` etc.,
-        # comparing the previous comparison's bool result against the
-        # next operand instead of comparing the actual operands.
-        from .ast_nodes import ChainedComparison
-        return ChainedComparison(operands, ops, [False] * len(ops))
+                return self.bitwise_or()
+            # Bare 'not' binds looser than comparisons (but tighter than
+            # 'and'/'or'): `not a in b` means `not (a in b)`, and
+            # `not a < b == c` means `not (a < b == c)` - so the operand
+            # must be able to consume a full comparison chain, not just
+            # a single bitwise_or() term, otherwise `not 1 in [2, 3]`
+            # parsed as `(not 1) in [2, 3]` instead.
+            expr = self.equality()
+            return Unary("not", expr)
+        return self.bitwise_or()
 
     def bitwise_or(self) -> Expr:
         """Parse bitwise OR (|) operator"""

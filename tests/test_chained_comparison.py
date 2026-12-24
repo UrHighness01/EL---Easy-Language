@@ -132,3 +132,43 @@ count = len(calls)
 """)
     assert interp.env.get("r") is False
     assert interp.env.get("count") == 0
+
+
+def test_mixed_relational_and_equality_chain():
+    """`1 < 2 == 2` previously evaluated as `(1 < 2) == 2` (False, since
+    < and ==/!=/in/is were parsed as two separate, unmerged chain
+    tiers), instead of Python's `1 < 2 and 2 == 2` (True).
+    """
+    interp = run_code("""
+r1 = 1 < 2 == 2
+r2 = (1 < 2) == 2
+r3 = 3 == 3 != 4
+r4 = 1 < 2 < 3 != 4
+r5 = 5 > 3 > 1 == 1
+""")
+    assert interp.env.get("r1") is True
+    assert interp.env.get("r2") is False
+    assert interp.env.get("r3") is True
+    assert interp.env.get("r4") is True
+    assert interp.env.get("r5") is True
+
+
+def test_bare_not_binds_looser_than_in_and_comparisons():
+    """`not 1 in [2, 3]` previously parsed as `(not 1) in [2, 3]`
+    (False) instead of Python's `not (1 in [2, 3])` (True) - a bare
+    `not` not immediately followed by `in` only consumed a single
+    bitwise_or() term as its operand, not the rest of the comparison
+    chain.
+    """
+    interp = run_code("""
+r1 = not 1 in [2, 3]
+r2 = not 1 == 2
+r3 = not 1 < 2
+r4 = not 5 in [1, 2, 3] or 1 in [1, 2, 3]
+r5 = not not true
+""")
+    assert interp.env.get("r1") is True
+    assert interp.env.get("r2") is True
+    assert interp.env.get("r3") is False
+    assert interp.env.get("r4") is True
+    assert interp.env.get("r5") is True
