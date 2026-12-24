@@ -2407,73 +2407,71 @@ class Interpreter:
                 self.env = saved_env
                 raise ReturnSignal(value)
             if isinstance(stmt, TryExcept):
-                # Handle try/except in async context
-                from .ast_nodes import TryExcept as _TryExcept
+                # Handle try/except in async context. Regression note:
+                # this used to treat every `except` clause as an
+                # unconditional catch-all (no type matching at all - a
+                # comment here literally said "simplified for now"), and
+                # never unwrapped an EL exception's dict down to its
+                # .value the way the sync TryExcept does. Now shares the
+                # exact same matching rules via
+                # _match_el_exception_handler/_match_py_exception_handler.
                 try:
                     await self.exec_block_async(stmt.try_block, self.env)
-                    # Restore environment after await
                     self.env = saved_env
-                    # If try succeeds and there's an else block, execute it
                     if stmt.else_block is not None:
                         await self.exec_block_async(stmt.else_block, self.env)
-                        # Restore environment after await
                         self.env = saved_env
-                except Exception as e:
-                    # Restore environment after exception
+                except (ReturnSignal, BreakSignal, ContinueSignal):
                     self.env = saved_env
-                    # Check if it's a control flow signal (Return, Break, Continue)
-                    if isinstance(e, (ReturnSignal, BreakSignal, ContinueSignal)):
-                        # These should propagate through finally
-                        if stmt.finally_block is not None:
-                            await self.exec_block_async(stmt.finally_block, self.env)
-                            # Restore environment after await
-                            self.env = saved_env
-                        raise
-
-                    # Try to match exception with handlers
-                    handled = False
-                    for exc_type, exc_name, handler_block in stmt.handlers:
-                        # For now, support catch-all handlers (exc_type is None)
-                        # or basic type matching
-                        if exc_type is None:
-                            # Catch-all handler
-                            handled = True
-                            if exc_name:
-                                self.env.assign(exc_name, e)
-                            await self.exec_block_async(handler_block, self.env)
-                            # Restore environment after await
-                            self.env = saved_env
-                            break
-                        else:
-                            # Try to match exception type (simplified for now)
-                            # In full implementation, would eval exc_type and check isinstance
-                            handled = True
-                            if exc_name:
-                                self.env.assign(exc_name, e)
-                            await self.exec_block_async(handler_block, self.env)
-                            # Restore environment after await
-                            self.env = saved_env
-                            break
-
-                    if not handled:
-                        # Re-raise if no handler matched
-                        if stmt.finally_block is not None:
-                            await self.exec_block_async(stmt.finally_block, self.env)
-                            # Restore environment after await
-                            self.env = saved_env
-                        raise
-
-                    # Execute finally block if present
                     if stmt.finally_block is not None:
                         await self.exec_block_async(stmt.finally_block, self.env)
-                        # Restore environment after await
+                        self.env = saved_env
+                    raise
+                except UserExceptionEL as ue:
+                    self.env = saved_env
+                    exc_obj = ue.value
+                    self.current_exception = exc_obj
+                    matched = self._match_el_exception_handler(exc_obj, stmt.handlers)
+                    if matched is None:
+                        if stmt.finally_block is not None:
+                            await self.exec_block_async(stmt.finally_block, self.env)
+                            self.env = saved_env
+                        raise
+                    var_name, bind_value, block = matched
+                    if var_name:
+                        self.env.define(var_name, bind_value)
+                    await self.exec_block_async(block, self.env)
+                    self.env = saved_env
+                    if stmt.finally_block is not None:
+                        await self.exec_block_async(stmt.finally_block, self.env)
+                        self.env = saved_env
+                except Exception as py_exc:
+                    self.env = saved_env
+                    matched = self._match_py_exception_handler(py_exc, stmt.handlers)
+                    if matched is None:
+                        if stmt.finally_block is not None:
+                            await self.exec_block_async(stmt.finally_block, self.env)
+                            self.env = saved_env
+                        raise
+                    var_name, bind_value, block = matched
+                    if var_name:
+                        self.env.define(var_name, bind_value)
+                    prev_raw_exc = getattr(self, '_current_raw_exception', None)
+                    self._current_raw_exception = py_exc
+                    try:
+                        await self.exec_block_async(block, self.env)
+                        self.env = saved_env
+                    finally:
+                        self._current_raw_exception = prev_raw_exc
+                    if stmt.finally_block is not None:
+                        await self.exec_block_async(stmt.finally_block, self.env)
                         self.env = saved_env
                 else:
-                    # No exception occurred, execute finally if present
                     if stmt.finally_block is not None:
                         await self.exec_block_async(stmt.finally_block, self.env)
-                        # Restore environment after await
                         self.env = saved_env
+                finally:
+                    self.current_exception = None
                 return
 
             # Handle async for loops
@@ -2708,6 +2706,40 @@ class Interpreter:
                             break
                     if not executed and stmt.else_branch:
                         await self.exec_block_async(stmt.else_branch, self.env)
+                return
+
+            # Handle a handful of other statements whose head expression
+            # may itself contain a direct `await` - e.g.
+            # `a, b = await get_pair()`, `raise await make_error()`,
+            # `x: int = await get_value()`, `del d[await get_key()]` -
+            # by resolving that expression asynchronously first, then
+            # delegating to the sync exec_stmt with it already spliced
+            # in as a Literal (dataclasses.replace), rather than
+            # duplicating each statement's full logic here.
+            from dataclasses import replace as _dc_replace
+            if isinstance(stmt, DestructureAssign):
+                val = await self.eval_expr_async(stmt.value)
+                self.env = saved_env
+                self.exec_stmt(_dc_replace(stmt, value=Literal(val)))
+                return
+            if isinstance(stmt, DestructureAssignNested):
+                val = await self.eval_expr_async(stmt.value)
+                self.env = saved_env
+                self.exec_stmt(_dc_replace(stmt, value=Literal(val)))
+                return
+            if isinstance(stmt, AnnAssign) and stmt.value is not None:
+                val = await self.eval_expr_async(stmt.value)
+                self.env = saved_env
+                self.exec_stmt(_dc_replace(stmt, value=Literal(val)))
+                return
+            if isinstance(stmt, DelStmt):
+                new_target = await self._resolve_direct_await(stmt.target, saved_env)
+                self.exec_stmt(_dc_replace(stmt, target=new_target))
+                return
+            if isinstance(stmt, RaiseStmt):
+                new_expr = (await self._resolve_direct_await(stmt.expr, saved_env)) if stmt.expr is not None else None
+                new_cause = (await self._resolve_direct_await(stmt.cause, saved_env)) if stmt.cause is not None else None
+                self.exec_stmt(_dc_replace(stmt, expr=new_expr, cause=new_cause))
                 return
 
             # Handle assert statements in async context - without this,
@@ -4429,6 +4461,109 @@ class Interpreter:
                     break
             return
         raise RuntimeErrorEL(f"Unknown statement {stmt}")
+
+    def _match_el_exception_handler(self, exc_obj, handlers):
+        """Find the first handler (type_name, var_name, block) matching a
+        UserExceptionEL's value, mirroring TryExcept's own matching
+        rules. Returns (var_name_to_bind_or_None, bind_value, block) on
+        a match, or None if nothing matched. Shared between the sync and
+        async TryExcept implementations so both get identical,
+        correct type matching (previously the async path treated every
+        handler as an unconditional catch-all)."""
+        for type_name, var_name, block in handlers:
+            match = False
+            if type_name is None:
+                match = True
+            else:
+                try:
+                    if '.' in type_name:
+                        parts = type_name.split('.')
+                        cls = self.env.get(parts[0])
+                        for part in parts[1:]:
+                            if isinstance(cls, dict):
+                                cls = cls.get(part)
+                            elif hasattr(cls, part):
+                                cls = getattr(cls, part)
+                            else:
+                                raise RuntimeErrorEL(f"Cannot resolve {type_name}")
+                    else:
+                        cls = self.env.get(type_name)
+
+                    if isinstance(cls, ExceptionClass):
+                        if cls.is_instance(exc_obj):
+                            match = True
+                    elif isinstance(cls, type) and issubclass(cls, BaseException):
+                        if isinstance(exc_obj, cls):
+                            match = True
+                    else:
+                        if var_name is None:
+                            var_name = type_name
+                        match = True
+                except RuntimeErrorEL:
+                    if var_name is None:
+                        var_name = type_name
+                    match = True
+            if match:
+                if isinstance(exc_obj, dict) and 'value' in exc_obj:
+                    bind_value = exc_obj.get('value')
+                else:
+                    bind_value = exc_obj
+                return (var_name, bind_value, block)
+        return None
+
+    def _match_py_exception_handler(self, py_exc, handlers):
+        """Same as _match_el_exception_handler, but for a raw Python
+        exception (FFI errors, engine faults like RuntimeErrorEL, etc.)."""
+        for type_name, var_name, block in handlers:
+            match = False
+            if type_name is None:
+                match = True
+            else:
+                try:
+                    if '.' in type_name:
+                        parts = type_name.split('.')
+                        cls = self.env.get(parts[0])
+                        for part in parts[1:]:
+                            if isinstance(cls, dict):
+                                cls = cls.get(part)
+                            elif hasattr(cls, part):
+                                cls = getattr(cls, part)
+                            else:
+                                raise RuntimeErrorEL(f"Cannot resolve {type_name}")
+                    else:
+                        cls = self.env.get(type_name)
+
+                    if isinstance(cls, type) and issubclass(cls, BaseException):
+                        if isinstance(py_exc, cls):
+                            match = True
+                        else:
+                            tagged = getattr(py_exc, 'el_pytype', None)
+                            if tagged is not None and isinstance(tagged, type) and issubclass(tagged, cls):
+                                match = True
+                    elif isinstance(cls, ExceptionClass):
+                        py_builtin = __builtins__.get(cls.name) if isinstance(__builtins__, dict) else getattr(__builtins__, cls.name, None)
+                        if isinstance(py_builtin, type) and issubclass(py_builtin, BaseException):
+                            if isinstance(py_exc, py_builtin):
+                                match = True
+                            else:
+                                tagged = getattr(py_exc, 'el_pytype', None)
+                                if tagged is not None and isinstance(tagged, type) and issubclass(tagged, py_builtin):
+                                    match = True
+                    else:
+                        if var_name is None:
+                            var_name = type_name
+                        match = True
+                except RuntimeErrorEL:
+                    if var_name is None:
+                        var_name = type_name
+                    match = True
+            if match:
+                if isinstance(py_exc, RuntimeErrorEL):
+                    bind_value = getattr(py_exc, '_original_message', None) or str(py_exc)
+                else:
+                    bind_value = py_exc
+                return (var_name, bind_value, block)
+        return None
 
     def eval_expr(self, expr: Expr):
         """Evaluate an expression and return its value.

@@ -314,6 +314,116 @@ result = await main()
         interp = run_code(code)
         assert interp.env.get("result") == "ok"
 
+    def test_try_except_type_matching_in_async_function(self):
+        """Regression test: exec_stmt_async's TryExcept branch used to
+        treat every `except` clause as an unconditional catch-all with
+        no type matching whatsoever (the code literally said "simplified
+        for now") - `except ValueError:` would also catch a TypeError,
+        or anything else, inside an async function."""
+        code = """
+async def main():
+    try:
+        raise TypeError("wrong type")
+    except ValueError:
+        return "wrongly caught ValueError"
+    except TypeError as e:
+        return "correctly caught: " + str(e)
+
+result = await main()
+"""
+        interp = run_code(code)
+        assert interp.env.get("result") == "correctly caught: wrong type"
+
+    def test_try_except_reraises_when_no_handler_matches_in_async(self):
+        code = """
+async def inner():
+    raise TypeError("nope")
+
+async def main():
+    try:
+        await inner()
+        return "no exception"
+    except ValueError:
+        return "wrongly caught"
+
+result = "not run"
+try:
+    result = await main()
+except TypeError:
+    result = "propagated correctly"
+"""
+        interp = run_code(code)
+        assert interp.env.get("result") == "propagated correctly"
+
+    def test_try_except_unwraps_el_exception_value_in_async(self):
+        """Regression test: the async path never unwrapped an EL
+        exception's dict down to its .value the way the sync TryExcept
+        does, so `e` bound to the raw internal dict representation
+        instead of the plain message."""
+        code = """
+async def main():
+    try:
+        raise RuntimeError("boom")
+    except RuntimeError as e:
+        return e
+
+result = await main()
+"""
+        interp = run_code(code)
+        assert interp.env.get("result") == "boom"
+
+    def test_try_except_finally_runs_in_async(self):
+        code = """
+async def main():
+    order = []
+    try:
+        order.append("try")
+        raise ValueError("x")
+    except ValueError:
+        order.append("except")
+    finally:
+        order.append("finally")
+    return order
+
+result = await main()
+"""
+        interp = run_code(code)
+        assert interp.env.get("result") == ["try", "except", "finally"]
+
+    def test_destructure_assign_with_direct_await(self):
+        """Regression test: `a, b = await f()` crashed - DestructureAssign
+        had no dedicated async handling."""
+        code = """
+async def get_pair():
+    return (1, 2)
+
+async def main():
+    a, b = await get_pair()
+    return [a, b]
+
+result = await main()
+"""
+        interp = run_code(code)
+        assert interp.env.get("result") == [1, 2]
+
+    def test_raise_with_direct_await(self):
+        """Regression test: `raise await f()` crashed - RaiseStmt had no
+        dedicated async handling."""
+        code = """
+async def make_error():
+    return ValueError("boom")
+
+async def main():
+    try:
+        raise await make_error()
+    except ValueError as e:
+        return e
+
+result = await main()
+"""
+        interp = run_code(code)
+        assert interp.env.get("result") == "boom"
+
     def test_asyncio_create_task(self):
         """Test asyncio.create_task"""
         code = """
