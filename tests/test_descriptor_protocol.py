@@ -113,3 +113,35 @@ result = w1.shared is w2.shared
 """
     interp = run_code(code)
     assert interp.env.get("result") is True
+
+
+def test_set_name_dispatched_on_class_creation():
+    """A descriptor defining __set_name__ must be told its own attribute
+    name and owning class right after the class body finishes executing
+    (Python's descriptor protocol) - previously __set_name__ was never
+    dispatched at all, so a descriptor had no way to learn which name it
+    was bound to.
+    """
+    code = """
+class Field:
+    def __set_name__(owner, name):
+        self.name = name
+        self.owner_name = owner.__name__
+    def __get__(obj, objtype=null):
+        if obj is null:
+            return self
+        return obj.__dict__.get(self.name)
+    def __set__(obj, value):
+        obj.__dict__[self.name] = value
+
+class Model:
+    x = Field()
+    y = Field()
+
+m = Model()
+m.x = 10
+m.y = 20
+result = [m.x, m.y, Model.x.name, Model.y.name, Model.x.owner_name]
+"""
+    interp = run_code(code)
+    assert interp.env.get("result") == [10, 20, "x", "y", "Model"]

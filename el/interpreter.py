@@ -3242,6 +3242,19 @@ class Interpreter:
                 attrs['__annotations__'] = annotated_names
             elcls = ELClass(stmt.name, base_cls, attrs, extra_bases)
 
+            # __set_name__ hook: any class-body value that is itself an
+            # ELInstance defining __set_name__ (a descriptor, e.g.
+            # Field() assigned to a class attribute) gets told its own
+            # attribute name and owning class right after the class is
+            # built, mirroring Python's descriptor protocol - previously
+            # never dispatched at all, so a descriptor had no way to
+            # learn which name it was bound to.
+            for attr_name, attr_val in attrs.items():
+                if isinstance(attr_val, ELInstance):
+                    r = self._try_dunder(attr_val, '__set_name__', [elcls, attr_name])
+                    if r is not _MISSING:
+                        pass
+
             # __init_subclass__ hook: called on the nearest ancestor that
             # defines it, with the new class as the implicit first arg
             # (mirroring Python's classmethod-implicit-cls convention),
