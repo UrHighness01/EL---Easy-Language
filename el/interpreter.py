@@ -4839,6 +4839,70 @@ class Interpreter:
                 return (var_name, bind_value, block)
         return None
 
+    def _try_builtin_aug_assign(self, op, left, right):
+        """In-place semantics for augmented assignment on builtin mutable
+        containers: Python's list.__iadd__/__imul__, set in-place ops, and
+        dict.__ior__ mutate the left operand and return it (preserving
+        object identity), unlike the plain binary operators which build a
+        new object. Also covers list += accepting any iterable (tuple,
+        generator/ELInstance, etc.), not just another list. Returns
+        _MISSING when this doesn't apply, so the caller falls back to the
+        plain binary operator."""
+        if isinstance(left, list):
+            if op == '+':
+                if isinstance(right, ELInstance):
+                    right = self._to_iterable(right)
+                if right is None or not hasattr(right, '__iter__'):
+                    return _MISSING
+                left.extend(right)
+                return left
+            if op == '*':
+                if isinstance(right, ELInstance):
+                    idx = self._try_dunder(right, '__index__', [])
+                    if idx is _MISSING:
+                        return _MISSING
+                    right = idx
+                if not isinstance(right, int):
+                    return _MISSING
+                if right <= 0:
+                    del left[:]
+                else:
+                    left[:] = left * int(right)
+                return left
+            return _MISSING
+        if isinstance(left, set):
+            if op == '|' and isinstance(right, (set, frozenset)):
+                left.update(right)
+                return left
+            if op == '&' and isinstance(right, (set, frozenset)):
+                left.intersection_update(right)
+                return left
+            if op == '-' and isinstance(right, (set, frozenset)):
+                left.difference_update(right)
+                return left
+            if op == '^' and isinstance(right, (set, frozenset)):
+                left.symmetric_difference_update(right)
+                return left
+            return _MISSING
+        if isinstance(left, dict):
+            if op == '|' and isinstance(right, dict):
+                left.update(right)
+                return left
+            return _MISSING
+        if isinstance(left, bytearray):
+            if op == '+':
+                if isinstance(right, (bytes, bytearray)):
+                    left.extend(right)
+                    return left
+                if isinstance(right, ELInstance):
+                    right = self._to_iterable(right)
+                if right is None or not hasattr(right, '__iter__'):
+                    return _MISSING
+                left.extend(right)
+                return left
+            return _MISSING
+        return _MISSING
+
     def eval_expr(self, expr: Expr):
         """Evaluate an expression and return its value.
 
@@ -4897,6 +4961,12 @@ class Interpreter:
             if op in ('+', '-', '*', '/', '//', '%', '**'):
                 left = self.eval_expr(expr.left)  # type: ignore[attr-defined]
                 right = self.eval_expr(expr.right)  # type: ignore[attr-defined]
+
+                aug_op = getattr(expr, 'aug_op', None)
+                if aug_op and not isinstance(left, ELInstance):
+                    inplace = self._try_builtin_aug_assign(op, left, right)
+                    if inplace is not _MISSING:
+                        return inplace
 
                 if isinstance(left, ELInstance) or isinstance(right, ELInstance):
                     aug_op = getattr(expr, 'aug_op', None)
@@ -5271,6 +5341,12 @@ class Interpreter:
             l = self.eval_expr(expr.left)
             r = self.eval_expr(expr.right)
             op = expr.op
+
+            aug_op = getattr(expr, 'aug_op', None)
+            if aug_op and not isinstance(l, ELInstance):
+                inplace = self._try_builtin_aug_assign(op, l, r)
+                if inplace is not _MISSING:
+                    return inplace
 
             # Arithmetic and comparison operators
             if op == "+":

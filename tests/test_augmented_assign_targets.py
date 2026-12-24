@@ -128,3 +128,51 @@ b = items[1].count
 """)
     assert interp.env.get('a') == 5
     assert interp.env.get('b') == 9
+
+
+def test_list_iadd_accepts_any_iterable_and_mutates_in_place():
+    # Regression test: `lst += (3, 4)` raised "can only concatenate list
+    # (not tuple) to list" (Python list.__iadd__ accepts any iterable),
+    # and `lst += [...]` built a new list instead of mutating in place,
+    # breaking identity (b = a; a += [3]; b stayed unchanged).
+    interp = run("""
+a = [1, 2]
+b = a
+a += (3, 4)
+r_b = b
+r_same = a is b
+""")
+    assert interp.env.get('r_b') == [1, 2, 3, 4]
+    assert interp.env.get('r_same') is True
+
+
+def test_list_imul_mutates_in_place():
+    interp = run("""
+a = [1, 2]
+b = a
+a *= 2
+r_b = b
+r_same = a is b
+""")
+    assert interp.env.get('r_b') == [1, 2, 1, 2]
+    assert interp.env.get('r_same') is True
+
+
+def test_set_and_dict_inplace_operators_preserve_identity():
+    interp = run("""
+a = {1, 2, 3}
+b = a
+a -= {1}
+r_set_same = a is b
+r_set = sorted(a)
+
+d = {"x": 1}
+e = d
+d |= {"y": 2}
+r_dict_same = d is e
+r_dict = d
+""")
+    assert interp.env.get('r_set_same') is True
+    assert interp.env.get('r_set') == [2, 3]
+    assert interp.env.get('r_dict_same') is True
+    assert interp.env.get('r_dict') == {"x": 1, "y": 2}
