@@ -50,3 +50,21 @@ def test_print_no_args():
 def test_print_multiple_calls_with_end_building_one_line():
     out = run_capture('print("a", end="")\nprint("b", end="")\nprint("c")\n')
     assert out == "abc\n"
+
+
+def test_print_file_and_flush_kwargs():
+    # Regression test: print(file=...) and flush= were accepted but
+    # silently ignored (output still went to stdout).
+    from el.interpreter import Interpreter
+    from el.lexer import Lexer
+    from el.parser import Parser
+    code = """
+import io
+buf = io.StringIO()
+print("hello", "world", file=buf, sep="-", end="!\\n")
+out = buf.getvalue()
+print("ok", flush=true)
+"""
+    interp = Interpreter()
+    interp.exec(Parser(Lexer(code).lex()).parse())
+    assert interp.env.get("out") == "hello-world!\n"

@@ -187,6 +187,8 @@ def install_builtins(env):
     def _print_impl(interp, args, kwargs):
         sep = kwargs.pop('sep', ' ')
         end = kwargs.pop('end', '\n')
+        file = kwargs.pop('file', None)
+        flush = kwargs.pop('flush', False)
         from .interpreter import ELInstance as _ELInst, _MISSING as _DUNDER_MISSING
         def _el_str(v):
             if isinstance(v, _ELInst):
@@ -207,7 +209,19 @@ def install_builtins(env):
                 if python_type is not None:
                     return f"<class '{python_type.__name__}'>"
             return v
-        print(*[_el_str(a) for a in args], sep=sep, end=end)
+        out_args = [_el_str(a) for a in args]
+        if isinstance(file, _ELInst):
+            # EL class instances (e.g. pure io.StringIO) exposing write()
+            # via EL's calling convention.
+            text = sep.join(out_args) + end
+            interp._try_dunder(file, 'write', [text])
+            if flush:
+                interp._try_dunder(file, 'flush', [])
+        else:
+            print_kw = {'sep': sep, 'end': end, 'flush': bool(flush)}
+            if file is not None:
+                print_kw['file'] = file
+            print(*out_args, **print_kw)
 
     def builtin_len(x: Any) -> int:
         return len(x)
