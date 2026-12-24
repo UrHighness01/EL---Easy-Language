@@ -8,7 +8,11 @@
 def copy(x):
     return __copy_dispatch(x, false)
 
-def deepcopy(x):
-    return __copy_dispatch(x, true)
+def deepcopy(x, memo=null):
+    # memo is accepted (and threaded through to a custom __deepcopy__)
+    # for Python compatibility - a __deepcopy__(memo) implementation
+    # commonly recurses via copy.deepcopy(child, memo) to share one memo
+    # dict across the whole recursive copy.
+    return __copy_dispatch(x, true, memo)
 
 __all__ = ['copy', 'deepcopy']

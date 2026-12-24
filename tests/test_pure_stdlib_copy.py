@@ -123,3 +123,28 @@ b2.items.append(4)
 r = b1.items
 """, monkeypatch)
     assert env["r"] == [1, 2, 3, 4]
+
+
+def test_deepcopy_threads_memo_into_custom_deepcopy(monkeypatch):
+    """copy.deepcopy(x, memo) previously only accepted one argument, so a
+    custom __deepcopy__(memo) that recurses via copy.deepcopy(child, memo)
+    (the common real-world pattern, to share one memo dict across the
+    whole recursive copy) raised "takes 1 positional argument(s) but 2
+    were given"."""
+    env = run("""
+import copy
+class Node:
+    def __init__(val):
+        self.val = val
+        self.children = []
+    def __deepcopy__(memo):
+        n = Node(self.val)
+        n.children = [copy.deepcopy(c, memo) for c in self.children]
+        return n
+root = Node(1)
+root.children.append(Node(2))
+r2 = copy.deepcopy(root)
+r2.children[0].val = 99
+r = [root.children[0].val, r2.children[0].val]
+""", monkeypatch)
+    assert env["r"] == [2, 99]

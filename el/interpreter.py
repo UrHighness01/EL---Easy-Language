@@ -1209,7 +1209,37 @@ class ELInstance:
                 break
         if self.fields is None:
             self.fields = {}
+        if name not in self.fields:
+            self._check_slots(name)
         self.fields[name] = value
+
+    def _check_slots(self, name: str):
+        """Enforce __slots__: if any class in the MRO declares __slots__
+        (and none of them opts back into a free-form __dict__), assigning
+        an attribute not named there must raise AttributeError, exactly
+        like real Python - previously __slots__ was accepted as a no-op
+        class attribute and never actually restricted instance attrs."""
+        declared = None  # None = no __slots__ found anywhere in the MRO
+        for cur in _c3_mro(self.cls):
+            raw = cur.attrs.get('__slots__')
+            if raw is None:
+                continue
+            if isinstance(raw, str):
+                names = [raw]
+            else:
+                try:
+                    names = list(raw)
+                except TypeError:
+                    continue
+            if '__dict__' in names:
+                return  # this class opts back into free-form attributes
+            if declared is None:
+                declared = set()
+            declared.update(names)
+        if declared is not None and name not in declared:
+            raise AttributeError(
+                f"'{self.cls.name}' object has no attribute '{name}'"
+            )
 
 
 def bind_function(fn: Function, self_obj: ELInstance, owner_class: Optional["ELClass"] = None) -> Function:

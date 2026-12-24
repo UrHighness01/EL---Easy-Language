@@ -1581,10 +1581,13 @@ def install_builtins(env):
         import copy as _py_copy
         x = args[0]
         deep = args[1] if len(args) > 1 else kwargs.get('deep', False)
+        memo = args[2] if len(args) > 2 else kwargs.get('memo', None)
+        if memo is None:
+            memo = {}
         from .interpreter import ELInstance as _ELInst, _MISSING as _DUNDER_MISSING
         if isinstance(x, _ELInst):
             dunder = '__deepcopy__' if deep else '__copy__'
-            r = interp._try_dunder(x, dunder, [{}] if deep else [])
+            r = interp._try_dunder(x, dunder, [memo] if deep else [])
             if r is not _DUNDER_MISSING:
                 return r
             if deep:
