@@ -1578,6 +1578,30 @@ def install_builtins(env):
         env.define("iter", _BuiltinFunction('iter', _iter_impl))
         env.define("next", _BuiltinFunction('next', _next_impl))
 
+        async def _anext_coro(anext_interp, obj, has_default, default):
+            from .interpreter import _resolve_aiter
+            resolved = _resolve_aiter(anext_interp, obj) if isinstance(obj, (_ELInstance, _ELClass)) else obj
+            target = resolved if resolved is not None else obj
+            try:
+                if hasattr(target, '__anext__'):
+                    return await target.__anext__()
+                raise _RTE(f"'{type(target).__name__}' object is not an async iterator")
+            except StopAsyncIteration:
+                if has_default:
+                    return default
+                raise
+
+        def _anext_impl(interp, args, kwargs):
+            if len(args) not in (1, 2):
+                raise _RTE("anext expected 1 or 2 arguments")
+            has_default = len(args) == 2
+            default = args[1] if has_default else None
+            # Returns a coroutine - the caller's `await anext(x)` awaits
+            # it the same way as any other EL-callable-returned coroutine.
+            return _anext_coro(interp, args[0], has_default, default)
+
+        env.define("anext", _BuiltinFunction('anext', _anext_impl))
+
         # Expose adapter factory for the interpreter's for-loop
         env._el_make_iterable = _make_iterable  # type: ignore[attr-defined]
     else:
