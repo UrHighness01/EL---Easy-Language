@@ -523,6 +523,16 @@ class Lexer:
                 self.tokens.append(Token(TokenType.RBRACE, "}", start_line, start_col)); continue
             if ch == ",":
                 self.advance(); self.tokens.append(Token(TokenType.COMMA, ",", start_line, start_col)); continue
+            if ch == ";":
+                # Statement separator ("a = 1; b = 2"): emit the same
+                # NEWLINE token a real line break would, so the parser's
+                # existing statement-splitting logic handles it for
+                # free - previously unhandled entirely ("Unexpected
+                # character ';'"), even though it's common in idioms
+                # like `setup(); teardown()` on one line.
+                self.advance()
+                self.tokens.append(Token(TokenType.NEWLINE, ";", start_line, start_col))
+                continue
             if ch == ":":
                 self.advance()
                 if self.peek() == "=":

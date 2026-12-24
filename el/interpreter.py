@@ -193,12 +193,12 @@ class Function:
         # For classmethods, inject 'cls' instead.
         # Retrieve default expression ASTs stored on the underlying FuncDef instance (monkey-patched in parser)
         # We attach them onto the Function wrapper likewise when function object is created.
-        defaults = getattr(self, "_default_exprs", {})  # param -> Expr AST
+        defaults = getattr(self, "_default_exprs", {})  # param -> already-evaluated value
         # Get keyword arguments passed via _pending_kw_values
         kw_values = getattr(self, '_pending_kw_values', {})
         if hasattr(self, '_pending_kw_values'):
             delattr(self, '_pending_kw_values')
-        # Evaluate defaults at call time in closure environment
+        # Defaults were evaluated once, at def time (see FuncDef/Lambda handling).
         total_params = len(self.params)
         provided = len(args)
         vararg_name = getattr(self, 'vararg', None)
@@ -223,7 +223,7 @@ class Function:
                 filled[name] = kw_values.pop(name)
             else:
                 if name in defaults:
-                    filled[name] = interp.eval_expr(defaults[name])
+                    filled[name] = defaults[name]
                 else:
                     raise _type_error(f"Missing required argument '{name}' for {self.name}")
         if vararg_name:
@@ -303,7 +303,7 @@ class AsyncFunction:
                     filled[name] = kw_values.pop(name)
                 else:
                     if name in defaults:
-                        filled[name] = interp.eval_expr(defaults[name])
+                        filled[name] = defaults[name]
                     else:
                         raise _type_error(f"Missing required argument '{name}' for {self.name}")
             if vararg_name:
@@ -423,7 +423,7 @@ class AsyncGenerator:
                     filled[name] = self.args[i]
                 else:
                     if name in defaults:
-                        filled[name] = self.interp.eval_expr(defaults[name])
+                        filled[name] = defaults[name]
                     else:
                         raise _type_error(f"Missing required argument '{name}' for {self.name}")
 
@@ -540,7 +540,7 @@ class Generator:
             return
 
         local_env = Env(self.closure)
-        defaults = getattr(self, "_default_exprs", {})  # param -> Expr AST
+        defaults = getattr(self, "_default_exprs", {})  # param -> already-evaluated value
         total_params = len(self.params)
         provided = len(self.args)
         vararg_name = getattr(self, 'vararg', None)
@@ -563,7 +563,7 @@ class Generator:
                 filled[name] = kw_values.pop(name)
             else:
                 if name in defaults:
-                    filled[name] = self.interp.eval_expr(defaults[name])
+                    filled[name] = defaults[name]
                 else:
                     raise _type_error(f"Missing required argument '{name}' for {self.name}")
 
@@ -3570,7 +3570,13 @@ class Interpreter:
                     fn = Function(stmt.name, stmt.params, stmt.body, self.env)
             default_exprs = getattr(stmt, "_default_exprs", None)
             if default_exprs:
-                setattr(fn, "_default_exprs", default_exprs)
+                # Evaluated once, now, in the closure scope (matching
+                # Python: default values are computed when the def
+                # statement itself runs, not per-call) - previously
+                # the raw expression ASTs were stored as-is and
+                # re-evaluated lazily against whatever environment
+                # happened to be active at *call* time instead.
+                setattr(fn, "_default_exprs", {k: self.eval_expr(v) for k, v in default_exprs.items()})
             if getattr(stmt, 'vararg', None):
                 setattr(fn, 'vararg', stmt.vararg)
             if getattr(stmt, 'kwvar', None):
@@ -4837,7 +4843,8 @@ class Interpreter:
             fn.kwvar = expr.kwvar
             default_exprs = getattr(expr, '_default_exprs', None)
             if default_exprs:
-                fn._default_exprs = default_exprs
+                # Evaluated once, now (see the matching FuncDef comment).
+                fn._default_exprs = {k: self.eval_expr(v) for k, v in default_exprs.items()}
             return fn
 
         # Handle Yield expression
