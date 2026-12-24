@@ -63,6 +63,64 @@ r = [sorted(c.keys()), sorted(c.values()), sorted(c.items())]
     assert env["r"] == [sorted(oracle.keys()), sorted(oracle.values()), sorted(oracle.items())]
 
 
+def test_counter_update_subtract_with_counter_argument_merges_counts(monkeypatch):
+    """Counter.update()/subtract() previously only handled a plain
+    iterable (incrementing/decrementing by 1 per element) - passing
+    another Counter or dict iterated just its keys via __iter__,
+    losing the actual counts entirely (e.g. Counter(a=3).update(
+    Counter(a=2)) added 1 for 'a' instead of 2).
+    """
+    env = run("""
+import collections
+c1 = collections.Counter(a=3, b=1)
+c1.update(collections.Counter(a=2, c=5))
+r_update = [c1["a"], c1["b"], c1["c"]]
+
+c2 = collections.Counter(a=5)
+c2.subtract(collections.Counter(a=2))
+r_subtract = c2["a"]
+
+c3 = collections.Counter(a=3)
+c3.update({"a": 1, "b": 2})
+r_dict_update = [c3["a"], c3["b"]]
+""", monkeypatch)
+    assert env["r_update"] == [5, 1, 5]
+    assert env["r_subtract"] == 3
+    assert env["r_dict_update"] == [4, 2]
+
+
+def test_counter_arithmetic_operators(monkeypatch):
+    """Counter + / - / & / | and unary +/- were missing entirely
+    ("unsupported operand type(s) for +: 'Counter' and 'Counter'")."""
+    env = run("""
+import collections
+c1 = collections.Counter(a=3, b=1)
+c2 = collections.Counter(a=1, b=2)
+r_add = dict((collections.Counter(a=3, b=1) + collections.Counter(a=1, b=2)).items())
+r_sub = dict((c1 - c2).items())
+r_and = dict((c1 & c2).items())
+r_or = dict((c1 | c2).items())
+r_pos = dict((+collections.Counter(a=3, b=-1)).items())
+r_neg = dict((-collections.Counter(a=-1, b=2)).items())
+""", monkeypatch)
+    assert env["r_add"] == {"a": 4, "b": 3}
+    assert env["r_sub"] == {"a": 2}
+    assert env["r_and"] == {"a": 1, "b": 1}
+    assert env["r_or"] == {"a": 3, "b": 2}
+    assert env["r_pos"] == {"a": 3}
+    assert env["r_neg"] == {"a": 1}
+
+
+def test_counter_elements(monkeypatch):
+    """Counter.elements() was missing entirely."""
+    env = run("""
+import collections
+c = collections.Counter(a=3, b=1, z=0)
+r = sorted(c.elements())
+""", monkeypatch)
+    assert env["r"] == ["a", "a", "a", "b"]
+
+
 def test_defaultdict_list_auto_creates(monkeypatch):
     env = run("""
 import collections

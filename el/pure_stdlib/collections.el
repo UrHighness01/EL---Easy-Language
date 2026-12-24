@@ -61,24 +61,52 @@ class Counter:
         return default
 
     def update(iterable):
-        for item in iterable:
-            if item in self.data:
-                self.data[item] = self.data[item] + 1
-            else:
-                self.data[item] = 1
+        # A Counter or plain dict argument merges actual counts (e.g.
+        # Counter(a=3).update(Counter(a=2)) -> a: 5), not +1 per key -
+        # iterating a Counter via `for item in iterable` only yields
+        # its keys (via __iter__), losing the counts entirely.
+        if isinstance(iterable, Counter):
+            for k in iterable.data:
+                self.data[k] = self.__getitem__(k) + iterable.data[k]
+        elif isinstance(iterable, dict):
+            for k in iterable:
+                self.data[k] = self.__getitem__(k) + iterable[k]
+        else:
+            for item in iterable:
+                if item in self.data:
+                    self.data[item] = self.data[item] + 1
+                else:
+                    self.data[item] = 1
 
     def subtract(iterable):
-        for item in iterable:
-            if item in self.data:
-                self.data[item] = self.data[item] - 1
-            else:
-                self.data[item] = -1
+        if isinstance(iterable, Counter):
+            for k in iterable.data:
+                self.data[k] = self.__getitem__(k) - iterable.data[k]
+        elif isinstance(iterable, dict):
+            for k in iterable:
+                self.data[k] = self.__getitem__(k) - iterable[k]
+        else:
+            for item in iterable:
+                if item in self.data:
+                    self.data[item] = self.data[item] - 1
+                else:
+                    self.data[item] = -1
 
     def total():
         s = 0
         for k in self.data:
             s = s + self.data[k]
         return s
+
+    def elements():
+        # Yields each key repeated by its count - counts <= 0 are
+        # omitted, matching Python's Counter.elements().
+        for k in self.data:
+            n = self.data[k]
+            i = 0
+            while i < n:
+                yield k
+                i = i + 1
 
     def most_common(n=null):
         pairs = []
@@ -88,6 +116,67 @@ class Counter:
         if n is not null:
             return pairs[0:n]
         return pairs
+
+    def _all_keys(other):
+        keys = list(self.data)
+        for k in other.data:
+            if k not in self.data:
+                keys = keys + [k]
+        return keys
+
+    def __add__(other):
+        if not isinstance(other, Counter):
+            return NotImplemented
+        result = Counter()
+        for k in self._all_keys(other):
+            v = self.__getitem__(k) + other[k]
+            if v > 0:
+                result[k] = v
+        return result
+
+    def __sub__(other):
+        if not isinstance(other, Counter):
+            return NotImplemented
+        result = Counter()
+        for k in self._all_keys(other):
+            v = self.__getitem__(k) - other[k]
+            if v > 0:
+                result[k] = v
+        return result
+
+    def __and__(other):
+        if not isinstance(other, Counter):
+            return NotImplemented
+        result = Counter()
+        for k in self._all_keys(other):
+            v = min(self.__getitem__(k), other[k])
+            if v > 0:
+                result[k] = v
+        return result
+
+    def __or__(other):
+        if not isinstance(other, Counter):
+            return NotImplemented
+        result = Counter()
+        for k in self._all_keys(other):
+            v = max(self.__getitem__(k), other[k])
+            if v > 0:
+                result[k] = v
+        return result
+
+    def __pos__():
+        result = Counter()
+        for k in self.data:
+            if self.data[k] > 0:
+                result[k] = self.data[k]
+        return result
+
+    def __neg__():
+        result = Counter()
+        for k in self.data:
+            if self.data[k] < 0:
+                result[k] = -self.data[k]
+        return result
 
     def __repr__():
         return "Counter(" + str(self.data) + ")"
