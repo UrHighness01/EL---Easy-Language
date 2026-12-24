@@ -116,6 +116,12 @@ class ELExceptionGroup:
         self.message = message
         self.exceptions = list(exceptions)
 
+    def __repr__(self):
+        return f"ExceptionGroup({self.message!r}, {self.exceptions!r})"
+
+    def __str__(self):
+        return f"{self.message} ({len(self.exceptions)} sub-exception{'s' if len(self.exceptions) != 1 else ''})"
+
     def get_attr(self, name: str):
         if name == 'message':
             return self.message

@@ -108,3 +108,19 @@ except:
     caught = true
 """)
     assert env["caught"] is True
+
+
+def test_exception_group_str_and_repr(capsys):
+    """str()/print() on a caught ExceptionGroup previously showed the raw
+    Python object repr (<el.interpreter.ELExceptionGroup object at 0x...>)
+    instead of a readable message, since the class had no __str__/__repr__.
+    """
+    run("""
+try:
+    raise ExceptionGroup('boom', [ValueError('v')])
+except* ValueError as eg:
+    print(eg)
+    print(str(eg))
+""")
+    out = capsys.readouterr().out.strip().splitlines()
+    assert out == ["boom (1 sub-exception)", "boom (1 sub-exception)"]
