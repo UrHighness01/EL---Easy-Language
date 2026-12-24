@@ -19,10 +19,10 @@ def wrap(text, width=70):
         i = i + 1
     if current != "":
         lines = append(lines, current)
-    return join("\n", lines)
+    return lines
 
 def fill(text, width=70):
-    return wrap(text, width)
+    return join("\n", wrap(text, width))
 
 def shorten(text, width=70, placeholder="..."):
     s = str(text)

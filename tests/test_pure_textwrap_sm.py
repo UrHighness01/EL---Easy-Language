@@ -8,11 +8,21 @@ def run(code, monkeypatch):
     return interp.env.values
 
 def test_wrap_short(monkeypatch):
+    # textwrap.wrap() returns a list of lines (matching real Python),
+    # not a single "\n"-joined string - that's textwrap.fill()'s job.
     env = run("import textwrap\nr = textwrap.wrap(\"hello\", 70)", monkeypatch)
-    assert env["r"] == "hello"
+    assert env["r"] == ["hello"]
 
 def test_wrap_long(monkeypatch):
     env = run("import textwrap\nr = textwrap.wrap(\"hello world foo bar\", 10)", monkeypatch)
+    assert len(env["r"]) > 1
+
+def test_fill_short(monkeypatch):
+    env = run("import textwrap\nr = textwrap.fill(\"hello\", 70)", monkeypatch)
+    assert env["r"] == "hello"
+
+def test_fill_long(monkeypatch):
+    env = run("import textwrap\nr = textwrap.fill(\"hello world foo bar\", 10)", monkeypatch)
     assert "\n" in env["r"]
 
 def test_shorten(monkeypatch):
