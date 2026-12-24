@@ -43,3 +43,34 @@ def is_uuid(s):
     if s[8] != "-" or s[13] != "-" or s[18] != "-" or s[23] != "-":
         return false
     return true
+
+import hashlib
+
+NAMESPACE_DNS = "6ba7b810-9dad-11d1-80b4-00c04fd430c8"
+NAMESPACE_URL = "6ba7b811-9dad-11d1-80b4-00c04fd430c8"
+NAMESPACE_OID = "6ba7b812-9dad-11d1-80b4-00c04fd430c8"
+NAMESPACE_X500 = "6ba7b814-9dad-11d1-80b4-00c04fd430c8"
+
+def _format_hex32(hexdigits, version):
+    # Set the 4-bit version (RFC 4122 S4.1.3) and the 2-bit variant
+    # (S4.1.1, 10xx) on the raw 32 hex-digit digest, then punctuate.
+    h = list(hexdigits[:32])
+    h[12] = _hex(version)
+    variant_nibble = 8 + (int(h[16], 16) % 4)
+    h[16] = _hex(variant_nibble)
+    h = "".join(h)
+    return h[0:8] + "-" + h[8:12] + "-" + h[12:16] + "-" + h[16:20] + "-" + h[20:32]
+
+def _namespace_uuid(namespace, name, version):
+    ns_bytes = bytes.fromhex(replace(namespace, "-", ""))
+    name_bytes = name.encode() if type(name) == "str" else name
+    digest = hashlib.md5(ns_bytes + name_bytes) if version == 3 else hashlib.sha1(ns_bytes + name_bytes)
+    return _format_hex32(digest, version)
+
+def uuid3(namespace, name):
+    """Namespace+name-based UUID (MD5), matching Python's uuid.uuid3."""
+    return _namespace_uuid(namespace, name, 3)
+
+def uuid5(namespace, name):
+    """Namespace+name-based UUID (SHA-1), matching Python's uuid.uuid5."""
+    return _namespace_uuid(namespace, name, 5)

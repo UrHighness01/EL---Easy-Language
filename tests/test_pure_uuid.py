@@ -50,3 +50,32 @@ def test_is_uuid_invalid(monkeypatch):
 def test_is_uuid_wrong_length(monkeypatch):
     env = run("import uuid\nv = uuid.is_uuid(\"aaaa-bbbb-cccc-dddd\")", monkeypatch)
     assert env["v"] is False
+
+
+def test_uuid5_matches_python_known_value(monkeypatch):
+    # Regression test: uuid3/uuid5 (and the NAMESPACE_* constants) didn't
+    # exist in the pure EL module at all. Expected value cross-checked
+    # against Python's own uuid.uuid5(uuid.NAMESPACE_DNS, "example.com").
+    env = run("""
+import uuid
+u = uuid.uuid5(uuid.NAMESPACE_DNS, "example.com")
+""", monkeypatch)
+    assert env["u"] == "cfbff0d1-9375-5685-968c-48ce8b15ae17"
+
+
+def test_uuid3_matches_python_known_value(monkeypatch):
+    env = run("""
+import uuid
+u = uuid.uuid3(uuid.NAMESPACE_URL, "python.org")
+""", monkeypatch)
+    assert env["u"] == "22fe6191-c161-3d86-a432-a81f343eda08"
+
+
+def test_uuid5_is_deterministic(monkeypatch):
+    env = run("""
+import uuid
+a = uuid.uuid5(uuid.NAMESPACE_DNS, "example.com")
+b = uuid.uuid5(uuid.NAMESPACE_DNS, "example.com")
+same = a == b
+""", monkeypatch)
+    assert env["same"] is True
