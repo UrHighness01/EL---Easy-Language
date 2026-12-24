@@ -4552,6 +4552,15 @@ class Interpreter:
                     python_type = getattr(left_val, '_python_type', None)
                     if python_type is not None and hasattr(python_type, attr_name):
                         return getattr(python_type, attr_name)
+                # type(x) on a non-ELInstance value (a plain list, a real
+                # Python exception like KeyError, etc.) returns a bare
+                # Python type-name string rather than a real class object
+                # (see builtin_type) - so `type(x).__name__`, the common
+                # idiom for getting an exception's class name out of an
+                # `except ... as e:` handler, must treat that string as
+                # already being the name rather than erroring.
+                if isinstance(left_val, str) and attr_name == '__name__':
+                    return left_val
                 # Attribute access on Python built-in objects (lists, etc.)
                 if hasattr(left_val, attr_name):
                     return getattr(left_val, attr_name)
