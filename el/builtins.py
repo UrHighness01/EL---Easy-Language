@@ -804,6 +804,42 @@ def install_builtins(env):
     env.define("len", builtin_len)
     env.define("NotImplemented", NotImplemented)
     env.define("Ellipsis", Ellipsis)
+
+    def _object_setattr(instance, name, value):
+        # Bypasses any __setattr__ override, same as Python's
+        # object.__setattr__(self, name, value) escape hatch.
+        from .interpreter import ELInstance as _OSI
+        if isinstance(instance, _OSI):
+            if instance.fields is None:
+                instance.fields = {}
+            instance.fields[name] = value
+        else:
+            setattr(instance, name, value)
+
+    def _object_getattribute(instance, name):
+        from .interpreter import ELInstance as _OSI
+        if isinstance(instance, _OSI):
+            fields = instance.fields if instance.fields is not None else {}
+            if name in fields:
+                return fields[name]
+            raise AttributeError(name)
+        return getattr(instance, name)
+
+    def _object_delattr(instance, name):
+        from .interpreter import ELInstance as _OSI
+        if isinstance(instance, _OSI):
+            fields = instance.fields if instance.fields is not None else {}
+            if name not in fields:
+                raise AttributeError(name)
+            del fields[name]
+        else:
+            delattr(instance, name)
+
+    env.define("object", {
+        "__setattr__": _object_setattr,
+        "__getattribute__": _object_getattribute,
+        "__delattr__": _object_delattr,
+    })
     env.define("range", builtin_range)
     env.define("int", int)
     env.define("float", float)

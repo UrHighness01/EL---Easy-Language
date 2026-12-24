@@ -1434,3 +1434,51 @@ except TypeError:
     caught = true
 """)
     assert env["caught"] is True
+
+
+def test_setattr_dunder_dispatch():
+    env = run("""
+class Logger:
+    def __init__():
+        self.log = []
+    def __setattr__(name, value):
+        self.__dict__[name] = value
+l = Logger()
+l.x = 5
+r = l.x
+""")
+    assert env["r"] == 5
+
+
+def test_setattr_dunder_can_raise_to_prevent_mutation():
+    env = run("""
+class Frozen:
+    def __init__():
+        object.__setattr__(self, "value", 1)
+    def __setattr__(name, value):
+        raise AttributeError("frozen")
+
+f = Frozen()
+caught = false
+try:
+    f.value = 2
+except AttributeError:
+    caught = true
+r = f.value
+""")
+    assert env["caught"] is True
+    assert env["r"] == 1
+
+
+def test_object_setattr_bypasses_custom_setattr():
+    env = run("""
+class Frozen:
+    def __init__():
+        object.__setattr__(self, "value", 1)
+    def __setattr__(name, value):
+        raise AttributeError("frozen")
+
+f = Frozen()
+r = f.value
+""")
+    assert env["r"] == 1

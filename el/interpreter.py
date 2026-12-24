@@ -926,6 +926,11 @@ class ELInstance:
         return val
 
     def set_attr(self, name: str, value: Any):
+        interp = getattr(self, '_interp', None)
+        if interp is not None and name not in ('__class__', '__dict__'):
+            r = interp._try_dunder(self, '__setattr__', [name, value])
+            if r is not _MISSING:
+                return
         if self.fields is None:
             self.fields = {}
         self.fields[name] = value
