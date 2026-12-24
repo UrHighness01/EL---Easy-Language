@@ -1401,9 +1401,16 @@ def install_builtins(env):
             base = args[0] if len(args) > 0 else kwargs['base']
             exp = args[1] if len(args) > 1 else kwargs['exp']
             mod = args[2] if len(args) > 2 else kwargs.get('mod', None)
-            if isinstance(base, _ELInstance) and mod is not None:
-                r = interp._try_dunder(base, '__pow__', [exp, mod])
-                if r is not _INTERP_MISSING:
+            if isinstance(base, _ELInstance):
+                if mod is not None:
+                    r = interp._try_dunder(base, '__pow__', [exp, mod])
+                else:
+                    r = interp._try_dunder(base, '__pow__', [exp])
+                if r is not _INTERP_MISSING and r is not NotImplemented:
+                    return r
+            if mod is None and isinstance(exp, _ELInstance):
+                r = interp._try_dunder(exp, '__rpow__', [base])
+                if r is not _INTERP_MISSING and r is not NotImplemented:
                     return r
             if mod is None:
                 return base ** exp
