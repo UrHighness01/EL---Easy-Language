@@ -231,3 +231,26 @@ def test_named_unicode_escape_unknown_name_raises():
 def test_named_and_big_unicode_escape_untouched_in_raw_string():
     env = _run('x = r"\\N{BULLET}\\U0001F600"\n')
     assert env["x"] == "\\N{BULLET}\\U0001F600"
+
+
+def test_combined_string_prefixes_and_unicode_prefix():
+    # Regression test: Python two-letter prefixes (rb/br raw bytes,
+    # rf/fr raw f-strings) and the u/u string prefix weren't recognized
+    # by the lexer - e.g. rb"..." lexed as ident 'rb' + string.
+    env = _run(
+        'a = rb"a\\nb"\n'
+        'b = br"a\\nb"\n'
+        'c = r"\\t"\n'
+        'd = u"abc"\n'
+        'x = 5\n'
+        'e = rf"path\\n{x}"\n'
+        'f = fr"raw\\t{x+1}"\n'
+        'g = F"{x+1}"\n'
+    )
+    assert env["a"] == b"a\\nb"
+    assert env["b"] == b"a\\nb"
+    assert env["c"] == "\\t"
+    assert env["d"] == "abc"
+    assert env["e"] == "path\\n5"
+    assert env["f"] == "raw\\t6"
+    assert env["g"] == "6"

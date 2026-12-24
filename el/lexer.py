@@ -154,11 +154,79 @@ class Lexer:
                 continue
 
             # Strings
+            # Two-letter string prefixes (Python): rb/br raw bytes and
+            # rf/fr raw f-strings.
+            _prev_is_ident = (self.pos != 0 and (self.source[self.pos - 1].isalnum() or self.source[self.pos - 1] == '_'))
+            if not _prev_is_ident:
+                _two = self.source[self.pos:self.pos + 2].lower()
+                if _two in ('rb', 'br') and self.source[self.pos + 2:self.pos + 3] in ('"', "'"):
+                    self.advance(); self.advance()
+                    quote = self.advance()
+                    start_line, start_col = self.line, self.col
+                    val = []
+                    closed = False
+                    while True:
+                        c = self.peek()
+                        if c == "\0" or c == "\n":
+                            break
+                        if c == "\\":
+                            val.append(self.advance())
+                            if self.peek() == quote:
+                                val.append(self.advance())
+                            continue
+                        if c == quote:
+                            self.advance()
+                            closed = True
+                            break
+                        val.append(self.advance())
+                    if not closed:
+                        raise LexError(f"Unterminated byte string at {start_line}:{start_col}")
+                    self.tokens.append(Token(TokenType.BYTES, "".join(val), start_line, start_col))
+                    continue
+                if _two in ('rf', 'fr') and self.source[self.pos + 2:self.pos + 3] in ('"', "'"):
+                    self.advance(); self.advance()
+                    quote = self.advance()
+                    start_line, start_col = self.line, self.col
+                    val = []
+                    depth = 0
+                    closed = False
+                    while True:
+                        c = self.peek()
+                        if c == "\0" or c == "\n":
+                            raise LexError(f"Unterminated interpolated string at {start_line}:{start_col}")
+                        if c == "\\":
+                            val.append(self.advance())
+                            if self.peek() == quote:
+                                val.append(self.advance())
+                            continue
+                        if c == '{':
+                            depth += 1
+                            val.append(self.advance())
+                            continue
+                        if c == '}':
+                            if depth > 0:
+                                depth -= 1
+                            val.append(self.advance())
+                            continue
+                        if c == quote and depth == 0:
+                            self.advance()
+                            closed = True
+                            break
+                        val.append(self.advance())
+                    if not closed:
+                        raise LexError(f"Unterminated interpolated string at {start_line}:{start_col}")
+                    self.tokens.append(Token(TokenType.ISTRING, "".join(val), start_line, start_col))
+                    continue
+            # 'u'/'U' prefix: plain unicode string, same as an un-prefixed string.
+            if ch in ('u', 'U') and self.source[self.pos + 1:self.pos + 2] in ('"', "'") and \
+               (self.pos == 0 or not (self.source[self.pos - 1].isalnum() or self.source[self.pos - 1] == '_')):
+                self.advance()
+                continue
             # Interpolated strings like $"..." or $'...' or f"..." or f'...'
             # Supports embedded quotes inside expression parts { ... } by tracking brace depth.
             if (ch == '$' and self.source[self.pos + 1 : self.pos + 2] in ('"', "'")) or \
-               (ch == 'f' and self.source[self.pos + 1 : self.pos + 2] in ('"', "'") and \
-                (self.pos == 0 or not self.source[self.pos - 1].isalnum())):
+               (ch in ('f', 'F') and self.source[self.pos + 1 : self.pos + 2] in ('"', "'") and \
+                (self.pos == 0 or not (self.source[self.pos - 1].isalnum() or self.source[self.pos - 1] == '_'))):
                 self.advance()  # consume $ or f
                 quote = self.advance()
                 # Triple-quoted f/$-strings (f"""...""" or f'''...''') may
