@@ -137,3 +137,55 @@ import math
 v = math.map_range(5, 0, 10, 0, 100)
 """, monkeypatch)
     assert env["v"] == 50.0
+
+
+def test_ceil_floor_trunc_dispatch_dunders(monkeypatch):
+    # Regression: ceil()/floor()/trunc() in the pure-EL math module
+    # never checked for a class's own __ceil__/__floor__/__trunc__
+    # dunder at all (unlike Python's real math.ceil/floor/trunc, which
+    # dispatch these specifically) - they always called int(x)
+    # unconditionally, so a class defining only e.g. __ceil__ (not
+    # __int__) broke instead of using it.
+    monkeypatch.setenv("EL_PURE_STDLIB", "1")
+    lexer = Lexer("""
+import math
+
+class Temp:
+    def __init__(c):
+        self.c = c
+    def __ceil__():
+        return 4
+    def __floor__():
+        return 3
+    def __trunc__():
+        return 3
+
+t = Temp(3.7)
+r_ceil = math.ceil(t)
+r_floor = math.floor(t)
+r_trunc = math.trunc(t)
+""")
+    tokens = lexer.lex()
+    ast = Parser(tokens).parse()
+    interp = Interpreter()
+    interp.exec(ast)
+    assert interp.env.get("r_ceil") == 4
+    assert interp.env.get("r_floor") == 3
+    assert interp.env.get("r_trunc") == 3
+
+
+def test_ceil_floor_trunc_still_work_on_plain_floats(monkeypatch):
+    monkeypatch.setenv("EL_PURE_STDLIB", "1")
+    lexer = Lexer("""
+import math
+r_ceil = math.ceil(3.2)
+r_floor = math.floor(3.8)
+r_trunc = math.trunc(3.8)
+""")
+    tokens = lexer.lex()
+    ast = Parser(tokens).parse()
+    interp = Interpreter()
+    interp.exec(ast)
+    assert interp.env.get("r_ceil") == 4
+    assert interp.env.get("r_floor") == 3
+    assert interp.env.get("r_trunc") == 3

@@ -609,6 +609,8 @@ def tanh(x):
 
 def ceil(x):
     """Ceiling function."""
+    if hasattr(x, "__ceil__"):
+        return x.__ceil__()
     i = int(x)
     if x > i:
         return i + 1
@@ -617,11 +619,15 @@ def ceil(x):
 
 def floor(x):
     """Floor function."""
+    if hasattr(x, "__floor__"):
+        return x.__floor__()
     return _floor(x)
 
 
 def trunc(x):
     """Truncate to integer."""
+    if hasattr(x, "__trunc__"):
+        return x.__trunc__()
     return int(x)
 
 

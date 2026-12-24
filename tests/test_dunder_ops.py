@@ -975,6 +975,29 @@ def test_format_on_plain_values_still_works():
     assert env["r"] == ["3.14", "5"]
 
 
+def test_str_format_method_dispatches_format_dunder():
+    # Regression: "{}".format(x) (the real Python str.format method,
+    # called directly rather than through EL's own format()/f-string
+    # dispatch paths) never saw ELInstance's __format__ at all, since
+    # ELInstance carried no actual Python-level __format__ method - it
+    # fell through to object.__format__, which rejects any non-empty
+    # format spec outright.
+    env = run("""
+class N:
+    def __init__(v):
+        self.v = v
+    def __format__(spec):
+        if spec == "F":
+            return "N-F:" + str(self.v)
+        return "N:" + str(self.v)
+n = N(5)
+r1 = "{}".format(n)
+r2 = "{:F}".format(n)
+""")
+    assert env["r1"] == "N:5"
+    assert env["r2"] == "N-F:5"
+
+
 def test_hash_dunder_dispatch():
     env = run("""
 class N:

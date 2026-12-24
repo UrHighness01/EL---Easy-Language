@@ -1011,6 +1011,22 @@ class ELInstance:
 
     __str__ = __repr__
 
+    def __format__(self, format_spec):
+        # Bridges to EL's own __format__ dunder (already used by
+        # f-strings via a separate, hand-rolled dispatch path in
+        # eval_expr's FString handling) so real Python format machinery
+        # - str.format(), the format() builtin, "{}".format(x), etc. -
+        # also sees it, instead of falling through to object.__format__
+        # (which rejects any non-empty format_spec outright).
+        interp = getattr(self, '_interp', None)
+        if interp is not None:
+            r = interp._try_dunder(self, '__format__', [format_spec])
+            if r is not _MISSING:
+                return str(r)
+        if format_spec:
+            raise TypeError(f"unsupported format string passed to {self.cls.name}.__format__")
+        return str(self)
+
     def __deepcopy__(self, memo):
         import copy as _copy
         new = ELInstance.__new__(ELInstance)
