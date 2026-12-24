@@ -955,6 +955,50 @@ class Parser:
             if tok.type == TokenType.IDENT and tok.lexeme == '_':
                 self.pos += 1
                 return WildcardPattern()
+            # dotted name: either a class pattern with a dotted class name
+            # (e.g. `mod.Point(x, y)`) or a value pattern (e.g.
+            # `case Status.PENDING:`), matched by evaluating the dotted
+            # expression at match time and comparing with '==' rather
+            # than being bound as a variable.
+            if tok.type == TokenType.IDENT and self.peek_next().type == TokenType.DOT:
+                from .ast_nodes import Var as _PatVar, Binary as _PatBinary, Literal as _PatLiteral
+                dotted_name = tok.lexeme
+                dotted_expr: Expr = _PatVar(tok.lexeme)
+                self.pos += 1
+                while self.peek().type == TokenType.DOT and self.tokens[self.pos + 1].type == TokenType.IDENT:
+                    self.pos += 1  # consume '.'
+                    part = self.peek().lexeme
+                    dotted_name += "." + part
+                    dotted_expr = _PatBinary(dotted_expr, 'attr', _PatLiteral(part))
+                    self.pos += 1  # consume IDENT
+                if self.peek().type != TokenType.LPAREN:
+                    from .ast_nodes import ValuePattern as _ValuePattern
+                    return _ValuePattern(dotted_expr)
+                # Dotted class pattern: fall through to the class-pattern
+                # parsing below with the already-consumed dotted name.
+                self.pos += 1  # consume '('
+                class_name = dotted_name
+                args: list[Pattern] = []
+                kw_args: list[tuple[str, Pattern]] = []
+                if self.peek().type != TokenType.RPAREN:
+                    while True:
+                        t = self.peek()
+                        if t.type == TokenType.IDENT and self.tokens[self.pos + 1].type == TokenType.EQ:
+                            key = t.lexeme
+                            self.pos += 2
+                            val_pat = self.parse_pattern()
+                            kw_args.append((key, val_pat))
+                        else:
+                            args.append(self.parse_pattern())
+                        if self.match(TokenType.COMMA):
+                            if self.peek().type == TokenType.RPAREN:
+                                break
+                            else:
+                                continue
+                        else:
+                            break
+                self.consume(TokenType.RPAREN, "Expected ')' in class pattern")
+                return ClassPattern(class_name, args, kw_args)
             # class pattern: Name(x, y, _)
             # Lookahead IDENT LPAREN
             if tok.type == TokenType.IDENT and self.peek_next().type == TokenType.LPAREN:
@@ -963,7 +1007,6 @@ class Parser:
                 args: list[Pattern] = []
                 kw_args: list[tuple[str, Pattern]] = []
                 if self.peek().type != TokenType.RPAREN:
-                    # only allow simple variable names or '_' as wildcard
                     while True:
                         t = self.peek()
                         # keyword-style: IDENT '=' pattern (Python's class
@@ -973,14 +1016,12 @@ class Parser:
                             self.pos += 2  # IDENT and '='
                             val_pat = self.parse_pattern()
                             kw_args.append((key, val_pat))
-                        elif t.type == TokenType.IDENT and t.lexeme == '_':
-                            self.pos += 1
-                            args.append(WildcardPattern())
-                        elif t.type == TokenType.IDENT:
-                            self.pos += 1
-                            args.append(VarPattern(t.lexeme))
                         else:
-                            raise ParseError("Class pattern arguments must be names or '_'")
+                            # Positional sub-pattern: a name/'_' (bound by
+                            # position via __match_args__), a literal
+                            # (e.g. `Vec3(0, 0, 0)`), or any other nested
+                            # pattern Python's match syntax allows there.
+                            args.append(self.parse_pattern())
                         if self.match(TokenType.COMMA):
                             # Allow trailing comma
                             if self.peek().type == TokenType.RPAREN:
@@ -1071,7 +1112,11 @@ class Parser:
             options.append(parse_simple_pattern())
             while self.match(TokenType.PIPE):
                 options.append(parse_simple_pattern())
-            return OrPattern(options)
+            first = OrPattern(options)
+        if self.match(TokenType.AS):
+            from .ast_nodes import AsPattern as _AsPattern
+            name_tok = self.consume(TokenType.IDENT, "Expected name after 'as' in pattern")
+            return _AsPattern(first, name_tok.lexeme)
         return first
 
     # Expressions with precedence

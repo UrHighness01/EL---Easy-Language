@@ -100,3 +100,120 @@ r4 = describe(Point(1, 2))
     assert interp.env.get('r2') == 'on x-axis at 5'
     assert interp.env.get('r3') == 'on diagonal'
     assert interp.env.get('r4') == 'somewhere'
+
+
+def test_class_pattern_positional_literal_subpatterns():
+    code = """
+class Vec3:
+    def __init__(x, y, z):
+        self.x = x
+        self.y = y
+        self.z = z
+
+def describe(v):
+    match v:
+        case Vec3(0, 0, 0):
+            return "zero"
+        case Vec3(x, 0, 0):
+            return "x-axis:" + str(x)
+        case _:
+            return "other"
+
+r0 = describe(Vec3(0, 0, 0))
+r1 = describe(Vec3(5, 0, 0))
+r2 = describe(Vec3(1, 2, 3))
+"""
+    interp = run(code)
+    assert interp.env.get('r0') == 'zero'
+    assert interp.env.get('r1') == 'x-axis:5'
+    assert interp.env.get('r2') == 'other'
+
+
+def test_class_pattern_uses_match_args_for_positional_binding():
+    # Regression: positional class-pattern binding only ever tried the
+    # hardcoded names x/y/z/arg{idx}, completely ignoring a class's own
+    # __match_args__ (Python's actual mechanism for this mapping) - so
+    # `case Point(a, b):` silently failed to match any class whose
+    # attributes weren't literally named x/y/z.
+    code = """
+class Point:
+    __match_args__ = ("lat", "lon")
+    def __init__(lat, lon):
+        self.lat = lat
+        self.lon = lon
+
+match Point(10, 20):
+    case Point(a, b):
+        result = [a, b]
+    case _:
+        result = "no match"
+"""
+    interp = run(code)
+    assert interp.env.get('result') == [10, 20]
+
+
+def test_dotted_value_pattern():
+    # Regression: `case Status.PENDING:` (a dotted-name "value pattern")
+    # failed to parse at all - only bare names/class-call patterns were
+    # supported, with no way to match against a class constant by value.
+    code = """
+class Status:
+    PENDING = 1
+    ACTIVE = 2
+
+def check(s):
+    match s:
+        case Status.PENDING:
+            return "pending"
+        case Status.ACTIVE | 99:
+            return "active-or-99"
+        case _:
+            return "unknown"
+
+r0 = check(1)
+r1 = check(2)
+r2 = check(99)
+r3 = check(5)
+"""
+    interp = run(code)
+    assert interp.env.get('r0') == 'pending'
+    assert interp.env.get('r1') == 'active-or-99'
+    assert interp.env.get('r2') == 'active-or-99'
+    assert interp.env.get('r3') == 'unknown'
+
+
+def test_as_pattern_binds_whole_value():
+    code = """
+match 5:
+    case int() as n if n > 0:
+        result = n
+    case _:
+        result = "other"
+"""
+    interp = run(code)
+    assert interp.env.get('result') == 5
+
+
+def test_builtin_type_class_pattern():
+    code = """
+def classify(v):
+    match v:
+        case int():
+            return "int"
+        case str():
+            return "str"
+        case list():
+            return "list"
+        case _:
+            return "other"
+
+r0 = classify(5)
+r1 = classify("hi")
+r2 = classify([1, 2])
+r3 = classify(3.14)
+"""
+    interp = run(code)
+    assert interp.env.get('r0') == 'int'
+    assert interp.env.get('r1') == 'str'
+    assert interp.env.get('r2') == 'list'
+    assert interp.env.get('r3') == 'other'

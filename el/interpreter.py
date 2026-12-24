@@ -5650,7 +5650,28 @@ class Interpreter:
         if isinstance(pat, _ClassPattern):
             from .interpreter import ELInstance as _ELI
             if not isinstance(value, _ELI):
-                return False
+                # Builtin-type class patterns (e.g. `case int():`,
+                # `case str() as s:`) match plain Python values by type,
+                # like Python's own match statement - but (as in Python)
+                # only support the bare type-check form, not positional
+                # attribute extraction, since builtins have no
+                # __match_args__ here.
+                _BUILTIN_PATTERN_TYPES = {
+                    'int': int, 'float': float, 'str': str, 'bool': bool,
+                    'list': list, 'dict': dict, 'tuple': tuple, 'set': set,
+                    'frozenset': frozenset, 'bytes': bytes, 'bytearray': bytearray,
+                    'complex': complex,
+                }
+                py_type = _BUILTIN_PATTERN_TYPES.get(pat.name)
+                if py_type is None or pat.args or pat.kwargs:
+                    return False
+                # bool is a subclass of int in Python; only match bool
+                # patterns against actual bools, and int patterns against
+                # non-bool ints (mirroring isinstance(True, int) being
+                # True but kept separate for pattern matching intent).
+                if py_type is int and isinstance(value, bool):
+                    return False
+                return isinstance(value, py_type)
             # match by class name (including inheritance)
             cur = value.cls
             matches = False
@@ -5669,30 +5690,44 @@ class Interpreter:
                     return False
                 if not self._match_pattern(subpat, val, env):
                     return False
-            # Bind positional attributes in order; require the attributes to exist
-            for idx, subpat in enumerate(pat.args):
-                # Try attribute names x, y, z or arg0, arg1 style? We'll use positional fields x,y,z then fallback to arg{idx}
-                candidates = []
-                # Common Pythonic convention: x, y, z for 2D/3D points, else "arg{idx}"
-                if idx == 0:
-                    candidates = ['x', 'arg0']
-                elif idx == 1:
-                    candidates = ['y', 'arg1']
-                elif idx == 2:
-                    candidates = ['z', 'arg2']
-                else:
-                    candidates = [f'arg{idx}']
-                found = False
-                for name in candidates:
-                    try:
-                        val = value.get_attr(name)
-                        if self._match_pattern(subpat, val, env):
-                            found = True
-                            break
-                    except RuntimeErrorEL:
-                        continue
-                if not found:
+            # Bind positional attributes in order, per __match_args__ if
+            # the class defines it (Python's own mechanism for mapping
+            # position -> attribute name in a class pattern), falling
+            # back to the x/y/z/arg{idx} heuristic only when it doesn't.
+            if pat.args:
+                match_args = None
+                try:
+                    raw = value.get_attr('__match_args__')
+                    if isinstance(raw, (list, tuple)):
+                        match_args = list(raw)
+                except RuntimeErrorEL:
+                    match_args = None
+                if match_args is not None and len(pat.args) > len(match_args):
                     return False
+                for idx, subpat in enumerate(pat.args):
+                    if match_args is not None:
+                        candidates = [match_args[idx]]
+                    else:
+                        # Common Pythonic convention: x, y, z for 2D/3D points, else "arg{idx}"
+                        if idx == 0:
+                            candidates = ['x', 'arg0']
+                        elif idx == 1:
+                            candidates = ['y', 'arg1']
+                        elif idx == 2:
+                            candidates = ['z', 'arg2']
+                        else:
+                            candidates = [f'arg{idx}']
+                    found = False
+                    for name in candidates:
+                        try:
+                            val = value.get_attr(name)
+                            if self._match_pattern(subpat, val, env):
+                                found = True
+                                break
+                        except RuntimeErrorEL:
+                            continue
+                    if not found:
+                        return False
             return True
         if isinstance(pat, OrPattern):
             for opt in pat.options:
@@ -5705,6 +5740,19 @@ class Interpreter:
             return False
         if isinstance(pat, LiteralPattern):
             return value == pat.value
+        from .ast_nodes import AsPattern as _AsPattern
+        if isinstance(pat, _AsPattern):
+            if not self._match_pattern(pat.pattern, value, env):
+                return False
+            env.define(pat.name, value)
+            return True
+        from .ast_nodes import ValuePattern as _ValuePattern
+        if isinstance(pat, _ValuePattern):
+            # A dotted-name value pattern (`case Status.PENDING:`):
+            # evaluate the dotted expression at match time in the
+            # *current* env (so `Status` resolves normally), not the
+            # pattern-binding env, and compare by equality.
+            return value == self.eval_expr(pat.expr)
         if isinstance(pat, VarPattern):
             env.define(pat.name, value)
             return True

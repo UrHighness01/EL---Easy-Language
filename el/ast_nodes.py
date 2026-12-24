@@ -408,6 +408,13 @@ class VarPattern(Pattern):
     name: str
 
 @dataclass
+class ValuePattern(Pattern):
+    """A dotted-name value pattern (e.g. `case Status.PENDING:`): matched
+    by evaluating `expr` at match time and comparing with `==`, not bound
+    as a variable - distinct from VarPattern, which binds a bare name."""
+    expr: Expr
+
+@dataclass
 class TuplePattern(Pattern):
     elements: List[Pattern]
 
@@ -418,6 +425,13 @@ class DictPattern(Pattern):
 @dataclass
 class OrPattern(Pattern):
     options: List[Pattern]
+
+@dataclass
+class AsPattern(Pattern):
+    """`pattern as name`: matches if the wrapped pattern matches, and
+    additionally binds the whole matched value to `name`."""
+    pattern: Pattern
+    name: str
 
 @dataclass
 class ClassPattern(Pattern):
