@@ -254,3 +254,18 @@ def test_combined_string_prefixes_and_unicode_prefix():
     assert env["e"] == "path\\n5"
     assert env["f"] == "raw\\t6"
     assert env["g"] == "6"
+
+
+def test_triple_quoted_prefixed_strings():
+    # Regression test: triple-quoted b/r/rb/rf strings failed to lex.
+    env = _run(
+        'a = b"""multi\nline"""\n'
+        'b = r"""a\\nb"""\n'
+        'c = rb"""a\\nb"""\n'
+        'x = 7\n'
+        'd = rf"""l1\\n{x}\nl2"""\n'
+    )
+    assert env["a"] == b"multi\nline"
+    assert env["b"] == "a\\nb"
+    assert env["c"] == b"a\\nb"
+    assert env["d"] == "l1\\n7\nl2"

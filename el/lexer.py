@@ -42,6 +42,54 @@ class Lexer:
     _SIMPLE_ESCAPES = {"n": "\n", "t": "\t", "r": "\r", "b": "\b", "f": "\f",
                        "0": "\0", '"': '"', "'": "'", "\\": "\\"}
 
+    def _scan_prefixed_body(self, quote, triple, raw, interpolated, label, start_line, start_col):
+        val = []
+        depth = 0
+        closed = False
+        while True:
+            c = self.peek()
+            if c == "\0" or (c == "\n" and not triple):
+                break
+            if triple and self.source[self.pos:self.pos + 3] == quote * 3:
+                if not interpolated or depth == 0:
+                    self.advance(); self.advance(); self.advance()
+                    closed = True
+                    break
+            if c == "\\":
+                if raw:
+                    val.append(self.advance())
+                    if self.peek() == quote:
+                        val.append(self.advance())
+                    continue
+                self.advance()
+                esc = self.advance()
+                val.append(self._read_escape(esc, start_line, start_col))
+                continue
+            if interpolated:
+                if c == '{':
+                    depth += 1
+                    val.append(self.advance())
+                    continue
+                if c == '}':
+                    if depth > 0:
+                        depth -= 1
+                    val.append(self.advance())
+                    continue
+                if c == quote and depth == 0:
+                    self.advance()
+                    closed = True
+                    break
+                val.append(self.advance())
+                continue
+            if c == quote:
+                self.advance()
+                closed = True
+                break
+            val.append(self.advance())
+        if not closed:
+            raise LexError(f"Unterminated {label} at {start_line}:{start_col}")
+        return "".join(val)
+
     def _read_escape(self, esc: str, start_line: int, start_col: int) -> str:
         """Resolve a single escape sequence, already past the backslash and
         its first character (`esc`). Handles \\xHH, \\uHHHH, \\UHHHHHHHH
@@ -162,60 +210,22 @@ class Lexer:
                 if _two in ('rb', 'br') and self.source[self.pos + 2:self.pos + 3] in ('"', "'"):
                     self.advance(); self.advance()
                     quote = self.advance()
+                    triple = self.source[self.pos:self.pos + 2] == quote * 2
+                    if triple:
+                        self.advance(); self.advance()
                     start_line, start_col = self.line, self.col
-                    val = []
-                    closed = False
-                    while True:
-                        c = self.peek()
-                        if c == "\0" or c == "\n":
-                            break
-                        if c == "\\":
-                            val.append(self.advance())
-                            if self.peek() == quote:
-                                val.append(self.advance())
-                            continue
-                        if c == quote:
-                            self.advance()
-                            closed = True
-                            break
-                        val.append(self.advance())
-                    if not closed:
-                        raise LexError(f"Unterminated byte string at {start_line}:{start_col}")
-                    self.tokens.append(Token(TokenType.BYTES, "".join(val), start_line, start_col))
+                    body = self._scan_prefixed_body(quote, triple, True, False, "byte string", start_line, start_col)
+                    self.tokens.append(Token(TokenType.BYTES, body, start_line, start_col))
                     continue
                 if _two in ('rf', 'fr') and self.source[self.pos + 2:self.pos + 3] in ('"', "'"):
                     self.advance(); self.advance()
                     quote = self.advance()
+                    triple = self.source[self.pos:self.pos + 2] == quote * 2
+                    if triple:
+                        self.advance(); self.advance()
                     start_line, start_col = self.line, self.col
-                    val = []
-                    depth = 0
-                    closed = False
-                    while True:
-                        c = self.peek()
-                        if c == "\0" or c == "\n":
-                            raise LexError(f"Unterminated interpolated string at {start_line}:{start_col}")
-                        if c == "\\":
-                            val.append(self.advance())
-                            if self.peek() == quote:
-                                val.append(self.advance())
-                            continue
-                        if c == '{':
-                            depth += 1
-                            val.append(self.advance())
-                            continue
-                        if c == '}':
-                            if depth > 0:
-                                depth -= 1
-                            val.append(self.advance())
-                            continue
-                        if c == quote and depth == 0:
-                            self.advance()
-                            closed = True
-                            break
-                        val.append(self.advance())
-                    if not closed:
-                        raise LexError(f"Unterminated interpolated string at {start_line}:{start_col}")
-                    self.tokens.append(Token(TokenType.ISTRING, "".join(val), start_line, start_col))
+                    body = self._scan_prefixed_body(quote, triple, True, True, "interpolated string", start_line, start_col)
+                    self.tokens.append(Token(TokenType.ISTRING, body, start_line, start_col))
                     continue
             # 'u'/'U' prefix: plain unicode string, same as an un-prefixed string.
             if ch in ('u', 'U') and self.source[self.pos + 1:self.pos + 2] in ('"', "'") and \
@@ -290,52 +300,24 @@ class Lexer:
                (self.pos == 0 or not (self.source[self.pos - 1].isalnum() or self.source[self.pos - 1] == '_')):
                 self.advance()  # consume b/B
                 quote = self.advance()
+                triple = self.source[self.pos:self.pos + 2] == quote * 2
+                if triple:
+                    self.advance(); self.advance()
                 start_line, start_col = self.line, self.col
-                val = []
-                closed = False
-                while True:
-                    c = self.peek()
-                    if c == "\0" or c == "\n":
-                        break
-                    if c == "\\":
-                        self.advance()
-                        esc = self.advance()
-                        val.append(self._read_escape(esc, start_line, start_col))
-                        continue
-                    if c == quote:
-                        self.advance()
-                        closed = True
-                        break
-                    val.append(self.advance())
-                if not closed:
-                    raise LexError(f"Unterminated byte string at {start_line}:{start_col}")
-                self.tokens.append(Token(TokenType.BYTES, "".join(val), start_line, start_col))
+                body = self._scan_prefixed_body(quote, triple, False, False, "byte string", start_line, start_col)
+                self.tokens.append(Token(TokenType.BYTES, body, start_line, start_col))
                 continue
 
             if ch in ('r', 'R') and self.source[self.pos + 1:self.pos + 2] in ('"', "'") and \
                (self.pos == 0 or not (self.source[self.pos - 1].isalnum() or self.source[self.pos - 1] == '_')):
                 self.advance()  # consume r/R
                 quote = self.advance()
+                triple = self.source[self.pos:self.pos + 2] == quote * 2
+                if triple:
+                    self.advance(); self.advance()
                 start_line, start_col = self.line, self.col
-                val = []
-                closed = False
-                while True:
-                    c = self.peek()
-                    if c == "\0" or c == "\n":
-                        break
-                    if c == "\\":
-                        val.append(self.advance())
-                        if self.peek() == quote:
-                            val.append(self.advance())
-                        continue
-                    if c == quote:
-                        self.advance()
-                        closed = True
-                        break
-                    val.append(self.advance())
-                if not closed:
-                    raise LexError(f"Unterminated string at {start_line}:{start_col}")
-                self.tokens.append(Token(TokenType.STRING, "".join(val), start_line, start_col))
+                body = self._scan_prefixed_body(quote, triple, True, False, "string", start_line, start_col)
+                self.tokens.append(Token(TokenType.STRING, body, start_line, start_col))
                 continue
 
             # Triple-quoted strings: """...""" or '''...''' -- may span
