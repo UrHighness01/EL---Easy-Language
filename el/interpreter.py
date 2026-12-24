@@ -1338,6 +1338,13 @@ class ELSuper:
             # super().__init__(**kwargs)), and real Python's object
             # silently absorbs that final call rather than erroring.
             return BuiltinFunction('__init__', lambda interp, args, kwargs=None: None)
+        if name == '__new__':
+            # Likewise, object.__new__(cls) is the implicit fallback a
+            # custom __new__ delegates to via super().__new__(cls) (e.g.
+            # a singleton pattern) when no other class in the MRO
+            # defines its own __new__ - it just allocates a bare
+            # instance of whatever class was passed in.
+            return BuiltinFunction('__new__', lambda interp, args, kwargs=None: ELInstance(args[0]))
         raise _attribute_error(f"Attribute '{name}' not found in super of '{self.current_class.name}'")
 
 

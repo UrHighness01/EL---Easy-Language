@@ -70,3 +70,39 @@ b = Singleton()
 result = a is b
 """)
     assert interp.env.get("result") is True
+
+
+def test_super_new_falls_through_to_object(capsys):
+    """super().__new__(cls) - the common idiom alongside
+    object.__new__(cls) above - previously raised "Missing required
+    argument 'cls' for __new__", since super()'s fallback for a name
+    not found anywhere else in the MRO only covered __init__, never
+    __new__ (object's other implicit no-op/no-arg-allocation method).
+    """
+    interp = run_code("""
+class Foo:
+    def __new__():
+        return super().__new__(cls)
+    def __init__():
+        pass
+
+f = Foo()
+result = type(f).__name__
+""")
+    assert interp.env.get("result") == "Foo"
+
+
+def test_singleton_pattern_with_super_new():
+    interp = run_code("""
+class Singleton:
+    _instance = null
+    def __new__():
+        if cls._instance is null:
+            cls._instance = super().__new__(cls)
+        return cls._instance
+
+a = Singleton()
+b = Singleton()
+result = a is b
+""")
+    assert interp.env.get("result") is True
