@@ -137,3 +137,34 @@ def test_copy_deepcopy_instance_field_is_independent():
     """)
     assert interp.env.get('r1') == [1, 2]
     assert interp.env.get('r3') == [1, 2, 99]
+
+
+def test_heapq_bisect_with_el_comparable_instances():
+    # Regression test: FFI conversion turned EL class instances into
+    # dicts before reaching Python's heapq/bisect, so operations on
+    # comparable EL objects failed ("'<' not supported ... dict").
+    # Raw-args wrappers now pass EL objects directly, relying on the
+    # ELInstance __lt__ bridge.
+    interp = run("""
+import bisect
+import heapq
+class N:
+    def __init__(v):
+        self.v = v
+    def __lt__(other):
+        return self.v < other.v
+a = [N(1), N(3), N(5)]
+bisect.insort(a, N(4))
+sorted_vals = [x.v for x in a]
+pos = bisect.bisect_left(a, N(3))
+
+h = [N(5), N(1), N(3)]
+heapq.heapify(h)
+heapq.heappush(h, N(0))
+popped = [heapq.heappop(h).v for _ in range(4)]
+big = [x.v for x in heapq.nlargest(2, [N(1), N(5), N(3)], key=lambda x: x.v)]
+""")
+    assert interp.env.get('sorted_vals') == [1, 3, 4, 5]
+    assert interp.env.get('pos') == 1
+    assert interp.env.get('popped') == [0, 1, 3, 5]
+    assert interp.env.get('big') == [5, 3]

@@ -2,14 +2,13 @@
 EL Heapq Standard Library Module
 
 Heap queue (priority queue) algorithm, backed by Python's heapq.
+
+All functions are tagged _el_raw_args so EL values (including EL class
+instances, which bridge __lt__ to Python) reach Python's heapq directly
+instead of going through el_to_python's container-field conversion.
 """
 
 import heapq as _heapq_module
-
-# _interp_ref is injected by the EL module loader when available (see
-# functools.py for the same pattern), needed to call an EL-native key
-# function with EL's (interp, args) calling convention.
-_interp_ref = None
 
 
 def _is_el_callable(f):
@@ -18,51 +17,72 @@ def _is_el_callable(f):
                           'BuiltinFunction', 'PythonFunction', 'PythonMethod')
 
 
-def _el_key_func(key):
-    if key is None or not _is_el_callable(key) or _interp_ref is None:
+def _el_key_func(key, interp):
+    if key is None or not _is_el_callable(key) or interp is None:
         return key
 
     def wrapped(item):
         try:
-            return key(_interp_ref, [item])
+            return key(interp, [item])
         except TypeError:
-            return key(_interp_ref, [item], {})
+            return key(interp, [item], {})
     return wrapped
 
 
-def heappush(heap, item):
+def _iterable(interp, obj):
+    type_name = type(obj).__name__
+    if type_name in ('ELInstance', 'ELClass'):
+        return interp._to_iterable(obj)
+    return obj
+
+
+def heappush(interp, heap, item):
     """Push item onto heap, maintaining the heap invariant."""
     return _heapq_module.heappush(heap, item)
 
+heappush._el_raw_args = True
 
-def heappop(heap):
+
+def heappop(interp, heap):
     """Pop and return the smallest item from heap."""
     return _heapq_module.heappop(heap)
 
+heappop._el_raw_args = True
 
-def heappushpop(heap, item):
+
+def heappushpop(interp, heap, item):
     """Push item on heap, then pop and return the smallest item."""
     return _heapq_module.heappushpop(heap, item)
 
+heappushpop._el_raw_args = True
 
-def heapreplace(heap, item):
+
+def heapreplace(interp, heap, item):
     """Pop and return the smallest item, then push the new item."""
     return _heapq_module.heapreplace(heap, item)
 
+heapreplace._el_raw_args = True
 
-def heapify(x):
+
+def heapify(interp, x):
     """Transform list x into a heap, in-place."""
     return _heapq_module.heapify(x)
 
+heapify._el_raw_args = True
 
-def nlargest(n, iterable, key=None):
+
+def nlargest(interp, n, iterable, key=None):
     """Return a list of the n largest elements from iterable."""
-    return _heapq_module.nlargest(n, iterable, key=_el_key_func(key))
+    return _heapq_module.nlargest(n, _iterable(interp, iterable), key=_el_key_func(key, interp))
+
+nlargest._el_raw_args = True
 
 
-def nsmallest(n, iterable, key=None):
+def nsmallest(interp, n, iterable, key=None):
     """Return a list of the n smallest elements from iterable."""
-    return _heapq_module.nsmallest(n, iterable, key=_el_key_func(key))
+    return _heapq_module.nsmallest(n, _iterable(interp, iterable), key=_el_key_func(key, interp))
+
+nsmallest._el_raw_args = True
 
 
 __all__ = [
