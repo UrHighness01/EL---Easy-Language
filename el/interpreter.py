@@ -2884,8 +2884,18 @@ class Interpreter:
                 self.exec_stmt(_dc_replace(stmt, target=new_target))
                 return
             if isinstance(stmt, RaiseStmt):
-                new_expr = (await self._resolve_direct_await(stmt.expr, saved_env)) if stmt.expr is not None else None
-                new_cause = (await self._resolve_direct_await(stmt.cause, saved_env)) if stmt.cause is not None else None
+                if stmt.expr is not None:
+                    _raised_val = await self.eval_expr_async(stmt.expr)
+                    self.env = saved_env
+                    new_expr = Literal(_raised_val)
+                else:
+                    new_expr = None
+                if stmt.cause is not None:
+                    _cause_val = await self.eval_expr_async(stmt.cause)
+                    self.env = saved_env
+                    new_cause = Literal(_cause_val)
+                else:
+                    new_cause = None
                 self.exec_stmt(_dc_replace(stmt, expr=new_expr, cause=new_cause))
                 return
             from .ast_nodes import AttrAssign as _AttrAssign, IndexAssign as _IndexAssign

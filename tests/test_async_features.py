@@ -990,3 +990,30 @@ result = await main()
 """
     interp = run_code(code)
     assert interp.env.get("result") == [7, {"k": 15}, [1, 2], [1, 2], True, 4]
+
+
+def test_raise_with_nested_await_expression():
+    """Regression test: async RaiseStmt only resolved a bare top-level
+    Await; `raise (await f())` / `raise ... from (await f())` with the
+    await nested inside a larger expression crashed."""
+    code = """
+import asyncio
+
+async def pick(v, cond):
+    return v
+
+async def main():
+    try:
+        raise await pick(ValueError("boom"), true)
+    except ValueError as e:
+        r1 = str(e)
+    try:
+        raise ValueError("outer") from await pick(ValueError("inner"), true)
+    except ValueError as e:
+        r2 = str(e)
+    return [r1, r2]
+
+result = await main()
+"""
+    interp = run_code(code)
+    assert interp.env.get("result") == ["boom", "outer"]
