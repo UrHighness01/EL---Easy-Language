@@ -178,6 +178,15 @@ def install_builtins(env):
                 if r is not _DUNDER_MISSING:
                     return str(r)
                 return f"<{v.cls.name} object at {hex(id(v))}>"
+            # Builtin-type wrapper functions (list/set/tuple/frozenset/
+            # bytes/bytearray/...) are kept as bare callables (so they
+            # work as e.g. `collections.defaultdict(list)` factories) but
+            # tagged with the real type via `_python_type`, so they should
+            # still *print* like that type rather than like a function.
+            if callable(v) and not isinstance(v, type):
+                python_type = getattr(v, '_python_type', None)
+                if python_type is not None:
+                    return f"<class '{python_type.__name__}'>"
             return v
         print(*[_el_str(a) for a in args], sep=sep, end=end)
 
@@ -1249,6 +1258,10 @@ def install_builtins(env):
             r = interp._try_dunder(obj, '__repr__', [])
             if r is not _INTERP_MISSING:
                 return str(r)
+            if callable(obj) and not isinstance(obj, type):
+                python_type = getattr(obj, '_python_type', None)
+                if python_type is not None:
+                    return f"<class '{python_type.__name__}'>"
             return str(obj)
 
         _str_bf = _BuiltinFunction('str', _str_impl)
