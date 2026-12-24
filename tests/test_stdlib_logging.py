@@ -68,3 +68,24 @@ logger = logging.getLogger("test2")
 logging.logger_info(logger, "hello from logger")
 """)
     assert env["logger"] is not None
+
+
+def test_basicConfig_accepts_numeric_level_constant():
+    # Regression test: basicConfig(level=logging.INFO) - the standard,
+    # idiomatic way to call it in real Python - crashed with
+    # "'int' object has no attribute 'upper'", since only a string level
+    # name was ever handled.
+    env = run("""
+import logging
+logging.basicConfig(level=logging.INFO)
+""")
+    # No error means success
+
+
+def test_logger_setLevel_accepts_numeric_level_constant():
+    env = run("""
+import logging
+logger = logging.getLogger("test3")
+logging.logger_setLevel(logger, logging.ERROR)
+""")
+    # No error means success

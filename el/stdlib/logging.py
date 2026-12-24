@@ -3,8 +3,17 @@ import logging as _logging
 import sys as _sys
 
 
+def _resolve_level(level):
+    """Accept either a level name ('INFO') or the numeric constant
+    (logging.INFO) - matching real Python's logging.basicConfig/
+    Logger.setLevel, which take either form."""
+    if isinstance(level, str):
+        return getattr(_logging, level.upper(), _logging.INFO)
+    return level
+
+
 def basicConfig(level="INFO", format=None, filename=None):
-    kwargs = {"level": getattr(_logging, level.upper(), _logging.INFO)}
+    kwargs = {"level": _resolve_level(level)}
     if format:
         kwargs["format"] = format
     if filename:
@@ -53,7 +62,7 @@ def logger_error(logger, msg):
 
 
 def logger_setLevel(logger, level):
-    logger.setLevel(getattr(_logging, level.upper(), _logging.INFO))
+    logger.setLevel(_resolve_level(level))
 
 
 DEBUG = _logging.DEBUG
