@@ -4598,13 +4598,19 @@ class Interpreter:
                 except TypeError:
                     raise RuntimeErrorEL(f"unsupported operand type(s) for |: '{type(l).__name__}' and '{type(r).__name__}'")
             if op == "&":
-                if not isinstance(l, int) or not isinstance(r, int):
+                if isinstance(l, int) and isinstance(r, int):
+                    return l & r
+                try:
+                    return l & r
+                except TypeError:
                     raise RuntimeErrorEL(f"unsupported operand type(s) for &: '{type(l).__name__}' and '{type(r).__name__}'")
-                return l & r
             if op == "^":
-                if not isinstance(l, int) or not isinstance(r, int):
+                if isinstance(l, int) and isinstance(r, int):
+                    return l ^ r
+                try:
+                    return l ^ r
+                except TypeError:
                     raise RuntimeErrorEL(f"unsupported operand type(s) for ^: '{type(l).__name__}' and '{type(r).__name__}'")
-                return l ^ r
             if op == "<<":
                 if not isinstance(l, int) or not isinstance(r, int):
                     raise RuntimeErrorEL(f"unsupported operand type(s) for <<: '{type(l).__name__}' and '{type(r).__name__}'")

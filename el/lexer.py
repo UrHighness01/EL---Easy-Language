@@ -369,6 +369,9 @@ class Lexer:
                                 num.append(self.advance())
                             else:
                                 self.advance()
+                # Imaginary literal suffix: 4j, 3.14j, 1e10j
+                if self.peek().lower() == "j":
+                    num.append(self.advance())
                 self.tokens.append(Token(TokenType.NUMBER, "".join(num), start_line, start_col))
                 continue
 
