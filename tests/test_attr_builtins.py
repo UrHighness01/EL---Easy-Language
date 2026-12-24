@@ -284,3 +284,27 @@ delattr(d, "y")
 ok = hasattr(d, "del:y")
 """)
     assert env["ok"] is True
+
+
+def test_getattr_hasattr_dispatch_getattribute_dunder():
+    # Regression test: getattr()/hasattr() skipped an EL class's
+    # __getattribute__ override (normal obj.attr access dispatched it),
+    # so getattr(d, "real") returned the raw field instead of the
+    # intercepted value.
+    env = run("""
+class Dyn:
+    def __init__():
+        self.real = 1
+    def __getattribute__(name):
+        if name == "real":
+            return "intercepted"
+        return object.__getattribute__(self, name)
+
+d = Dyn()
+a = d.real
+b = getattr(d, "real")
+h = hasattr(d, "real")
+""")
+    assert env["a"] == "intercepted"
+    assert env["b"] == "intercepted"
+    assert env["h"] is True

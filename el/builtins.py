@@ -1146,6 +1146,14 @@ def install_builtins(env):
 
         def _el_get_attr(obj, name, interp=None):
             if isinstance(obj, _ELInstance):
+                if interp is not None and not (name.startswith('__') and name.endswith('__')):
+                    # Dispatch an EL-level __getattribute__, mirroring
+                    # normal `obj.attr` access (the builtins previously
+                    # skipped it entirely).
+                    from .interpreter import _MISSING as _INTERP_MISSING_GA
+                    ga = interp._try_dunder(obj, '__getattribute__', [name])
+                    if ga is not _INTERP_MISSING_GA:
+                        return ga
                 try:
                     return obj.get_attr(name)
                 except _RTE:
