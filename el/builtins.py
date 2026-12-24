@@ -1864,6 +1864,67 @@ def install_builtins(env):
         env.define("globals", _BuiltinFunction('globals', _globals_impl))
         env.define("locals", _BuiltinFunction('locals', _locals_impl))
 
+    def _make_eval_env(interp, args):
+        from .interpreter import Env as _Env
+        if len(args) >= 2:
+            g = args[1]
+            l = args[2] if len(args) >= 3 else g
+            if not isinstance(g, dict) or not isinstance(l, dict):
+                raise RuntimeError("globals and locals must be dicts")
+            g_env = _Env(parent=interp.globals)
+            g_env.values = g
+            if l is g:
+                return g_env
+            l_env = _Env(parent=g_env)
+            l_env.values = l
+            return l_env
+        return interp.env
+
+    def _eval_impl(interp, args, kwargs):
+        if not args:
+            raise RuntimeError("eval() takes at least 1 argument")
+        source = args[0]
+        if not isinstance(source, str):
+            raise RuntimeError("eval() arg 1 must be a string")
+        from .lexer import Lexer as _L
+        from .parser import Parser as _P
+        try:
+            expr = _P(_L(source).lex()).expression()
+        except Exception as e:
+            raise RuntimeError(f"eval() syntax error: {e}")
+        env = _make_eval_env(interp, args)
+        prev = interp.env
+        interp.env = env
+        try:
+            return interp.eval_expr(expr)
+        finally:
+            interp.env = prev
+
+    def _exec_impl(interp, args, kwargs):
+        if not args:
+            raise RuntimeError("exec() takes at least 1 argument")
+        source = args[0]
+        if not isinstance(source, str):
+            raise RuntimeError("exec() arg 1 must be a string")
+        from .lexer import Lexer as _L
+        from .parser import Parser as _P
+        try:
+            prog = _P(_L(source).lex()).parse()
+        except Exception as e:
+            raise RuntimeError(f"exec() syntax error: {e}")
+        env = _make_eval_env(interp, args)
+        prev = interp.env
+        interp.env = env
+        try:
+            interp.exec_block(prog, env)
+        finally:
+            interp.env = prev
+        return None
+
+    if _BuiltinFunction is not None:
+        env.define("eval", _BuiltinFunction('eval', _eval_impl))
+        env.define("exec", _BuiltinFunction('exec', _exec_impl))
+
     if _BuiltinFunction is not None:
         env.define("round", _BuiltinFunction('round', _round_impl))
         env.define("divmod", _BuiltinFunction('divmod', _divmod_impl))
