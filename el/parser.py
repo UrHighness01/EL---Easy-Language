@@ -1149,8 +1149,15 @@ class Parser:
             if tok.type == TokenType.LBRACE:
                 self.pos += 1
                 entries: list[tuple[str, Pattern]] = []
+                rest_name = None
                 if self.peek().type != TokenType.RBRACE:
                     while True:
+                        if self.match(TokenType.POW):
+                            ident_tok = self.consume(TokenType.IDENT, "Expected name after '**' in mapping pattern")
+                            rest_name = ident_tok.lexeme
+                            if self.match(TokenType.COMMA) and self.peek().type != TokenType.RBRACE:
+                                raise ParseError("'**' must be the last element in a mapping pattern")
+                            break
                         key_expr = self.expression()
                         from .ast_nodes import Literal as _Lit
                         if not isinstance(key_expr, _Lit) or not isinstance(key_expr.value, str):
@@ -1160,7 +1167,7 @@ class Parser:
                         if not self.match(TokenType.COMMA):
                             break
                 self.consume(TokenType.RBRACE, "Expected '}' in dict pattern")
-                return DictPattern(entries)
+                return DictPattern(entries, rest_name)
             raise ParseError("Invalid pattern")
 
         first = parse_simple_pattern()

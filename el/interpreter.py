@@ -7238,5 +7238,9 @@ class Interpreter:
                     return False
                 if not self._match_pattern(p, value[key], env):
                     return False
+            rest_name = getattr(pat, 'rest', None)
+            if rest_name is not None:
+                matched_keys = [key for key, _ in pat.entries]
+                env.define(rest_name, {k: v for k, v in value.items() if k not in matched_keys})
             return True
         return False

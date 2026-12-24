@@ -435,6 +435,7 @@ class TuplePattern(Pattern):
 @dataclass
 class DictPattern(Pattern):
     entries: List[tuple[str, Pattern]]
+    rest: Optional[str] = None  # `**rest` catch-all binding (PEP 634)
 
 @dataclass
 class OrPattern(Pattern):

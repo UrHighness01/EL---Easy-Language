@@ -217,3 +217,33 @@ r3 = classify(3.14)
     assert interp.env.get('r1') == 'str'
     assert interp.env.get('r2') == 'list'
     assert interp.env.get('r3') == 'other'
+
+
+def test_mapping_pattern_double_star_rest():
+    # Regression test: `case {"a": 1, **rest}:` was a parse error
+    # ("Unexpected token POW") - PEP 634's mapping-pattern catch-all
+    # wasn't implemented.
+    code = """
+def f(d):
+    match d:
+        case {"a": 1, **rest}:
+            return rest
+        case _:
+            return "no match"
+
+r1 = f({"a": 1, "b": 2, "c": 3})
+r2 = f({"a": 9})
+
+def g(d):
+    match d:
+        case {**all}:
+            return all
+    return null
+
+r3 = g({"x": 1})
+"""
+    interp = Interpreter()
+    interp.exec(Parser(Lexer(code).lex()).parse())
+    assert interp.env.get("r1") == {"b": 2, "c": 3}
+    assert interp.env.get("r2") == "no match"
+    assert interp.env.get("r3") == {"x": 1}
