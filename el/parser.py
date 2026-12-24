@@ -644,45 +644,51 @@ class Parser:
 
         ftok = self.consume(TokenType.FOR, "Expected 'for'")
 
-        # Parse loop variable(s) - can be simple var or tuple pattern
-        # Check for star pattern at start
-        if self.peek().type == TokenType.STAR:
-            # Star pattern: for *rest, a in ...
-            self.consume(TokenType.STAR, "Expected '*'")
-            ident_tok = self.consume(TokenType.IDENT, "Expected variable name after '*'")
-            elements: List[Expr] = [StarPattern(ident_tok.lexeme)]
-            self.consume(TokenType.COMMA, "Expected ',' after star pattern")
-            while True:
-                if self.match(TokenType.STAR):
-                    next_ident = self.consume(TokenType.IDENT, "Expected variable name after '*'")
-                    elements.append(StarPattern(next_ident.lexeme))
-                else:
-                    var_tok = self.consume(TokenType.IDENT, "Expected variable name")
-                    elements.append(Var(var_tok.lexeme))
+        # Parse loop variable(s) - can be a simple var or a (possibly
+        # nested) tuple pattern, e.g. "for a, (b, c) in pairs:" - each
+        # element can itself be a parenthesized sub-pattern, a plain
+        # name, or a star pattern, mirroring assignment's
+        # _parse_unpack_target_element() (not reused directly since it's
+        # a closure local to statement(), but the same element grammar).
+        def _parse_for_target_element() -> Expr:
+            if self.match(TokenType.STAR):
+                ident_tok = self.consume(TokenType.IDENT, "Expected variable name after '*'")
+                return StarPattern(ident_tok.lexeme)
+            if self.match(TokenType.LPAREN):
+                # A nested sub-pattern, e.g. "for a, (b, c) in pairs:" -
+                # parsed with this same restricted element grammar
+                # (never self.expression()), since the full expression
+                # grammar's 'in' operator would otherwise swallow the
+                # for-loop's own trailing "in <iterable>" as if it were
+                # a membership test inside the parens.
+                sub_elements: List[Expr] = []
+                if self.peek().type != TokenType.RPAREN:
+                    sub_elements.append(_parse_for_target_element())
+                    while self.match(TokenType.COMMA):
+                        if self.peek().type == TokenType.RPAREN:
+                            break
+                        sub_elements.append(_parse_for_target_element())
+                self.consume(TokenType.RPAREN, "Expected ')'")
+                return TupleLiteral(sub_elements)
+            var_tok = self.consume(TokenType.IDENT, "Expected variable name")
+            return Var(var_tok.lexeme)
+
+        first_elem = _parse_for_target_element()
+        if self.peek().type == TokenType.COMMA:
+            elements: List[Expr] = [first_elem]
+            while self.match(TokenType.COMMA):
                 if self.peek().type == TokenType.IN:
                     break
-                self.consume(TokenType.COMMA, "Expected ',' or 'in'")
+                elements.append(_parse_for_target_element())
             var: str | Expr = TupleLiteral(elements)
+        elif isinstance(first_elem, Var):
+            # Simple variable - keep the historical plain-string
+            # representation rather than wrapping it in a TupleLiteral,
+            # since For.var's other consumers (exec, etc.) special-case
+            # a bare str.
+            var = first_elem.name
         else:
-            # Regular variable or tuple pattern
-            first_var_tok = self.consume(TokenType.IDENT, "Expected loop variable name")
-
-            # Check if this is a tuple pattern (comma follows)
-            if self.peek().type == TokenType.COMMA:
-                elements: List[Expr] = [Var(first_var_tok.lexeme)]
-                while self.match(TokenType.COMMA):
-                    if self.match(TokenType.STAR):
-                        ident_tok = self.consume(TokenType.IDENT, "Expected variable name after '*'")
-                        elements.append(StarPattern(ident_tok.lexeme))
-                    else:
-                        var_tok = self.consume(TokenType.IDENT, "Expected variable name")
-                        elements.append(Var(var_tok.lexeme))
-                    if self.peek().type == TokenType.IN:
-                        break
-                var: str | Expr = TupleLiteral(elements)
-            else:
-                # Simple variable
-                var = first_var_tok.lexeme
+            var = first_elem
 
         self.consume(TokenType.IN, "Expected 'in'")
         iterable = self.expression()
