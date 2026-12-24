@@ -1852,6 +1852,18 @@ def install_builtins(env):
     if _BuiltinFunction is not None:
         env.define("dir", _BuiltinFunction('dir', _dir_impl))
 
+    def _globals_impl(interp, args, kwargs):
+        # Live module-globals dict (like Python's globals()).
+        return interp.globals.values
+
+    def _locals_impl(interp, args, kwargs):
+        # Live dict of the current scope (like Python's locals()).
+        return interp.env.values
+
+    if _BuiltinFunction is not None:
+        env.define("globals", _BuiltinFunction('globals', _globals_impl))
+        env.define("locals", _BuiltinFunction('locals', _locals_impl))
+
     if _BuiltinFunction is not None:
         env.define("round", _BuiltinFunction('round', _round_impl))
         env.define("divmod", _BuiltinFunction('divmod', _divmod_impl))
