@@ -823,12 +823,9 @@ class ELClass:
                     setattr(bound, 'kwvar', getattr(val.func, 'kwvar'))
             else:
                 bound = Function(val.func.name, val.func.params, val.func.body, val.func.closure)
-                if hasattr(val.func, "_default_exprs"):
-                    setattr(bound, "_default_exprs", getattr(val.func, "_default_exprs"))
-                if hasattr(val.func, 'vararg'):
-                    setattr(bound, 'vararg', getattr(val.func, 'vararg'))
-                if hasattr(val.func, 'kwvar'):
-                    setattr(bound, 'kwvar', getattr(val.func, 'kwvar'))
+                for _attr_name in ("_default_exprs", "vararg", "kwvar", "kwonly_count"):
+                    if hasattr(val.func, _attr_name):
+                        setattr(bound, _attr_name, getattr(val.func, _attr_name))
             setattr(bound, '_bound_class_only', self)  # Bind to the accessing class
             setattr(bound, '_bound_class', cls)  # Defining class, for super() inside the classmethod
             return bound
@@ -1088,12 +1085,9 @@ class ELInstance:
                 # Bind to the class instead of instance
                 # Create a bound function that passes cls as first argument
                 bound = Function(val.func.name, val.func.params, val.func.body, val.func.closure)
-                if hasattr(val.func, "_default_exprs"):
-                    setattr(bound, "_default_exprs", getattr(val.func, "_default_exprs"))
-                if hasattr(val.func, 'vararg'):
-                    setattr(bound, 'vararg', getattr(val.func, 'vararg'))
-                if hasattr(val.func, 'kwvar'):
-                    setattr(bound, 'kwvar', getattr(val.func, 'kwvar'))
+                for _attr_name in ("_default_exprs", "vararg", "kwvar", "kwonly_count"):
+                    if hasattr(val.func, _attr_name):
+                        setattr(bound, _attr_name, getattr(val.func, _attr_name))
                 # Instead of _bound_self (instance), use _bound_class for class methods
                 setattr(bound, '_bound_class_only', self.cls)  # Pass class as first arg
                 setattr(bound, '_bound_class', origin)  # Defining class, for super() inside the classmethod
@@ -1170,12 +1164,9 @@ class ELInstance:
 def bind_function(fn: Function, self_obj: ELInstance, owner_class: Optional["ELClass"] = None) -> Function:
     # Create a bound copy of Function that injects 'self' when called
     bound = Function(fn.name, fn.params, fn.body, fn.closure)
-    if hasattr(fn, "_default_exprs"):
-        setattr(bound, "_default_exprs", getattr(fn, "_default_exprs"))
-    if hasattr(fn, 'vararg'):
-        setattr(bound, 'vararg', getattr(fn, 'vararg'))
-    if hasattr(fn, 'kwvar'):
-        setattr(bound, 'kwvar', getattr(fn, 'kwvar'))
+    for _attr_name in ("_default_exprs", "vararg", "kwvar", "kwonly_count"):
+        if hasattr(fn, _attr_name):
+            setattr(bound, _attr_name, getattr(fn, _attr_name))
     setattr(bound, '_bound_self', self_obj)
     if owner_class is not None:
         setattr(bound, '_bound_class', owner_class)
@@ -1236,12 +1227,9 @@ class ELSuper:
                     if val is None:
                         raise RuntimeErrorEL(f"classmethod '{name}' has no function")
                     bound = Function(val.name, val.params, val.body, val.closure)
-                    if hasattr(val, "_default_exprs"):
-                        setattr(bound, "_default_exprs", getattr(val, "_default_exprs"))
-                    if hasattr(val, 'vararg'):
-                        setattr(bound, 'vararg', getattr(val, 'vararg'))
-                    if hasattr(val, 'kwvar'):
-                        setattr(bound, 'kwvar', getattr(val, 'kwvar'))
+                    for _attr_name in ("_default_exprs", "vararg", "kwvar", "kwonly_count"):
+                        if hasattr(val, _attr_name):
+                            setattr(bound, _attr_name, getattr(val, _attr_name))
                     # Bind to the *original* cls (self.instance), not base,
                     # matching Python's super() classmethod semantics.
                     setattr(bound, '_bound_class_only', self.instance)
@@ -1250,12 +1238,9 @@ class ELSuper:
                 if isinstance(val, Function):
                     if self.is_classmethod:
                         bound = Function(val.name, val.params, val.body, val.closure)
-                        if hasattr(val, "_default_exprs"):
-                            setattr(bound, "_default_exprs", getattr(val, "_default_exprs"))
-                        if hasattr(val, 'vararg'):
-                            setattr(bound, 'vararg', getattr(val, 'vararg'))
-                        if hasattr(val, 'kwvar'):
-                            setattr(bound, 'kwvar', getattr(val, 'kwvar'))
+                        for _attr_name in ("_default_exprs", "vararg", "kwvar", "kwonly_count"):
+                            if hasattr(val, _attr_name):
+                                setattr(bound, _attr_name, getattr(val, _attr_name))
                         setattr(bound, '_bound_class_only', self.instance)
                         setattr(bound, '_bound_class', base)
                         return bound
@@ -3131,8 +3116,9 @@ class Interpreter:
                         hook = ancestor.attrs['__init_subclass__']
                         if isinstance(hook, Function):
                             bound_hook = Function(hook.name, hook.params, hook.body, hook.closure)
-                            if hasattr(hook, "_default_exprs"):
-                                setattr(bound_hook, "_default_exprs", getattr(hook, "_default_exprs"))
+                            for attr_name in ("_default_exprs", "vararg", "kwvar", "kwonly_count"):
+                                if hasattr(hook, attr_name):
+                                    setattr(bound_hook, attr_name, getattr(hook, attr_name))
                             setattr(bound_hook, '_bound_class_only', elcls)
                             setattr(bound_hook, '_bound_class', ancestor)
                             bound_hook(self, [])
