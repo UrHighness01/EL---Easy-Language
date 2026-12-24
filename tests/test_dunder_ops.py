@@ -1577,3 +1577,20 @@ w = Adder()
 r = w(a=1, b=2)
 """)
     assert env["r"] == 3
+
+
+def test_pow_builtin_with_modulo_dispatches_dunder():
+    env = run("""
+class P:
+    def __init__(v):
+        self.v = v
+    def __pow__(other, modulo=null):
+        if modulo is null:
+            return self.v ** other
+        return (self.v ** other) % modulo
+p = P(2)
+r2 = p ** 10
+r3 = pow(p, 10, 1000)
+""")
+    assert env["r2"] == 1024
+    assert env["r3"] == 24

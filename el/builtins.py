@@ -895,15 +895,20 @@ def install_builtins(env):
     env.define("enumerate", builtin_enumerate)
     env.define("zip", builtin_zip)
     env.define("type", builtin_type)
+    builtin_set._python_type = set  # type: ignore[attr-defined]
     env.define("set", builtin_set)
+    builtin_frozenset._python_type = frozenset  # type: ignore[attr-defined]
     env.define("frozenset", builtin_frozenset)
+    builtin_complex._python_type = complex  # type: ignore[attr-defined]
     env.define("complex", builtin_complex)
     env.define("maketrans", builtin_maketrans)
     env.define("translate", builtin_translate)
     env.define("bin", builtin_bin)
     env.define("hex", builtin_hex)
     env.define("oct", builtin_oct)
+    builtin_list._python_type = list  # type: ignore[attr-defined]
     env.define("list", builtin_list)
+    builtin_tuple._python_type = tuple  # type: ignore[attr-defined]
     env.define("tuple", builtin_tuple)
     env.define("bool", bool)
     if _BuiltinFunction is not None:
@@ -1038,8 +1043,10 @@ def install_builtins(env):
             return callable(obj)
 
         def _unwrap_type(cls):
-            """Unwrap a BuiltinFunction that wraps a Python type (e.g. str)."""
-            if isinstance(cls, _BuiltinFunction) and hasattr(cls, '_python_type'):
+            """Unwrap a builtin (BuiltinFunction or plain function) that
+            wraps a Python type (e.g. str, tuple, list, set) so
+            isinstance()/issubclass() see the real type, not the wrapper."""
+            if hasattr(cls, '_python_type'):
                 return cls._python_type
             return cls
 
@@ -1122,6 +1129,20 @@ def install_builtins(env):
             return len(obj)
 
         env.define("len", _BuiltinFunction('len', _len_impl))
+
+        def _pow_impl(interp, args, kwargs):
+            base = args[0]
+            exp = args[1]
+            mod = args[2] if len(args) > 2 else kwargs.get('mod', None)
+            if isinstance(base, _ELInstance) and mod is not None:
+                r = interp._try_dunder(base, '__pow__', [exp, mod])
+                if r is not _INTERP_MISSING:
+                    return r
+            if mod is None:
+                return base ** exp
+            return pow(int(base), int(exp), int(mod))
+
+        env.define("pow", _BuiltinFunction('pow', _pow_impl))
 
         def _bool_impl(interp, args, kwargs):
             if len(args) != 1:
@@ -1325,7 +1346,9 @@ def install_builtins(env):
     env.define("classmethod", classmethod_factory)
     env.define("ord", builtin_ord)
     env.define("chr", builtin_chr)
+    builtin_bytes._python_type = bytes  # type: ignore[attr-defined]
     env.define("bytes", builtin_bytes)
+    builtin_bytearray._python_type = bytearray  # type: ignore[attr-defined]
     env.define("bytearray", builtin_bytearray)
     env.define("bytes_fromhex", builtin_bytes_fromhex)
     env.define("str_encode", builtin_str_encode)
@@ -1383,4 +1406,4 @@ def install_builtins(env):
     else:
         env.define("round", builtin_round)
         env.define("divmod", builtin_divmod)
-    env.define("pow", builtin_pow)
+        env.define("pow", builtin_pow)

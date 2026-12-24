@@ -250,3 +250,24 @@ def test_issubclass_python_types():
 def test_issubclass_not_class_raises():
     with pytest.raises(Exception):
         run('issubclass(42, int)')
+
+
+def test_isinstance_with_tuple_type():
+    assert run_expr("isinstance((1, 2), tuple)") is True
+    assert run_expr("isinstance([1, 2], tuple)") is False
+
+
+def test_isinstance_with_list_type():
+    assert run_expr("isinstance([1, 2], list)") is True
+
+
+def test_isinstance_with_set_type():
+    assert run_expr("isinstance({1, 2}, set)") is True
+
+
+def test_isinstance_with_frozenset_type():
+    assert run_expr("isinstance(frozenset([1, 2]), frozenset)") is True
+
+
+def test_isinstance_with_bytes_type():
+    assert run_expr('isinstance(bytes("x"), bytes)') is True
