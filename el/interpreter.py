@@ -200,9 +200,9 @@ class Function:
                     raise _type_error(f"Missing required argument '{name}' for {self.name}")
         if vararg_name:
             if provided > max_positional:
-                filled[vararg_name] = args[max_positional:]
+                filled[vararg_name] = tuple(args[max_positional:])
             else:
-                filled[vararg_name] = []
+                filled[vararg_name] = ()
         if kwvar_name:
             # kwvar filled later in call site after keyword resolution
             filled[kwvar_name] = getattr(self, '_pending_kw_capture', {})
@@ -280,9 +280,9 @@ class AsyncFunction:
                         raise _type_error(f"Missing required argument '{name}' for {self.name}")
             if vararg_name:
                 if provided > total_params:
-                    filled[vararg_name] = args[total_params:]
+                    filled[vararg_name] = tuple(args[total_params:])
                 else:
-                    filled[vararg_name] = []
+                    filled[vararg_name] = ()
             if kwvar_name:
                 filled[kwvar_name] = getattr(self, '_pending_kw_capture', {})
                 if hasattr(self, '_pending_kw_capture'):
@@ -393,9 +393,9 @@ class AsyncGenerator:
 
             if vararg_name:
                 if provided > total_params:
-                    filled[vararg_name] = self.args[total_params:]
+                    filled[vararg_name] = tuple(self.args[total_params:])
                 else:
-                    filled[vararg_name] = []
+                    filled[vararg_name] = ()
 
             local_env = Env(parent=self.closure)
             for k, v in filled.items():
@@ -533,9 +533,9 @@ class Generator:
 
         if vararg_name:
             if provided > max_positional:
-                filled[vararg_name] = self.args[max_positional:]
+                filled[vararg_name] = tuple(self.args[max_positional:])
             else:
-                filled[vararg_name] = []
+                filled[vararg_name] = ()
 
         if kwvar_name:
             filled[kwvar_name] = getattr(self, '_pending_kw_capture', {})

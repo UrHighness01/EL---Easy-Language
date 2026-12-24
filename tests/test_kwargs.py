@@ -25,7 +25,7 @@ res = foo(1, 3, 4, 5, c=10, d=20)
     res = interp.env.get('res')
     assert res[0] == 1
     assert res[1] == 3
-    assert res[2] == [4,5]
+    assert res[2] == (4, 5)
     assert res[3] == {'c':10,'d':20}
 
 
@@ -91,7 +91,7 @@ def f(*args, key=0):
 r = f(1, 2, key=5)
 """
     interp = run(code)
-    assert interp.env.get("r") == [[1, 2], 5]
+    assert interp.env.get("r") == [(1, 2), 5]
 
 
 def test_keyword_only_param_default_after_vararg():
@@ -101,7 +101,7 @@ def f(*args, key=0):
 r = f(1, 2, 3)
 """
     interp = run(code)
-    assert interp.env.get("r") == [[1, 2, 3], 0]
+    assert interp.env.get("r") == [(1, 2, 3), 0]
 
 
 def test_keyword_only_param_with_kwvar_after_vararg():
@@ -111,4 +111,4 @@ def f(*args, key=0, **kw):
 r = f(1, 2, key=5, extra=9)
 """
     interp = run(code)
-    assert interp.env.get("r") == [[1, 2], 5, {"extra": 9}]
+    assert interp.env.get("r") == [(1, 2), 5, {"extra": 9}]

@@ -205,7 +205,7 @@ def test_generator_with_vararg_and_keyword_only_params():
     r = list(gen([1, 2], [3, 4], n=9))
     """)
     interp = run_code(code)
-    assert interp.env.get("r") == [[[1, 2], [3, 4]], 9]
+    assert interp.env.get("r") == [([1, 2], [3, 4]), 9]
 
 
 def test_generator_vararg_with_default_keyword_only_unset():
@@ -216,4 +216,4 @@ def test_generator_vararg_with_default_keyword_only_unset():
     r = list(gen([1, 2], [3, 4]))
     """)
     interp = run_code(code)
-    assert interp.env.get("r") == [[[1, 2], [3, 4]], 1]
+    assert interp.env.get("r") == [([1, 2], [3, 4]), 1]

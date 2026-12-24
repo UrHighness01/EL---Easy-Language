@@ -98,4 +98,4 @@ def f(a, *rest, **kw):
     return [a, rest, kw]
 result = f(1, 2, 3, x=4)
 """)
-    assert interp.env.get('result') == [1, [2, 3], {'x': 4}]
+    assert interp.env.get('result') == [1, (2, 3), {'x': 4}]
