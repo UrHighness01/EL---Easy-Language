@@ -383,6 +383,16 @@ class deque:
                 n = n + 1
         return n
 
+    def remove(value):
+        self.items.remove(value)
+
+    def reverse():
+        self.items.reverse()
+
+    def index(value, start=0, stop=null):
+        end = len(self.items) if stop is null else stop
+        return self.items.index(value, start, end)
+
     def __getitem__(idx):
         return self.items[idx]
 

@@ -121,6 +121,22 @@ r = sorted(c.elements())
     assert env["r"] == ["a", "a", "a", "b"]
 
 
+def test_deque_remove_reverse_index(monkeypatch):
+    """deque.remove()/reverse()/index() were missing entirely."""
+    env = run("""
+import collections
+d = collections.deque([1, 2, 3, 4, 5])
+d.remove(3)
+r_after_remove = list(d)
+d.reverse()
+r_after_reverse = list(d)
+r_index = d.index(5)
+""", monkeypatch)
+    assert env["r_after_remove"] == [1, 2, 4, 5]
+    assert env["r_after_reverse"] == [5, 4, 2, 1]
+    assert env["r_index"] == 0
+
+
 def test_defaultdict_list_auto_creates(monkeypatch):
     env = run("""
 import collections
