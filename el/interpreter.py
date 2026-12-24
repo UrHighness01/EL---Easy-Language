@@ -5743,6 +5743,10 @@ class Interpreter:
             fn.__doc__ = None
             fn.vararg = expr.vararg
             fn.kwvar = expr.kwvar
+            if hasattr(expr, 'kwonly_count'):
+                fn.kwonly_count = expr.kwonly_count
+            if hasattr(expr, 'posonly_count'):
+                fn.posonly_count = expr.posonly_count
             default_exprs = getattr(expr, '_default_exprs', None)
             if default_exprs:
                 # Evaluated once, now (see the matching FuncDef comment).

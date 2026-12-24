@@ -106,3 +106,25 @@ vs = [3, 1, 2]
 vs.sort(key=neg)
 """)
     assert interp.env.get('vs') == [3, 2, 1]
+
+
+def test_lambda_vararg_kwvar_kwonly_posonly():
+    # Regression test: `lambda *args, **kwargs:` failed with "Expected
+    # parameter name" - lambda_expr only handled bare `*name` (and even
+    # `**kwargs` was broken because the lexer emits a POW token for '**').
+    interp = run("""
+f = lambda *args, **kwargs: (args, kwargs)
+r1 = f(1, 2, a=3)
+g = lambda x, y=5: x + y
+r2 = g(1)
+r3 = g(1, 2)
+h = lambda x, *, y: x + y
+r4 = h(1, y=2)
+k = lambda x, /, y: x - y
+r5 = k(5, 2)
+""")
+    assert interp.env.get("r1") == ((1, 2), {"a": 3})
+    assert interp.env.get("r2") == 6
+    assert interp.env.get("r3") == 3
+    assert interp.env.get("r4") == 3
+    assert interp.env.get("r5") == 3

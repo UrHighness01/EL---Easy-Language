@@ -1232,13 +1232,26 @@ class Parser:
         vararg: Optional[str] = None
         kwvar: Optional[str] = None
         default_exprs: Dict[str, Expr] = {}
+        posonly_count = 0
+        kwonly_start: Optional[int] = None
         if self.peek().type != TokenType.COLON:
             while True:
+                if self.match(TokenType.SLASH):
+                    posonly_count = len(params)
+                    if not self.match(TokenType.COMMA):
+                        break
+                    continue
+                if self.match(TokenType.POW):
+                    kwvar = self.consume(TokenType.IDENT, "Expected name after '**'").lexeme
+                    break
                 if self.match(TokenType.STAR):
-                    if self.match(TokenType.STAR):
-                        kwvar = self.consume(TokenType.IDENT, "Expected name after '**'").lexeme
-                    else:
-                        vararg = self.consume(TokenType.IDENT, "Expected name after '*'").lexeme
+                    if self.peek().type != TokenType.IDENT:
+                        if not self.match(TokenType.COMMA):
+                            raise ParseError("Expected parameter name after bare '*'")
+                        kwonly_start = len(params)
+                        continue
+                    vararg = self.consume(TokenType.IDENT, "Expected name after '*'").lexeme
+                    kwonly_start = len(params)
                 else:
                     pname = self.consume(TokenType.IDENT, "Expected parameter name").lexeme
                     params.append(pname)
@@ -1246,12 +1259,18 @@ class Parser:
                         default_exprs[pname] = self.conditional_expr()
                 if not self.match(TokenType.COMMA):
                     break
+                if self.peek().type == TokenType.COLON:
+                    break
         self.consume(TokenType.COLON, "Expected ':' after lambda parameters")
         body = self.expression()
         from .ast_nodes import Lambda
         lam = Lambda(params, body, line, vararg, kwvar)
         if default_exprs:
             lam._default_exprs = default_exprs  # type: ignore[attr-defined]
+        if kwonly_start is not None:
+            setattr(lam, 'kwonly_count', len(params) - kwonly_start)
+        if posonly_count:
+            setattr(lam, 'posonly_count', posonly_count)
         return lam
 
     def conditional_expr(self) -> Expr:
