@@ -220,8 +220,8 @@ def el_to_python(value: Any) -> Any:
     if value is None:
         return None
 
-    # Primitives (int, float, str, bool) pass through
-    if isinstance(value, (int, float, str, bool)):
+    # Primitives (int, float, str, bool, bytes, bytearray) pass through
+    if isinstance(value, (int, float, str, bool, bytes, bytearray)):
         return value
 
     # Lists: convert elements in place and keep the same object identity, so
@@ -271,8 +271,8 @@ def python_to_el(value: Any) -> Any:
     if value is None:
         return None
 
-    # Primitives (int, float, str, bool) pass through
-    if isinstance(value, (int, float, str, bool)):
+    # Primitives (int, float, str, bool, bytes, bytearray) pass through
+    if isinstance(value, (int, float, str, bool, bytes, bytearray)):
         return value
 
     # Lists

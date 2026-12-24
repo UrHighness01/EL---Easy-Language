@@ -1540,6 +1540,9 @@ class Parser:
         if tok.type == TokenType.STRING:
             self.pos += 1
             return Literal(tok.lexeme)
+        if tok.type == TokenType.BYTES:
+            self.pos += 1
+            return Literal(tok.lexeme.encode('utf-8', errors='surrogateescape'))
         if tok.type == TokenType.TRUE:
             self.pos += 1
             return Literal(True)

@@ -170,6 +170,35 @@ class Lexer:
             # except a backslash directly before the closing quote still
             # consumes it (so the string can still end properly), matching
             # Python's raw-string rule. Common for regex patterns / paths.
+            # Byte-string literals: b"..." / b'...' -- same escape rules as
+            # a plain string, but produces a `bytes` value (ASCII-only
+            # content, matching Python's b"..." restriction).
+            if ch in ('b', 'B') and self.source[self.pos + 1:self.pos + 2] in ('"', "'") and \
+               (self.pos == 0 or not (self.source[self.pos - 1].isalnum() or self.source[self.pos - 1] == '_')):
+                self.advance()  # consume b/B
+                quote = self.advance()
+                start_line, start_col = self.line, self.col
+                val = []
+                closed = False
+                while True:
+                    c = self.peek()
+                    if c == "\0" or c == "\n":
+                        break
+                    if c == "\\":
+                        self.advance()
+                        esc = self.advance()
+                        val.append(self._read_escape(esc, start_line, start_col))
+                        continue
+                    if c == quote:
+                        self.advance()
+                        closed = True
+                        break
+                    val.append(self.advance())
+                if not closed:
+                    raise LexError(f"Unterminated byte string at {start_line}:{start_col}")
+                self.tokens.append(Token(TokenType.BYTES, "".join(val), start_line, start_col))
+                continue
+
             if ch in ('r', 'R') and self.source[self.pos + 1:self.pos + 2] in ('"', "'") and \
                (self.pos == 0 or not (self.source[self.pos - 1].isalnum() or self.source[self.pos - 1] == '_')):
                 self.advance()  # consume r/R

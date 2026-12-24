@@ -12,6 +12,7 @@ class TokenType(Enum):
     IDENT = auto()
     NUMBER = auto()
     STRING = auto()
+    BYTES = auto()  # b"..." / b'...' byte-string literal
     ISTRING = auto()
     TRUE = auto()
     FALSE = auto()

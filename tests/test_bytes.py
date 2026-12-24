@@ -226,3 +226,33 @@ encoded = str_encode(original, "utf-8")
 decoded = encoded.decode("utf-8")
 """)
     assert env["decoded"] == "Hello, EL!"
+
+
+def test_byte_string_literal_basic():
+    r = run_expr('b"hello"')
+    assert r == b"hello"
+
+
+def test_byte_string_literal_single_quote():
+    r = run_expr("b'hi'")
+    assert r == b"hi"
+
+
+def test_byte_string_literal_with_escape():
+    r = run_expr('b"a\\nb"')
+    assert r == b"a\nb"
+
+
+def test_byte_string_literal_is_bytes_type():
+    env = run("""
+b = b"x"
+r = type(b)
+r_isinstance = isinstance(b, bytes)
+""")
+    assert env["r"] == "bytes"
+    assert env["r_isinstance"] is True
+
+
+def test_byte_string_literal_len():
+    r = run_expr('len(b"hello")')
+    assert r == 5
