@@ -4623,9 +4623,18 @@ class Interpreter:
                         raise self._augment_error(_wrap_native_exc(e))
                 # Instance call protocol: dispatch to __call__ if defined
                 if isinstance(cal, ELInstance):
-                    r = self._try_dunder(cal, '__call__', positional)
-                    if r is not _MISSING:
-                        return r
+                    try:
+                        call_method = cal.get_attr('__call__')
+                    except RuntimeErrorEL:
+                        call_method = _MISSING
+                    if call_method is not _MISSING:
+                        if kw_evaluated and isinstance(call_method, Function):
+                            setattr(call_method, '_pending_kw_values', dict(kw_evaluated))
+                            if getattr(call_method, 'kwvar', None):
+                                kwvar_items = {k: v for k, v in kw_evaluated.items() if k not in call_method.params}
+                                if kwvar_items:
+                                    setattr(call_method, '_pending_kw_capture', kwvar_items)
+                        return call_method(self, positional)
                 raise RuntimeErrorEL("Attempted to call non-function")
         if isinstance(expr, Index):
             seq = self.eval_expr(expr.sequence)
@@ -4677,6 +4686,12 @@ class Interpreter:
         if isinstance(expr, InterpString):
             def _el_str(v):
                 if isinstance(v, ELInstance):
+                    # Matches Python's f"{v}" (no format spec), which calls
+                    # format(v, '') - dispatching to an overridden
+                    # __format__ before falling back to __str__/__repr__.
+                    r = self._try_dunder(v, '__format__', [""])
+                    if r is not _MISSING:
+                        return str(r)
                     r = self._try_dunder(v, '__str__', [])
                     if r is not _MISSING:
                         return str(r)

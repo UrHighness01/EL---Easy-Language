@@ -1542,3 +1542,38 @@ c = C(5)
 r = c.v
 """)
     assert env["r"] == 5
+
+
+def test_fstring_no_spec_dispatches_format_dunder_before_str():
+    env = run("""
+class V:
+    def __init__(x):
+        self.x = x
+    def __format__(spec):
+        return "fmt:" + str(self.x)
+v = V(5)
+r = f"{v}"
+""")
+    assert env["r"] == "fmt:5"
+
+
+def test_call_dunder_dispatch_with_kwargs():
+    env = run("""
+class Weird:
+    def __call__(*args, **kwargs):
+        return kwargs
+w = Weird()
+r = w(1, 2, x=3)
+""")
+    assert env["r"] == {"x": 3}
+
+
+def test_call_dunder_dispatch_with_named_params_and_kwargs():
+    env = run("""
+class Adder:
+    def __call__(a, b):
+        return a + b
+w = Adder()
+r = w(a=1, b=2)
+""")
+    assert env["r"] == 3
