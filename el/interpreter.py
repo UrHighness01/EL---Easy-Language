@@ -5605,7 +5605,19 @@ class Interpreter:
                             finally:
                                 self.env = prev_env
 
-                # Collect all values upfront (same strategy as Generator class)
+                # KNOWN LIMITATION: despite this function's name and the
+                # "lazy evaluation" comment above, this collects every
+                # value eagerly right now (unlike the real, thread-based
+                # Generator class, which genuinely suspends at each
+                # yield) - so side effects in the generator expression's
+                # body all run immediately, and any()/all()/next() never
+                # get to short-circuit, and an infinite source hangs
+                # forever instead of working lazily. A real fix would
+                # reuse Generator's thread-suspension machinery, but a
+                # first attempt at that (one real OS thread per genexpr
+                # instantiation) caused a severe slowdown/near-hang in
+                # hot-loop code that creates many short-lived generator
+                # expressions, so it was reverted rather than shipped.
                 run_gclauses(-1)
 
                 # Create a Python generator that yields from the collected values

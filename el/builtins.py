@@ -439,8 +439,8 @@ def install_builtins(env):
     def builtin_enumerate(seq: Any, start: Any = 0) -> Any:
         return list(enumerate(_el_iter_for_builtin(seq), int(start)))
 
-    def builtin_zip(*iterables: Any) -> Any:
-        return list(zip(*[_el_iter_for_builtin(it) for it in iterables]))
+    def builtin_zip(*iterables: Any, strict: bool = False) -> Any:
+        return list(zip(*[_el_iter_for_builtin(it) for it in iterables], strict=strict))
 
     def builtin_list(x: Any = None) -> list:
         """Convert an iterable to a list"""

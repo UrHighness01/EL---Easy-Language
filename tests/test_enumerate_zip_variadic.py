@@ -56,3 +56,23 @@ def test_zip_no_arguments():
 def test_zip_stops_at_shortest():
     interp = run('x = list(zip([1, 2, 3], [4, 5]))\n')
     assert interp.env.get('x') == [(1, 4), (2, 5)]
+
+
+def test_zip_strict_true_raises_on_uneven_lengths():
+    """zip(..., strict=true) raised "unexpected keyword argument
+    'strict'" - the bare builtin_zip() function took no **kwargs at
+    all, unlike real Python's zip(), which has supported strict=
+    since 3.10."""
+    interp = run("""
+caught = false
+try:
+    list(zip([1, 2, 3], [4, 5], strict=true))
+except ValueError:
+    caught = true
+""")
+    assert interp.env.get('caught') is True
+
+
+def test_zip_strict_true_succeeds_on_even_lengths():
+    interp = run('x = list(zip([1, 2, 3], [4, 5, 6], strict=true))\n')
+    assert interp.env.get('x') == [(1, 4), (2, 5), (3, 6)]
