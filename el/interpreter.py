@@ -2143,6 +2143,8 @@ class Interpreter:
                         target.set_attr(final_attr, value)
                     elif isinstance(target, ELClass):
                         target.set_attr(final_attr, value)
+                    elif isinstance(target, (Function, AsyncFunction, GeneratorFunction, AsyncGeneratorFunction, BuiltinFunction)):
+                        setattr(target, final_attr, value)
                     else:
                         raise RuntimeErrorEL("Cannot assign attribute on non-object")
                 else:
@@ -3054,6 +3056,11 @@ class Interpreter:
                     target.set_attr(final_attr, value)
                 elif isinstance(target, ELClass):
                     target.set_attr(final_attr, value)
+                elif isinstance(target, (Function, AsyncFunction, GeneratorFunction, AsyncGeneratorFunction, BuiltinFunction)):
+                    # Functions are objects too (like in Python): allow
+                    # arbitrary attributes, e.g. functools.wraps setting
+                    # __name__/__doc__ on a wrapper function.
+                    setattr(target, final_attr, value)
                 else:
                     raise RuntimeErrorEL("Cannot assign attribute on non-object")
             else:
@@ -3124,6 +3131,9 @@ class Interpreter:
                 return
             if isinstance(target, dict):
                 target[stmt.attr] = value
+                return
+            if isinstance(target, (Function, AsyncFunction, GeneratorFunction, AsyncGeneratorFunction, BuiltinFunction)):
+                setattr(target, stmt.attr, value)
                 return
             raise RuntimeErrorEL("Cannot set attribute on non-object")
         if isinstance(stmt, _IndexAssign):
@@ -4283,6 +4293,13 @@ class Interpreter:
                         else:
                             raise RuntimeErrorEL(f"property getter for '{attr_name}' is not callable (type: {type(prop.fget).__name__})")
                     return attr_value
+                # Attribute access on EL functions (def'd functions are
+                # objects too, like in Python): __name__ aliases .name by
+                # default, unless something (e.g. functools.wraps) has
+                # overridden it via a real instance attribute already.
+                if isinstance(left_val, (Function, AsyncFunction, GeneratorFunction, AsyncGeneratorFunction)) and attr_name == '__name__' \
+                        and '__name__' not in vars(left_val):
+                    return left_val.name
                 # Attribute access on Python built-in objects (lists, etc.)
                 if hasattr(left_val, attr_name):
                     return getattr(left_val, attr_name)

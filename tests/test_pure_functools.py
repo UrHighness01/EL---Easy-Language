@@ -162,3 +162,61 @@ r_ge = Ord(2) >= Ord(1)
     assert env['r_lt'] is True
     assert env['r_gt'] is True
     assert env['r_ge'] is True
+
+
+def test_wraps_preserves_name(monkeypatch):
+    env = run("""
+import functools
+
+def logged(f):
+    @functools.wraps(f)
+    def wrapper(*args):
+        return f(*args)
+    return wrapper
+
+@logged
+def add(a, b):
+    return a + b
+
+result = add(3, 4)
+name = add.__name__
+""", monkeypatch)
+    assert env['result'] == 7
+    assert env['name'] == 'add'
+
+
+def test_wraps_stacked_decorators_preserve_original_name(monkeypatch):
+    env = run("""
+import functools
+
+def logged(f):
+    @functools.wraps(f)
+    def wrapper(*args):
+        return f(*args)
+    return wrapper
+
+def doubled(f):
+    @functools.wraps(f)
+    def wrapper(*args):
+        return f(*args) * 2
+    return wrapper
+
+@logged
+@doubled
+def add(a, b):
+    return a + b
+
+result = add(3, 4)
+name = add.__name__
+""", monkeypatch)
+    assert env['result'] == 14
+    assert env['name'] == 'add'
+
+
+def test_plain_function_name_attribute(monkeypatch):
+    env = run("""
+def foo():
+    pass
+name = foo.__name__
+""", monkeypatch)
+    assert env['name'] == 'foo'

@@ -83,6 +83,18 @@ def apply(func, args):
 def memoize_simple(cache_dict):
     return cache_dict
 
+def update_wrapper(wrapper, wrapped):
+    # Mirrors Python's functools.update_wrapper (the common __name__ case;
+    # EL functions don't carry __doc__/__module__/__dict__ the way Python's do).
+    wrapper.__name__ = wrapped.__name__
+    wrapper.__wrapped__ = wrapped
+    return wrapper
+
+def wraps(wrapped):
+    def decorator(wrapper):
+        return update_wrapper(wrapper, wrapped)
+    return decorator
+
 def total_ordering(cls):
     # Class decorator that fills in missing comparison dunders from
     # whichever ordering method (__lt__/__le__/__gt__/__ge__) the class
