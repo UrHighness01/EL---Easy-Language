@@ -44,10 +44,11 @@ class Lexer:
 
     def _read_escape(self, esc: str, start_line: int, start_col: int) -> str:
         """Resolve a single escape sequence, already past the backslash and
-        its first character (`esc`). Handles \\xHH and \\uHHHH hex escapes
-        (consuming further characters as needed) in addition to the simple
-        single-character escapes; any other character is passed through
-        literally (e.g. \\q -> q), matching the prior behavior."""
+        its first character (`esc`). Handles \\xHH, \\uHHHH, \\UHHHHHHHH
+        hex escapes and \\N{NAME} Unicode-name escapes (consuming further
+        characters as needed) in addition to the simple single-character
+        escapes; any other character is passed through literally (e.g.
+        \\q -> q), matching the prior behavior."""
         if esc == "x":
             hex_digits = self.peek() + (self.source[self.pos + 1] if self.pos + 1 < len(self.source) else "")
             try:
@@ -67,6 +68,31 @@ class Lexer:
             for _ in range(4):
                 self.advance()
             return chr(code)
+        if esc == "U":
+            hex_digits = self.source[self.pos:self.pos + 8]
+            if len(hex_digits) < 8:
+                raise LexError(f"Invalid \\U escape at {start_line}:{start_col}")
+            try:
+                code = int(hex_digits, 16)
+            except ValueError:
+                raise LexError(f"Invalid \\U escape at {start_line}:{start_col}")
+            for _ in range(8):
+                self.advance()
+            return chr(code)
+        if esc == "N" and self.peek() == "{":
+            self.advance()  # consume '{'
+            name_start = self.pos
+            while self.peek() not in ("}", "\0", "\n"):
+                self.advance()
+            if self.peek() != "}":
+                raise LexError(f"Invalid \\N{{...}} escape at {start_line}:{start_col}: missing '}}'")
+            name = self.source[name_start:self.pos]
+            self.advance()  # consume '}'
+            import unicodedata
+            try:
+                return unicodedata.lookup(name)
+            except KeyError:
+                raise LexError(f"Unknown Unicode character name {name!r} at {start_line}:{start_col}")
         return self._SIMPLE_ESCAPES.get(esc, esc)
 
     def lex(self) -> List[Token]:

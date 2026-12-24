@@ -200,3 +200,34 @@ def test_invalid_hex_escape_raises():
     from el.lexer import LexError
     with pytest.raises(LexError):
         Lexer('x = "\\xZZ"\n').lex()
+
+
+def test_big_unicode_escape_in_string():
+    """\\UHHHHHHHH (8 hex digits, for codepoints above the BMP, e.g.
+    emoji) wasn't handled at all - only \\uHHHH (4 digits) was - so it
+    passed through completely literally as the letter U followed by
+    the raw hex digits instead of resolving to the character.
+    """
+    env = _run('x = "\\U0001F600"\n')
+    assert env["x"] == "\U0001F600"
+
+
+def test_named_unicode_escape_in_string():
+    """\\N{NAME} wasn't handled at all, passing through literally as
+    "N{NAME}" instead of resolving via unicodedata.lookup(), unlike
+    \\x/\\u/\\U.
+    """
+    env = _run('x = "\\N{BULLET}"\n')
+    assert env["x"] == "\N{BULLET}"
+
+
+def test_named_unicode_escape_unknown_name_raises():
+    import pytest
+    from el.lexer import LexError
+    with pytest.raises(LexError):
+        Lexer('x = "\\N{NOT_A_REAL_UNICODE_NAME_XYZ}"\n').lex()
+
+
+def test_named_and_big_unicode_escape_untouched_in_raw_string():
+    env = _run('x = r"\\N{BULLET}\\U0001F600"\n')
+    assert env["x"] == "\\N{BULLET}\\U0001F600"
