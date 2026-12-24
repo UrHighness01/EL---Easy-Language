@@ -994,7 +994,27 @@ def install_builtins(env):
                 if isinstance(arg, dict):
                     result = dict(arg)
                 else:
-                    result = {k: v for k, v in _dict_pair_items(interp, arg)}
+                    from .ffi import PythonObject as _DictPyObj
+                    from .interpreter import ELInstance as _DictELInst2, _MISSING as _DictMissing
+                    # A mapping - a PythonObject-wrapped
+                    # defaultdict/OrderedDict (not plain `dict` by exact
+                    # type, so python_to_el wraps them), or an EL class
+                    # implementing the mapping protocol (e.g. EL's own
+                    # pure-stdlib Counter/defaultdict/OrderedDict) - is a
+                    # *mapping*, not an iterable of pairs: iterating it
+                    # natively/via __iter__ yields only its keys, which
+                    # would be wrongly unpacked as (k, v) pairs below.
+                    underlying = arg.py_obj if isinstance(arg, _DictPyObj) else arg
+                    if isinstance(underlying, dict):
+                        result = dict(underlying)
+                    elif isinstance(arg, _DictELInst2):
+                        items_method = interp._try_dunder(arg, 'items', [])
+                        if items_method is not _DictMissing:
+                            result = {k: v for k, v in items_method}
+                        else:
+                            result = {k: v for k, v in _dict_pair_items(interp, arg)}
+                    else:
+                        result = {k: v for k, v in _dict_pair_items(interp, arg)}
             result.update(kwargs)
             return result
 

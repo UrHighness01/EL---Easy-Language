@@ -217,3 +217,33 @@ r_bytearray = bytearray(b)
     )
     assert interp.env.get("r_bytes") == b"ABC"
     assert interp.env.get("r_bytearray") == bytearray(b"ABC")
+
+
+def test_dict_constructor_from_mapping_protocol_class():
+    # Regression: dict(mapping_like_object) treated any non-dict,
+    # non-PythonObject argument as an *iterable of (key, value) pairs*
+    # - but a class implementing the mapping protocol (e.g. pure-EL
+    # collections.defaultdict, whose __iter__ yields only keys like a
+    # real dict) isn't one, so dict(dd) tried to unpack each bare key
+    # as a 2-tuple, crashing with "string index out of range" for any
+    # single-character string key.
+    interp = run_code("""
+from collections import defaultdict
+dd = defaultdict(list)
+dd["a"].append(1)
+dd["a"].append(2)
+dd["b"].append(3)
+result = dict(dd)
+""")
+    assert interp.env.get("result") == {"a": [1, 2], "b": [3]}
+
+
+def test_dict_constructor_from_ordereddict():
+    interp = run_code("""
+from collections import OrderedDict
+od = OrderedDict()
+od["z"] = 1
+od["a"] = 2
+result = dict(od)
+""")
+    assert interp.env.get("result") == {"z": 1, "a": 2}
