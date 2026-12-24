@@ -95,3 +95,31 @@ result = chr(MyInt(65))
 """
     )
     assert interp.env.get("result") == "A"
+
+
+def test_slice_assignment_bounds_accept_dunder_index():
+    """lst[MyInt(1):MyInt(3)] = [...] raised "Cannot assign to index:
+    slice indices must be integers or None or have an __index__
+    method" - slice bounds in an assignment target weren't dispatched
+    through __index__ at all, unlike slice *reads* (fixed last cycle).
+    """
+    interp = run_code(MYINT_CLASS + """
+lst = [10, 20, 30, 40, 50]
+lst[MyInt(1):MyInt(3)] = [100, 200]
+result = lst
+"""
+    )
+    assert interp.env.get("result") == [10, 100, 200, 40, 50]
+
+
+def test_del_slice_and_single_index_accept_dunder_index():
+    interp = run_code(MYINT_CLASS + """
+lst = [10, 20, 30, 40, 50]
+del lst[MyInt(0)]
+r_single = list(lst)
+del lst[MyInt(0):MyInt(2)]
+r_slice = list(lst)
+"""
+    )
+    assert interp.env.get("r_single") == [20, 30, 40, 50]
+    assert interp.env.get("r_slice") == [40, 50]

@@ -3633,6 +3633,10 @@ class Interpreter:
                     if r is not _MISSING:
                         return
                     raise _type_error(f"'{obj.cls.name}' object doesn't support item deletion")
+                if isinstance(idx, ELInstance):
+                    r = self._try_dunder(idx, '__index__', [])
+                    if r is not _MISSING:
+                        idx = r
                 try:
                     del obj[idx]
                 except KeyError as e:
@@ -3683,6 +3687,7 @@ class Interpreter:
                     if r is not _MISSING:
                         return
                     raise _type_error(f"'{obj.cls.name}' object doesn't support item deletion")
+                idx = slice(self._slice_bound(idx.start), self._slice_bound(idx.stop), self._slice_bound(idx.step))
                 del obj[idx]
             else:
                 raise RuntimeErrorEL("del: invalid target")
@@ -5254,17 +5259,7 @@ class Interpreter:
                 if r is not _MISSING:
                     return r
                 raise _type_error(f"'{seq.cls.name}' object is not subscriptable")
-            # Each bound may itself be a custom int-like ELInstance
-            # (defining __index__) rather than a plain int - matching
-            # Python's own slice bounds, which go through __index__
-            # (PySlice_GetIndices), not a plain isinstance(int) check.
-            def _slice_bound(v):
-                if isinstance(v, ELInstance):
-                    r = self._try_dunder(v, '__index__', [])
-                    if r is not _MISSING:
-                        return r
-                return v
-            start, end, step = _slice_bound(start), _slice_bound(end), _slice_bound(step)
+            start, end, step = self._slice_bound(start), self._slice_bound(end), self._slice_bound(step)
             try:
                 return seq[slice(start, end, step)]
             except Exception as e:
@@ -5720,6 +5715,17 @@ class Interpreter:
             return _MISSING
         return method(self, args)
 
+    def _slice_bound(self, v: Any) -> Any:
+        """A slice bound may itself be a custom int-like ELInstance
+        (defining __index__) rather than a plain int/None - matching
+        Python's own slice bounds, which go through __index__
+        (PySlice_GetIndices), not a plain isinstance(int) check."""
+        if isinstance(v, ELInstance):
+            r = self._try_dunder(v, '__index__', [])
+            if r is not _MISSING:
+                return r
+        return v
+
     def _to_iterable(self, obj: Any) -> Any:
         """Convert an ELInstance with __iter__ to a Python iterable; pass-through otherwise."""
         if isinstance(obj, (ELInstance, ELClass)):
@@ -5814,6 +5820,12 @@ class Interpreter:
             r = self._try_dunder(index, '__index__', [])
             if r is not _MISSING:
                 index = r
+        elif isinstance(index, slice):
+            # Each bound may itself be a custom int-like ELInstance - see
+            # _slice_bound. Only reached for a real list/bytearray/dict
+            # target (not an ELInstance's own __setitem__, which gets
+            # the raw unconverted slice, matching the read path).
+            index = slice(self._slice_bound(index.start), self._slice_bound(index.stop), self._slice_bound(index.step))
         from .ffi import PythonObject as _PO
         if not isinstance(target, (list, dict, bytearray, _PO)):
             raise RuntimeErrorEL(f"Cannot assign to index on type {type(target).__name__}")
