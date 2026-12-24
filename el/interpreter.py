@@ -79,6 +79,12 @@ def _type_error(msg: str) -> RuntimeErrorEL:
     err.el_pytype = TypeError
     return err
 
+def _attribute_error(msg: str) -> RuntimeErrorEL:
+    """RuntimeErrorEL tagged so an EL `except AttributeError:` can match it."""
+    err = RuntimeErrorEL(msg)
+    err.el_pytype = AttributeError
+    return err
+
 class ELExceptionGroup:
     """EL implementation of ExceptionGroup — a container of multiple exceptions."""
     def __init__(self, message: str, exceptions: list):
@@ -2879,7 +2885,7 @@ class Interpreter:
                 if prop_descriptor is not None:
                     # This is a property - use setter if available
                     if prop_descriptor.fset is None:
-                        raise RuntimeErrorEL(f"property '{stmt.attr}' has no setter")
+                        raise _attribute_error(f"property '{stmt.attr}' has no setter")
                     # Call the setter with (self, value)
                     if isinstance(prop_descriptor.fset, Function):
                         bound_setter = bind_function(prop_descriptor.fset, target, cur)
@@ -3927,7 +3933,7 @@ class Interpreter:
                             if not isinstance(prop, PropertyDescriptor):
                                 raise RuntimeErrorEL("Internal error: _PropertyAccessor with non-PropertyDescriptor")
                             if prop.fget is None:
-                                raise RuntimeErrorEL(f"property '{attr_name}' has no getter")
+                                raise _attribute_error(f"property '{attr_name}' has no getter")
                             # Call the getter - it should be a Function bound to the instance
                             if isinstance(prop.fget, (Function, AsyncFunction, GeneratorFunction, AsyncGeneratorFunction)):
                                 # Determine which binding function to use
@@ -3978,7 +3984,7 @@ class Interpreter:
                         if not isinstance(prop, PropertyDescriptor):
                             raise RuntimeErrorEL("Internal error: _PropertyAccessor with non-PropertyDescriptor")
                         if prop.fget is None:
-                            raise RuntimeErrorEL(f"property '{attr_name}' has no getter")
+                            raise _attribute_error(f"property '{attr_name}' has no getter")
                         if isinstance(prop.fget, (Function, AsyncFunction, GeneratorFunction, AsyncGeneratorFunction)):
                             if isinstance(prop.fget, AsyncFunction):
                                 bound_getter = bind_async_function(prop.fget, attr_value.instance, attr_value.owner_class)

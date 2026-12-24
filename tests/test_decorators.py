@@ -408,3 +408,23 @@ init = p.initials
     interp = run(code)
     assert interp.env.get('fn') == "John Doe"
     assert interp.env.get('init') == "JD"
+
+
+def test_setting_readonly_property_raises_catchable_attribute_error():
+    code = """
+class Temp:
+    def __init__(c):
+        self._c = c
+    @property
+    def f():
+        return self._c * 9 / 5 + 32
+
+t = Temp(0)
+caught = false
+try:
+    t.f = 100
+except AttributeError:
+    caught = true
+"""
+    interp = run(code)
+    assert interp.env.get('caught') is True
