@@ -33,6 +33,23 @@ def test_shorten_fits(monkeypatch):
     env = run("import textwrap\nr = textwrap.shorten(\"hi\", 8)", monkeypatch)
     assert env["r"] == "hi"
 
+def test_shorten_matches_python_exactly(monkeypatch):
+    # Regression test: shorten() used the wrong placeholder ("..." instead
+    # of Python's default " [...]") and cut mid-word by character count
+    # instead of dropping whole trailing words.
+    env = run(
+        'import textwrap\nr = textwrap.shorten("This is a long sentence", 15)',
+        monkeypatch,
+    )
+    assert env["r"] == "This is a [...]"
+
+def test_shorten_collapses_whitespace(monkeypatch):
+    env = run(
+        'import textwrap\nr = textwrap.shorten("Hello   world  foo bar", 100)',
+        monkeypatch,
+    )
+    assert env["r"] == "Hello world foo bar"
+
 def test_indent(monkeypatch):
     env = run("""import textwrap
 nl = chr(10)

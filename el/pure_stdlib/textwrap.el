@@ -24,12 +24,33 @@ def wrap(text, width=70):
 def fill(text, width=70):
     return join("\n", wrap(text, width))
 
-def shorten(text, width=70, placeholder="..."):
-    s = str(text)
+def shorten(text, width=70, placeholder=" [...]"):
+    # Collapse all whitespace runs first (matching Python's own
+    # textwrap.shorten), then greedily keep whole words that still fit
+    # alongside the placeholder - never cutting a word in half.
     w = int(width)
-    if len(s) <= w:
-        return s
-    return s[0:w - len(placeholder)] + placeholder
+    words = str(text).split()
+    if len(words) == 0:
+        return ""
+    joined = join(" ", words)
+    if len(joined) <= w:
+        return joined
+    result = words[0]
+    i = 1
+    truncated = false
+    while i < len(words):
+        candidate = result + " " + words[i]
+        if len(candidate) + len(placeholder) <= w:
+            result = candidate
+            i = i + 1
+        else:
+            truncated = true
+            break
+    if not truncated and len(result) + len(placeholder) <= w:
+        return result
+    if len(result) + len(placeholder) > w:
+        result = result[0:max(0, w - len(placeholder))]
+    return result + placeholder
 
 def indent(text, prefix="  ", predicate=null):
     lines = splitlines(str(text))
