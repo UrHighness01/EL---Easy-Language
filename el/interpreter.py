@@ -857,6 +857,81 @@ class _PropertyAccessor:
     owner_class: Any  # ELClass
 
 
+def _is_stop_async_iteration(exc_obj) -> bool:
+    """True if a UserExceptionEL value represents StopAsyncIteration
+    (by name, the same cross-module-safe way StopIteration is matched)."""
+    return (isinstance(exc_obj, dict) and
+            getattr(exc_obj.get('__type__'), 'name', None) == 'StopAsyncIteration')
+
+
+class _ELAsyncIteratorAdapter:
+    """Wraps an ELInstance async iterator (one with an EL-level
+    __anext__ method) so it exposes a real Python __aiter__/__anext__ -
+    letting all the `hasattr(x, '__anext__')` / `await x.__anext__()`
+    call sites for `async for` keep working unchanged regardless of
+    whether the async iterator is a native Python one or an EL object."""
+
+    def __init__(self, el_iter: "ELInstance", interp: "Interpreter"):
+        self._el_iter = el_iter
+        self._interp = interp
+
+    def __aiter__(self):
+        return self
+
+    async def __anext__(self):
+        try:
+            next_method = self._el_iter.get_attr('__anext__')
+        except RuntimeErrorEL:
+            raise TypeError("EL async iterator has no __anext__ method")
+        try:
+            if isinstance(next_method, AsyncFunction):
+                return await next_method(self._interp, [])
+            if isinstance(next_method, (Function, BuiltinFunction)):
+                r = next_method(self._interp, [])
+            elif callable(next_method):
+                r = next_method()
+            else:
+                raise TypeError("EL async iterator's __anext__ is not callable")
+            if iscoroutine(r) or hasattr(r, '__await__'):
+                return await r
+            return r
+        except UserExceptionEL as ue:
+            if _is_stop_async_iteration(ue.value):
+                raise StopAsyncIteration
+            raise
+        except StopAsyncIteration:
+            raise
+
+
+def _resolve_aiter(interp: "Interpreter", obj):
+    """Resolve __aiter__ for obj, dispatching through EL's own method
+    lookup (get_attr) for ELInstance/ELClass rather than relying on
+    native Python hasattr/getattr - those never see EL-level methods,
+    since an ELInstance carries no actual Python __aiter__ attribute
+    itself. Returns the async iterator (wrapped in an adapter exposing
+    real __anext__ if it's itself an ELInstance), or None if
+    unsupported."""
+    if isinstance(obj, (ELInstance, ELClass)):
+        try:
+            fn = obj.get_attr('__aiter__')
+        except RuntimeErrorEL:
+            return None
+        if isinstance(fn, AsyncFunction):
+            raise RuntimeErrorEL("__aiter__ must not be a coroutine function (should be a regular method returning an async iterator)")
+        elif isinstance(fn, (Function, BuiltinFunction)):
+            result = fn(interp, [])
+        elif callable(fn):
+            result = fn()
+        else:
+            return None
+        if isinstance(result, ELInstance):
+            return _ELAsyncIteratorAdapter(result, interp)
+        return result
+    if hasattr(obj, '__aiter__'):
+        return cast(Any, obj).__aiter__()
+    return None
+
+
 @dataclass(eq=False)
 class ELInstance:
     cls: ELClass
@@ -1433,10 +1508,12 @@ class Interpreter:
         value_err = ExceptionClass('ValueError', base)
         runtime_err = ExceptionClass('RuntimeError', base)
         stop_iter = ExceptionClass('StopIteration', base)
+        stop_async_iter = ExceptionClass('StopAsyncIteration', base)
         self.globals.define('BaseException', base)
         self.globals.define('ValueError', value_err)
         self.globals.define('RuntimeError', runtime_err)
         self.globals.define('StopIteration', stop_iter)
+        self.globals.define('StopAsyncIteration', stop_async_iter)
         # Register common Python exception types so EL code can catch them
         self.globals.define('TypeError', TypeError)
         self.globals.define('AttributeError', AttributeError)
@@ -2235,9 +2312,8 @@ class Interpreter:
                 self.env = saved_env
 
                 # Check if object has __aiter__ method
-                if hasattr(aiter_obj, '__aiter__'):
-                    async_iter = cast(Any, aiter_obj).__aiter__()
-                else:
+                async_iter = _resolve_aiter(self, aiter_obj)
+                if async_iter is None:
                     raise RuntimeErrorEL(
                         f"Object does not support async iteration (no __aiter__ method)",
                         getattr(stmt, 'line', None)
@@ -2555,8 +2631,8 @@ class Interpreter:
                             iter_expr_val = await self.eval_expr_async(expr.iterable)
 
                             # Check if it's an async iterator
-                            if hasattr(iter_expr_val, '__aiter__'):
-                                async_iter = cast(Any, iter_expr_val).__aiter__()
+                            async_iter = _resolve_aiter(self, iter_expr_val)
+                            if async_iter is not None:
                                 out: List[Any] = []
                                 while True:
                                     try:
@@ -2612,8 +2688,8 @@ class Interpreter:
                             iter_expr_val = await self.eval_expr_async(clause.iterable)
 
                             # Check if async or sync iterator
-                            if clause.is_async and hasattr(iter_expr_val, '__aiter__'):
-                                async_iter = cast(Any, iter_expr_val).__aiter__()
+                            async_iter = _resolve_aiter(self, iter_expr_val) if clause.is_async else None
+                            if async_iter is not None:
                                 out: List[Any] = []
                                 while True:
                                     try:
@@ -2676,8 +2752,8 @@ class Interpreter:
                             iter_expr_val = await self.eval_expr_async(expr.iterable)
 
                             # Check if it's an async iterator
-                            if hasattr(iter_expr_val, '__aiter__'):
-                                async_iter = cast(Any, iter_expr_val).__aiter__()
+                            async_iter = _resolve_aiter(self, iter_expr_val)
+                            if async_iter is not None:
                                 out: Dict[Any, Any] = {}
                                 while True:
                                     try:
@@ -2735,8 +2811,8 @@ class Interpreter:
                             iter_expr_val = await self.eval_expr_async(clause.iterable)
 
                             # Check if async or sync iterator
-                            if clause.is_async and hasattr(iter_expr_val, '__aiter__'):
-                                async_iter = cast(Any, iter_expr_val).__aiter__()
+                            async_iter = _resolve_aiter(self, iter_expr_val) if clause.is_async else None
+                            if async_iter is not None:
                                 out: Dict[Any, Any] = {}
                                 while True:
                                     try:
@@ -2801,8 +2877,8 @@ class Interpreter:
                             iter_expr_val = await self.eval_expr_async(expr.iterable)
 
                             # Check if it's an async iterator
-                            if hasattr(iter_expr_val, '__aiter__'):
-                                async_iter = cast(Any, iter_expr_val).__aiter__()
+                            async_iter = _resolve_aiter(self, iter_expr_val)
+                            if async_iter is not None:
                                 out: set[Any] = set()
                                 while True:
                                     try:
@@ -2858,8 +2934,8 @@ class Interpreter:
                             iter_expr_val = await self.eval_expr_async(clause.iterable)
 
                             # Check if async or sync iterator
-                            if clause.is_async and hasattr(iter_expr_val, '__aiter__'):
-                                async_iter = cast(Any, iter_expr_val).__aiter__()
+                            async_iter = _resolve_aiter(self, iter_expr_val) if clause.is_async else None
+                            if async_iter is not None:
                                 out: set[Any] = set()
                                 while True:
                                     try:
@@ -3195,9 +3271,8 @@ class Interpreter:
                     aiter_obj = self.eval_expr(stmt.iterable)
 
                     # Check if object has __aiter__ method
-                    if hasattr(aiter_obj, '__aiter__'):
-                        async_iter = cast(Any, aiter_obj).__aiter__()
-                    else:
+                    async_iter = _resolve_aiter(self, aiter_obj)
+                    if async_iter is None:
                         raise RuntimeErrorEL(
                             f"Object does not support async iteration (no __aiter__ method)",
                             getattr(stmt, 'line', None)
