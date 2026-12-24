@@ -97,3 +97,43 @@ class C(B):
     pass
 """)
     assert interp.env.get('events') == ['B', 'C']
+
+
+def test_dotted_base_class_name_single_inheritance():
+    interp = run("""
+import collections
+class MyDict(collections.OrderedDict):
+    def extra():
+        return "extra"
+d = MyDict()
+d["a"] = 1
+r = d.extra()
+r_type_ok = isinstance(d, collections.OrderedDict)
+""")
+    assert interp.env.get('r') == "extra"
+    assert interp.env.get('r_type_ok') is True
+
+
+def test_dotted_base_class_name_multiple_inheritance():
+    interp = run("""
+import collections
+class Mixin:
+    def greet():
+        return "hi"
+class MyDict(Mixin, collections.OrderedDict):
+    pass
+d = MyDict()
+r = d.greet()
+""")
+    assert interp.env.get('r') == "hi"
+
+
+def test_class_keyword_argument_is_parsed_and_ignored():
+    interp = run("""
+class Foo(metaclass=5):
+    def bar():
+        return 1
+f = Foo()
+r = f.bar()
+""")
+    assert interp.env.get('r') == 1

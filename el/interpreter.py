@@ -2862,12 +2862,27 @@ class Interpreter:
             return
         if isinstance(stmt, ClassDef):
             # Create class environment for methods/attrs
+            def _resolve_base(dotted_name: str):
+                if '.' not in dotted_name:
+                    return self.env.get(dotted_name)
+                parts = dotted_name.split('.')
+                cur = self.env.get(parts[0])
+                for part in parts[1:]:
+                    if isinstance(cur, dict):
+                        if part not in cur:
+                            raise RuntimeErrorEL(f"Cannot resolve base class '{dotted_name}'")
+                        cur = cur[part]
+                    elif hasattr(cur, part):
+                        cur = getattr(cur, part)
+                    else:
+                        raise RuntimeErrorEL(f"Cannot resolve base class '{dotted_name}'")
+                return cur
             base_cls = None
             extra_bases: List[ELClass] = []
             if stmt.bases is not None and len(stmt.bases) > 0:
                 # Multiple inheritance path
                 for i, base_var in enumerate(stmt.bases):
-                    bv = self.env.get(base_var.name)
+                    bv = _resolve_base(base_var.name)
                     if not isinstance(bv, ELClass):
                         raise RuntimeErrorEL(f"Base class '{base_var.name}' must be a class")
                     if i == 0:
@@ -2875,7 +2890,7 @@ class Interpreter:
                     else:
                         extra_bases.append(bv)
             elif stmt.base is not None:
-                base_val = self.env.get(stmt.base.name)
+                base_val = _resolve_base(stmt.base.name)
                 if not isinstance(base_val, ELClass):
                     raise RuntimeErrorEL("Base class must be a class")
                 base_cls = base_val

@@ -706,15 +706,34 @@ class Parser:
         name_tok = self.consume(TokenType.IDENT, "Expected class name")
         base: _Var | None = None
         bases_list: list[_Var] = []
+        def _parse_base_entry():
+            # A base may be a dotted name (e.g. abc.ABC), built as a
+            # single Var("abc.ABC") the same way dotted names are
+            # resolved elsewhere (module attribute lookup by name), or a
+            # `keyword=value` class-definition argument (e.g.
+            # `metaclass=...`), which EL has no metaclass support for and
+            # simply parses-and-discards.
+            ident_tok = self.consume(TokenType.IDENT, "Expected base class name")
+            name = ident_tok.lexeme
+            while self.match(TokenType.DOT):
+                part_tok = self.consume(TokenType.IDENT, "Expected name after '.' in base class")
+                name += "." + part_tok.lexeme
+            if self.match(TokenType.EQ):
+                self.expression()  # keyword class argument, discarded
+                return None
+            return _Var(name)
+
         if self.match(TokenType.LPAREN):
             if self.peek().type != TokenType.RPAREN:
-                ident_tok = self.consume(TokenType.IDENT, "Expected base class name")
-                bases_list.append(_Var(ident_tok.lexeme))
+                entry = _parse_base_entry()
+                if entry is not None:
+                    bases_list.append(entry)
                 while self.match(TokenType.COMMA):
                     if self.peek().type == TokenType.RPAREN:
                         break
-                    ident_tok2 = self.consume(TokenType.IDENT, "Expected base class name")
-                    bases_list.append(_Var(ident_tok2.lexeme))
+                    entry2 = _parse_base_entry()
+                    if entry2 is not None:
+                        bases_list.append(entry2)
             self.consume(TokenType.RPAREN, "Expected ')' after base list")
         if bases_list:
             base = bases_list[0]
