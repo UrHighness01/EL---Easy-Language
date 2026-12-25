@@ -106,3 +106,17 @@ r = len(calls)
     assert interp.env.get('r') == 1
     assert interp.env.get('a') == 5
     assert interp.env.get('b') == 5
+
+
+def test_chain_with_tuple_destructuring_as_first_target():
+    """`a, b = c = [1, 2]` - a tuple-destructuring target chained with
+    a later plain-name target - previously crashed with "Unexpected
+    token EQ": the destructuring-assignment branch (for a TupleLiteral
+    target) had no chain detection at all, unlike the other target
+    kinds.
+    """
+    interp = run("""
+a, b = c = [1, 2]
+r = [a, b, c]
+""")
+    assert interp.env.get('r') == [1, 2, [1, 2]]

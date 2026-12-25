@@ -511,7 +511,23 @@ class Parser:
             return IndexAssign(expr.sequence, expr, value, self.peek().line)
         # Destructuring assignment: (a, b) = expr (flat) or nested like (a, (b, c)) = expr
         if isinstance(expr, TupleLiteral) and self.match(TokenType.EQ):
-            value_expr = self._parse_assignment_rhs()
+            value_expr = _parse_chained_rhs()
+            # A chain after a tuple-destructuring target, e.g.
+            # `a, b = c = [1, 2]` - evaluate the RHS exactly once into a
+            # synthetic temp, destructure from that temp, then assign
+            # every later chain target from it too, in left-to-right
+            # source order (mirroring the plain-target chain handling
+            # above).
+            chain = getattr(self, '_pending_chain_targets', None)
+            chain_pre_stmts: List[Stmt] = []
+            chain_post_stmts: List[Stmt] = []
+            if chain:
+                self._pending_chain_targets = None
+                self._chain_tmp_counter = getattr(self, '_chain_tmp_counter', 0) + 1
+                tmp_name = f"__chain_tmp_{self._chain_tmp_counter}__"
+                chain_pre_stmts = [Assign(tmp_name, value_expr, self.peek().line)]
+                value_expr = Var(tmp_name)
+                chain_post_stmts = [_build_assign_for_target(t, Var(tmp_name), self.peek().line) for t in chain]
             # Determine if nested
             flat = True
             has_star = False
@@ -541,9 +557,12 @@ class Parser:
                     if not isinstance(el, Var):  # safety
                         raise ParseError("Left side of destructuring must be variable names")
                     names.append(el.name)
-                return DestructureAssign(names, value_expr, self.peek().line)
+                destructure_stmt: Stmt = DestructureAssign(names, value_expr, self.peek().line)
             else:
-                return DestructureAssignNested(expr, value_expr, self.peek().line)
+                destructure_stmt = DestructureAssignNested(expr, value_expr, self.peek().line)
+            if chain_pre_stmts or chain_post_stmts:
+                return Block(chain_pre_stmts + [destructure_stmt] + chain_post_stmts)
+            return destructure_stmt
         self.optional_newlines()
         # Use the starting token's line for better accuracy
         return ExprStmt(expr, start_line)
