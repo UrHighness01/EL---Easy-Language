@@ -4884,9 +4884,20 @@ class Interpreter:
                     # If executing top-level (no module), relative import is invalid
                     raise RuntimeErrorEL("Relative import outside of module (no current module). Add an __init__.el and run inside a package module.")
                 parts = cur_name.split('.')
-                if len(parts) < rel:
+                # A package's own __init__.el *is* that package (its
+                # __package__ equals its own __name__ in real Python,
+                # unlike a plain submodule whose __package__ is its
+                # parent) - so a single-dot relative import from inside
+                # it resolves within the same package, one level of
+                # stripping less than a plain submodule needs. Without
+                # this, `from .sub import x` inside mypkg/__init__.el
+                # resolved to the top-level module 'sub' instead of
+                # 'mypkg.sub', since parts[:len(parts)-rel] stripped
+                # 'mypkg' itself off for rel=1.
+                effective_rel = rel - 1 if os.path.basename(self.current_file_name or '') == '__init__.el' else rel
+                if len(parts) < effective_rel:
                     raise RuntimeErrorEL(f"Relative import goes beyond top-level package (module '{cur_name}', level={rel})")
-                base = parts[:len(parts) - rel]
+                base = parts[:len(parts) - effective_rel] if effective_rel else parts
                 if target_module:
                     target_module = '.'.join(base + target_module.split('.'))
                 else:
