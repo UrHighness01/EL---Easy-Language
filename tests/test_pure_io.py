@@ -174,3 +174,47 @@ buf.flush()
 result = buf.getvalue()
 """, monkeypatch)
     assert env["result"] == "hello"
+
+
+# ── BytesIO ───────────────────────────────────────────────────────────────────
+
+def test_bytesio_write_and_getvalue(monkeypatch):
+    # Regression test: io.BytesIO wasn't implemented at all ("Attribute
+    # 'BytesIO' not found"), despite real Python's io module exposing
+    # both StringIO and BytesIO.
+    env = run("""
+import io
+buf = io.BytesIO()
+buf.write(b"hello ")
+buf.write(b"world")
+result = buf.getvalue()
+""", monkeypatch)
+    assert env["result"] == b"hello world"
+
+
+def test_bytesio_read_and_seek(monkeypatch):
+    env = run("""
+import io
+bio = io.BytesIO(b"abcdef")
+first = bio.read(3)
+bio.seek(0)
+all_ = bio.read()
+""", monkeypatch)
+    assert env["first"] == b"abc"
+    assert env["all_"] == b"abcdef"
+
+
+def test_bytesio_readline_and_closed(monkeypatch):
+    env = run("""
+import io
+bio = io.BytesIO(b"line1\\nline2\\n")
+l1 = bio.readline()
+l2 = bio.readline()
+c1 = bio.closed
+bio.close()
+c2 = bio.closed
+""", monkeypatch)
+    assert env["l1"] == b"line1\n"
+    assert env["l2"] == b"line2\n"
+    assert env["c1"] is False
+    assert env["c2"] is True
