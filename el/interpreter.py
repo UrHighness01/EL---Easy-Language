@@ -7220,7 +7220,12 @@ class Interpreter:
             return
         if isinstance(pattern, TupleLiteral):
             if not isinstance(value, (list, tuple)):
-                raise _type_error(f"cannot unpack non-iterable {_display_type_name(value)} object")
+                # Like DestructureAssign (the top-level `a, b = x` case),
+                # a nested tuple-pattern target accepts any iterable, not
+                # just list/tuple.
+                if value is None or not hasattr(value, '__iter__'):
+                    raise _type_error(f"cannot unpack non-iterable {_display_type_name(value)} object")
+                value = list(self._to_iterable(value))
             # Support single star pattern *rest
             star_indices = [i for i,e in enumerate(pattern.elements) if isinstance(e, StarPattern)]
             if len(star_indices) > 1:

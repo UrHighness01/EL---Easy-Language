@@ -62,3 +62,16 @@ class R:
 p, q = R()
 """)
     assert (interp.env.get("p"), interp.env.get("q")) == (10, 20)
+
+
+def test_nested_tuple_pattern_destructure_from_dict():
+    # Regression test: the same "only list/tuple" restriction existed
+    # separately in _bind_pattern (used for nested tuple-pattern
+    # targets, e.g. `(a, b), c = ...` or a for-loop's `for (x, y), n in
+    # ...`), not just the top-level DestructureAssign case fixed above.
+    interp = run("""
+(a, b), c = ({1: 2, 3: 4}, "z")
+""")
+    assert interp.env.get("a") == 1
+    assert interp.env.get("b") == 3
+    assert interp.env.get("c") == "z"
