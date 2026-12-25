@@ -1042,6 +1042,24 @@ class ELClass:
         if isinstance(val, StaticMethodDescriptor):
             # Static methods: return unwrapped function
             return val.func
+        if name == '__new__' and isinstance(val, Function):
+            # __new__ is implicitly classmethod-like (its receiver is
+            # `cls`, never `self`), matching ELClass.__call__'s own
+            # constructor-protocol binding - but __new__ is just a plain
+            # Function attribute, not wrapped in ClassMethodDescriptor,
+            # so accessing it directly (e.g. `cls.__new__(cls)`, the
+            # standard way to allocate an instance without running
+            # __init__) previously fell through to the generic
+            # unbound-Function return below, leaving `cls` undefined
+            # inside its body - breaking any `super()` call there with
+            # "super() called outside of a method".
+            bound = Function(val.name, val.params, val.body, val.closure)
+            for _attr_name in ("_default_exprs", "vararg", "kwvar", "kwonly_count"):
+                if hasattr(val, _attr_name):
+                    setattr(bound, _attr_name, getattr(val, _attr_name))
+            setattr(bound, '_bound_class_only', self)
+            setattr(bound, '_bound_class', cls)
+            return bound
         if isinstance(val, ClassMethodDescriptor):
             # Class methods: bind to the class being accessed (self), not the class where defined
             if val.func is None:
