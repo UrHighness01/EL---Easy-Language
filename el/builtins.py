@@ -1867,10 +1867,11 @@ def install_builtins(env):
                 raise _type_err(f"object of type '{type(obj).__name__}' is not iterable")
             return iter(obj)
 
-        def _raise_stop_iteration(interp):
-            """Raise EL StopIteration via the normal UserExceptionEL mechanism."""
+        def _raise_stop_iteration(interp, value=None):
+            """Raise EL StopIteration via the normal UserExceptionEL mechanism,
+            carrying the generator's return value (e.value in real Python)."""
             stop_cls = interp.globals.get('StopIteration')
-            raise _UExc(stop_cls())
+            raise _UExc(stop_cls(value))
 
         def _iter_impl(interp, args, kwargs):
             if not (1 <= len(args) <= 2):
@@ -1893,10 +1894,10 @@ def install_builtins(env):
             if isinstance(it, _ELIteratorAdapter):
                 try:
                     return next(it)
-                except StopIteration:
+                except StopIteration as e:
                     if has_default:
                         return default
-                    _raise_stop_iteration(interp)
+                    _raise_stop_iteration(interp, e.value)
             if isinstance(it, _ELInstance):
                 try:
                     next_method = it.get_attr('__next__')
@@ -1912,10 +1913,10 @@ def install_builtins(env):
                     raise
             try:
                 return next(it)
-            except StopIteration:
+            except StopIteration as e:
                 if has_default:
                     return default
-                _raise_stop_iteration(interp)
+                _raise_stop_iteration(interp, e.value)
 
         env.define("iter", _BuiltinFunction('iter', _iter_impl))
         env.define("next", _BuiltinFunction('next', _next_impl))
