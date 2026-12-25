@@ -51,3 +51,18 @@ exc = ValueError("boom")
 r = isinstance(exc, ValueError)
 """)
     assert interp.env.get("r") is True
+
+
+def test_type_of_dict_style_exception_instance_returns_exception_class():
+    """type() on a directly-constructed builtin exception instance
+    (ExceptionClass.__call__'s {'__type__': ..., 'value': ...} dict,
+    e.g. `ValueError("x")` without raising it) previously fell through
+    to the generic type(x).__name__ fallback, returning the bare
+    string "dict" instead of the ExceptionClass itself.
+    """
+    interp = run_code("""
+e = ValueError("x")
+t = type(e)
+r = repr(t)
+""")
+    assert interp.env.get("r") == "<class 'ValueError'>"
