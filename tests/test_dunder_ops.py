@@ -1155,6 +1155,57 @@ except TypeError as e:
     assert env["caught"] == "__bool__ should return bool, returned str"
 
 
+def test_repr_requires_str_return_from_dunder():
+    env = run("""
+class BadRepr:
+    def __repr__():
+        return 5
+
+caught = ""
+try:
+    repr(BadRepr())
+except TypeError as e:
+    caught = str(e)
+""")
+    assert env["caught"] == "__repr__ returned non-string (type int)"
+
+
+def test_format_requires_str_return_from_dunder():
+    env = run("""
+class BadFormat:
+    def __format__(spec):
+        return 5
+
+caught = ""
+try:
+    format(BadFormat(), "")
+except TypeError as e:
+    caught = str(e)
+""")
+    assert env["caught"] == "__format__ must return a str, not int"
+
+
+def test_fstring_requires_str_return_from_format_dunder():
+    # Regression test, same root cause as the format()/repr() cases
+    # above but hit via the f-string path specifically: a bare `{v}`
+    # with no explicit conversion/spec took an entirely separate code
+    # path (InterpString's own inline _el_str helper for a bare
+    # expression part, not the FormattedValue-with-spec branch), which
+    # had its own, separate unchecked `str(r)` coercion.
+    env = run("""
+class BadFormat:
+    def __format__(spec):
+        return 5
+
+caught = ""
+try:
+    x = f"{BadFormat()}"
+except TypeError as e:
+    caught = str(e)
+""")
+    assert env["caught"] == "__format__ must return a str, not int"
+
+
 def test_vars_builtin_on_instance():
     env = run("""
 class N:

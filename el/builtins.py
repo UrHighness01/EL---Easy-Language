@@ -795,6 +795,9 @@ def install_builtins(env):
         if isinstance(value, _ELInst):
             r = interp._try_dunder(value, '__format__', [str(spec)])
             if r is not _DUNDER_MISSING:
+                if not isinstance(r, str):
+                    from .interpreter import _display_type_name as _dtn
+                    raise TypeError(f"__format__ must return a str, not {_dtn(r)}")
                 return r
         return builtin_format(value, spec)
 
@@ -1556,9 +1559,13 @@ def install_builtins(env):
             if isinstance(obj, _ELInstance):
                 try:
                     repr_method = obj.get_attr('__repr__')
-                    return repr_method(interp, [])
+                    r = repr_method(interp, [])
                 except _RTE:
                     return f"<{obj.cls.name} object at {hex(id(obj))}>"
+                if not isinstance(r, str):
+                    from .interpreter import _display_type_name as _dtn
+                    raise TypeError(f"__repr__ returned non-string (type {_dtn(r)})")
+                return r
             if isinstance(obj, _ELClass):
                 return f"<class '{obj.name}'>"
             if isinstance(obj, dict) and obj.get('__is_object_base__'):

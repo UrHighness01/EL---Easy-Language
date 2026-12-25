@@ -1296,7 +1296,9 @@ class ELInstance:
         if interp is not None:
             r = interp._try_dunder(self, '__format__', [format_spec])
             if r is not _MISSING:
-                return str(r)
+                if not isinstance(r, str):
+                    raise TypeError(f"__format__ must return a str, not {_display_type_name(r)}")
+                return r
         if format_spec:
             raise TypeError(f"unsupported format string passed to {self.cls.name}.__format__")
         return str(self)
@@ -6588,19 +6590,27 @@ class Interpreter:
                     # __format__ before falling back to __str__/__repr__.
                     r = self._try_dunder(v, '__format__', [""])
                     if r is not _MISSING:
-                        return str(r)
+                        if not isinstance(r, str):
+                            raise _type_error(f"__format__ must return a str, not {_display_type_name(r)}")
+                        return r
                     r = self._try_dunder(v, '__str__', [])
                     if r is not _MISSING:
-                        return str(r)
+                        if not isinstance(r, str):
+                            raise _type_error(f"__str__ returned non-string (type {_display_type_name(r)})")
+                        return r
                     r = self._try_dunder(v, '__repr__', [])
                     if r is not _MISSING:
-                        return str(r)
+                        if not isinstance(r, str):
+                            raise _type_error(f"__repr__ returned non-string (type {_display_type_name(r)})")
+                        return r
                 return str(v)
             def _el_repr(v):
                 if isinstance(v, ELInstance):
                     r = self._try_dunder(v, '__repr__', [])
                     if r is not _MISSING:
-                        return str(r)
+                        if not isinstance(r, str):
+                            raise _type_error(f"__repr__ returned non-string (type {_display_type_name(r)})")
+                        return r
                     return f"<{v.cls.name} object at {hex(id(v))}>"
                 return repr(v)
             out_parts: list[str] = []
@@ -6623,6 +6633,8 @@ class Interpreter:
                     if isinstance(val, ELInstance):
                         r = self._try_dunder(val, '__format__', [spec])
                         if r is not _MISSING:
+                            if not isinstance(r, str):
+                                raise _type_error(f"__format__ must return a str, not {_display_type_name(r)}")
                             out_parts.append(r)
                             continue
                         if not spec:
