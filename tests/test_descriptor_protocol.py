@@ -145,3 +145,35 @@ result = [m.x, m.y, Model.x.name, Model.y.name, Model.x.owner_name]
 """
     interp = run_code(code)
     assert interp.env.get("result") == [10, 20, "x", "y", "Model"]
+
+
+def test_custom_setattr_overrides_property_setter_protocol():
+    """A class-defined __setattr__ previously never ran when the
+    assigned name matched an existing @property, since the property-
+    setter check in _assign_attr ran unconditionally before ever
+    consulting ELInstance.set_attr (which is where __setattr__
+    dispatch actually happens) - so `obj.some_property = x` raised
+    "property 'some_property' has no setter" instead of invoking the
+    user's own __setattr__ override, exactly backwards from Python
+    (obj.attr = value always calls type(obj).__setattr__ first).
+    """
+    interp = run_code("""
+class Immutable:
+    def __init__(v):
+        object.__setattr__(self, "_v", v)
+    def __setattr__(name, value):
+        raise AttributeError("can't set attribute '" + name + "'")
+    @property
+    def v():
+        return self._v
+
+im = Immutable(5)
+initial = im.v
+caught = ""
+try:
+    im.v = 10
+except AttributeError as e:
+    caught = str(e)
+""")
+    assert interp.env.get('initial') == 5
+    assert interp.env.get('caught') == "can't set attribute 'v'"

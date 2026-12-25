@@ -7031,6 +7031,18 @@ class Interpreter:
         to `target.attr_name`."""
         if isinstance(target, ELInstance):
             from .builtins import PropertyDescriptor
+            # A class-defined __setattr__ override takes priority over
+            # the property-setter protocol below, matching real Python
+            # (obj.attr = value always calls type(obj).__setattr__ first;
+            # the property's own fset only runs as part of *object's*
+            # default __setattr__, which a custom override replaces
+            # entirely) - previously the property-descriptor check ran
+            # unconditionally, so `obj.some_property = x` on a class with
+            # its own __setattr__ raised "property has no setter" instead
+            # of ever reaching that override.
+            if any('__setattr__' in c.attrs for c in _c3_mro(target.cls)):
+                target.set_attr(attr_name, value)
+                return
             cur = target.cls
             prop_descriptor = None
             while cur is not None:
