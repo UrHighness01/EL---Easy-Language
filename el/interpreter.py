@@ -1204,6 +1204,10 @@ class ELInstance:
         if name == '__class__':
             return self.cls
         if name == '__dict__':
+            if self._has_slots_without_dict():
+                raise AttributeError(
+                    f"'{self.cls.name}' object has no attribute '__dict__'"
+                )
             return self.fields if self.fields is not None else {}
 
         # Import descriptor types
@@ -1351,12 +1355,10 @@ class ELInstance:
             self._check_slots(name)
         self.fields[name] = value
 
-    def _check_slots(self, name: str):
-        """Enforce __slots__: if any class in the MRO declares __slots__
-        (and none of them opts back into a free-form __dict__), assigning
-        an attribute not named there must raise AttributeError, exactly
-        like real Python - previously __slots__ was accepted as a no-op
-        class attribute and never actually restricted instance attrs."""
+    def _slots_declared(self):
+        """Returns the set of slot names declared across the MRO, or None
+        if no class in the MRO declares __slots__, or if any of them
+        opts back into a free-form __dict__ (via a '__dict__' entry)."""
         declared = None  # None = no __slots__ found anywhere in the MRO
         for cur in _c3_mro(self.cls):
             raw = cur.attrs.get('__slots__')
@@ -1370,10 +1372,22 @@ class ELInstance:
                 except TypeError:
                     continue
             if '__dict__' in names:
-                return  # this class opts back into free-form attributes
+                return None  # this class opts back into free-form attributes
             if declared is None:
                 declared = set()
             declared.update(names)
+        return declared
+
+    def _has_slots_without_dict(self) -> bool:
+        return self._slots_declared() is not None
+
+    def _check_slots(self, name: str):
+        """Enforce __slots__: if any class in the MRO declares __slots__
+        (and none of them opts back into a free-form __dict__), assigning
+        an attribute not named there must raise AttributeError, exactly
+        like real Python - previously __slots__ was accepted as a no-op
+        class attribute and never actually restricted instance attrs."""
+        declared = self._slots_declared()
         if declared is not None and name not in declared:
             raise AttributeError(
                 f"'{self.cls.name}' object has no attribute '{name}'"

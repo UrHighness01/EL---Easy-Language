@@ -75,3 +75,36 @@ f.y = 2
 result = [f.x, f.y]
 """)
     assert interp.env.get("result") == [1, 2]
+
+
+def test_slots_instance_has_no_dict_attribute():
+    """A __slots__-only instance previously returned {} for __dict__
+    instead of raising AttributeError like real Python - get_attr had
+    a blanket "return self.fields if ... else {}" with no slots check.
+    """
+    interp = run("""
+class Vec:
+    __slots__ = ("x", "y")
+
+v = Vec()
+caught = false
+try:
+    v.__dict__
+except AttributeError:
+    caught = true
+""")
+    assert interp.env.get("caught") is True
+
+
+def test_slots_with_dict_still_exposes_dict_attribute():
+    interp = run("""
+class Flexible:
+    __slots__ = ("x", "__dict__")
+    def __init__(x):
+        self.x = x
+        self.y = 2
+
+f = Flexible(1)
+result = f.__dict__
+""")
+    assert interp.env.get("result") == {"x": 1, "y": 2}
