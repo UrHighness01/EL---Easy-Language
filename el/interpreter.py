@@ -4367,11 +4367,7 @@ class Interpreter:
             if stmt.decorators:
                 for dec_expr in reversed(stmt.decorators):
                     decorator = self.eval_expr(dec_expr)
-                    # Call the decorator with the class as argument
-                    if callable(decorator):
-                        elcls = decorator(self, [elcls])
-                    else:
-                        raise RuntimeErrorEL(f"Decorator must be callable, got {type(decorator).__name__}")
+                    elcls = self._apply_decorator(decorator, elcls)
 
             self.env.assign(stmt.name, elcls)
             return
@@ -4658,11 +4654,7 @@ class Interpreter:
             if stmt.decorators:
                 for dec_expr in reversed(stmt.decorators):
                     decorator = self.eval_expr(dec_expr)
-                    # Call the decorator with the function as argument
-                    if callable(decorator):
-                        fn = decorator(self, [fn])
-                    else:
-                        raise RuntimeErrorEL(f"Decorator must be callable, got {type(decorator).__name__}")
+                    fn = self._apply_decorator(decorator, fn)
 
             self.env.define(stmt.name, fn)
             return
@@ -7230,6 +7222,24 @@ class Interpreter:
                 inst.fields = {}
             inst.fields[attr_name] = result
         return result
+
+    def _apply_decorator(self, decorator: Any, target: Any) -> Any:
+        """Apply a single @decorator to a freshly-defined function/class,
+        dispatching an ELInstance decorator (one whose class defines
+        __call__) the same way a normal `decorator(target)` call would -
+        previously this only accepted Python-callable()-true values
+        (ELClass/Function/BuiltinFunction/...), so an instance of a
+        callable *class* used as a decorator (e.g. a stateful rate
+        limiter) wrongly raised "Decorator must be callable", even
+        though calling it directly as `decorator(target)` works fine."""
+        if isinstance(decorator, ELInstance):
+            r = self._try_dunder(decorator, '__call__', [target])
+            if r is not _MISSING:
+                return r
+            raise RuntimeErrorEL(f"Decorator must be callable, got {decorator.cls.name}")
+        if callable(decorator):
+            return decorator(self, [target])
+        raise RuntimeErrorEL(f"Decorator must be callable, got {type(decorator).__name__}")
 
     def _try_dunder(self, obj: Any, name: str, args: List[Any]) -> Any:
         """Call obj.__<name>__ with args if it exists; return _MISSING sentinel otherwise."""
