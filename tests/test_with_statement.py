@@ -223,3 +223,27 @@ except TypeError as e:
         "'Foo' object does not support the context manager protocol "
         "(missed __exit__ method)"
     )
+
+
+def test_with_vararg_exit_receives_three_arg_expansion_on_exception():
+    """A `def __exit__(*args):` (varargs, not three named params)
+    previously still got EL's single-exception-value shortcut (args
+    == [exc_value]) instead of Python's usual 3-tuple (exc_type,
+    exc_value, exc_tb) - the "needs 3-arg expansion" check only
+    counted fn.params, which excludes a vararg capture entirely.
+    """
+    code = """
+class Ctx:
+    def __enter__():
+        return self
+    def __exit__(*args):
+        self.seen = len(args)
+        return true
+
+c = Ctx()
+with c:
+    raise ValueError("boom")
+result = c.seen
+"""
+    interp = run(code)
+    assert interp.env.get('result') == 3
