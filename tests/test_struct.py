@@ -31,7 +31,7 @@ result = struct.pack("b", 42)
     env = run_code(code)
     result = env["result"]
     assert len(result) == 1
-    assert ord(result[0]) == 42
+    assert result[0] == 42
 
 
 def test_pack_unsigned_byte():
@@ -44,7 +44,7 @@ result = struct.pack("B", 200)
     env = run_code(code)
     result = env["result"]
     assert len(result) == 1
-    assert ord(result[0]) == 200
+    assert result[0] == 200
 
 
 def test_pack_negative_byte():
@@ -85,8 +85,8 @@ result = struct.pack("<h", 258)
     env = run_code(code)
     result = env["result"]
     assert len(result) == 2
-    assert ord(result[0]) == 2  # Low byte
-    assert ord(result[1]) == 1  # High byte
+    assert result[0] == 2  # Low byte
+    assert result[1] == 1  # High byte
 
 
 def test_pack_short_big_endian():
@@ -99,8 +99,8 @@ result = struct.pack(">h", 258)
     env = run_code(code)
     result = env["result"]
     assert len(result) == 2
-    assert ord(result[0]) == 1  # High byte
-    assert ord(result[1]) == 2  # Low byte
+    assert result[0] == 1  # High byte
+    assert result[1] == 2  # Low byte
 
 
 def test_unpack_short_little_endian():
@@ -153,10 +153,10 @@ result = struct.pack("<i", 16909060)
     env = run_code(code)
     result = env["result"]
     assert len(result) == 4
-    assert ord(result[0]) == 4
-    assert ord(result[1]) == 3
-    assert ord(result[2]) == 2
-    assert ord(result[3]) == 1
+    assert result[0] == 4
+    assert result[1] == 3
+    assert result[2] == 2
+    assert result[3] == 1
 
 
 def test_pack_int_big_endian():
@@ -169,10 +169,10 @@ result = struct.pack(">i", 16909060)
     env = run_code(code)
     result = env["result"]
     assert len(result) == 4
-    assert ord(result[0]) == 1
-    assert ord(result[1]) == 2
-    assert ord(result[2]) == 3
-    assert ord(result[3]) == 4
+    assert result[0] == 1
+    assert result[1] == 2
+    assert result[2] == 3
+    assert result[3] == 4
 
 
 def test_unpack_int_little_endian():
@@ -276,7 +276,7 @@ import struct
 result = struct.pack("4s", "test")
 """
     env = run_code(code)
-    assert env["result"] == "test"
+    assert env["result"] == b"test"
 
 
 def test_pack_string_shorter():
@@ -290,7 +290,7 @@ result = struct.pack("6s", "test")
     result = env["result"]
     assert len(result) == 6
     # First 4 chars should be "test"
-    assert result[:4] == "test"
+    assert result[:4] == b"test"
 
 
 def test_unpack_string():
@@ -319,9 +319,9 @@ result = struct.pack("bxb", 1, 2)
     env = run_code(code)
     result = env["result"]
     assert len(result) == 3
-    assert ord(result[0]) == 1
-    assert ord(result[1]) == 0  # Padding
-    assert ord(result[2]) == 2
+    assert result[0] == 1
+    assert result[1] == 0  # Padding
+    assert result[2] == 2
 
 
 def test_unpack_with_padding():

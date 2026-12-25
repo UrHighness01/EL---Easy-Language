@@ -377,9 +377,11 @@ def test_pack_unpack_little_endian_short(monkeypatch):
     env = run("""
 import struct
 packed = struct.pack("<H", 256)
-# Little-endian: 256 = 0x0100 -> bytes: 0x00, 0x01
-b0 = ord(packed[0])
-b1 = ord(packed[1])
+# Little-endian: 256 = 0x0100 -> bytes: 0x00, 0x01 - packed is real
+# bytes (regression test: used to be a str simulating bytes via chr()),
+# so indexing it gives an int directly, same as real Python.
+b0 = packed[0]
+b1 = packed[1]
 """, monkeypatch)
     assert env["b0"] == 0  # LSB first
     assert env["b1"] == 1  # MSB second
@@ -390,11 +392,26 @@ def test_pack_unpack_big_endian_short(monkeypatch):
 import struct
 packed = struct.pack(">H", 256)
 # Big-endian: 256 = 0x0100 -> bytes: 0x01, 0x00
-b0 = ord(packed[0])
-b1 = ord(packed[1])
+b0 = packed[0]
+b1 = packed[1]
 """, monkeypatch)
     assert env["b0"] == 1  # MSB first
     assert env["b1"] == 0  # LSB second
+
+
+def test_pack_returns_real_bytes(monkeypatch):
+    # Regression test: pack() returned a plain str simulating bytes via
+    # chr() internally, which leaked out as the actual return type -
+    # print()/repr() of a packed value showed raw/invisible characters
+    # instead of a proper b'\\x01\\x00'-style bytes literal.
+    env = run("""
+import struct
+packed = struct.pack(">H", 256)
+type_name = type(packed)
+r = repr(packed)
+""", monkeypatch)
+    assert env["type_name"] == "bytes"
+    assert env["r"] == "b'\\x01\\x00'"
 
 
 # ============================================================================

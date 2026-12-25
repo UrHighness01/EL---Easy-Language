@@ -93,7 +93,12 @@ def msgpack_encode(obj):
     # float's str() as a msgpack *string*, which any other decoder would
     # read back as text, not a number).
     if obj_type == "float":
-        return chr(0xcb) + struct.pack(">d", obj)
+        # struct.pack() returns real bytes - this module builds its
+        # whole message as a str internally (one chr() per byte,
+        # converted to real bytes only at the very end), so convert
+        # back to that representation here rather than at every caller.
+        packed = struct.pack(">d", obj)
+        return chr(0xcb) + "".join([chr(b) for b in packed])
 
     # String
     if obj_type == "str":

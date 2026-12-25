@@ -22,7 +22,10 @@ def run_expr(expr, monkeypatch):
 
 
 def el_bytes(el_result):
-    """Convert EL's chr()-based string to bytes for comparison."""
+    """struct.pack() now returns real bytes directly (it used to return
+    a str simulating bytes via chr(), hence this helper's name)."""
+    if isinstance(el_result, bytes):
+        return el_result
     return el_result.encode("latin-1")
 
 

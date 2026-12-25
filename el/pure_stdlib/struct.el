@@ -459,20 +459,30 @@ def pack(fmt, *values):
 
         i = i + 1
 
-    return result
+    # Real Python's struct.pack() returns bytes, not a str - the chr()
+    # internal representation above is just an implementation detail,
+    # not something that should leak out (it made print()/repr() of a
+    # packed value show raw/invisible characters instead of a proper
+    # b'\x01\x00'-style bytes literal).
+    return bytes([ord(c) for c in result])
 
 def unpack(fmt, data):
     # Unpack binary string according to format.
     #
     # Args:
     #   fmt: Format string
-    #   data: Binary string to unpack
+    #   data: bytes (or, for backward compatibility, a str using the
+    #     chr()-per-byte internal representation pack() used to return)
+    #     to unpack
     #
     # Returns:
     #   Tuple of unpacked values
     #
     # Example:
     #   values = unpack("!HI", data)  # Returns (short_val, int_val)
+
+    if type(data) == "bytes":
+        data = "".join([chr(b) for b in data])
 
     parsed = _parse_format(fmt)
     byte_order = parsed[0]
