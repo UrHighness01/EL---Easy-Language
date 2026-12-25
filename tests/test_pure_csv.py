@@ -121,3 +121,17 @@ r1 = rows[1]
 """, monkeypatch)
     assert env["r0"] == ["multi\nline", "b"]
     assert env["r1"] == ["x", "y"]
+
+
+def test_reader_defaults_delimiter_to_comma(monkeypatch):
+    # reader()'s delimiter parameter had no default, unlike real
+    # Python's csv.reader(f, delimiter=',') - csv.reader(text) alone
+    # (the common case) raised "Missing required argument 'delimiter'"
+    # instead of defaulting to a comma.
+    env = run("""
+import csv
+text = 'a,b,c'
+rows = csv.reader(text)
+first = rows[0]
+""", monkeypatch)
+    assert env["first"] == ["a", "b", "c"]

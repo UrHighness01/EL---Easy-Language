@@ -30,7 +30,7 @@ def parse_line(line, delimiter):
     fields = append(fields, current)
     return fields
 
-def reader(text, delimiter):
+def reader(text, delimiter=","):
     # Parses the whole text as one stream rather than pre-splitting into
     # lines, since RFC 4180 allows a quoted field to contain a literal
     # newline - splitting on newlines first (the previous approach) broke
