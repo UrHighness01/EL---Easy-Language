@@ -712,12 +712,19 @@ def to_dict(dt_obj: Union[dt.datetime, dt.date]) -> Dict[str, Any]:
     return result
 
 
+# Real timedelta class, exposed directly (as a constructor, like
+# date()/datetime() already return real dt.date/dt.datetime objects) so
+# EL code can do `datetime.timedelta(days=10)` and add/subtract it from
+# a date/datetime via the already-supported operator dispatch.
+timedelta = dt.timedelta
+
+
 # Export public API
 __all__ = [
     # Current date/time
     'now', 'today', 'timestamp', 'timestamp_ms',
     # Creation
-    'date', 'datetime', 'from_timestamp',
+    'date', 'datetime', 'timedelta', 'from_timestamp',
     # Parsing/formatting
     'parse', 'format', 'isoformat',
     # Arithmetic
