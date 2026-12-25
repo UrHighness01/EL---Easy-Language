@@ -44,3 +44,18 @@ def test_complex_real_imag_attrs():
 def test_complex_abs():
     interp = run("r = abs(complex(3, 4))\n")
     assert interp.env.get('r') == 5.0
+
+
+def test_complex_dispatches_dunder_complex():
+    # Regression test: complex(x) never dispatched __complex__ at all -
+    # builtin_complex was registered as a plain Python function with no
+    # interpreter reference, so it could never dispatch any EL dunder
+    # and always fell straight to real Python's complex(), raising on
+    # any ELInstance.
+    interp = run("""
+    class C:
+        def __complex__():
+            return complex(1, 2)
+    r = complex(C())
+    """)
+    assert interp.env.get('r') == complex(1, 2)

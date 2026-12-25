@@ -622,6 +622,21 @@ def install_builtins(env):
             return complex(real)
         return complex(real, imag)
 
+    def _complex_impl(interp, args, kwargs):
+        real = args[0] if len(args) > 0 else kwargs.get('real', 0)
+        imag = args[1] if len(args) > 1 else kwargs.get('imag', 0)
+        from .interpreter import ELInstance as _CELInst, _MISSING as _CMISSING
+        if isinstance(real, _CELInst) and imag == 0:
+            # complex(x) dispatches __complex__ first, like real Python -
+            # the plain complex(real, imag) builtin_complex had no
+            # interpreter reference at all, so it could never dispatch
+            # any EL dunder and always fell straight to real Python's
+            # complex(), raising on any ELInstance.
+            r = interp._try_dunder(real, '__complex__', [])
+            if r is not _CMISSING:
+                return r
+        return builtin_complex(real, imag)
+
     def builtin_maketrans(a: Any, b: Any = None, c: Any = None) -> Any:
         if b is None:
             return str.maketrans(a)
@@ -1184,8 +1199,9 @@ def install_builtins(env):
     env.define("set", builtin_set)
     builtin_frozenset._python_type = frozenset  # type: ignore[attr-defined]
     env.define("frozenset", builtin_frozenset)
-    builtin_complex._python_type = complex  # type: ignore[attr-defined]
-    env.define("complex", builtin_complex)
+    _complex_bf = _BuiltinFunction('complex', _complex_impl)
+    _complex_bf._python_type = complex  # type: ignore[attr-defined]
+    env.define("complex", _complex_bf)
     env.define("maketrans", builtin_maketrans)
     env.define("translate", builtin_translate)
     env.define("bin", builtin_bin)
