@@ -203,7 +203,8 @@ def _el_pytype_binding_value(py_exc):
     real instance of that exception type when constructible, so
     type(e)/e.args/str(e) behave like a genuine exception object rather
     than a bare message string with no attributes at all."""
-    msg = getattr(py_exc, '_original_message', None) or str(py_exc)
+    _orig = getattr(py_exc, '_original_message', None)
+    msg = _orig if _orig is not None else str(py_exc)
     el_pytype = getattr(py_exc, 'el_pytype', None)
     if el_pytype is not None and isinstance(el_pytype, type) and issubclass(el_pytype, BaseException):
         try:
