@@ -80,10 +80,15 @@ class TestRunner:
             )
 
         except RuntimeErrorEL as e:
-            # Check if this is an assertion failure
+            # Check if this is an assertion failure - via el_pytype
+            # (set to the real AssertionError type by the interpreter's
+            # own `assert` handling), not fragile message-text matching,
+            # since a bare `assert cond` (no message) now raises with an
+            # empty message just like real Python's AssertionError, with
+            # no "Assertion failed"/"assert" substring to match against.
             duration = time.time() - start_time
             error_msg = str(e)
-            if "Assertion failed" in error_msg or "assert" in error_msg.lower():
+            if getattr(e, 'el_pytype', None) is AssertionError:
                 status = "failed"
             else:
                 status = "error"

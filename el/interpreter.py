@@ -2050,6 +2050,10 @@ class Interpreter:
         # (load_module overrides this to the module's own name when
         # executing an imported .el module).
         self.globals.define('__name__', '__main__')
+        # Always True in real Python outside the (now-removed) -O
+        # optimized mode - EL has no such mode, so this is simply
+        # always True, matching the common `if __debug__:` idiom.
+        self.globals.define('__debug__', True)
         self.call_stack: list[tuple[str, int, str]] = []  # (function name, line, file)
         self._class_body_annotated_names_stack: list[list[str]] = []  # tracks `name: Type` order inside a class body, for e.g. @dataclass field discovery
         self.module_cache: dict[str, dict] = {}
@@ -3359,7 +3363,7 @@ class Interpreter:
                 cond = await self.eval_expr_async(stmt.expr)
                 self.env = saved_env
                 if not self.truthy(cond):
-                    msg = (await self.eval_expr_async(stmt.message)) if stmt.message is not None else "Assertion failed"
+                    msg = (await self.eval_expr_async(stmt.message)) if stmt.message is not None else ""
                     self.env = saved_env
                     exc = RuntimeErrorEL(str(msg), getattr(stmt, 'line', None))
                     exc.el_pytype = AssertionError
@@ -4774,7 +4778,10 @@ class Interpreter:
         if isinstance(stmt, AssertStmt):
             cond = self.eval_expr(stmt.expr)
             if not self.truthy(cond):
-                msg = self.eval_expr(stmt.message) if stmt.message is not None else "Assertion failed"
+                # A bare `assert cond` (no message) raises AssertionError
+                # with no args at all in real Python - str(e) == "", not
+                # some placeholder message like "Assertion failed".
+                msg = self.eval_expr(stmt.message) if stmt.message is not None else ""
                 exc = RuntimeErrorEL(str(msg), getattr(stmt, 'line', None))
                 exc.el_pytype = AssertionError
                 exc._original_message = str(msg)

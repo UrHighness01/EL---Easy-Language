@@ -77,7 +77,6 @@ def test_runner_fails_on_assertion():
 
         assert result.status == "failed"
         assert result.error_message is not None
-        assert "Assertion failed" in result.error_message or "assert" in result.error_message.lower()
     finally:
         os.unlink(temp_path)
 
