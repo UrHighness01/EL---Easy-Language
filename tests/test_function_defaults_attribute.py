@@ -36,3 +36,43 @@ def f(a, b):
 result = f.__defaults__
 """)
     assert interp.env.values["result"] is None
+
+
+def test_defaults_excludes_keyword_only_params():
+    interp = run_code("""
+def g(a, *, b=5, c=1):
+    pass
+
+result = g.__defaults__
+""")
+    assert interp.env.values["result"] is None
+
+
+def test_kwdefaults_dict():
+    interp = run_code("""
+def g(a, *, b=5, c):
+    pass
+
+result = g.__kwdefaults__
+""")
+    assert interp.env.values["result"] == {"b": 5}
+
+
+def test_kwdefaults_null_when_no_keyword_only_defaults():
+    interp = run_code("""
+def f(a, b=5):
+    pass
+
+result = f.__kwdefaults__
+""")
+    assert interp.env.values["result"] is None
+
+
+def test_function_module_is_main_not_leaked_internal():
+    interp = run_code("""
+def f():
+    pass
+
+result = f.__module__
+""")
+    assert interp.env.values["result"] == "__main__"

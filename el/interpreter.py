@@ -5924,6 +5924,17 @@ class Interpreter:
                     if '__qualname__' in overrides:
                         return overrides['__qualname__']
                     return left_val.__name__
+                # __module__: real Python functions get the name of the
+                # module they were defined in ('__main__' for top-level
+                # script code) - previously unhandled, so `hasattr`
+                # fell through to Python's own real attribute lookup on
+                # the Function dataclass, leaking 'el.interpreter' (the
+                # module Function itself is implemented in).
+                if isinstance(left_val, (Function, AsyncFunction, GeneratorFunction, AsyncGeneratorFunction)) and attr_name == '__module__':
+                    overrides = vars(left_val)
+                    if '__module__' in overrides:
+                        return overrides['__module__']
+                    return getattr(self, 'current_module_name', None) or '__main__'
                 # __code__.co_argcount: a minimal proxy (not a real
                 # CodeType) just enough to support introspection like
                 # `fn.__code__.co_argcount`, computed the same way the
@@ -5940,8 +5951,20 @@ class Interpreter:
                 if isinstance(left_val, (Function, AsyncFunction, GeneratorFunction, AsyncGeneratorFunction)) and attr_name == '__defaults__':
                     defaults_map = getattr(left_val, '_default_exprs', None) or {}
                     params = getattr(left_val, 'params', []) or []
-                    vals = [defaults_map[p] for p in params if p in defaults_map]
+                    kwonly_count = getattr(left_val, 'kwonly_count', 0) or 0
+                    positional_params = params[:len(params) - kwonly_count] if kwonly_count else params
+                    vals = [defaults_map[p] for p in positional_params if p in defaults_map]
                     return tuple(vals) if vals else None
+                # __kwdefaults__: a {name: value} dict of defaults for the
+                # keyword-only parameters (those after a bare '*'), the
+                # mirror image of __defaults__ above.
+                if isinstance(left_val, (Function, AsyncFunction, GeneratorFunction, AsyncGeneratorFunction)) and attr_name == '__kwdefaults__':
+                    defaults_map = getattr(left_val, '_default_exprs', None) or {}
+                    params = getattr(left_val, 'params', []) or []
+                    kwonly_count = getattr(left_val, 'kwonly_count', 0) or 0
+                    kwonly_params = params[len(params) - kwonly_count:] if kwonly_count else []
+                    result = {p: defaults_map[p] for p in kwonly_params if p in defaults_map}
+                    return result if result else None
                 # Attribute access on a builtin-type wrapper (e.g. `str`,
                 # `int`, or a bare-callable-but-`_python_type`-tagged
                 # global like `bytes`/`list`/`set`/`tuple`/`frozenset`) for
