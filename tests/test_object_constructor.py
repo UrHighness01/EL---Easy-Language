@@ -65,3 +65,28 @@ r_repr = repr(object)
     assert interp.env.get("r_callable") is True
     assert interp.env.get("r_str") == "<class 'object'>"
     assert interp.env.get("r_repr") == "<class 'object'>"
+
+
+def test_isinstance_and_issubclass_against_object():
+    # Regression test: isinstance(x, object)/issubclass(cls, object) -
+    # True for absolutely everything in real Python - raised
+    # "isinstance() arg 2 must be a class or tuple of classes"/
+    # "issubclass() arg 1 must be a class" since EL's global `object`
+    # is a plain dict, not an ELClass/type/ExceptionClass.
+    interp = run("""
+class Foo:
+    pass
+
+r1 = isinstance(5, object)
+r2 = isinstance("x", object)
+r3 = isinstance(Foo(), object)
+r4 = issubclass(Foo, object)
+r5 = issubclass(object, object)
+r6 = issubclass(int, object)
+""")
+    assert interp.env.get("r1") is True
+    assert interp.env.get("r2") is True
+    assert interp.env.get("r3") is True
+    assert interp.env.get("r4") is True
+    assert interp.env.get("r5") is True
+    assert interp.env.get("r6") is True

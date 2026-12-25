@@ -1427,6 +1427,12 @@ def install_builtins(env):
             cls = _unwrap_type(cls)
             if isinstance(cls, tuple):
                 return any(_el_isinstance_check(obj, c) for c in cls)
+            # EL's global `object` is a plain dict (not an ELClass), but
+            # isinstance(x, object) is True for absolutely everything in
+            # real Python, matching callable(object)/object() being
+            # recognized elsewhere.
+            if isinstance(cls, dict) and cls.get('__is_object_base__'):
+                return True
             if isinstance(cls, _ELClass):
                 if not isinstance(obj, _ELInstance):
                     return False
@@ -1458,6 +1464,12 @@ def install_builtins(env):
             parent = _unwrap_type(parent)
             if isinstance(parent, tuple):
                 return any(_el_issubclass_check(cls, p) for p in parent)
+            # Every class is a subclass of `object`; `object` itself is
+            # only a subclass of `object`.
+            if isinstance(parent, dict) and parent.get('__is_object_base__'):
+                return True
+            if isinstance(cls, dict) and cls.get('__is_object_base__'):
+                return isinstance(parent, dict) and parent.get('__is_object_base__')
             if isinstance(cls, _ELClass) and isinstance(parent, _ELClass):
                 return any(c is parent for c in _mro(cls))
             if isinstance(cls, _ExcClass) and isinstance(parent, _ExcClass):
@@ -1492,7 +1504,8 @@ def install_builtins(env):
                 raise RuntimeError("issubclass() takes exactly 2 arguments")
             cls, parent = args[0], args[1]
             cls_unwrapped = _unwrap_type(cls)
-            if not isinstance(cls_unwrapped, (_ELClass, type, _ExcClass)):
+            is_object_dict = isinstance(cls_unwrapped, dict) and cls_unwrapped.get('__is_object_base__')
+            if not is_object_dict and not isinstance(cls_unwrapped, (_ELClass, type, _ExcClass)):
                 raise _RTE(f"issubclass() arg 1 must be a class, not {type(cls).__name__}")
             return _el_issubclass_check(cls, parent)
 
