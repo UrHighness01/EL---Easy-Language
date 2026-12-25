@@ -1307,6 +1307,16 @@ class ELInstance:
         return val
 
     def set_attr(self, name: str, value: Any):
+        if name == '__class__':
+            # Reassigning __class__ actually changes the instance's
+            # class (Python's dynamic class-switching feature) -
+            # previously this just stored a plain field named
+            # '__class__', leaving the instance's real .cls (and so
+            # every method lookup/type()/isinstance() check) unchanged.
+            if not isinstance(value, ELClass):
+                raise _type_error("__class__ must be set to a class")
+            self.cls = value
+            return
         interp = getattr(self, '_interp', None)
         if interp is not None and name not in ('__class__', '__dict__'):
             r = interp._try_dunder(self, '__setattr__', [name, value])
