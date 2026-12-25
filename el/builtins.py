@@ -1494,11 +1494,45 @@ def install_builtins(env):
                 return cls._python_type
             return cls
 
-        def _el_isinstance_check(obj, cls):
+        def _call_subclasshook(interp, parent, candidate):
+            """If `parent` (or a class in its MRO) defines
+            __subclasshook__, call it as a classmethod with `candidate`
+            and return True/False if it decided, or None if every
+            __subclasshook__ in the MRO returned NotImplemented (meaning
+            the normal MRO-membership check should decide instead) -
+            matches Python's own ABCMeta.__subclasshook__ protocol, e.g.
+            for a Protocol-style duck-typed `issubclass` check."""
+            from .interpreter import _c3_mro as _mro, Function as _Fn
+            if interp is None:
+                return None
+            for cur in _mro(parent):
+                fn = cur.attrs.get('__subclasshook__')
+                if fn is None:
+                    continue
+                if isinstance(fn, ClassMethodDescriptor):
+                    fn = fn.func
+                if isinstance(fn, _Fn):
+                    bound = _Fn(fn.name, fn.params, fn.body, fn.closure)
+                    for _attr_name in ("_default_exprs", "vararg", "kwvar", "kwonly_count"):
+                        if hasattr(fn, _attr_name):
+                            setattr(bound, _attr_name, getattr(fn, _attr_name))
+                    setattr(bound, '_bound_class_only', parent)
+                    setattr(bound, '_bound_class', cur)
+                    result = bound(interp, [candidate])
+                elif callable(fn):
+                    result = fn(candidate)
+                else:
+                    continue
+                if result is NotImplemented:
+                    return None
+                return bool(result)
+            return None
+
+        def _el_isinstance_check(obj, cls, interp=None):
             from .interpreter import _c3_mro as _mro, ExceptionClass as _ExcClass
             cls = _unwrap_type(cls)
             if isinstance(cls, tuple):
-                return any(_el_isinstance_check(obj, c) for c in cls)
+                return any(_el_isinstance_check(obj, c, interp) for c in cls)
             # EL's global `object` is a plain dict (not an ELClass), but
             # isinstance(x, object) is True for absolutely everything in
             # real Python, matching callable(object)/object() being
@@ -1506,6 +1540,9 @@ def install_builtins(env):
             if isinstance(cls, dict) and cls.get('__is_object_base__'):
                 return True
             if isinstance(cls, _ELClass):
+                hook = _call_subclasshook(interp, cls, type(obj).__name__ if not isinstance(obj, _ELInstance) else obj.cls)
+                if hook is not None:
+                    return hook
                 if not isinstance(obj, _ELInstance):
                     return False
                 return any(c is cls for c in _mro(obj.cls))
@@ -1530,12 +1567,12 @@ def install_builtins(env):
                 return isinstance(obj, cls)
             raise _RTE(f"isinstance() arg 2 must be a class or tuple of classes")
 
-        def _el_issubclass_check(cls, parent):
+        def _el_issubclass_check(cls, parent, interp=None):
             from .interpreter import _c3_mro as _mro, ExceptionClass as _ExcClass
             cls = _unwrap_type(cls)
             parent = _unwrap_type(parent)
             if isinstance(parent, tuple):
-                return any(_el_issubclass_check(cls, p) for p in parent)
+                return any(_el_issubclass_check(cls, p, interp) for p in parent)
             # Every class is a subclass of `object`; `object` itself is
             # only a subclass of `object`.
             if isinstance(parent, dict) and parent.get('__is_object_base__'):
@@ -1543,6 +1580,9 @@ def install_builtins(env):
             if isinstance(cls, dict) and cls.get('__is_object_base__'):
                 return isinstance(parent, dict) and parent.get('__is_object_base__')
             if isinstance(cls, _ELClass) and isinstance(parent, _ELClass):
+                hook = _call_subclasshook(interp, parent, cls)
+                if hook is not None:
+                    return hook
                 return any(c is parent for c in _mro(cls))
             if isinstance(cls, _ExcClass) and isinstance(parent, _ExcClass):
                 # Builtin exception placeholders (ValueError, Exception,
@@ -1568,7 +1608,7 @@ def install_builtins(env):
             obj, cls = args[0], args[1]
             if isinstance(cls, _ELInstance):
                 raise _RTE("isinstance() arg 2 must be a class or tuple of classes, not an instance")
-            return _el_isinstance_check(obj, cls)
+            return _el_isinstance_check(obj, cls, interp)
 
         def _issubclass_impl(interp, args, kwargs):
             from .interpreter import ExceptionClass as _ExcClass
@@ -1579,7 +1619,7 @@ def install_builtins(env):
             is_object_dict = isinstance(cls_unwrapped, dict) and cls_unwrapped.get('__is_object_base__')
             if not is_object_dict and not isinstance(cls_unwrapped, (_ELClass, type, _ExcClass)):
                 raise _RTE(f"issubclass() arg 1 must be a class, not {type(cls).__name__}")
-            return _el_issubclass_check(cls, parent)
+            return _el_issubclass_check(cls, parent, interp)
 
         env.define("callable", _BuiltinFunction('callable', _callable_impl))
         env.define("isinstance", _BuiltinFunction('isinstance', _isinstance_impl))
