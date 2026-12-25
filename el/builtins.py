@@ -86,6 +86,9 @@ class ELFile:
 # Descriptor protocol support - property, staticmethod, classmethod
 class PropertyDescriptor:
     """Implements Python's property descriptor protocol."""
+    def __repr__(self):
+        return f"<property object at {hex(id(self))}>"
+
     def __init__(self, fget=None, fset=None, fdel=None, doc=None):
         self.fget = fget
         self.fset = fset
@@ -149,6 +152,9 @@ class CachedPropertyDescriptor(PropertyDescriptor):
 
 class StaticMethodDescriptor:
     """Implements Python's staticmethod descriptor protocol."""
+    def __repr__(self):
+        return f"<staticmethod object at {hex(id(self))}>"
+
     def __init__(self, func=None):
         self.func = func
         self.__doc__ = func.__doc__ if func and hasattr(func, '__doc__') else None
@@ -162,6 +168,9 @@ class StaticMethodDescriptor:
 
 class ClassMethodDescriptor:
     """Implements Python's classmethod descriptor protocol."""
+    def __repr__(self):
+        return f"<classmethod object at {hex(id(self))}>"
+
     def __init__(self, func=None):
         self.func = func
         self.__doc__ = func.__doc__ if func and hasattr(func, '__doc__') else None

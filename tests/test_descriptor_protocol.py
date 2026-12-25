@@ -177,3 +177,25 @@ except AttributeError as e:
 """)
     assert interp.env.get('initial') == 5
     assert interp.env.get('caught') == "can't set attribute 'v'"
+
+
+
+def test_property_descriptor_repr_matches_python_not_internal_class_name():
+    """Accessing a property via the class itself (not an instance)
+    returns the raw property descriptor object, matching real Python's
+    property.__get__(None, owner) protocol - but that object previously
+    repr'd as EL's own internal wrapper class name ("<el.builtins.
+    PropertyDescriptor object at 0x...>") instead of Python's "<property
+    object at 0x...>".
+    """
+    interp = run_code("""
+class Foo:
+    @property
+    def prop():
+        return 5
+
+r = repr(Foo.prop)
+""")
+    r = interp.env.get('r')
+    assert r.startswith("<property object at 0x")
+    assert "PropertyDescriptor" not in r
