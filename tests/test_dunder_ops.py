@@ -1061,6 +1061,27 @@ def test_hash_on_plain_values_still_works():
     assert env["r"] == [True, True]
 
 
+def test_hash_dunder_returning_a_hash_result_is_not_rehashed():
+    # Regression test: hash(obj) re-hashed whatever a custom __hash__
+    # dunder returned (`hash(r)` instead of just `r`), silently
+    # corrupting any __hash__ that itself returns a hash() result (e.g.
+    # `return hash(self.value)`, delegating to a wrapped value) - large
+    # Python ints aren't fixed points of hash() (hash(n) != n once n
+    # exceeds the Mersenne-prime hash modulus), so real Python's
+    # identity-preserving behavior (hash(obj) returns exactly what
+    # __hash__() returned when it's an int) was being broken.
+    env = run("""
+class Box:
+    def __init__(v):
+        self.v = v
+    def __hash__():
+        return hash(self.v)
+b = Box("some string long enough that hash(hash(x)) != hash(x)")
+r_matches = hash(b) == hash(b.v)
+""")
+    assert env["r_matches"] is True
+
+
 def test_vars_builtin_on_instance():
     env = run("""
 class N:

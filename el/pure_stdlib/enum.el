@@ -15,13 +15,34 @@ class _EnumMember:
     def __repr__():
         return self._owner.__name__ + "." + self.name
     def __str__():
+        # StrEnum's str() is the raw value itself (it's a real str
+        # subclass), unlike plain Enum's "Owner.NAME".
+        if getattr(self._owner, '_is_str_enum', false) and isinstance(self.value, str):
+            return self.value
         return self._owner.__name__ + "." + self.name
     def __eq__(other):
-        if not isinstance(other, _EnumMember):
-            return NotImplemented
-        return self is other
+        if isinstance(other, _EnumMember):
+            return self is other
+        # StrEnum members compare equal to plain strings (they're real
+        # str subclasses in Python), gated the same way Flag/IntFlag
+        # gate their own extra behavior via a class-level marker, since
+        # _EnumMember is shared across every Enum subclass.
+        if getattr(self._owner, '_is_str_enum', false) and isinstance(self.value, str):
+            return self.value == other
+        return NotImplemented
     def __hash__():
+        if getattr(self._owner, '_is_str_enum', false) and isinstance(self.value, str):
+            return hash(self.value)
         return hash((self._owner.__name__, self.name))
+    def __getattr__(name):
+        # StrEnum members behave like real strings in most contexts
+        # (.upper(), .split(), str concatenation via `in` on a dict of
+        # str keys, ...) - delegate any attribute _EnumMember itself
+        # doesn't define to the wrapped string, same int-value-gating
+        # idea as __int__/__index__ above.
+        if getattr(self._owner, '_is_str_enum', false) and isinstance(self.value, str):
+            return getattr(self.value, name)
+        raise AttributeError(name)
     # Flag/IntFlag members can be bitwise-combined (`Flags.A | Flags.B`),
     # unlike plain Enum members - gated on the owning class opting in via
     # _is_flag_enum (set by Flag below), since EL's member class is
@@ -239,3 +260,18 @@ class Flag(Enum):
 
 class IntFlag(Flag):
     pass
+
+class StrEnum(Enum):
+    _is_str_enum = true
+
+def unique(cls):
+    # Raise if any name is an alias (maps to a value another, earlier
+    # name already claimed), matching enum.unique's real behavior.
+    aliases = []
+    for name in cls.__members__:
+        member = cls.__members__[name]
+        if member.name != name:
+            aliases = aliases + [name + " -> " + member.name]
+    if aliases:
+        raise ValueError("duplicate values found in " + cls.__name__ + ": " + ", ".join(aliases))
+    return cls

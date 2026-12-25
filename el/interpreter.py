@@ -1169,7 +1169,14 @@ class ELInstance:
         if interp is not None:
             r = interp._try_dunder(self, '__hash__', [])
             if r is not _MISSING:
-                return hash(r)
+                # Real Python's hash(obj) returns exactly what a custom
+                # __hash__ returns when it's already an int (no further
+                # mixing) - re-hashing it here (as `hash(r)` used to)
+                # silently corrupted any __hash__ implementation that
+                # itself returns a hash() result, e.g. `return
+                # hash(self.value)`, since hash(int) isn't the identity
+                # function for large-magnitude ints in CPython.
+                return r if isinstance(r, int) else hash(r)
         return id(self)
 
     def __repr__(self):

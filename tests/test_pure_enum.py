@@ -364,3 +364,55 @@ r_rsub = 5 - Priority.HIGH
     assert env["r_radd"] == 3
     assert env["r_sub"] == 1
     assert env["r_rsub"] == 3
+
+
+def test_strenum_behaves_like_str(monkeypatch):
+    # Regression test: StrEnum didn't exist at all. Members should
+    # equal plain strings, str()-format to the raw value (not
+    # "Owner.NAME" like plain Enum), delegate string methods, and hash
+    # the same as the plain string (so a member works as a dict key
+    # matching a plain-string key).
+    env = run("""
+from enum import StrEnum
+class Status(StrEnum):
+    ACTIVE = "active"
+    DONE = "done"
+
+r_eq = Status.ACTIVE == "active"
+r_str = str(Status.ACTIVE)
+r_upper = Status.ACTIVE.upper()
+r_hash_matches = hash(Status.ACTIVE) == hash("active")
+d = {"active": 1}
+r_dict_get = d.get(Status.ACTIVE)
+r_in = Status.ACTIVE in d
+""", monkeypatch)
+    assert env["r_eq"] is True
+    assert env["r_str"] == "active"
+    assert env["r_upper"] == "ACTIVE"
+    assert env["r_hash_matches"] is True
+    assert env["r_dict_get"] == 1
+    assert env["r_in"] is True
+
+
+def test_unique_decorator(monkeypatch):
+    env = run("""
+from enum import Enum, unique
+
+caught = null
+try:
+    @unique
+    class Bad(Enum):
+        A = 1
+        B = 1
+except ValueError as e:
+    caught = str(e)
+
+@unique
+class Good(Enum):
+    A = 1
+    B = 2
+good_members = list(Good)
+""", monkeypatch)
+    assert env["caught"] is not None
+    assert "Bad" in env["caught"]
+    assert len(env["good_members"]) == 2
