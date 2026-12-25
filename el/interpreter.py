@@ -5985,13 +5985,13 @@ class Interpreter:
                 if not isinstance(l, int) or not isinstance(r, int):
                     raise RuntimeErrorEL(f"unsupported operand type(s) for <<: '{_display_type_name(l)}' and '{_display_type_name(r)}'")
                 if r < 0:
-                    raise RuntimeErrorEL("negative shift count")
+                    raise _value_error("negative shift count")
                 return l << r
             if op == ">>":
                 if not isinstance(l, int) or not isinstance(r, int):
                     raise RuntimeErrorEL(f"unsupported operand type(s) for >>: '{_display_type_name(l)}' and '{_display_type_name(r)}'")
                 if r < 0:
-                    raise RuntimeErrorEL("negative shift count")
+                    raise _value_error("negative shift count")
                 return l >> r
             if op == "in":
                 # dispatch __contains__ on the right operand

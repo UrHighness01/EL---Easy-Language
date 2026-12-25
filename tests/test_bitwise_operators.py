@@ -284,6 +284,32 @@ x = 5 >> -1
         run_code(code)
 
 
+def test_negative_shift_count_raises_catchable_value_error():
+    # Regression test: a negative shift count raised an untyped
+    # RuntimeErrorEL, so `except ValueError:` (what real Python raises
+    # for `1 << -1`/`1 >> -1`) couldn't catch it at all.
+    from el.interpreter import Interpreter
+    from el.lexer import Lexer
+    from el.parser import Parser
+
+    interp = Interpreter()
+    interp.exec(Parser(Lexer("""
+caught_left = ""
+try:
+    x = 1 << -1
+except ValueError as e:
+    caught_left = str(e)
+
+caught_right = ""
+try:
+    y = 1 >> -1
+except ValueError as e:
+    caught_right = str(e)
+""").lex()).parse())
+    assert interp.env.get("caught_left") == "negative shift count"
+    assert interp.env.get("caught_right") == "negative shift count"
+
+
 # VM-specific tests
 def test_bitwise_and_vm():
     """Test bitwise AND in VM mode."""
