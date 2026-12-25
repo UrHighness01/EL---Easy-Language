@@ -637,6 +637,42 @@ class Parser:
         tuple_pattern = TupleLiteral(elements)
         return DestructureAssignNested(tuple_pattern, value_expr, self.peek().line)
 
+    def _skip_type_param_list(self) -> List[str]:
+        """Parse a PEP 695 type-parameter list, e.g. the `[T]`/`[K, V:
+        bound]`/`[*Ts]`/`[**P]` right after a `def`/`class` name (`def
+        first[T](...)`, `class Stack[T]:`). EL doesn't enforce
+        generics/type parameters at all (subscripted generic bases like
+        `Generic[T]` are likewise parsed-and-discarded - see
+        `class_def`), so the bound/default expressions are discarded;
+        only the bare parameter names are kept (returned), so the
+        interpreter can bind each one to its own name - the same no-op
+        stand-in `typing.TypeVar(name)` already returns - letting
+        annotations that reference it (`def first[T](x: T) -> T:`)
+        evaluate instead of raising Undefined variable."""
+        names: List[str] = []
+        if self.peek().type != TokenType.LBRACK:
+            return names
+        depth = 0
+        while True:
+            tok = self.peek()
+            if tok.type == TokenType.LBRACK:
+                depth += 1
+            elif tok.type == TokenType.RBRACK:
+                depth -= 1
+            elif tok.type == TokenType.EOF:
+                raise ParseError("Unclosed '[' in type parameter list")
+            elif tok.type == TokenType.IDENT:
+                prev = self.tokens[self.pos - 1] if self.pos > 0 else None
+                # Only a name directly after '[', ',', '*' or '**' is a
+                # type-param name itself - not e.g. the `bound` in `T:
+                # bound` or the `default` in `T = default`.
+                if prev is not None and prev.type in (TokenType.LBRACK, TokenType.COMMA, TokenType.STAR, TokenType.POW):
+                    names.append(tok.lexeme)
+            self.pos += 1
+            if depth == 0:
+                break
+        return names
+
     def func_def(self) -> FuncDef:
         # Check for async keyword
         is_async = False
@@ -646,6 +682,7 @@ class Parser:
         def_tok = self.consume(TokenType.DEF, "Expected 'def'")
         name_tok = self.consume(TokenType.IDENT, "Expected function name")
         name = name_tok.lexeme
+        type_params = self._skip_type_param_list()
         self.consume(TokenType.LPAREN, "Expected '('")
         params: List[str] = []
         vararg: Optional[str] = None
@@ -733,6 +770,8 @@ class Parser:
         # Use the line of the function header for FuncDef.line (for better diagnostics)
         fn = FuncDef(name, params, body, line=def_tok.line or name_tok.line, vararg=vararg, kwvar=kwvar, is_async=is_async, posonly_count=posonly_count)
         setattr(fn, "_default_exprs", defaults)
+        if type_params:
+            setattr(fn, "type_params", type_params)
         if kwonly_start is not None:
             setattr(fn, "kwonly_count", len(params) - kwonly_start)
         if annotations:
@@ -879,6 +918,7 @@ class Parser:
         from .ast_nodes import ClassDef, Var as _Var
         self.consume(TokenType.CLASS, "Expected 'class'")
         name_tok = self.consume(TokenType.IDENT, "Expected class name")
+        type_params = self._skip_type_param_list()
         base: _Var | None = None
         bases_list: list[_Var] = []
         def _parse_base_entry():
@@ -936,6 +976,8 @@ class Parser:
         node = ClassDef(name_tok.lexeme, base, body, line=name_tok.line)
         if len(bases_list) > 1:
             node.bases = bases_list
+        if type_params:
+            setattr(node, "type_params", type_params)
         return node
 
     def optional_newlines(self):

@@ -4088,6 +4088,11 @@ class Interpreter:
             self.eval_expr(stmt.expr)
             return
         if isinstance(stmt, ClassDef):
+            # PEP 695 type parameters (`class Stack[T]:`): see the
+            # matching FuncDef case above for why these are bound to
+            # their own name rather than fully discarded.
+            for _tp in getattr(stmt, 'type_params', None) or ():
+                self.env.define(_tp, _tp)
             # Create class environment for methods/attrs
             def _resolve_base(dotted_name: str):
                 if '.' not in dotted_name:
@@ -4430,6 +4435,16 @@ class Interpreter:
                 self.exec_block(stmt.else_body, self.env)
             return
         if isinstance(stmt, FuncDef):
+            # PEP 695 type parameters (`def first[T](...)`): bind each
+            # name to itself in the enclosing scope, the same no-op
+            # stand-in `typing.TypeVar(name)` already returns, so default
+            # values/annotations that reference it (`x: T`, `-> T`)
+            # evaluate instead of raising Undefined variable. EL doesn't
+            # model PEP 695's own annotation scoping - this just leaks
+            # the binding into the defining scope, matching how EL
+            # already discards/no-ops other generics machinery.
+            for _tp in getattr(stmt, 'type_params', None) or ():
+                self.env.define(_tp, _tp)
             # Create AsyncFunction for async def, regular Function for def
             if stmt.is_async:
                 # Check if async function contains yield -> make it an async generator function
