@@ -68,3 +68,26 @@ print("ok", flush=true)
     interp = Interpreter()
     interp.exec(Parser(Lexer(code).lex()).parse())
     assert interp.env.get("out") == "hello-world!\n"
+
+
+def test_print_file_sys_stderr_does_not_crash():
+    # Regression test: print(x, file=sys.stderr) crashed with
+    # "'PythonObject' object has no attribute 'write'" - sys.stderr
+    # crosses the FFI boundary wrapped as a PythonObject (not passed
+    # through as the real file object, and not an ELInstance either),
+    # so real Python's own print() couldn't call .write on it directly.
+    from el.interpreter import Interpreter
+    from el.lexer import Lexer
+    from el.parser import Parser
+    import contextlib
+    import io
+
+    code = """
+import sys
+print("to stderr", file=sys.stderr)
+"""
+    interp = Interpreter()
+    buf = io.StringIO()
+    with contextlib.redirect_stderr(buf):
+        interp.exec(Parser(Lexer(code).lex()).parse())
+    assert buf.getvalue() == "to stderr\n"

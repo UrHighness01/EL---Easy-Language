@@ -248,7 +248,15 @@ def install_builtins(env):
         else:
             print_kw = {'sep': sep, 'end': end, 'flush': bool(flush)}
             if file is not None:
-                print_kw['file'] = file
+                # A PythonObject (e.g. sys.stderr/sys.stdout, crossing
+                # the FFI boundary wrapped rather than passed through)
+                # has no real Python `.write` of its own - unwrap to
+                # the real file object it wraps, matching real Python's
+                # print(..., file=sys.stderr) exactly instead of
+                # crashing with "'PythonObject' object has no attribute
+                # 'write'".
+                from .ffi import PythonObject as _PyObj
+                print_kw['file'] = file.py_obj if isinstance(file, _PyObj) else file
             print(*out_args, **print_kw)
 
     def builtin_len(x: Any) -> int:
