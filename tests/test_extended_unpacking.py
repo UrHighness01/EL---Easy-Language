@@ -242,3 +242,29 @@ for x, [y, z] in [(1, [2, 3]), (4, [5, 6])]:
     results.append((x, y, z))
 """)
         assert interp.env.get('results') == [(1, 2, 3), (4, 5, 6)]
+
+
+class TestListLiteralAsNestedUnpackElement:
+    """Regression test: a list-literal sub-target appearing as one
+    element of an implicit (bare comma, no parens) unpacking sequence,
+    e.g. `x, [y, *z] = 1, [2, 3, 4]`, previously crashed the same way -
+    _parse_unpack_target_element() (used for every element after the
+    first comma) only recognized a parenthesized sub-pattern, never a
+    bracket one.
+    """
+
+    def test_bare_comma_sequence_with_list_sub_target(self):
+        interp = run("""
+x, [y, *z] = 1, [2, 3, 4]
+""")
+        assert interp.env.get('x') == 1
+        assert interp.env.get('y') == 2
+        assert interp.env.get('z') == [3, 4]
+
+    def test_list_target_followed_by_more_targets(self):
+        interp = run("""
+[a, b], c = [1, 2], 3
+""")
+        assert interp.env.get('a') == 1
+        assert interp.env.get('b') == 2
+        assert interp.env.get('c') == 3

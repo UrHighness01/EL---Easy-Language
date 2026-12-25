@@ -308,11 +308,16 @@ class Parser:
             if self.match(TokenType.STAR):
                 ident_tok = self.consume(TokenType.IDENT, "Expected variable name after '*'")
                 return StarPattern(ident_tok.lexeme)
-            # A nested tuple `(a, b)`, a plain name, or an `obj[i]`/`obj.attr`
-            # target - self.call() parses any of the latter two generically
-            # via its postfix subscript/attribute-access chain.
+            # A nested tuple `(a, b)`, a nested list `[a, b]` (just as
+            # valid a destructuring sub-target as a parenthesized tuple
+            # - see _list_target_to_tuple), a plain name, or an
+            # `obj[i]`/`obj.attr` target - self.call() parses any of
+            # the latter two generically via its postfix subscript/
+            # attribute-access chain.
             if self.peek().type == TokenType.LPAREN:
                 return self.expression()
+            if self.peek().type == TokenType.LBRACK:
+                return _list_target_to_tuple(self.expression())
             target = self.call()
             if not _is_unpack_target(target):
                 raise ParseError("Left side of destructuring must be variable names, subscripts, attributes, or tuples")
