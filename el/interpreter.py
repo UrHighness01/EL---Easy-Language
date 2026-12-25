@@ -1507,6 +1507,13 @@ class ELSuper:
             # defines its own __new__ - it just allocates a bare
             # instance of whatever class was passed in.
             return BuiltinFunction('__new__', lambda interp, args, kwargs=None: ELInstance(args[0]))
+        if name == '__init_subclass__':
+            # object.__init_subclass__(cls, **kwargs) is likewise a no-op
+            # that accepts (and ignores) any keyword arguments - a
+            # cooperative __init_subclass__ override routinely ends with
+            # `super().__init_subclass__(**kwargs)`, which real Python's
+            # object absorbs silently as the end of the chain.
+            return BuiltinFunction('__init_subclass__', lambda interp, args, kwargs=None: None)
         if not self.is_classmethod and name in ('__repr__', '__str__', '__eq__', '__ne__', '__hash__'):
             # object's other implicit default dunders, reachable the same
             # way (super().__repr__() etc. inside a method that overrides

@@ -208,6 +208,14 @@ def install_builtins(env):
                 python_type = getattr(v, '_python_type', None)
                 if python_type is not None:
                     return f"<class '{python_type.__name__}'>"
+            # A builtin EL exception instance (e.g. `print(ValueError("a"))`,
+            # before it's ever raised/caught) is a plain {'__type__':
+            # ExceptionClass, 'value': ...} dict - print it as its
+            # message, matching Python's str(ValueError("a")) == "a",
+            # not the dict's own repr.
+            if isinstance(v, dict) and '__type__' in v and 'value' in v:
+                value = v['value']
+                return '' if value is None else str(value)
             return v
         out_args = [_el_str(a) for a in args]
         if isinstance(file, _ELInst):
@@ -254,6 +262,14 @@ def install_builtins(env):
         return float(x)
 
     def builtin_str(x: Any) -> str:
+        # A builtin EL exception instance (e.g. `ValueError("a")`, before
+        # it's ever raised/caught) is a plain {'__type__': ExceptionClass,
+        # 'value': ...} dict - str() on it must give the message itself
+        # (matching Python's str(ValueError("a")) == "a"), not the dict's
+        # own repr, which leaked '__type__'/'value' keys verbatim.
+        if isinstance(x, dict) and '__type__' in x and 'value' in x:
+            value = x['value']
+            return '' if value is None else str(value)
         return str(x)
 
     def builtin_input(prompt: Any = "") -> str:
@@ -1503,6 +1519,14 @@ def install_builtins(env):
                 python_type = getattr(obj, '_python_type', None)
                 if python_type is not None:
                     return f"<class '{python_type.__name__}'>"
+            # A builtin EL exception instance (e.g. `str(ValueError("a"))`,
+            # before it's ever raised/caught) is a plain {'__type__':
+            # ExceptionClass, 'value': ...} dict - str() on it must give
+            # the message itself (matching Python's
+            # str(ValueError("a")) == "a"), not the dict's own repr.
+            if isinstance(obj, dict) and '__type__' in obj and 'value' in obj:
+                value = obj['value']
+                return '' if value is None else str(value)
             return str(obj)
 
         _str_bf = _BuiltinFunction('str', _str_impl)

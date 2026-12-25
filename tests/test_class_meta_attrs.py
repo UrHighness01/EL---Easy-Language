@@ -137,3 +137,23 @@ f = Foo()
 r = f.bar()
 """)
     assert interp.env.get('r') == 1
+
+
+def test_super_init_subclass_falls_through_to_object():
+    """super().__init_subclass__(**kwargs) previously raised "Attribute
+    '__init_subclass__' not found in super of 'Base'" - the ELSuper
+    fallback chain covered __init__/__new__/__repr__/__eq__/etc. as
+    object's implicit no-op defaults, but never __init_subclass__,
+    even though it's the same kind of cooperative-chain terminator.
+    """
+    interp = run("""
+class Base:
+    def __init_subclass__(**kwargs):
+        super().__init_subclass__(**kwargs)
+
+class Child(Base):
+    pass
+
+r = "ok"
+""")
+    assert interp.env.get('r') == "ok"

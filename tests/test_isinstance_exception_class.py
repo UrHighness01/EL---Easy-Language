@@ -66,3 +66,27 @@ t = type(e)
 r = repr(t)
 """)
     assert interp.env.get("r") == "<class 'ValueError'>"
+
+
+def test_str_of_unconstructed_builtin_exception_gives_message_not_dict_repr():
+    """str(ValueError("a")) on a directly-constructed (not raised/
+    caught) builtin exception instance previously leaked the raw
+    {'__type__': ..., 'value': 'a'} dict repr instead of just "a",
+    both via the top-level str() builtin and via print().
+    """
+    interp = run_code("""
+e = ValueError("a")
+s = str(e)
+e2 = TypeError()
+s2 = str(e2)
+""")
+    assert interp.env.get("s") == "a"
+    assert interp.env.get("s2") == ""
+
+
+def test_print_of_unconstructed_builtin_exception_gives_message_not_dict_repr(capsys):
+    run_code("""
+e = ValueError("v")
+print(e)
+""")
+    assert capsys.readouterr().out.strip() == "v"
