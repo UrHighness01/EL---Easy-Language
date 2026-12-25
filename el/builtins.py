@@ -236,6 +236,12 @@ def install_builtins(env):
             if isinstance(v, dict) and '__type__' in v and 'value' in v:
                 value = v['value']
                 return '' if value is None else str(value)
+            # EL's global `object` - also a plain dict (of default
+            # dunders, so `class Foo(object):` works as a no-op base) -
+            # must print like the class it represents instead of
+            # leaking its internal dunder-keys-to-functions dict repr.
+            if isinstance(v, dict) and v.get('__is_object_base__'):
+                return "<class 'object'>"
             return v
         out_args = [_el_str(a) for a in args]
         if isinstance(file, _ELInst):
@@ -298,6 +304,8 @@ def install_builtins(env):
         if isinstance(x, dict) and '__type__' in x and 'value' in x:
             value = x['value']
             return '' if value is None else str(value)
+        if isinstance(x, dict) and x.get('__is_object_base__'):
+            return "<class 'object'>"
         return str(x)
 
     def builtin_input(prompt: Any = "") -> str:
@@ -1393,6 +1401,11 @@ def install_builtins(env):
         def _el_is_callable(obj):
             if isinstance(obj, (_ELFunction, _ELAsync, _BuiltinFunction, _ELClass)):
                 return True
+            # EL's global `object` is a plain dict (not an ELClass), but
+            # `object()` is a real, callable constructor (see the
+            # matching Call-dispatch case in the interpreter).
+            if isinstance(obj, dict) and obj.get('__is_object_base__'):
+                return True
             if isinstance(obj, _ELInstance):
                 try:
                     obj.get_attr('__call__')
@@ -1499,6 +1512,8 @@ def install_builtins(env):
                     return f"<{obj.cls.name} object at {hex(id(obj))}>"
             if isinstance(obj, _ELClass):
                 return f"<class '{obj.name}'>"
+            if isinstance(obj, dict) and obj.get('__is_object_base__'):
+                return "<class 'object'>"
             return repr(obj)
 
         env.define("repr", _BuiltinFunction('repr', _repr_impl))
@@ -1603,6 +1618,8 @@ def install_builtins(env):
             if isinstance(obj, dict) and '__type__' in obj and 'value' in obj:
                 value = obj['value']
                 return '' if value is None else str(value)
+            if isinstance(obj, dict) and obj.get('__is_object_base__'):
+                return "<class 'object'>"
             return str(obj)
 
         _str_bf = _BuiltinFunction('str', _str_impl)

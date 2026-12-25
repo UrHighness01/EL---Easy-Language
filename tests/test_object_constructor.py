@@ -50,3 +50,18 @@ f = Foo(5)
 result = f.v
 """)
     assert interp.env.get("result") == 5
+
+
+def test_object_is_callable_and_prints_as_class():
+    # Regression test: `object` itself (not object(), the bare global)
+    # reported callable(object) as False (it's a real callable
+    # constructor) and printed as its raw internal dunders-to-functions
+    # dict repr instead of "<class 'object'>".
+    interp = run("""
+r_callable = callable(object)
+r_str = str(object)
+r_repr = repr(object)
+""")
+    assert interp.env.get("r_callable") is True
+    assert interp.env.get("r_str") == "<class 'object'>"
+    assert interp.env.get("r_repr") == "<class 'object'>"
