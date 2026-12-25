@@ -285,3 +285,54 @@ q_y = q.y
     assert env['same'] is False
     assert env['p_y'] == 5
     assert env['q_y'] == 9
+
+
+def test_make_dataclass_with_tuple_field_entries(monkeypatch):
+    # Regression test: make_dataclass's documented, common tuple form
+    # ((name, type) or (name, type, default)) extracted the whole
+    # tuple's str() as the "field name" instead of just the name,
+    # producing field names like "('x', <class 'int'>)" - breaking
+    # __init__/__repr__/__eq__ entirely for this form.
+    env = run("""
+import dataclasses
+Point = dataclasses.make_dataclass("Point", [("x", int), ("y", int, 0)])
+p = Point(5)
+x = p.x
+y = p.y
+r = repr(p)
+""", monkeypatch)
+    assert env["x"] == 5
+    assert env["y"] == 0
+    assert env["r"] == "Point(x=5, y=0)"
+
+
+def test_make_dataclass_with_field_default_factory(monkeypatch):
+    env = run("""
+import dataclasses
+Holder = dataclasses.make_dataclass("Holder", [("items", list, dataclasses.field(default_factory=list))])
+h1 = Holder()
+h1.items.append(1)
+h2 = Holder()
+r1 = h1.items
+r2 = h2.items
+""", monkeypatch)
+    assert env["r1"] == [1]
+    assert env["r2"] == []
+
+
+def test_field_accepts_and_ignores_extra_kwargs(monkeypatch):
+    # Regression test: field(repr=False) (a common real dataclasses
+    # idiom) crashed with "Unexpected keyword args: repr" since
+    # field() had no **kwargs catch-all.
+    env = run("""
+import dataclasses
+
+@dataclasses.dataclass
+class Config:
+    name: str
+    secret: str = dataclasses.field(default=null, repr=false)
+
+c = Config("x")
+r_name = c.name
+""", monkeypatch)
+    assert env["r_name"] == "x"

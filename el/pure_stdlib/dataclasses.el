@@ -9,11 +9,17 @@
 
 def _dataclass_init(*args):
     fields = self.__class__._fields
+    defaults = getattr(self.__class__, "_defaults", {})
+    default_factories = getattr(self.__class__, "_default_factories", {})
     fi = 0
     while fi < len(fields):
         fname = fields[fi]
         if fi < len(args):
             setattr(self, fname, args[fi])
+        elif fname in default_factories:
+            setattr(self, fname, default_factories[fname]())
+        elif fname in defaults:
+            setattr(self, fname, defaults[fname])
         else:
             setattr(self, fname, null)
         fi = fi + 1
@@ -44,17 +50,45 @@ def _dataclass_eq(other):
     return true
 
 def make_dataclass(name, field_names):
+    # Each entry in `field_names` is either a plain field-name string,
+    # or Python's real make_dataclass tuple form: (name, type) or
+    # (name, type, default-or-field()) - only the name (and, for the
+    # 3-tuple form, a default) actually matter at runtime, since EL
+    # doesn't enforce annotations. Extracting the whole tuple's str()
+    # as the "field name" (the previous behavior) produced field names
+    # like "('x', <class 'int'>)" instead of "x", breaking __init__/
+    # __repr__/__eq__ entirely for the tuple form - make_dataclass's
+    # own documented, common usage.
     cls = type(name, (), {})
     cls._is_dataclass = true
     cls._fields = []
+    defaults = {}
+    default_factories = {}
     i = 0
     while i < len(field_names):
         f = field_names[i]
         if type(f) == "str":
-            cls._fields = append(cls._fields, f)
+            fname = f
         else:
-            cls._fields = append(cls._fields, str(f))
+            fname = f[0]
+            if len(f) >= 3:
+                spec = f[2]
+                if isinstance(spec, _FieldSpec):
+                    if spec.default_factory is not null:
+                        # Deferred to __init__ time (not called here,
+                        # once, at class-creation time) so a mutable
+                        # default (e.g. default_factory=list) isn't
+                        # shared across every instance - the exact bug
+                        # default_factory exists to avoid.
+                        default_factories[fname] = spec.default_factory
+                    else:
+                        defaults[fname] = spec.default
+                else:
+                    defaults[fname] = spec
+        cls._fields = append(cls._fields, fname)
         i = i + 1
+    cls._defaults = defaults
+    cls._default_factories = default_factories
     cls.__init__ = _dataclass_init
     cls.__repr__ = _dataclass_repr
     cls.__str__ = _dataclass_repr
@@ -118,7 +152,12 @@ class _FieldSpec:
         self.default = default
         self.default_factory = default_factory
 
-def field(default=null, default_factory=null):
+def field(default=null, default_factory=null, **kwargs):
+    # Real dataclasses.field() also accepts repr=/compare=/hash=/
+    # kw_only=/metadata=, which EL doesn't enforce (same as it doesn't
+    # enforce annotations) - accepted-and-ignored via **kwargs rather
+    # than crashing with "Unexpected keyword args" on the common
+    # `field(default=..., repr=False)` idiom.
     return _FieldSpec(default, default_factory)
 
 def _dataclass_setattr_frozen(name, value):
