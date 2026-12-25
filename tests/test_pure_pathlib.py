@@ -261,3 +261,60 @@ p = pathlib.Path("a") / "b" / "c.txt"
 s = p.as_posix()
 """, monkeypatch)
     assert env["s"] == "a/b/c.txt"
+
+
+# ── relative_to / is_relative_to / match ───────────────────────────────────────
+
+def test_relative_to(monkeypatch):
+    env = run("""
+import pathlib
+p = pathlib.Path("a/b/c.txt")
+r = str(p.relative_to("a"))
+r_same = str(p.relative_to("a/b/c.txt"))
+""", monkeypatch)
+    assert env["r"] == "b/c.txt"
+    assert env["r_same"] == "."
+
+
+def test_relative_to_raises_value_error(monkeypatch):
+    env = run("""
+import pathlib
+p = pathlib.Path("a/b/c.txt")
+try:
+    p.relative_to("x")
+    err_msg = null
+except ValueError as e:
+    err_msg = str(e)
+""", monkeypatch)
+    assert env["err_msg"] == "'a/b/c.txt' is not in the subpath of 'x'"
+
+
+def test_is_relative_to(monkeypatch):
+    env = run("""
+import pathlib
+p = pathlib.Path("a/b/c.txt")
+r1 = p.is_relative_to("a")
+r2 = p.is_relative_to("x")
+""", monkeypatch)
+    assert env["r1"] is True
+    assert env["r2"] is False
+
+
+def test_match_glob_patterns(monkeypatch):
+    # Regression test: Path.match() wasn't implemented at all. "match"
+    # was also a hard-reserved keyword token in EL's lexer (unlike real
+    # Python's contextual/soft 'match' statement keyword), so `def
+    # match(...):` inside a class unconditionally failed to parse -
+    # fixed in the parser alongside adding this method.
+    env = run("""
+import pathlib
+p = pathlib.Path("a/b/c.txt")
+m1 = p.match("*.txt")
+m2 = p.match("*.md")
+m3 = p.match("a/*/c.txt")
+m4 = p.match("b/c.txt")
+""", monkeypatch)
+    assert env["m1"] is True
+    assert env["m2"] is False
+    assert env["m3"] is True
+    assert env["m4"] is True

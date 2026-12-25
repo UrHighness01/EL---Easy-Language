@@ -90,6 +90,34 @@ def _splitall(path_str):
         parts = append(parts, current)
     return parts
 
+def _glob_segment_match(name, pattern):
+    # Minimal shell-glob matcher for a single path segment ('*' and '?'
+    # only - Path.match()'s own patterns never need character classes),
+    # supporting backtracking on '*' via a standard two-pointer scan.
+    n = len(name)
+    p = len(pattern)
+    ni = 0
+    pi = 0
+    star_pi = -1
+    star_ni = -1
+    while ni < n:
+        if pi < p and (pattern[pi] == "?" or pattern[pi] == name[ni]):
+            ni = ni + 1
+            pi = pi + 1
+        elif pi < p and pattern[pi] == "*":
+            star_pi = pi
+            star_ni = ni
+            pi = pi + 1
+        elif star_pi != -1:
+            pi = star_pi + 1
+            star_ni = star_ni + 1
+            ni = star_ni
+        else:
+            return false
+    while pi < p and pattern[pi] == "*":
+        pi = pi + 1
+    return pi == p
+
 class _Path:
     @property
     def name():
@@ -155,6 +183,38 @@ class _Path:
         if len(self._path) >= 2 and self._path[1] == ":":
             return true
         return false
+
+    def relative_to(other):
+        own_parts = self.parts
+        other_path = other if isinstance(other, _Path) else Path(str(other))
+        other_parts = other_path.parts
+        if len(other_parts) > len(own_parts) or own_parts[0:len(other_parts)] != other_parts:
+            raise ValueError(repr(str(self._path)) + " is not in the subpath of " + repr(str(other_path._path)))
+        remaining = own_parts[len(other_parts):]
+        if len(remaining) == 0:
+            return Path(".")
+        sep = _builtin_os_sep()
+        return Path(sep.join(remaining))
+
+    def is_relative_to(other):
+        try:
+            self.relative_to(other)
+            return true
+        except ValueError:
+            return false
+
+    def match(pattern):
+        pattern_parts = _splitall(str(pattern))
+        own_parts = self.parts
+        if len(pattern_parts) > len(own_parts):
+            return false
+        own_tail = own_parts[len(own_parts) - len(pattern_parts):]
+        i = 0
+        while i < len(pattern_parts):
+            if not _glob_segment_match(own_tail[i], pattern_parts[i]):
+                return false
+            i = i + 1
+        return true
 
     def read_text():
         return _builtin_read_text(self._path)

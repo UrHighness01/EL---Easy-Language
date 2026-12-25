@@ -680,7 +680,17 @@ class Parser:
             is_async = True
 
         def_tok = self.consume(TokenType.DEF, "Expected 'def'")
-        name_tok = self.consume(TokenType.IDENT, "Expected function name")
+        # 'match' is only a statement-starting soft keyword in real
+        # Python (contextual on 'match EXPR:' + 'case' blocks following)
+        # - EL's lexer instead always tokenizes it as TokenType.MATCH,
+        # which otherwise made `def match(...):` unconditionally fail to
+        # parse even though nothing here is ambiguous with a match
+        # statement (e.g. pathlib.Path.match(), a real Python method).
+        if self.peek().type == TokenType.MATCH:
+            name_tok = self.peek()
+            self.pos += 1
+        else:
+            name_tok = self.consume(TokenType.IDENT, "Expected function name")
         name = name_tok.lexeme
         type_params = self._skip_type_param_list()
         self.consume(TokenType.LPAREN, "Expected '('")
@@ -2056,6 +2066,16 @@ class Parser:
             self.pos += 1
             return Literal(...)
         if tok.type == TokenType.IDENT:
+            self.pos += 1
+            return Var(tok.lexeme)
+        if tok.type == TokenType.MATCH:
+            # 'match' is only a statement-starting soft keyword in real
+            # Python - the match-STATEMENT itself is dispatched before
+            # expression parsing ever runs (on 'match EXPR:' at
+            # statement start), so seeing MATCH here unambiguously means
+            # it's being used as a plain identifier (e.g. calling a
+            # function/method literally named `match`, like
+            # pathlib.Path.match()).
             self.pos += 1
             return Var(tok.lexeme)
         if tok.type == TokenType.LBRACK:
