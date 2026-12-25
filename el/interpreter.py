@@ -4266,6 +4266,9 @@ class Interpreter:
             # (mirroring Python's classmethod-implicit-cls convention),
             # whenever this class has any base at all.
             if base_cls is not None or extra_bases:
+                class_kwargs_evaluated = {
+                    k: self.eval_expr(v) for k, v in (getattr(stmt, 'class_kwargs', None) or {}).items()
+                }
                 for ancestor in _c3_mro(elcls)[1:]:
                     if '__init_subclass__' in ancestor.attrs:
                         hook = ancestor.attrs['__init_subclass__']
@@ -4276,6 +4279,13 @@ class Interpreter:
                                     setattr(bound_hook, attr_name, getattr(hook, attr_name))
                             setattr(bound_hook, '_bound_class_only', elcls)
                             setattr(bound_hook, '_bound_class', ancestor)
+                            if class_kwargs_evaluated:
+                                kw_values = dict(class_kwargs_evaluated)
+                                if getattr(bound_hook, 'kwvar', None):
+                                    kwvar_items = {k: kw_values.pop(k) for k in list(kw_values.keys()) if k not in bound_hook.params}
+                                    if kwvar_items:
+                                        setattr(bound_hook, '_pending_kw_capture', kwvar_items)
+                                setattr(bound_hook, '_pending_kw_values', kw_values)
                             bound_hook(self, [])
                         break
 

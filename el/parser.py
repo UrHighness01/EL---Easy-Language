@@ -913,20 +913,26 @@ class Parser:
         type_params = self._skip_type_param_list()
         base: _Var | None = None
         bases_list: list[_Var] = []
+        class_kwargs: Dict[str, object] = {}
         def _parse_base_entry():
             # A base may be a dotted name (e.g. abc.ABC), built as a
             # single Var("abc.ABC") the same way dotted names are
             # resolved elsewhere (module attribute lookup by name), or a
             # `keyword=value` class-definition argument (e.g.
-            # `metaclass=...`), which EL has no metaclass support for and
-            # simply parses-and-discards.
+            # `metaclass=...`, or an arbitrary one like `tag="x"` meant
+            # for __init_subclass__). EL has no metaclass support, so
+            # `metaclass=` itself is still discarded, but every other
+            # keyword is kept (its value expression, evaluated later at
+            # class-creation time) so __init_subclass__ can see it.
             ident_tok = self.consume(TokenType.IDENT, "Expected base class name")
             name = ident_tok.lexeme
             while self.match(TokenType.DOT):
                 part_tok = self.consume(TokenType.IDENT, "Expected name after '.' in base class")
                 name += "." + part_tok.lexeme
             if self.match(TokenType.EQ):
-                self.expression()  # keyword class argument, discarded
+                val_expr = self.expression()
+                if name != "metaclass":
+                    class_kwargs[name] = val_expr
                 return None
             # A subscripted generic base (e.g. `class Box(Generic[T]):`
             # or `class Pair(Generic[K, V]):`) - EL doesn't enforce
@@ -965,6 +971,8 @@ class Parser:
         node = ClassDef(name_tok.lexeme, base, body, line=name_tok.line)
         if len(bases_list) > 1:
             node.bases = bases_list
+        if class_kwargs:
+            node.class_kwargs = class_kwargs
         if type_params:
             setattr(node, "type_params", type_params)
         return node

@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass, field
-from typing import List, Optional
+from typing import Dict, List, Optional
 
 
 # Expressions
@@ -305,6 +305,7 @@ class ClassDef(Stmt):
     line: int = 0
     decorators: Optional[List[Expr]] = None  # Decorator expressions
     bases: Optional[List[Var]] = None        # all bases for multiple inheritance
+    class_kwargs: Optional[Dict[str, Expr]] = None  # keyword=value class-def args (e.g. `class B(A, tag="x"):`), forwarded to __init_subclass__
 
 
 @dataclass
