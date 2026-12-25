@@ -257,3 +257,33 @@ def test_math_floor_ceil_trunc_dispatch_dunders():
     assert interp.env.get('d') == 3
     assert interp.env.get('e') == 4
     assert interp.env.get('f') == -3
+
+
+def test_itertools_batched():
+    # Regression test: itertools.batched (Python 3.12+) was missing
+    # entirely.
+    interp = run("""
+    import itertools
+    r1 = list(itertools.batched([1, 2, 3, 4, 5], 2))
+    caught = false
+    try:
+        list(itertools.batched([1, 2, 3], 2, strict=true))
+    except ValueError:
+        caught = true
+    """)
+    assert interp.env.get('r1') == [(1, 2), (3, 4), (5,)]
+    assert interp.env.get('caught') is True
+
+
+def test_itertools_accumulate_with_el_function():
+    # Regression test: accumulate(iterable, func) passed an EL
+    # lambda/Function directly to Python's itertools.accumulate, which
+    # calls it as plain_fn(a, b) - the wrong calling convention for an
+    # EL Function object ("object of type 'int' has no len()" or
+    # similar), unlike takewhile/dropwhile/groupby which already wrap
+    # their callbacks.
+    interp = run("""
+    import itertools
+    r = list(itertools.accumulate([1, 2, 3, 4], lambda a, b: a * b))
+    """)
+    assert interp.env.get('r') == [1, 2, 6, 24]

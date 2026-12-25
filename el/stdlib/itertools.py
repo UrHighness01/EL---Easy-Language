@@ -68,6 +68,14 @@ def _el_unary(func):
     return lambda x: _el_call(func, [x])
 
 
+def _el_binary(func):
+    """Same as _el_unary, but for a two-argument callable (e.g.
+    accumulate's func(a, b))."""
+    if func is None or not _is_el_callable(func):
+        return func
+    return lambda a, b: _el_call(func, [a, b])
+
+
 # Infinite iterators
 def count(start=0, step=1):
     """
@@ -207,6 +215,7 @@ def accumulate(iterable, func=None, initial=None):
         list(itertools.accumulate([1, 2, 3, 4]))
         # [1, 3, 6, 10]
     """
+    func = _el_binary(func)
     if initial is not None:
         return _itertools_module.accumulate(iterable, func, initial=initial)
     elif func is not None:
@@ -241,6 +250,38 @@ def _pairwise_fallback(iterable):
     for item in it:
         yield (prev, item)
         prev = item
+
+def batched(iterable, n, strict=False):
+    """
+    Batch data from the iterable into tuples of length n (Python 3.12+).
+    The last batch may be shorter than n unless strict is true, in which
+    case a ValueError is raised if the length of iterable isn't
+    divisible by n.
+
+    Example:
+        list(itertools.batched([1, 2, 3, 4, 5], 2))
+        # [(1, 2), (3, 4), (5,)]
+    """
+    if hasattr(_itertools_module, 'batched'):
+        try:
+            return _itertools_module.batched(iterable, n, strict=strict)
+        except TypeError:
+            return _itertools_module.batched(iterable, n)
+    return _batched_fallback(iterable, n, strict)
+
+
+def _batched_fallback(iterable, n, strict):
+    if n < 1:
+        raise ValueError('n must be at least one')
+    it = iter(iterable)
+    while True:
+        batch = tuple(_itertools_module.islice(it, n))
+        if not batch:
+            return
+        if strict and len(batch) != n:
+            raise ValueError('batched(): incomplete batch')
+        yield batch
+
 
 def chain(*iterables):
     """
@@ -437,5 +478,5 @@ __all__ = [
     # Terminating iterators
     'accumulate', 'chain', 'chain_from_iterable', 'compress',
     'dropwhile', 'filterfalse', 'groupby', 'islice',
-    'starmap', 'takewhile', 'tee', 'zip_longest', 'pairwise'
+    'starmap', 'takewhile', 'tee', 'zip_longest', 'pairwise', 'batched'
 ]
