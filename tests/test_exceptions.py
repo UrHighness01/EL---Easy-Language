@@ -327,3 +327,29 @@ except IndexError as e:
 """
     interp = run(code)
     assert interp.env.get('msg') == "list index out of range"
+
+
+def test_keyerror_raised_from_inside_a_method_call_not_double_repr_quoted():
+    """`raise KeyError(f"...")` from inside a method call (crossing a
+    call boundary, so _wrap_native_exc runs) previously double-repr'd
+    the key when the caller bound it via `except KeyError as e:` -
+    _wrap_native_exc stored str(e) (already repr-quoted, since
+    KeyError's own __str__ applies repr() to its arg) as
+    _original_message, and _el_pytype_binding_value then reconstructed
+    KeyError(that_already_quoted_string), repr-quoting it a second
+    time.
+    """
+    code = """
+class Inventory:
+    def remove(name):
+        raise KeyError("not enough " + name)
+
+inv = Inventory()
+msg = ""
+try:
+    inv.remove("banana")
+except KeyError as e:
+    msg = str(e)
+"""
+    interp = run(code)
+    assert interp.env.get('msg') == "'not enough banana'"

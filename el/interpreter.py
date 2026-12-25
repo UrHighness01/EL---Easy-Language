@@ -120,8 +120,16 @@ def _wrap_native_exc(e: BaseException) -> RuntimeErrorEL:
     # Preserved separately from args[0] so a later _augment_error() call
     # (which rewrites args[0] into a full traceback dump, for top-level
     # error reporting) doesn't also corrupt what an `except X as e:`
-    # handler along the way binds `e` to.
-    err._original_message = str(e)
+    # handler along the way binds `e` to. KeyError is special: its own
+    # __str__ already applies repr() to its single arg, so re-wrapping
+    # that *string* as the reconstructed KeyError's arg (in
+    # _el_pytype_binding_value) would repr it a second time - keep the
+    # raw key itself instead, so reconstruction gets KeyError(key)
+    # rather than KeyError(repr(key)).
+    if isinstance(e, KeyError) and e.args:
+        err._original_message = e.args[0]
+    else:
+        err._original_message = str(e)
     return err
 
 class ELExceptionGroup:
