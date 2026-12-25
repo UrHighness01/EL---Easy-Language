@@ -108,6 +108,36 @@ s = {a, b, c}
     assert len(env["s"]) == 2
 
 
+def test_eq_false_disables_generated_equality_and_hash(monkeypatch):
+    """@dataclass(eq=false) previously had no effect at all (eq was
+    silently swallowed into **ignored_kwargs), so equal-valued
+    instances still compared equal instead of falling back to
+    identity-based equality, unlike real Python.
+    """
+    env = run("""
+from dataclasses import dataclass
+@dataclass(eq=false)
+class P:
+    v: int
+a = P(1)
+b = P(1)
+eq_diff = (a == b)
+eq_same = (a == a)
+
+@dataclass(frozen=true, eq=false)
+class Q:
+    v: int
+x = Q(1)
+y = Q(1)
+hash_eq = hash(x) == hash(y)
+q_eq = (x == y)
+""", monkeypatch)
+    assert env["eq_diff"] is False
+    assert env["eq_same"] is True
+    assert env["hash_eq"] is False
+    assert env["q_eq"] is False
+
+
 def test_dataclass_inheritance_keeps_parent_fields_and_factories(monkeypatch):
     """A dataclass subclassing another dataclass previously only used
     its own __annotations__ for _fields, silently dropping every

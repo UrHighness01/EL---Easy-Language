@@ -155,7 +155,7 @@ def _dataclass_lt(other):
         i = i + 1
     return false
 
-def dataclass(cls=null, frozen=false, order=false, **ignored_kwargs):
+def dataclass(cls=null, frozen=false, order=false, eq=true, **ignored_kwargs):
     # Class decorator version of make_dataclass: builds __init__/__repr__/
     # __eq__ from the class's own `name: Type` / `name: Type = value`
     # annotations (in declaration order), honoring field() defaults.
@@ -165,7 +165,7 @@ def dataclass(cls=null, frozen=false, order=false, **ignored_kwargs):
     # (cls is null here; returns a decorator closing over these flags).
     if cls is null:
         def decorator(real_cls):
-            return dataclass(real_cls, frozen=frozen, order=order)
+            return dataclass(real_cls, frozen=frozen, order=order, eq=eq)
         return decorator
     own_field_names = getattr(cls, "__annotations__", [])
     # A dataclass subclassing another dataclass must keep the parent's
@@ -213,10 +213,12 @@ def dataclass(cls=null, frozen=false, order=false, **ignored_kwargs):
     cls.__init__ = __init__
     cls.__repr__ = _dataclass_repr
     cls.__str__ = _dataclass_repr
-    cls.__eq__ = _dataclass_eq
+    if eq:
+        cls.__eq__ = _dataclass_eq
     if order:
         cls.__lt__ = _dataclass_lt
     if frozen:
         cls.__setattr__ = _dataclass_setattr_frozen
-        cls.__hash__ = _dataclass_hash
+        if eq:
+            cls.__hash__ = _dataclass_hash
     return cls
