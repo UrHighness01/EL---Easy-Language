@@ -4244,7 +4244,7 @@ class Interpreter:
             for k, v in class_env.values.items():
                 attrs[k] = v
             if annotated_names:
-                attrs['__annotations__'] = annotated_names
+                attrs['__annotations__'] = {name: ann for name, ann in annotated_names}
             attrs['__doc__'] = self._extract_docstring(stmt.body)
             elcls = ELClass(stmt.name, base_cls, attrs, extra_bases)
 
@@ -4603,7 +4603,11 @@ class Interpreter:
             return
         if isinstance(stmt, AnnAssign):
             if self._class_body_annotated_names_stack:
-                self._class_body_annotated_names_stack[-1].append(stmt.name)
+                try:
+                    ann_val = self.eval_expr(stmt.annotation)
+                except RuntimeErrorEL:
+                    ann_val = None
+                self._class_body_annotated_names_stack[-1].append((stmt.name, ann_val))
             if stmt.value is not None:
                 self.env.assign(stmt.name, self.eval_expr(stmt.value))
             return

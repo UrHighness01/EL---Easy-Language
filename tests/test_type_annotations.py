@@ -103,7 +103,11 @@ ann = Point.__annotations__
 has_x_attr = hasattr(Point, "x")
 has_y_attr = hasattr(Point, "y")
 """)
-    assert interp.env.get('ann') == ['x', 'y']
+    # __annotations__ is a {name: type} dict, matching real Python
+    # (previously just a bare list of names).
+    assert list(interp.env.get('ann').keys()) == ['x', 'y']
+    assert interp.env.get('ann')['x'] is interp.env.get('int')
+    assert interp.env.get('ann')['y'] is interp.env.get('int')
     assert interp.env.get('has_x_attr') is False
     assert interp.env.get('has_y_attr') is True
 
