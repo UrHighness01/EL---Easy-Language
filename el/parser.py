@@ -1079,6 +1079,36 @@ class Parser:
 
         self.consume(TokenType.WITH, "Expected 'with'")
 
+        def _parse_with_items(allow_trailing_comma: bool = False) -> list[tuple[Expr, Optional[str | Expr]]]:
+            items: list[tuple[Expr, Optional[str | Expr]]] = []
+            while True:
+                if allow_trailing_comma:
+                    self.skip_newlines()
+                expr = self.expression()
+                var: Optional[str | Expr] = None
+                if self.match(TokenType.AS):
+                    # "as (a, b)" (possibly nested) tuple-unpacking target,
+                    # e.g. `with CM() as (a, (b, c)):` - matching a context
+                    # manager's __enter__ returning a tuple. A bare
+                    # "as a, b" (no parens) is NOT tuple unpacking: that's
+                    # two separate context managers (`a` and the next
+                    # manager `b`, with no `as` of its own), so this only
+                    # takes the parenthesized form.
+                    if self.peek().type == TokenType.LPAREN:
+                        var = self._parse_target_pattern_element()
+                    else:
+                        var = self.consume(TokenType.IDENT, "Expected variable name after 'as'").lexeme
+                items.append((expr, var))
+                if allow_trailing_comma:
+                    self.skip_newlines()
+                if not self.match(TokenType.COMMA):
+                    break
+                if allow_trailing_comma:
+                    self.skip_newlines()
+                    if self.peek().type == TokenType.RPAREN:
+                        break
+            return items
+
         # Multiple context managers in one statement ("with A() as a, B() as
         # b:") desugar to nested With nodes, each with the next one (and
         # finally the real body) as its own body -- so __exit__ for each
@@ -1086,24 +1116,35 @@ class Parser:
         # exactly as if they'd been written as nested `with` statements by
         # hand. No AST/interpreter/optimizer changes needed for this.
         managers: list[tuple[Expr, Optional[str | Expr]]] = []
-        while True:
-            expr = self.expression()
-            var: Optional[str | Expr] = None
-            if self.match(TokenType.AS):
-                # "as (a, b)" (possibly nested) tuple-unpacking target,
-                # e.g. `with CM() as (a, (b, c)):` - matching a context
-                # manager's __enter__ returning a tuple. A bare
-                # "as a, b" (no parens) is NOT tuple unpacking: that's
-                # two separate context managers (`a` and the next
-                # manager `b`, with no `as` of its own), so this only
-                # takes the parenthesized form.
-                if self.peek().type == TokenType.LPAREN:
-                    var = self._parse_target_pattern_element()
-                else:
-                    var = self.consume(TokenType.IDENT, "Expected variable name after 'as'").lexeme
-            managers.append((expr, var))
-            if not self.match(TokenType.COMMA):
-                break
+        # PEP 617 parenthesized with-items: `with (A() as a, B() as b):`
+        # (optionally spanning multiple lines, with an optional trailing
+        # comma before the closing paren) - previously only the
+        # unparenthesized form was handled, so the leading '(' was
+        # consumed by self.expression()'s own parenthesized-expression
+        # parsing instead, which doesn't understand 'as' inside it
+        # ("Expected ')' after expression" once it hit the 'as' token).
+        # Detected via backtracking: try the parenthesized-items reading,
+        # and fall back to a single (possibly itself parenthesized)
+        # expression if it doesn't actually fit that shape.
+        parsed_parenthesized = False
+        if self.peek().type == TokenType.LPAREN:
+            saved_pos = self.pos
+            try:
+                self.consume(TokenType.LPAREN, "Expected '('")
+                self.skip_newlines()
+                candidate_items = _parse_with_items(allow_trailing_comma=True)
+                self.skip_newlines()
+                if self.peek().type == TokenType.RPAREN:
+                    self.consume(TokenType.RPAREN, "Expected ')'")
+                    if self.peek().type == TokenType.COLON:
+                        managers = candidate_items
+                        parsed_parenthesized = True
+            except ParseError:
+                pass
+            if not parsed_parenthesized:
+                self.pos = saved_pos
+        if not parsed_parenthesized:
+            managers = _parse_with_items()
 
         self.consume(TokenType.COLON, "Expected ':'")
         self.consume(TokenType.NEWLINE, "Expected newline")

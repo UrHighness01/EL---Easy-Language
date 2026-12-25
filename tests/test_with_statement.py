@@ -247,3 +247,67 @@ result = c.seen
 """
     interp = run(code)
     assert interp.env.get('result') == 3
+
+
+def test_pep617_parenthesized_multiple_with_items():
+    """`with (A() as a, B() as b):` (PEP 617's parenthesized form for
+    multiple context managers, including across line breaks and with
+    an optional trailing comma) previously crashed with "Expected ')'
+    after expression" - the leading '(' was consumed by
+    self.expression()'s own parenthesized-expression parsing, which
+    doesn't understand 'as' or a bare comma-separated items list
+    inside it.
+    """
+    code = """
+class Ctx:
+    def __init__(name):
+        self.name = name
+    def __enter__():
+        return self.name
+    def __exit__(*args):
+        return false
+
+with (Ctx("a") as a, Ctx("b") as b):
+    result = [a, b]
+"""
+    interp = run(code)
+    assert interp.env.get('result') == ["a", "b"]
+
+
+def test_pep617_parenthesized_with_items_multiline_and_trailing_comma():
+    code = """
+class Ctx:
+    def __init__(name):
+        self.name = name
+    def __enter__():
+        return self.name
+    def __exit__(*args):
+        return false
+
+with (
+    Ctx("a") as a,
+    Ctx("b") as b,
+):
+    result = [a, b]
+"""
+    interp = run(code)
+    assert interp.env.get('result') == ["a", "b"]
+
+
+def test_single_parenthesized_context_manager_still_works():
+    """Guard against the PEP 617 fix accidentally breaking the
+    already-working case of a single context manager wrapped in
+    redundant parens.
+    """
+    code = """
+class Ctx:
+    def __enter__():
+        return 42
+    def __exit__(*args):
+        return false
+
+with (Ctx()) as x:
+    result = x
+"""
+    interp = run(code)
+    assert interp.env.get('result') == 42
