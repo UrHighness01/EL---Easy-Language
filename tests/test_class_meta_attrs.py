@@ -157,3 +157,36 @@ class Child(Base):
 r = "ok"
 """)
     assert interp.env.get('r') == "ok"
+
+
+def test_explicit_object_base_class_is_a_harmless_noop():
+    """`class Foo(object):` - a common, harmless explicit-base idiom
+    (every EL class already implicitly derives from the same default
+    object behavior at the end of its MRO) - previously raised "Base
+    class must be a class (subclassing the builtin 'object' is not
+    supported)" because EL's global `object` is a plain dict of
+    default dunders, not an ELClass.
+    """
+    interp = run("""
+class Foo(object):
+    def __init__(v):
+        self.v = v
+
+f = Foo(5)
+r = f.v
+""")
+    assert interp.env.get('r') == 5
+
+
+def test_explicit_object_base_class_with_multiple_inheritance():
+    interp = run("""
+class Mixin:
+    def greet():
+        return "hi"
+
+class Foo(Mixin, object):
+    pass
+
+r = Foo().greet()
+""")
+    assert interp.env.get('r') == "hi"

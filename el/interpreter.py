@@ -4090,7 +4090,18 @@ class Interpreter:
                 # contributes no actual behavior, treat it as if it
                 # weren't listed as a base at all, rather than erroring -
                 # for any such typing placeholder, not just Generic.
-                return isinstance(bv, ELInstance) and bv.cls.name == '_GenericAlias'
+                if isinstance(bv, ELInstance) and bv.cls.name == '_GenericAlias':
+                    return True
+                # `class Foo(object):` - a common, harmless explicit-base
+                # idiom (every EL class already implicitly derives from
+                # the same implicit object behavior at the end of its
+                # MRO) - EL's global `object` is a plain dict of default
+                # dunders (__setattr__/__new__/...), not an ELClass, so
+                # it previously failed the "Base class must be a class"
+                # check below instead of being treated as a no-op base.
+                if isinstance(bv, dict) and bv is self.globals.values.get('object'):
+                    return True
+                return False
             base_cls = None
             extra_bases: List[ELClass] = []
             if stmt.bases is not None and len(stmt.bases) > 0:
