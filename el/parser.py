@@ -347,24 +347,84 @@ class Parser:
             "@": "__imatmul__",
         }
 
+        from .ast_nodes import AttrAssign, Literal as _Lit, Binary as _Bin
+
+        def _build_assign_for_target(target: Expr, val: Expr, line: int) -> Stmt:
+            # Any valid chained-assignment target (plain name, attribute,
+            # or subscript) desugars to its own statement kind here.
+            if isinstance(target, Var):
+                return Assign(target.name, val, line)
+            if isinstance(target, _Bin) and target.op == 'attr':
+                if not isinstance(target.right, _Lit) or not isinstance(target.right.value, str):
+                    raise ParseError("Invalid attribute name on left-hand side")
+                return AttrAssign(target.left, target.right.value, val, line)
+            if isinstance(target, Index):
+                return IndexAssign(target.sequence, target.index, val, line)
+            raise ParseError("Invalid assignment target in chained assignment")
+
+        def _parse_chained_rhs() -> Expr:
+            # After the first target's '=' has already been consumed,
+            # parse the rest of the right-hand side - detecting further
+            # chained targets of ANY kind (e.g. `self.a = self.b = 5` or
+            # `d[k] = x.y = 5`, not just plain names like `a = b = 5`)
+            # by checking whether the parsed expression is itself a
+            # valid assignment target immediately followed by another
+            # '='. Previously this chain detection only existed for
+            # plain Var targets (via 2-token IDENT/EQ lookahead before
+            # ever parsing an expression), so an attribute or subscript
+            # appearing anywhere in the chain crashed with "Unexpected
+            # token EQ" - the attribute/subscript's own '=' branch just
+            # called self.expression() once and never checked for a
+            # further '=' afterward.
+            intermediate_targets: List[Expr] = []
+            while True:
+                val = self.expression()
+                if self.peek().type == TokenType.EQ and _is_unpack_target(val) and not isinstance(val, TupleLiteral):
+                    self.consume(TokenType.EQ, "Expected '='")
+                    intermediate_targets.append(val)
+                    continue
+                if self.peek().type == TokenType.COMMA:
+                    elements = [val]
+                    while self.match(TokenType.COMMA):
+                        if self.peek().type in (TokenType.NEWLINE, TokenType.EOF, TokenType.DEDENT):
+                            break
+                        elements.append(self.expression())
+                    val = TupleLiteral(elements)
+                break
+            if not intermediate_targets:
+                return val
+            # Desugar right-to-left: the rightmost target gets the RHS
+            # (evaluated exactly once), then every earlier target reads
+            # back whatever was just stored there - each target node is
+            # itself already a valid read expression (Var/attr/index),
+            # so it can be reused directly as that read-back source.
+            self._pending_chain_targets = intermediate_targets
+            return val
+
         if isinstance(expr, Var):
             # Simple assignment
             if self.match(TokenType.EQ):
-                # Check for chained assignment: a = b = c = 5
-                # Python semantics: right-to-left, all targets get the final value.
-                chain_targets = [expr.name]
-                while self.peek().type == TokenType.IDENT and self.tokens[self.pos + 1].type == TokenType.EQ:
-                    name = self.consume(TokenType.IDENT, "Expected variable name").lexeme
-                    self.consume(TokenType.EQ, "Expected '='")
-                    chain_targets.append(name)
-                value = self._parse_assignment_rhs()
+                value = _parse_chained_rhs()
                 self.optional_newlines()
-                if len(chain_targets) > 1:
-                    # Desugar right-to-left: the rightmost assign gets the RHS,
-                    # then each preceding name gets that name's value.
-                    stmts = [Assign(chain_targets[-1], value, self.peek().line)]
-                    for name in reversed(chain_targets[:-1]):
-                        stmts.append(Assign(name, Var(chain_targets[-1]), self.peek().line))
+                chain = getattr(self, '_pending_chain_targets', None)
+                if chain is not None:
+                    self._pending_chain_targets = None
+                    all_targets = [expr] + chain
+                    # Evaluate the RHS exactly once into a synthetic
+                    # temp, then assign every target from it in
+                    # left-to-right source order (matching Python's own
+                    # chained-assignment evaluation order) - assigning
+                    # the rightmost target first and having earlier
+                    # ones read back from it (as for a plain name chain,
+                    # where the order is unobservable) silently reverses
+                    # the visible order for targets with real side
+                    # effects, e.g. `d["x"] = d["y"] = 10` inserting
+                    # "y" into the dict before "x".
+                    self._chain_tmp_counter = getattr(self, '_chain_tmp_counter', 0) + 1
+                    tmp_name = f"__chain_tmp_{self._chain_tmp_counter}__"
+                    stmts = [Assign(tmp_name, value, self.peek().line)]
+                    for t in all_targets:
+                        stmts.append(_build_assign_for_target(t, Var(tmp_name), self.peek().line))
                     return Block(stmts)
                 return Assign(expr.name, value, self.peek().line)
             # Augmented assignments: desugar to name = name OP expr
@@ -374,11 +434,30 @@ class Parser:
                     self.optional_newlines()
                     return Assign(expr.name, Binary(Var(expr.name), op, rhs, aug_iop_dunder.get(op)), self.peek().line)
         # Attribute assignment: (obj.attr) = expr
-        from .ast_nodes import AttrAssign, Literal as _Lit, Binary as _Bin
         if isinstance(expr, _Bin) and expr.op == 'attr':
             if self.match(TokenType.EQ):
-                value = self._parse_assignment_rhs()
+                value = _parse_chained_rhs()
                 self.optional_newlines()
+                chain = getattr(self, '_pending_chain_targets', None)
+                if chain is not None:
+                    self._pending_chain_targets = None
+                    all_targets = [expr] + chain
+                    # Evaluate the RHS exactly once into a synthetic
+                    # temp, then assign every target from it in
+                    # left-to-right source order (matching Python's own
+                    # chained-assignment evaluation order) - assigning
+                    # the rightmost target first and having earlier
+                    # ones read back from it (as for a plain name chain,
+                    # where the order is unobservable) silently reverses
+                    # the visible order for targets with real side
+                    # effects, e.g. `d["x"] = d["y"] = 10` inserting
+                    # "y" into the dict before "x".
+                    self._chain_tmp_counter = getattr(self, '_chain_tmp_counter', 0) + 1
+                    tmp_name = f"__chain_tmp_{self._chain_tmp_counter}__"
+                    stmts = [Assign(tmp_name, value, self.peek().line)]
+                    for t in all_targets:
+                        stmts.append(_build_assign_for_target(t, Var(tmp_name), self.peek().line))
+                    return Block(stmts)
                 if not isinstance(expr.right, _Lit) or not isinstance(expr.right.value, str):
                     raise ParseError("Invalid attribute name on left-hand side")
                 return AttrAssign(expr.left, expr.right.value, value, self.peek().line)
@@ -394,8 +473,28 @@ class Parser:
         # Index assignment: sequence[index] = value
         if isinstance(expr, Index):
             if self.match(TokenType.EQ):
-                value = self._parse_assignment_rhs()
+                value = _parse_chained_rhs()
                 self.optional_newlines()
+                chain = getattr(self, '_pending_chain_targets', None)
+                if chain is not None:
+                    self._pending_chain_targets = None
+                    all_targets = [expr] + chain
+                    # Evaluate the RHS exactly once into a synthetic
+                    # temp, then assign every target from it in
+                    # left-to-right source order (matching Python's own
+                    # chained-assignment evaluation order) - assigning
+                    # the rightmost target first and having earlier
+                    # ones read back from it (as for a plain name chain,
+                    # where the order is unobservable) silently reverses
+                    # the visible order for targets with real side
+                    # effects, e.g. `d["x"] = d["y"] = 10` inserting
+                    # "y" into the dict before "x".
+                    self._chain_tmp_counter = getattr(self, '_chain_tmp_counter', 0) + 1
+                    tmp_name = f"__chain_tmp_{self._chain_tmp_counter}__"
+                    stmts = [Assign(tmp_name, value, self.peek().line)]
+                    for t in all_targets:
+                        stmts.append(_build_assign_for_target(t, Var(tmp_name), self.peek().line))
+                    return Block(stmts)
                 return IndexAssign(expr.sequence, expr.index, value, self.peek().line)
             for ttype, op in aug_op_map.items():
                 if self.match(ttype):
