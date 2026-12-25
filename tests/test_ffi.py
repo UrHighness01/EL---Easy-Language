@@ -215,3 +215,33 @@ except PermissionError:
     interp.exec(Parser(Lexer(code).lex()).parse())
     assert interp.env.get('r_allowed') == "admin did 42"
     assert interp.env.get('blocked') is True
+
+
+def test_el_to_python_unwraps_builtin_type_callables():
+    # Regression test: EL's builtin-type callables (int(), str(), ...)
+    # are bare Python functions tagged with `_python_type` rather than
+    # real type objects (so they work as e.g.
+    # collections.defaultdict(list) factories) - el_to_python passed
+    # them through as plain callables instead of unwrapping to the real
+    # type, so e.g. functools.singledispatch's register(int) saw the
+    # wrapper function instead of the class and rejected it.
+    code = """
+js = py_import("json")
+import collections
+d = collections.defaultdict(int)
+d["a"] += 1
+r_defaultdict = dict(d)
+"""
+    interp = Interpreter()
+    interp.exec(Parser(Lexer(code).lex()).parse())
+    assert interp.env.get('r_defaultdict') == {"a": 1}
+
+
+def test_el_to_python_unwraps_type_for_real_type_check():
+    from el.ffi import el_to_python
+    from el.interpreter import Interpreter as _Interp
+    interp = _Interp()
+    int_builtin = interp.env.get('int')
+    assert el_to_python(int_builtin) is int
+    str_builtin = interp.env.get('str')
+    assert el_to_python(str_builtin) is str

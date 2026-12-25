@@ -295,6 +295,17 @@ def el_to_python(value: Any) -> Any:
             return {k: el_to_python(v) for k, v in value.fields.items()}
         return {}
 
+    # EL's builtin-type callables (int(), str(), list(), ...) are bare
+    # Python functions tagged with `_python_type` rather than real type
+    # objects (so they work as e.g. collections.defaultdict(list)
+    # factories) - unwrap to the real type here so passing e.g. `int` to
+    # a Python API expecting an actual class (functools.singledispatch's
+    # register(cls), isinstance-like APIs, ...) works as intended.
+    if callable(value) and not isinstance(value, type):
+        python_type = getattr(value, '_python_type', None)
+        if python_type is not None:
+            return python_type
+
     # Default: pass through
     return value
 
