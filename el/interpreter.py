@@ -5428,7 +5428,14 @@ class Interpreter:
                     r = self._try_dunder(left, dname, [right])
                     if r is not _MISSING and r is not NotImplemented:
                         return r
-                    if r is NotImplemented and isinstance(right, ELInstance):
+                    # Also try the reflected dunder on `right` when `left`
+                    # has no dunder at all (r is _MISSING, e.g. `left` is a
+                    # plain int/str, not just an ELInstance returning
+                    # NotImplemented) - matching Python's own reflected-
+                    # comparison fallback, e.g. `10 < box` where
+                    # int.__lt__(10, box) can't even be attempted, so
+                    # Python tries box.__gt__(10) instead.
+                    if (r is NotImplemented or r is _MISSING) and isinstance(right, ELInstance):
                         _REFLECTED = {'==': '__eq__', '!=': '__ne__', '<': '__gt__',
                                       '>': '__lt__', '<=': '__ge__', '>=': '__le__'}
                         r_rev = self._try_dunder(right, _REFLECTED[op], [left])

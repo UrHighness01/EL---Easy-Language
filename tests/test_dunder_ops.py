@@ -133,6 +133,28 @@ right_first = (5 == a)
     assert env["right_first"] is True
 
 
+def test_reflected_ordering_dispatches_when_left_operand_has_no_dunder_at_all():
+    """`10 < box` previously raised "'<' not supported between instances
+    of 'int' and 'ELInstance'" instead of falling back to box.__gt__(10)
+    - the reflected-dispatch branch only triggered when the left
+    operand's own dunder returned NotImplemented, not when it was
+    altogether missing (r is _MISSING, e.g. a plain int has no EL-level
+    dunder to call at all).
+    """
+    env = run("""
+class Box:
+    def __init__(v):
+        self.v = v
+    def __gt__(other):
+        return self.v > other
+
+b = Box(5)
+result = (10 < b)
+"""
+    )
+    assert env["result"] is False
+
+
 # ── __lt__ / __le__ / __gt__ / __ge__ ────────────────────────────────────────
 
 def test_dunder_lt():
