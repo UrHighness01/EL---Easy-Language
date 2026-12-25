@@ -4073,15 +4073,16 @@ class Interpreter:
                         raise RuntimeErrorEL(f"Cannot resolve base class '{dotted_name}'")
                 return cur
             def _is_typing_generic_placeholder(bv) -> bool:
-                # `class Box(Generic[T]):` - the subscript is already
-                # discarded by the parser, leaving just a reference to
-                # typing.Generic, which EL represents as a plain
-                # _GenericAlias instance (never an ELClass, since EL
-                # doesn't implement real generics). Since it contributes
-                # no actual behavior, treat it as if it weren't listed
-                # as a base at all, rather than erroring.
-                return (isinstance(bv, ELInstance) and bv.cls.name == '_GenericAlias'
-                        and bv.fields is not None and bv.fields.get('name') == 'Generic')
+                # `class Box(Generic[T]):` / `class Foo(Protocol[T]):` -
+                # the subscript is already discarded by the parser,
+                # leaving just a reference to typing.Generic/Protocol/
+                # etc., which EL represents as a plain _GenericAlias
+                # instance (never an ELClass, since EL doesn't implement
+                # real generics or structural typing). Since it
+                # contributes no actual behavior, treat it as if it
+                # weren't listed as a base at all, rather than erroring -
+                # for any such typing placeholder, not just Generic.
+                return isinstance(bv, ELInstance) and bv.cls.name == '_GenericAlias'
             base_cls = None
             extra_bases: List[ELClass] = []
             if stmt.bases is not None and len(stmt.bases) > 0:

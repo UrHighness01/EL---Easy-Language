@@ -36,6 +36,10 @@ Mapping = _GenericAlias("Mapping")
 Type = _GenericAlias("Type")
 Generic = _GenericAlias("Generic")
 Literal = _GenericAlias("Literal")
+Protocol = _GenericAlias("Protocol")
+Final = _GenericAlias("Final")
+ClassVar = _GenericAlias("ClassVar")
+Annotated = _GenericAlias("Annotated")
 
 Any = "Any"
 NoReturn = "NoReturn"
