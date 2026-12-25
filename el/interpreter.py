@@ -6606,7 +6606,13 @@ class Interpreter:
                     try:
                         out_parts.append(format(val, spec))
                     except (ValueError, TypeError) as e:
-                        raise RuntimeErrorEL(f"Invalid format spec '{spec}': {e}")
+                        # Preserve the original exception type/message (via
+                        # _wrap_native_exc) so `except ValueError:`/`except
+                        # TypeError:` around an f-string can actually catch
+                        # this, matching real Python - previously always
+                        # raised an untyped, differently-worded
+                        # RuntimeErrorEL that neither except clause matched.
+                        raise self._augment_error(_wrap_native_exc(e))
                 else:
                     val = self.eval_expr(part)
                     out_parts.append(_el_str(val))

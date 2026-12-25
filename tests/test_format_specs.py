@@ -175,3 +175,36 @@ b = 255
 result = f"{a:.1f} and {b:x}"
 """)
     assert env["result"] == "3.1 and ff"
+
+
+def test_fstring_bad_format_code_raises_catchable_value_error():
+    # Regression test: an invalid format code in an f-string spec
+    # always raised an untyped RuntimeErrorEL ("Invalid format spec
+    # '...'"), which `except ValueError:` couldn't catch - matching
+    # real Python's f"{5:.2z}" raising a plain, catchable ValueError.
+    env = run("""
+caught = ""
+try:
+    x = f"{5:.2z}"
+except ValueError as e:
+    caught = str(e)
+""")
+    assert env["caught"] == "Unknown format code 'z' for object of type 'int'"
+
+
+def test_fstring_format_on_instance_without_format_dunder_raises_catchable_type_error():
+    # Same bug, TypeError case: a non-empty format spec on an
+    # ELInstance with no __format__ override raised an untyped
+    # RuntimeErrorEL instead of a catchable TypeError.
+    env = run("""
+class Thing:
+    def __init__(v):
+        self.v = v
+
+caught = ""
+try:
+    x = f"{Thing(5):.2f}"
+except TypeError as e:
+    caught = str(e)
+""")
+    assert env["caught"] == "unsupported format string passed to Thing.__format__"
