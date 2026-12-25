@@ -67,7 +67,12 @@ def indent(text, prefix="  ", predicate=null):
     return join("\n", result)
 
 def dedent(text):
-    lines = splitlines(str(text))
+    # split("\n") (not splitlines()) keeps a trailing empty entry for a
+    # trailing newline, so rejoining with "\n" below reproduces the
+    # original line count/trailing newline exactly - splitlines()
+    # discards that information, silently stripping a trailing "\n"
+    # real Python's dedent() always preserves.
+    lines = str(text).split("\n")
     min_indent = null
     i = 0
     while i < len(lines):

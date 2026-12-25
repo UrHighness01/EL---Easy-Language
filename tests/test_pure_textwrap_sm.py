@@ -50,6 +50,24 @@ def test_shorten_collapses_whitespace(monkeypatch):
     )
     assert env["r"] == "Hello world foo bar"
 
+def test_dedent_preserves_trailing_newline(monkeypatch):
+    # Regression test: dedent() split on splitlines()/joined with "\n",
+    # which silently drops a trailing newline (splitlines() never
+    # produces a trailing empty-string entry for one) - real Python's
+    # dedent() always preserves the original line structure exactly.
+    env = run(
+        'import textwrap\nr = textwrap.dedent("    line1\\n    line2\\n")',
+        monkeypatch,
+    )
+    assert env["r"] == "line1\nline2\n"
+
+def test_dedent_no_trailing_newline_unaffected(monkeypatch):
+    env = run(
+        'import textwrap\nr = textwrap.dedent("    line1\\n    line2")',
+        monkeypatch,
+    )
+    assert env["r"] == "line1\nline2"
+
 def test_indent(monkeypatch):
     env = run("""import textwrap
 nl = chr(10)
