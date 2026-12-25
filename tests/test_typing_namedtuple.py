@@ -61,3 +61,42 @@ r2 = (Point(1, 2) == Point(1, 3))
 """, monkeypatch)
     assert env["r"] is True
     assert env["r2"] is False
+
+
+def test_namedtuple_equality_against_plain_tuple(monkeypatch):
+    # Regression test: a NamedTuple is a real tuple subclass in real
+    # Python, so it compares equal to a plain tuple with the same
+    # values too - __eq__ only ever compared against another instance
+    # of the exact same NamedTuple class, returning NotImplemented
+    # (so EL's dunder dispatch fell back to identity, i.e. False) for
+    # `Point(1, 2) == (1, 2)`.
+    env = run("""
+from typing import NamedTuple
+class Point(NamedTuple):
+    x: int
+    y: int
+r = (Point(1, 2) == (1, 2))
+r2 = (Point(1, 2) == (1, 3))
+""", monkeypatch)
+    assert env["r"] is True
+    assert env["r2"] is False
+
+
+def test_namedtuple_replace(monkeypatch):
+    # Regression test: _replace() was missing entirely
+    # ("Attribute '_replace' not found") - only _asdict/_astuple
+    # existed.
+    env = run("""
+from typing import NamedTuple
+class Point(NamedTuple):
+    x: int
+    y: int = 0
+p = Point(3, 4)
+p2 = p._replace(x=10)
+r_x = p2.x
+r_y = p2.y
+orig_x = p.x
+""", monkeypatch)
+    assert env["r_x"] == 10
+    assert env["r_y"] == 4
+    assert env["orig_x"] == 3

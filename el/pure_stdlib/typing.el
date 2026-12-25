@@ -80,9 +80,22 @@ class NamedTuple:
         return len(self.__class__._fields)
 
     def __eq__(other):
-        if not isinstance(other, self.__class__):
-            return NotImplemented
-        return self._astuple() == other._astuple()
+        # A NamedTuple is a real tuple subclass in Python, so it
+        # compares equal to a plain tuple with the same values too -
+        # not just another instance of the exact same NamedTuple class.
+        if isinstance(other, self.__class__):
+            return self._astuple() == other._astuple()
+        if isinstance(other, (tuple, list)):
+            return self._astuple() == tuple(other)
+        return NotImplemented
+
+    def _replace(**kwargs):
+        values = dict(self._asdict())
+        for k in kwargs:
+            if k not in values:
+                raise ValueError("Got unexpected field names: [" + repr(k) + "]")
+            values[k] = kwargs[k]
+        return self.__class__(**values)
 
     def __hash__():
         return hash(self._astuple())
