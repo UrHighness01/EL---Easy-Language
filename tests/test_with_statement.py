@@ -311,3 +311,25 @@ with (Ctx()) as x:
 """
     interp = run(code)
     assert interp.env.get('result') == 42
+
+
+def test_with_as_bracket_target():
+    """`with CM() as [y]:` (a bracket-literal unpacking target after
+    'as', matching Python's own `with X() as [y]:`) previously crashed
+    with "Expected variable name after 'as'" - only the parenthesized
+    tuple-unpacking form was recognized there.
+    """
+    code = """
+class Ctx:
+    def __init__(val):
+        self.val = val
+    def __enter__():
+        return [self.val]
+    def __exit__(*args):
+        return false
+
+with Ctx(5) as [y]:
+    result = y
+"""
+    interp = run(code)
+    assert interp.env.get('result') == 5

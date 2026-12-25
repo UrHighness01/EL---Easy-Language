@@ -107,6 +107,12 @@ def _name_error(msg: str) -> RuntimeErrorEL:
     err.el_pytype = NameError
     return err
 
+def _value_error(msg: str) -> RuntimeErrorEL:
+    """RuntimeErrorEL tagged so an EL `except ValueError:` can match it."""
+    err = RuntimeErrorEL(msg)
+    err.el_pytype = ValueError
+    return err
+
 def _wrap_native_exc(e: BaseException) -> RuntimeErrorEL:
     """Wrap a raw Python exception raised from a native callable (e.g.
     int("abc") raising ValueError, or `raise NotImplementedError`) into a
@@ -4233,7 +4239,9 @@ class Interpreter:
             elif not isinstance(val, (list, tuple)):
                 raise _type_error("Right side of destructuring must be list or tuple")
             if len(val) != len(stmt.names):
-                raise _type_error("Destructuring arity mismatch")
+                if len(val) > len(stmt.names):
+                    raise _value_error(f"too many values to unpack (expected {len(stmt.names)}, got {len(val)})")
+                raise _value_error(f"not enough values to unpack (expected {len(stmt.names)}, got {len(val)})")
             for name, item in zip(stmt.names, val):
                 self.env.assign(name, item)
             return
@@ -7129,7 +7137,7 @@ class Interpreter:
             return
         if isinstance(pattern, TupleLiteral):
             if not isinstance(value, (list, tuple)):
-                raise RuntimeErrorEL("Destructuring arity mismatch (non-sequence)")
+                raise _type_error(f"cannot unpack non-iterable {_display_type_name(value)} object")
             # Support single star pattern *rest
             star_indices = [i for i,e in enumerate(pattern.elements) if isinstance(e, StarPattern)]
             if len(star_indices) > 1:
@@ -7139,7 +7147,7 @@ class Interpreter:
                 pre = pattern.elements[:star_i]
                 post = pattern.elements[star_i+1:]
                 if len(value) < len(pre)+len(post):
-                    raise RuntimeErrorEL("Destructuring arity mismatch")
+                    raise _value_error(f"not enough values to unpack (expected at least {len(pre)+len(post)}, got {len(value)})")
                 # bind pre
                 for sub_pat, sub_val in zip(pre, value[:len(pre)]):
                     self._bind_pattern(sub_pat, sub_val)
@@ -7158,7 +7166,9 @@ class Interpreter:
                     self._bind_pattern(sub_pat, sub_val)
             else:
                 if len(pattern.elements) != len(value):
-                    raise RuntimeErrorEL("Destructuring arity mismatch")
+                    if len(value) > len(pattern.elements):
+                        raise _value_error(f"too many values to unpack (expected {len(pattern.elements)}, got {len(value)})")
+                    raise _value_error(f"not enough values to unpack (expected {len(pattern.elements)}, got {len(value)})")
                 for sub_pat, sub_val in zip(pattern.elements, value):
                     self._bind_pattern(sub_pat, sub_val)
             return

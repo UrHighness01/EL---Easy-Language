@@ -1126,7 +1126,7 @@ class Parser:
                     # two separate context managers (`a` and the next
                     # manager `b`, with no `as` of its own), so this only
                     # takes the parenthesized form.
-                    if self.peek().type == TokenType.LPAREN:
+                    if self.peek().type in (TokenType.LPAREN, TokenType.LBRACK):
                         var = self._parse_target_pattern_element()
                     else:
                         var = self.consume(TokenType.IDENT, "Expected variable name after 'as'").lexeme

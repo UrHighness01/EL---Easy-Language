@@ -38,4 +38,4 @@ vals = (1,)
         run(code)
         assert False, 'Expected mismatch'
     except RuntimeErrorEL as e:
-        assert 'mismatch' in str(e).lower()
+        assert 'not enough values to unpack' in str(e).lower()

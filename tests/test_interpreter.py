@@ -208,4 +208,45 @@ def test_single_element_tuple_and_destructuring_errors():
         Interpreter().exec(prog)
         assert False, "Expected destructuring arity mismatch"
     except RuntimeErrorEL as e:
-        assert "arity" in str(e).lower()
+        assert "not enough values to unpack" in str(e).lower()
+
+
+def test_destructuring_arity_mismatch_raises_catchable_valueerror():
+    """Destructuring arity mismatches ("a, b = 1, 2, 3") previously
+    raised an untagged/mistagged RuntimeErrorEL ("Destructuring arity
+    mismatch", some paths tagged TypeError, most untagged) instead of
+    Python's own ValueError with its specific "too many/not enough
+    values to unpack (expected N, got M)" message, so `except
+    ValueError:` couldn't catch it at all.
+    """
+    from el.lexer import Lexer
+    from el.parser import Parser
+    from el.interpreter import Interpreter
+
+    def run_code(code):
+        interp = Interpreter()
+        interp.exec(Parser(Lexer(code).lex()).parse())
+        return interp
+
+    interp = run_code("""
+msg1 = ""
+try:
+    a, b = 1, 2, 3
+except ValueError as e:
+    msg1 = str(e)
+
+msg2 = ""
+try:
+    a, b, c = 1, 2
+except ValueError as e:
+    msg2 = str(e)
+
+msg3 = ""
+try:
+    [a, b] = [1, 2, 3]
+except ValueError as e:
+    msg3 = str(e)
+""")
+    assert interp.env.get('msg1') == "too many values to unpack (expected 2, got 3)"
+    assert interp.env.get('msg2') == "not enough values to unpack (expected 3, got 2)"
+    assert interp.env.get('msg3') == "too many values to unpack (expected 2, got 3)"
