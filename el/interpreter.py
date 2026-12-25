@@ -136,6 +136,13 @@ def _wrap_native_exc(e: BaseException) -> RuntimeErrorEL:
     err = RuntimeErrorEL(str(e))
     if isinstance(e, BaseException):
         err.el_pytype = type(e)
+        # Keep the real exception object around too, for
+        # _el_pytype_binding_value to prefer over reconstructing a new
+        # one from just the message - some exception types (e.g.
+        # json.JSONDecodeError) require more than a single message
+        # argument to construct, so el_pytype(msg) would fail and
+        # silently fall back to a bare string, losing type(e)/e.args.
+        err._original_exception = e
     # Preserved separately from args[0] so a later _augment_error() call
     # (which rewrites args[0] into a full traceback dump, for top-level
     # error reporting) doesn't also corrupt what an `except X as e:`
@@ -223,7 +230,13 @@ def _el_pytype_binding_value(py_exc):
         try:
             return el_pytype(msg)
         except Exception:
-            pass
+            # el_pytype's constructor needs more than a single message
+            # argument (e.g. json.JSONDecodeError(msg, doc, pos)) - fall
+            # back to the real exception object itself when available,
+            # rather than degrading all the way to a bare string.
+            original = getattr(py_exc, '_original_exception', None)
+            if original is not None:
+                return original
     return msg
 
 
@@ -7428,6 +7441,8 @@ class Interpreter:
         # `except X as e:` handler sees just the original message, not
         # this traceback dump meant for top-level error reporting.
         new_err._original_message = getattr(err, '_original_message', msg)
+        if hasattr(err, '_original_exception'):
+            new_err._original_exception = err._original_exception
         return new_err
 
     # Pattern binding for nested destructuring
