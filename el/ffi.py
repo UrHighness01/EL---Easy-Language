@@ -134,6 +134,15 @@ class PythonObject:
         for item in self.py_obj:
             yield python_to_el(item)
 
+    def __next__(self):
+        # Lets EL's next() builtin (which calls Python's own next())
+        # work on a PythonObject wrapping a real iterator that isn't
+        # itself iterable via a for-loop first (e.g. one of the two
+        # objects returned by itertools.tee()) - PythonObject only
+        # defined __iter__ before, so next() raised "object is not an
+        # iterator" even though the wrapped object supports it fine.
+        return python_to_el(next(self.py_obj))
+
     def __len__(self) -> int:
         return len(self.py_obj)
 

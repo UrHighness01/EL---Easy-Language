@@ -268,3 +268,28 @@ r_or = dict(c1 | c2)
     assert interp.env.get('r_sub') == {'a': 1}
     assert interp.env.get('r_and') == {'a': 1, 'b': 1}
     assert interp.env.get('r_or') == {'a': 2, 'b': 2}
+
+
+def test_next_on_python_object_wrapped_iterator(monkeypatch):
+    # Regression test: PythonObject only defined __iter__, not
+    # __next__, so next() on a PythonObject wrapping a real iterator
+    # that doesn't support direct for-loop-first usage (e.g. one of
+    # the two independent iterators from itertools.tee()) raised
+    # "'PythonObject' object is not an iterator". Forces the FFI
+    # itertools module (not the pure-EL one conftest defaults to),
+    # since this exercises python_to_el's PythonObject wrapping.
+    monkeypatch.setenv("EL_PURE_STDLIB", "0")
+    code = """
+import itertools
+a, b = itertools.tee([1, 2, 3], 2)
+r1 = next(a)
+r2 = next(a)
+r_rest_a = list(a)
+r_rest_b = list(b)
+"""
+    interp = Interpreter()
+    interp.exec(Parser(Lexer(code).lex()).parse())
+    assert interp.env.get('r1') == 1
+    assert interp.env.get('r2') == 2
+    assert interp.env.get('r_rest_a') == [3]
+    assert interp.env.get('r_rest_b') == [1, 2, 3]
