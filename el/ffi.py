@@ -12,6 +12,21 @@ import sys
 from inspect import signature, Parameter, isclass, ismethod, isfunction
 
 
+def _wrap_ffi_call_error(call_name: str, e: Exception) -> Exception:
+    """Wrap an exception raised while calling into a Python function/
+    method through the FFI boundary, preserving its EL-catchable type
+    instead of flattening it into a generic, untagged RuntimeErrorEL -
+    previously `except TypeError:`/`except ValueError:`/etc. around a
+    call to an FFI-wrapped function (e.g. functools.total_ordering,
+    which can itself call back into EL code that raises) could never
+    catch the real exception, only ever a bare "Error calling X: ..."
+    RuntimeErrorEL no matter what was actually raised."""
+    from .interpreter import RuntimeErrorEL, UserExceptionEL, _wrap_native_exc
+    if isinstance(e, (UserExceptionEL, RuntimeErrorEL)):
+        return e
+    return _wrap_native_exc(e)
+
+
 class PythonModule:
     """Wrapper for imported Python modules"""
 
@@ -240,8 +255,7 @@ class PythonFunction:
             try:
                 return self.py_func(interp, *args, **(kwargs or {}))
             except Exception as e:
-                from .interpreter import RuntimeErrorEL
-                raise RuntimeErrorEL(f"Error calling {self.func_name}: {e}")
+                raise _wrap_ffi_call_error(self.func_name, e)
         # Convert EL arguments to Python
         py_args = [el_to_python(arg) for arg in args]
         py_kwargs = {k: el_to_python(v) for k, v in (kwargs or {}).items()}
@@ -252,8 +266,7 @@ class PythonFunction:
             # Convert result back to EL
             return python_to_el(result)
         except Exception as e:
-            from .interpreter import RuntimeErrorEL
-            raise RuntimeErrorEL(f"Error calling {self.func_name}: {e}")
+            raise _wrap_ffi_call_error(self.func_name, e)
 
     def __repr__(self) -> str:
         return f"<PythonFunction '{self.func_name}'>"
@@ -293,8 +306,7 @@ class PythonMethod:
             # Convert result back to EL
             return python_to_el(result)
         except Exception as e:
-            from .interpreter import RuntimeErrorEL
-            raise RuntimeErrorEL(f"Error calling {self.method_name}: {e}")
+            raise _wrap_ffi_call_error(self.method_name, e)
 
     def __repr__(self) -> str:
         return f"<PythonMethod '{self.method_name}'>"
