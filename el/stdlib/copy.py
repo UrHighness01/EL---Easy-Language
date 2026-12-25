@@ -27,6 +27,10 @@ def copy(interp, x):
     if isinstance(x, tuple):
         return tuple(x)
     if _is_el_instance(x):
+        from el.interpreter import _MISSING as _DUNDER_MISSING
+        r = interp._try_dunder(x, '__copy__', [])
+        if r is not _DUNDER_MISSING:
+            return r
         from el.interpreter import ELInstance
         new_fields = dict(x.fields) if x.fields is not None else None
         inst = ELInstance(x.cls, new_fields)
@@ -69,6 +73,11 @@ def deepcopy(interp, x, memo=None):
     if isinstance(x, tuple):
         return tuple(deepcopy(interp, v, memo) for v in x)
     if _is_el_instance(x):
+        from el.interpreter import _MISSING as _DUNDER_MISSING
+        r = interp._try_dunder(x, '__deepcopy__', [memo])
+        if r is not _DUNDER_MISSING:
+            memo[oid] = r
+            return r
         from el.interpreter import ELInstance
         new_fields: dict = {}
         inst = ELInstance(x.cls, new_fields)

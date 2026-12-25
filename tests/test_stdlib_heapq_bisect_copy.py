@@ -168,3 +168,27 @@ big = [x.v for x in heapq.nlargest(2, [N(1), N(5), N(3)], key=lambda x: x.v)]
     assert interp.env.get('pos') == 1
     assert interp.env.get('popped') == [0, 1, 3, 5]
     assert interp.env.get('big') == [5, 3]
+
+
+def test_ffi_copy_dispatches_custom_copy_and_deepcopy_dunders(monkeypatch):
+    # Regression test: the default (FFI) copy module built ELInstance
+    # copies field-by-field without ever checking for a custom
+    # __copy__/__deepcopy__ - unlike the pure copy.el, which already
+    # dispatched through the __copy_dispatch builtin. This made custom
+    # __copy__/__deepcopy__ silently ignored under the default stdlib.
+    monkeypatch.setenv("EL_PURE_STDLIB", "0")
+    interp = run("""
+import copy
+class C:
+    def __init__(v):
+        self.v = v
+    def __copy__():
+        return C(self.v + 100)
+    def __deepcopy__(memo):
+        return C(self.v + 200)
+c = C(5)
+r1 = copy.copy(c).v
+r2 = copy.deepcopy(c).v
+""")
+    assert interp.env.get('r1') == 105
+    assert interp.env.get('r2') == 205
