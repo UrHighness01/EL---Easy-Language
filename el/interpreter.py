@@ -5894,6 +5894,8 @@ class Interpreter:
                 # Attribute access on Python built-in objects (lists, etc.)
                 if hasattr(left_val, attr_name):
                     return getattr(left_val, attr_name)
+                if isinstance(left_val, (list, dict, tuple, set, frozenset, str, bytes, bytearray, int, float, complex)):
+                    raise _attribute_error(f"'{type(left_val).__name__}' object has no attribute '{attr_name}'")
                 raise RuntimeErrorEL("Left side of '.' must be a module, class, or instance")
 
             # Short-circuit evaluation for 'and' and 'or'
