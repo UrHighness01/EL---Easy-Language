@@ -260,3 +260,31 @@ except TypeError:
     caught = true
 """, monkeypatch)
     assert env["caught"] is True
+
+
+def test_flag_auto_uses_powers_of_two(monkeypatch):
+    # Regression test: enum.auto() under Flag/IntFlag produced
+    # sequential ints (1, 2, 3) instead of powers of two (1, 2, 4),
+    # which breaks bitwise combination entirely (3 would collide with
+    # READ|WRITE). Plain Enum's auto() must stay sequential.
+    monkeypatch.setenv("EL_PURE_STDLIB", "1")
+    env = run("""
+import enum
+class Perm(enum.Flag):
+    READ = enum.auto()
+    WRITE = enum.auto()
+    EXEC = enum.auto()
+r_read = Perm.READ.value
+r_write = Perm.WRITE.value
+r_exec = Perm.EXEC.value
+
+class Color(enum.Enum):
+    RED = enum.auto()
+    BLUE = enum.auto()
+    GREEN = enum.auto()
+r_red = Color.RED.value
+r_blue = Color.BLUE.value
+r_green = Color.GREEN.value
+""", monkeypatch)
+    assert (env["r_read"], env["r_write"], env["r_exec"]) == (1, 2, 4)
+    assert (env["r_red"], env["r_blue"], env["r_green"]) == (1, 2, 3)

@@ -66,35 +66,41 @@ class _EnumMember:
         return self.__int__()
 
 class auto:
-    # Minimal stand-in for enum.auto(): each use increments a shared
-    # counter so `X = auto()` assigns sequential ints like Python's.
-    # The counter is reset to 0 at the start of each Enum subclass's
-    # __init_subclass__ processing, so each class's auto() sequence
-    # starts fresh at 1, matching Python's enum.
-    _counter = 0
+    # Placeholder for enum.auto(): its actual value is resolved later
+    # by _build_enum_members() (sequential for plain Enum, powers of
+    # two for Flag/IntFlag), not at construction time - this class just
+    # marks "assign me a value" via isinstance(val, auto).
     def __init__():
-        auto._counter = auto._counter + 1
-        self.value = auto._counter
+        pass
+
+def _build_enum_members(cls, next_auto_value):
+    """Shared __init_subclass__ body for Enum/Flag: rewrites each plain
+    `NAME = value` class attribute into an _EnumMember, resolving any
+    auto() placeholder via `next_auto_value()` (sequential 1,2,3,... for
+    plain Enum; powers of two 1,2,4,8,... for Flag/IntFlag, matching
+    Python's own auto() behavior under each)."""
+    members = []
+    for name in list(keys(cls.__dict__)):
+        if name.startswith("_"):
+            continue
+        val = cls.__dict__[name]
+        if isinstance(val, _EnumMember):
+            continue
+        if isinstance(val, auto):
+            val = next_auto_value()
+        member = _EnumMember(cls, name, val)
+        setattr(cls, name, member)
+        members = members + [member]
+    cls._members_ = members
+
 
 class Enum:
     def __init_subclass__():
-        # auto()'s counter is reset per class, matching Python's enum
-        # (each class's auto() sequence starts at 1, independent of any
-        # other Enum class defined earlier).
-        auto._counter = 0
-        members = []
-        for name in list(keys(cls.__dict__)):
-            if name.startswith("_"):
-                continue
-            val = cls.__dict__[name]
-            if isinstance(val, _EnumMember):
-                continue
-            if isinstance(val, auto):
-                val = val.value
-            member = _EnumMember(cls, name, val)
-            setattr(cls, name, member)
-            members = members + [member]
-        cls._members_ = members
+        _sequential = [0]
+        def _next():
+            _sequential[0] = _sequential[0] + 1
+            return _sequential[0]
+        _build_enum_members(cls, _next)
 
     def __new__(value):
         # Enum(value) -> look up the member with that value, like Python's
@@ -138,6 +144,12 @@ class IntEnum(Enum):
 
 class Flag(Enum):
     _is_flag_enum = true
+    def __init_subclass__():
+        _power = [0]
+        def _next():
+            _power[0] = _power[0] + 1
+            return 1 << (_power[0] - 1)
+        _build_enum_members(cls, _next)
 
 class IntFlag(Flag):
     pass
