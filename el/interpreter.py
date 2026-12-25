@@ -1540,20 +1540,28 @@ class ELInstance:
 
     def _slots_declared(self):
         """Returns the set of slot names declared across the MRO, or None
-        if no class in the MRO declares __slots__, or if any of them
-        opts back into a free-form __dict__ (via a '__dict__' entry)."""
+        if slot restriction doesn't apply - either no class in the MRO
+        declares __slots__, one opts back into a free-form __dict__ (via
+        a '__dict__' entry), or (matching real Python) *any* class in the
+        MRO doesn't declare __slots__ at all, which gives every instance
+        an implicit __dict__ that the whole hierarchy can use - a single
+        non-__slots__ ancestor (or the leaf class itself) means arbitrary
+        attributes are allowed, even if other classes in the chain do
+        declare __slots__. Previously a class without its own __slots__
+        was simply skipped while still accumulating names from the rest
+        of the MRO, wrongly keeping the restriction active."""
         declared = None  # None = no __slots__ found anywhere in the MRO
         for cur in _c3_mro(self.cls):
             raw = cur.attrs.get('__slots__')
             if raw is None:
-                continue
+                return None  # this class provides an implicit __dict__
             if isinstance(raw, str):
                 names = [raw]
             else:
                 try:
                     names = list(raw)
                 except TypeError:
-                    continue
+                    return None
             if '__dict__' in names:
                 return None  # this class opts back into free-form attributes
             if declared is None:
