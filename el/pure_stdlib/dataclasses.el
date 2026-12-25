@@ -49,7 +49,7 @@ def _dataclass_eq(other):
         i = i + 1
     return true
 
-def make_dataclass(name, field_names):
+def make_dataclass(name, field_names, frozen=false, order=false, eq=true, **ignored_kwargs):
     # Each entry in `field_names` is either a plain field-name string,
     # or Python's real make_dataclass tuple form: (name, type) or
     # (name, type, default-or-field()) - only the name (and, for the
@@ -92,7 +92,14 @@ def make_dataclass(name, field_names):
     cls.__init__ = _dataclass_init
     cls.__repr__ = _dataclass_repr
     cls.__str__ = _dataclass_repr
-    cls.__eq__ = _dataclass_eq
+    if eq:
+        cls.__eq__ = _dataclass_eq
+    if order:
+        cls.__lt__ = _dataclass_lt
+    if frozen:
+        cls.__setattr__ = _dataclass_setattr_frozen
+        if eq:
+            cls.__hash__ = _dataclass_hash
     return cls
 
 def asdict(obj):
@@ -142,7 +149,16 @@ def is_dataclass(obj):
     return getattr(obj, "_is_dataclass") == true
 
 def fields(obj):
-    return obj.__class__._fields
+    # Matching real dataclasses.fields(), `obj` may be either a
+    # dataclass instance OR the dataclass itself - a class has no
+    # __class__ of its own (classes aren't instances of themselves in
+    # EL), so `obj.__class__._fields` crashed with "Attribute
+    # '__class__' not found on class 'X'" for the common
+    # `fields(SomeDataclass)` form (passing the class, not an
+    # instance).
+    if hasattr(obj, "__class__"):
+        return obj.__class__._fields
+    return obj._fields
 
 class _FieldSpec:
     # Sentinel returned by field(), recognized by @dataclass to build a

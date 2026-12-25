@@ -336,3 +336,34 @@ c = Config("x")
 r_name = c.name
 """, monkeypatch)
     assert env["r_name"] == "x"
+
+
+def test_fields_accepts_the_class_itself(monkeypatch):
+    # Regression test: dataclasses.fields() accepts either a dataclass
+    # instance or the dataclass itself (matching real Python) -
+    # fields(SomeDataclass) crashed with "Attribute '__class__' not
+    # found on class 'X'" (a class has no __class__ of its own in EL).
+    env = run("""
+import dataclasses
+Point = dataclasses.make_dataclass("Point", [("x", int), ("y", int)])
+r = list(dataclasses.fields(Point))
+""", monkeypatch)
+    assert env["r"] == ["x", "y"]
+
+
+def test_make_dataclass_frozen_order_eq_kwargs(monkeypatch):
+    # Regression test: make_dataclass had no frozen=/order=/eq=
+    # support at all (unlike the @dataclass decorator form, which
+    # already supported them) - `make_dataclass(..., frozen=True)`
+    # silently ignored it instead of making the instance read-only.
+    env = run("""
+import dataclasses
+P = dataclasses.make_dataclass("P", [("a", int)], frozen=true)
+p = P(5)
+caught = ""
+try:
+    p.a = 10
+except AttributeError as e:
+    caught = str(e)
+""", monkeypatch)
+    assert env["caught"] == "cannot assign to field 'a' (frozen dataclass)"
