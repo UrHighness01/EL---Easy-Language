@@ -110,6 +110,29 @@ result = a != b
     assert env["result"] is True
 
 
+def test_dunder_eq_reflected_against_non_instance_left_operand():
+    """`5 == instance` previously fell back to identity comparison
+    (always False) instead of trying the instance's own __eq__ with the
+    raw int, because ELInstance.__eq__ only dispatched to the EL-level
+    __eq__ dunder when `other` was itself another ELInstance - but
+    Python's own int.__eq__(5, instance) returning NotImplemented is
+    supposed to make Python retry via instance.__eq__(5), which must
+    reach the user's __eq__ even though its argument isn't an
+    ELInstance.
+    """
+    env = run("""
+class AlwaysTrue:
+    def __eq__(other):
+        return true
+
+a = AlwaysTrue()
+left_first = (a == 5)
+right_first = (5 == a)
+""")
+    assert env["left_first"] is True
+    assert env["right_first"] is True
+
+
 # ── __lt__ / __le__ / __gt__ / __ge__ ────────────────────────────────────────
 
 def test_dunder_lt():

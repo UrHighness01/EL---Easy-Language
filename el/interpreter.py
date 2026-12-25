@@ -1058,8 +1058,15 @@ class ELInstance:
             self.fields = {}
 
     def __eq__(self, other):
+        # Dispatch to the EL-defined __eq__ regardless of `other`'s type -
+        # not just when `other` is another ELInstance - so that Python's
+        # own reflected-comparison fallback (e.g. `5 == instance`, where
+        # int.__eq__(5, instance) returns NotImplemented and Python then
+        # tries instance.__eq__(5)) actually reaches the user's __eq__
+        # with the raw non-ELInstance value, instead of silently falling
+        # back to identity comparison.
         interp = getattr(self, '_interp', None)
-        if interp is not None and isinstance(other, ELInstance):
+        if interp is not None:
             r = interp._try_dunder(self, '__eq__', [other])
             if r is not _MISSING and r is not NotImplemented:
                 return bool(r)
