@@ -113,6 +113,19 @@ def _value_error(msg: str) -> RuntimeErrorEL:
     err.el_pytype = ValueError
     return err
 
+def _fixup_unhashable_elinstance_error(e: TypeError, offending: Any) -> TypeError:
+    """CPython's own dict/set-literal construction raises a TypeError
+    like "cannot use 'el.interpreter.ELInstance' as a set element
+    (unhashable type: 'Point')" when hash() fails on an EL instance -
+    the outer wrapper clause uses the real (internal) Python type's
+    qualified name, since every EL instance is a plain ELInstance under
+    the hood, leaking that implementation detail instead of the EL
+    class name real Python would show for the user's own type."""
+    if isinstance(offending, ELInstance) and 'el.interpreter.ELInstance' in str(e):
+        return TypeError(str(e).replace('el.interpreter.ELInstance', offending.cls.name))
+    return e
+
+
 def _wrap_native_exc(e: BaseException) -> RuntimeErrorEL:
     """Wrap a raw Python exception raised from a native callable (e.g.
     int("abc") raising ValueError, or `raise NotImplementedError`) into a
@@ -4267,6 +4280,15 @@ class Interpreter:
             if annotated_names:
                 attrs['__annotations__'] = {name: ann for name, ann in annotated_names}
             attrs['__doc__'] = self._extract_docstring(stmt.body)
+            # A class that defines __eq__ but not __hash__ in its own body
+            # becomes unhashable (__hash__ implicitly set to None), exactly
+            # like real Python - otherwise two equal instances could hash
+            # differently and silently violate the hash/eq invariant in a
+            # set/dict. Previously this was simply never enforced, so such
+            # instances fell back to a default identity-based hash instead
+            # of raising "unhashable type: 'X'".
+            if '__eq__' in attrs and '__hash__' not in attrs:
+                attrs['__hash__'] = None
             elcls = ELClass(stmt.name, base_cls, attrs, extra_bases)
 
             # __set_name__ hook: any class-body value that is itself an
@@ -6985,7 +7007,11 @@ class Interpreter:
                         raise _type_error(f"Cannot unpack non-dict with ** in dict literal (got {type(spread).__name__})")
                     result.update(spread)
                 else:
-                    result[self.eval_expr(k)] = self.eval_expr(v)
+                    key = self.eval_expr(k)
+                    try:
+                        result[key] = self.eval_expr(v)
+                    except TypeError as e:
+                        raise _fixup_unhashable_elinstance_error(e, key)
             return result
         if isinstance(expr, SetLiteral):
             result_set: set = set()
@@ -6998,7 +7024,11 @@ class Interpreter:
                         raise _type_error(f"Cannot unpack non-iterable with * in set literal (got {type(spread_val).__name__})")
                     result_set.update(spread_val)
                 else:
-                    result_set.add(self.eval_expr(e))
+                    item = self.eval_expr(e)
+                    try:
+                        result_set.add(item)
+                    except TypeError as ex:
+                        raise _fixup_unhashable_elinstance_error(ex, item)
             return result_set
         if isinstance(expr, TupleLiteral):
             tuple_items: List[Any] = []
