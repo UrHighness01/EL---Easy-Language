@@ -88,10 +88,13 @@ try:
     x = int("not a number")
 except e:
     caught = true
-    msg = e
+    msg = str(e)
 """
     interp = run(code)
     assert interp.env.get('caught') is True
+    # `e` is now a real ValueError instance (matching Python's own
+    # `except Exception as e:` semantics - e.args/type(e) work), not a
+    # bare message string.
     assert "invalid literal" in interp.env.get('msg')
 
 
@@ -254,3 +257,39 @@ except BaseException:
 """
     interp = run(code)
     assert interp.env.get('outcome') == "caught by BaseException"
+
+
+def test_except_as_binds_real_typed_exception_not_bare_string():
+    # Regression test: `except KeyError as e:`/`except NameError as e:`/
+    # etc. bound `e` to a bare message string whenever the underlying
+    # error was a RuntimeErrorEL (used for all the interpreter's own
+    # internally-raised errors - undefined variable, bad subscript,
+    # etc.), so type(e)/e.args crashed ("Left side of '.' must be a
+    # module, class, or instance") and type(e) reported "str" instead
+    # of the real exception class.
+    code = """
+caught_key = false
+try:
+    d = {}
+    d["missing"]
+except KeyError as e:
+    caught_key = true
+    key_args = e.args
+    key_type_name = type(e).__name__
+
+caught_name = false
+try:
+    print(totally_undefined_name_xyz)
+except NameError as e:
+    caught_name = true
+    name_args_len = len(e.args)
+    name_type_name = type(e).__name__
+"""
+    interp = Interpreter()
+    interp.exec(Parser(Lexer(code).lex()).parse())
+    assert interp.env.get('caught_key') is True
+    assert interp.env.get('key_type_name') == 'KeyError'
+    assert len(interp.env.get('key_args')) == 1
+    assert interp.env.get('caught_name') is True
+    assert interp.env.get('name_type_name') == 'NameError'
+    assert interp.env.get('name_args_len') == 1

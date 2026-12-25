@@ -168,6 +168,23 @@ def _node_contains_await(node) -> bool:
     return False
 
 
+def _el_pytype_binding_value(py_exc):
+    """Compute what EL code should see as `e` in `except SomeError as e:`
+    for a RuntimeErrorEL raised internally (undefined variable, bad
+    attribute access, bad subscript, etc., tagged via el_pytype) - a
+    real instance of that exception type when constructible, so
+    type(e)/e.args/str(e) behave like a genuine exception object rather
+    than a bare message string with no attributes at all."""
+    msg = getattr(py_exc, '_original_message', None) or str(py_exc)
+    el_pytype = getattr(py_exc, 'el_pytype', None)
+    if el_pytype is not None and isinstance(el_pytype, type) and issubclass(el_pytype, BaseException):
+        try:
+            return el_pytype(msg)
+        except Exception:
+            pass
+    return msg
+
+
 def _exc_matches_elclass(exc_obj, cls) -> bool:
     """True if a caught exception value is an instance of the EL class
     `cls` (or an EL subclass of it). Exception values may be an
@@ -4717,7 +4734,7 @@ class Interpreter:
                             # its plain message/value, not the exception
                             # wrapper object).
                             if isinstance(py_exc, RuntimeErrorEL):
-                                self.env.define(var_name, getattr(py_exc, '_original_message', None) or str(py_exc))
+                                self.env.define(var_name, _el_pytype_binding_value(py_exc))
                             else:
                                 self.env.define(var_name, py_exc)
                         prev_raw_exc = getattr(self, '_current_raw_exception', None)
@@ -5139,7 +5156,7 @@ class Interpreter:
                     match = True
             if match:
                 if isinstance(py_exc, RuntimeErrorEL):
-                    bind_value = getattr(py_exc, '_original_message', None) or str(py_exc)
+                    bind_value = _el_pytype_binding_value(py_exc)
                 else:
                     bind_value = py_exc
                 return (var_name, bind_value, block)
