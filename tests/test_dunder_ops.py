@@ -1082,6 +1082,29 @@ r_matches = hash(b) == hash(b.v)
     assert env["r_matches"] is True
 
 
+def test_hash_null_marks_class_unhashable_with_real_python_message():
+    # Regression test: `__hash__ = null` (Python's `__hash__ = None`
+    # idiom for marking a class unhashable) raised the generic
+    # "'NoneType' object is not callable" (from trying to *call* None
+    # via normal dunder dispatch) instead of real Python's dedicated
+    # "unhashable type: 'X'" - the one message CPython's hash()
+    # builtin specifically special-cases for __hash__ being None.
+    env = run("""
+class Unhashable:
+    __hash__ = null
+    def __eq__(other):
+        return true
+
+u = Unhashable()
+caught = ""
+try:
+    hash(u)
+except TypeError as e:
+    caught = str(e)
+""")
+    assert env["caught"] == "unhashable type: 'Unhashable'"
+
+
 def test_vars_builtin_on_instance():
     env = run("""
 class N:

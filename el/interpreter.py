@@ -1192,6 +1192,21 @@ class ELInstance:
     def __hash__(self):
         interp = getattr(self, '_interp', None)
         if interp is not None:
+            # `__hash__ = null` (Python's own `__hash__ = None` idiom
+            # for marking a class unhashable, e.g. after defining
+            # __eq__ without __hash__) gets a dedicated, real-Python-
+            # matching message ("unhashable type: 'X'") - generic dunder
+            # dispatch below would instead try to *call* None and raise
+            # the less specific "'NoneType' object is not callable"
+            # (which is what real Python raises for any *other* dunder
+            # set to None, like `__repr__ = None` - __hash__ is the one
+            # CPython's hash() builtin special-cases).
+            try:
+                raw = self.get_attr('__hash__')
+            except RuntimeErrorEL:
+                raw = _MISSING
+            if raw is None:
+                raise TypeError(f"unhashable type: '{self.cls.name}'")
             r = interp._try_dunder(self, '__hash__', [])
             if r is not _MISSING:
                 # Real Python's hash(obj) returns exactly what a custom
