@@ -6473,6 +6473,14 @@ class Interpreter:
                                 if kwvar_items:
                                     setattr(call_method, '_pending_kw_capture', kwvar_items)
                         return call_method(self, positional)
+                # `object()` - EL's global `object` is a plain dict (not
+                # an ELClass), so it otherwise fell through every branch
+                # above straight to the "Attempted to call non-function"
+                # error below. A real Python object() matches real
+                # Python's own semantics exactly here: identity-only
+                # equality/hash, and no attribute can be set on it.
+                if isinstance(cal, dict) and cal.get('__is_object_base__'):
+                    return object()
                 raise RuntimeErrorEL("Attempted to call non-function")
         if isinstance(expr, Index):
             seq = self.eval_expr(expr.sequence)
@@ -7200,6 +7208,19 @@ class Interpreter:
         if isinstance(target, _PyObj):
             target.set_attr(attr_name, value)
             return
+        # A bare Python object (e.g. a real `object()` instance,
+        # constructed for its real Python no-attributes-settable
+        # semantics - see the `object()` call-dispatch case above) -
+        # try plain Python setattr(), which raises its own proper,
+        # catchable AttributeError when the target has no __dict__,
+        # instead of the untyped, uncatchable error below.
+        try:
+            setattr(target, attr_name, value)
+            return
+        except AttributeError as e:
+            raise self._augment_error(_wrap_native_exc(e))
+        except TypeError:
+            pass
         raise RuntimeErrorEL("Cannot set attribute on non-object")
 
     def _bind_pattern(self, pattern, value):

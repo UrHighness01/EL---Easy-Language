@@ -1094,6 +1094,12 @@ def install_builtins(env):
         "__getattribute__": _object_getattribute,
         "__delattr__": _object_delattr,
         "__new__": _object_new,
+        # Lets the interpreter's call dispatch recognize `object()`
+        # itself (not just `class Foo(object):`) and construct a real
+        # Python object() sentinel instead of raising "Attempted to
+        # call non-function" (a dict, which EL's `object` otherwise
+        # is, was never callable at all before this).
+        "__is_object_base__": True,
     })
     env.define("range", builtin_range)
 
