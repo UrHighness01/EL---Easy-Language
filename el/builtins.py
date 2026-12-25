@@ -1702,12 +1702,17 @@ def install_builtins(env):
                 return 0
             obj = args[0]
             if isinstance(obj, _ELInstance):
+                from .interpreter import _display_type_name as _dtn
                 r = interp._try_dunder(obj, '__int__', [])
                 if r is not _INTERP_MISSING:
-                    return int(r)
+                    if not isinstance(r, int) or isinstance(r, bool):
+                        raise TypeError(f"__int__ returned non-int (type {_dtn(r)})")
+                    return r
                 r = interp._try_dunder(obj, '__index__', [])
                 if r is not _INTERP_MISSING:
-                    return int(r)
+                    if not isinstance(r, int) or isinstance(r, bool):
+                        raise TypeError(f"__index__ returned non-int (type {_dtn(r)})")
+                    return r
                 raise RuntimeError(f"int() argument must be a string, a bytes-like object or a real number, not '{obj.cls.name}'")
             try:
                 if len(args) > 1:
@@ -1726,11 +1731,16 @@ def install_builtins(env):
                 return 0.0
             obj = args[0]
             if isinstance(obj, _ELInstance):
+                from .interpreter import _display_type_name as _dtn
                 r = interp._try_dunder(obj, '__float__', [])
                 if r is not _INTERP_MISSING:
+                    if not isinstance(r, (int, float)) or isinstance(r, bool):
+                        raise TypeError(f"{obj.cls.name}.__float__ returned non-float (type {_dtn(r)})")
                     return float(r)
                 r = interp._try_dunder(obj, '__index__', [])
                 if r is not _INTERP_MISSING:
+                    if not isinstance(r, int) or isinstance(r, bool):
+                        raise TypeError(f"__index__ returned non-int (type {_dtn(r)})")
                     return float(r)
                 raise RuntimeError(f"float() argument must be a string or a real number, not '{obj.cls.name}'")
             try:

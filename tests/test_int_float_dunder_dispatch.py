@@ -74,3 +74,37 @@ r_float = str(float)
 """)
     assert interp.env.get("r_int") == "<class 'int'>"
     assert interp.env.get("r_float") == "<class 'float'>"
+
+
+def test_int_requires_int_return_from_dunder():
+    # Regression test: int() called int(r) directly on whatever
+    # __int__/__index__ returned, raising int()'s own ValueError for a
+    # non-numeric string, uncaught/untagged, instead of real Python's
+    # catchable TypeError ("__int__ returned non-int (type str)").
+    interp = run_code("""
+class BadInt:
+    def __int__():
+        return "nope"
+
+caught = ""
+try:
+    int(BadInt())
+except TypeError as e:
+    caught = str(e)
+""")
+    assert interp.env.get("caught") == "__int__ returned non-int (type str)"
+
+
+def test_float_requires_float_return_from_dunder():
+    interp = run_code("""
+class BadFloat:
+    def __float__():
+        return "nope"
+
+caught = ""
+try:
+    float(BadFloat())
+except TypeError as e:
+    caught = str(e)
+""")
+    assert interp.env.get("caught") == "BadFloat.__float__ returned non-float (type str)"
