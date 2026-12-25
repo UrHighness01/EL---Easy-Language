@@ -25,6 +25,22 @@ result = list(gen)
     assert result == [2, 4, 6, 8, 10]
 
 
+def test_genexpr_repr_does_not_leak_internal_class_name():
+    """repr(genexpr) previously printed the interpreter's internal
+    GenExprGenerator object repr (e.g. "<...GenExprGenerator object at
+    0x...>") instead of Python's "<generator object <genexpr> at
+    0x...>" format.
+    """
+    code = """
+gen = (x for x in range(3))
+r = repr(gen)
+"""
+    interp = run_code(code)
+    r = interp.env.get("r")
+    assert r.startswith("<generator object <genexpr> at 0x")
+    assert "GenExprGenerator" not in r
+
+
 def test_genexpr_with_condition():
     """Test generator expression with if condition"""
     code = """

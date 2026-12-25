@@ -6683,6 +6683,9 @@ class Interpreter:
                             self._exhausted = True
                             raise
 
+                    def __repr__(self):
+                        return f"<generator object <genexpr> at {hex(id(self))}>"
+
                 return GenExprGenerator()
 
             return create_genexpr_generator()
