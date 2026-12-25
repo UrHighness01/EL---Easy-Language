@@ -1087,6 +1087,16 @@ class ELClass:
                     a, b = args[0], args[1]
                     return False if a is b else NotImplemented
                 return BuiltinFunction('__ne__', _default_ne)
+            # Note: __lt__/__le__/__gt__/__ge__ deliberately do NOT get a
+            # similar object-level fallback here, even though real
+            # Python's object provides one (always NotImplemented) -
+            # pure_stdlib's functools.total_ordering() (see
+            # el/pure_stdlib/functools.el) detects which ordering dunder
+            # a class already defines via hasattr(cls, "__lt__") etc.,
+            # and would see every class as already defining all four,
+            # breaking it. Real CPython's own total_ordering avoids this
+            # by comparing identity against object's own slot, which EL
+            # doesn't model here.
             raise _attribute_error(f"Attribute '{name}' not found on class '{self.name}'")
 
         # Handle descriptors when accessed on class
