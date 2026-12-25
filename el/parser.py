@@ -686,7 +686,7 @@ class Parser:
         # which otherwise made `def match(...):` unconditionally fail to
         # parse even though nothing here is ambiguous with a match
         # statement (e.g. pathlib.Path.match(), a real Python method).
-        if self.peek().type == TokenType.MATCH:
+        if self.peek().type in (TokenType.MATCH, TokenType.CASE):
             name_tok = self.peek()
             self.pos += 1
         else:
@@ -1919,7 +1919,7 @@ class Parser:
                 if name_tok.type == TokenType.IDENT:
                     self.pos += 1
                     attr_name = name_tok.lexeme
-                elif name_tok.type.name in ['MATCH', 'ASYNC', 'AWAIT', 'CLASS', 'DEF', 'IF', 'ELSE', 'ELIF', 'WHILE', 'FOR', 'IN', 'RETURN', 'BREAK', 'CONTINUE', 'PASS', 'TRY', 'EXCEPT', 'FINALLY', 'RAISE', 'DEL', 'WITH', 'AS', 'IMPORT', 'FROM', 'AND', 'OR', 'NOT', 'IS', 'TRUE', 'FALSE', 'NULL']:
+                elif name_tok.type.name in ['MATCH', 'CASE', 'ASYNC', 'AWAIT', 'CLASS', 'DEF', 'IF', 'ELSE', 'ELIF', 'WHILE', 'FOR', 'IN', 'RETURN', 'BREAK', 'CONTINUE', 'PASS', 'TRY', 'EXCEPT', 'FINALLY', 'RAISE', 'DEL', 'WITH', 'AS', 'IMPORT', 'FROM', 'AND', 'OR', 'NOT', 'IS', 'TRUE', 'FALSE', 'NULL']:
                     # Allow keywords as attribute names
                     self.pos += 1
                     attr_name = name_tok.lexeme
@@ -2068,14 +2068,15 @@ class Parser:
         if tok.type == TokenType.IDENT:
             self.pos += 1
             return Var(tok.lexeme)
-        if tok.type == TokenType.MATCH:
-            # 'match' is only a statement-starting soft keyword in real
-            # Python - the match-STATEMENT itself is dispatched before
-            # expression parsing ever runs (on 'match EXPR:' at
-            # statement start), so seeing MATCH here unambiguously means
-            # it's being used as a plain identifier (e.g. calling a
-            # function/method literally named `match`, like
-            # pathlib.Path.match()).
+        if tok.type in (TokenType.MATCH, TokenType.CASE):
+            # 'match'/'case' are only statement-starting soft keywords
+            # in real Python - the match-STATEMENT itself is dispatched
+            # before expression parsing ever runs (on 'match EXPR:' at
+            # statement start), and CASE is only ever consumed inside
+            # its own case-block loop - so seeing either token here
+            # unambiguously means it's being used as a plain identifier
+            # (e.g. calling a function/method literally named `match`,
+            # like pathlib.Path.match()).
             self.pos += 1
             return Var(tok.lexeme)
         if tok.type == TokenType.LBRACK:
