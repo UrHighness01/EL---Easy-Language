@@ -347,6 +347,9 @@ class AsyncFunction(_NameOverrideMixin):
     body: Block
     closure: "Env"
 
+    def __repr__(self):
+        return f"<function {self.name or '<lambda>'}>"
+
     def __call__(self, interp: "Interpreter", args: List[Any]):
         """Returns a coroutine object that can be awaited"""
         # Create the coroutine that will execute the async function body
@@ -603,6 +606,9 @@ class Generator:
         self._from_gen: "queue.Queue" = queue.Queue(maxsize=1)
         self._finished = False
         self._exhausted = False  # kept for any external code checking this
+
+    def __repr__(self):
+        return f"<generator object {self.name or '<genexpr>'} at {hex(id(self))}>"
 
     def _ensure_started(self):
         if self._thread is not None:

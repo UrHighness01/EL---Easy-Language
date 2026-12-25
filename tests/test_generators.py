@@ -306,3 +306,35 @@ result = list(itertools.chain(gen_nums(), [4, 5]))
     interp = run_code(code)
     result = interp.env.get("result")
     assert result == [1, 2, 3, 4, 5]
+
+
+def test_generator_repr_does_not_leak_internal_class_name():
+    """repr(generator) previously printed the interpreter's internal
+    Generator object repr (e.g. "<el.interpreter.Generator object at
+    0x...>") instead of Python's "<generator object NAME at 0x...>"
+    format.
+    """
+    code = textwrap.dedent("""
+def gen():
+    yield 1
+    yield 2
+r = repr(gen())
+""")
+    interp = run_code(code)
+    r = interp.env.get("r")
+    assert r.startswith("<generator object gen at 0x")
+
+
+def test_async_function_repr_does_not_dump_dataclass_fields():
+    """repr(an async function itself, not a call result) previously
+    printed the raw dataclass repr of AsyncFunction (dumping body/
+    closure/etc.) instead of Python's "<function NAME>" format.
+    """
+    code = textwrap.dedent("""
+async def af():
+    return 1
+r = repr(af)
+""")
+    interp = run_code(code)
+    r = interp.env.get("r")
+    assert r == "<function af>"
