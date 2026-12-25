@@ -115,6 +115,10 @@ class PythonObject:
         result = self.py_obj + (other.py_obj if isinstance(other, PythonObject) else other)
         return python_to_el(result)
 
+    def __radd__(self, other: Any) -> Any:
+        result = (other.py_obj if isinstance(other, PythonObject) else other) + self.py_obj
+        return python_to_el(result)
+
     def __str__(self) -> str:
         return str(self.py_obj)
 
@@ -156,6 +160,56 @@ class PythonObject:
     def __contains__(self, item: Any) -> bool:
         item = item.py_obj if isinstance(item, PythonObject) else item
         return item in self.py_obj
+
+    # Remaining binary operators the wrapped Python object's own class
+    # may support (e.g. Counter.__sub__/__and__/__or__, set-like types'
+    # bitwise ops) - generated generically rather than one-by-one, each
+    # just delegating to the real Python operator on the unwrapped
+    # value and re-wrapping the result.
+    def _binop(name):
+        import operator as _op
+        pyop = getattr(_op, name)
+        def method(self, other):
+            other_raw = other.py_obj if isinstance(other, PythonObject) else other
+            return python_to_el(pyop(self.py_obj, other_raw))
+        method.__name__ = f'__{name}__'
+        return method
+
+    def _rbinop(name):
+        import operator as _op
+        pyop = getattr(_op, name)
+        def method(self, other):
+            other_raw = other.py_obj if isinstance(other, PythonObject) else other
+            return python_to_el(pyop(other_raw, self.py_obj))
+        method.__name__ = f'__r{name}__'
+        return method
+
+    __sub__ = _binop('sub')
+    __rsub__ = _rbinop('sub')
+    __mul__ = _binop('mul')
+    __rmul__ = _rbinop('mul')
+    __floordiv__ = _binop('floordiv')
+    __rfloordiv__ = _rbinop('floordiv')
+    __mod__ = _binop('mod')
+    __rmod__ = _rbinop('mod')
+    __pow__ = _binop('pow')
+    __rpow__ = _rbinop('pow')
+    __and__ = _binop('and_')
+    __rand__ = _rbinop('and_')
+    __or__ = _binop('or_')
+    __ror__ = _rbinop('or_')
+    __xor__ = _binop('xor')
+    __rxor__ = _rbinop('xor')
+    __lshift__ = _binop('lshift')
+    __rlshift__ = _rbinop('lshift')
+    __rshift__ = _binop('rshift')
+    __rrshift__ = _rbinop('rshift')
+    __lt__ = _binop('lt')
+    __le__ = _binop('le')
+    __gt__ = _binop('gt')
+    __ge__ = _binop('ge')
+
+    del _binop, _rbinop
 
 
 class PythonFunction:

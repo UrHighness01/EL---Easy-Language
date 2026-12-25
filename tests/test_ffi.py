@@ -245,3 +245,26 @@ def test_el_to_python_unwraps_type_for_real_type_check():
     assert el_to_python(int_builtin) is int
     str_builtin = interp.env.get('str')
     assert el_to_python(str_builtin) is str
+
+
+def test_python_object_supports_full_binary_operator_set():
+    # Regression test: PythonObject (wrapping a real Python object that
+    # crossed the FFI boundary, e.g. collections.Counter) only defined
+    # __add__/__truediv__ - every other binary operator (-, &, |, ^, *,
+    # //, %, **, <<, >>, and comparisons) raised "unsupported operand
+    # type(s)" even though the wrapped Python class itself supports them.
+    code = """
+import collections
+c1 = collections.Counter("aab")
+c2 = collections.Counter("abb")
+r_add = dict(c1 + c2)
+r_sub = dict(c1 - c2)
+r_and = dict(c1 & c2)
+r_or = dict(c1 | c2)
+"""
+    interp = Interpreter()
+    interp.exec(Parser(Lexer(code).lex()).parse())
+    assert interp.env.get('r_add') == {'a': 3, 'b': 3}
+    assert interp.env.get('r_sub') == {'a': 1}
+    assert interp.env.get('r_and') == {'a': 1, 'b': 1}
+    assert interp.env.get('r_or') == {'a': 2, 'b': 2}
