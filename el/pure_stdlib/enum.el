@@ -64,6 +64,67 @@ class _EnumMember:
         raise TypeError("int() argument must be a string, a bytes-like object or a real number, not '" + self._owner.__name__ + "'")
     def __index__():
         return self.__int__()
+    # IntEnum/IntFlag members also support ordering and arithmetic like
+    # real ints (e.g. `Priority.HIGH > Priority.LOW`, `Priority.HIGH +
+    # 1`) - same int-value gating as __int__ above, and the other side
+    # is unwrapped to its own int value first when it's an _EnumMember
+    # too, so comparing/combining two members works the same way.
+    def __lt__(other):
+        if not isinstance(self.value, int):
+            return NotImplemented
+        if isinstance(other, _EnumMember):
+            other = other.value
+        if not isinstance(other, (int, float)):
+            return NotImplemented
+        return self.value < other
+    def __le__(other):
+        if not isinstance(self.value, int):
+            return NotImplemented
+        if isinstance(other, _EnumMember):
+            other = other.value
+        if not isinstance(other, (int, float)):
+            return NotImplemented
+        return self.value <= other
+    def __gt__(other):
+        if not isinstance(self.value, int):
+            return NotImplemented
+        if isinstance(other, _EnumMember):
+            other = other.value
+        if not isinstance(other, (int, float)):
+            return NotImplemented
+        return self.value > other
+    def __ge__(other):
+        if not isinstance(self.value, int):
+            return NotImplemented
+        if isinstance(other, _EnumMember):
+            other = other.value
+        if not isinstance(other, (int, float)):
+            return NotImplemented
+        return self.value >= other
+    def __add__(other):
+        if not isinstance(self.value, int):
+            return NotImplemented
+        if isinstance(other, _EnumMember):
+            other = other.value
+        if not isinstance(other, (int, float)):
+            return NotImplemented
+        return self.value + other
+    def __radd__(other):
+        return self.__add__(other)
+    def __sub__(other):
+        if not isinstance(self.value, int):
+            return NotImplemented
+        if isinstance(other, _EnumMember):
+            other = other.value
+        if not isinstance(other, (int, float)):
+            return NotImplemented
+        return self.value - other
+    def __rsub__(other):
+        if not isinstance(self.value, int):
+            return NotImplemented
+        if not isinstance(other, (int, float)):
+            return NotImplemented
+        return other - self.value
 
 class auto:
     # Placeholder for enum.auto(): its actual value is resolved later

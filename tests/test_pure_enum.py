@@ -327,3 +327,40 @@ r_alias_by_name = Color["CRIMSON"]
     assert env["r_members_keys"] == ["RED", "CRIMSON", "BLUE"]
     assert env["r_by_name"].name == "RED"
     assert env["r_alias_by_name"] is env["r_by_name"]
+
+
+def test_intenum_ordering(monkeypatch):
+    # Regression test: IntEnum members had no comparison dunders at
+    # all, so ordering (which IntEnum supports since it's an int
+    # subclass) raised "not supported between instances".
+    env = run("""
+from enum import IntEnum
+class Priority(IntEnum):
+    LOW = 1
+    HIGH = 2
+r_gt = Priority.HIGH > Priority.LOW
+r_lt = Priority.LOW < Priority.HIGH
+r_ge = Priority.HIGH >= Priority.HIGH
+r_le = Priority.LOW <= 1
+""", monkeypatch)
+    assert env["r_gt"] is True
+    assert env["r_lt"] is True
+    assert env["r_ge"] is True
+    assert env["r_le"] is True
+
+
+def test_intenum_arithmetic(monkeypatch):
+    env = run("""
+from enum import IntEnum
+class Priority(IntEnum):
+    LOW = 1
+    HIGH = 2
+r_add = Priority.HIGH + 1
+r_radd = 1 + Priority.HIGH
+r_sub = Priority.HIGH - Priority.LOW
+r_rsub = 5 - Priority.HIGH
+""", monkeypatch)
+    assert env["r_add"] == 3
+    assert env["r_radd"] == 3
+    assert env["r_sub"] == 1
+    assert env["r_rsub"] == 3
