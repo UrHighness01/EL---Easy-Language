@@ -66,10 +66,20 @@ def redirect_stdout(buf):
     return cm
 
 class _RedirectStdout:
+    # Like real Python's contextlib.redirect_stdout: makes print() (with
+    # no explicit file=) write into `buf` for the duration of the `with`
+    # block. EL's own `import sys` gives back a plain EL dict snapshot
+    # of the real sys module, not a live binding, so reassigning
+    # sys.stdout from EL code (the previous version's approach) can't
+    # actually affect Python's own print() - __push_stdout_redirect__/
+    # __pop_stdout_redirect__ are the real bridge, maintaining a stack
+    # on the interpreter that print()'s own implementation consults.
     def __enter__():
+        __push_stdout_redirect__(self._buf)
         return self._buf
 
     def __exit__(exc):
+        __pop_stdout_redirect__()
         return false
 
 def ExitStack():
@@ -88,6 +98,16 @@ class _ExitStack:
 
     def push(cb):
         self._callbacks = append(self._callbacks, cb)
+
+    def callback(cb, *args, **kwargs):
+        # Like push(), but for a plain callback (not itself a context
+        # manager's __exit__) that takes its own arguments - registers
+        # a zero-arg wrapper that calls `cb(*args, **kwargs)` at close(),
+        # matching Python's ExitStack.callback().
+        def wrapper():
+            return cb(*args, **kwargs)
+        self._callbacks = append(self._callbacks, wrapper)
+        return cb
 
     def enter_context(cm):
         val = cm.__enter__()

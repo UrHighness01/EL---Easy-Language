@@ -234,3 +234,61 @@ with contextlib.ExitStack() as stack:
     stack.enter_context(CM())
 """, monkeypatch)
     assert env["log"] == [(None, None, None)]
+
+
+def test_exitstack_callback(monkeypatch):
+    # Regression test: ExitStack had no callback() method at all
+    # ("Attribute 'callback' not found") - unlike push(), which expects
+    # an __exit__-shaped callable, callback() registers a plain
+    # zero-or-more-argument function to run at close(), in LIFO order
+    # alongside push()'d callbacks.
+    env = run("""
+import contextlib
+log = []
+def record(tag):
+    log.append(tag)
+
+with contextlib.ExitStack() as stack:
+    stack.callback(record, "first")
+    stack.callback(record, "second")
+""", monkeypatch)
+    assert env["log"] == ["second", "first"]
+
+
+# ── redirect_stdout ─────────────────────────────────────────────────────────
+
+def test_redirect_stdout_captures_print_output(monkeypatch):
+    # Regression test: _RedirectStdout.__enter__/__exit__ were no-op
+    # stubs that never actually redirected anything, so print() inside
+    # the `with` block kept writing to the real terminal and the
+    # buffer stayed empty.
+    env = run("""
+import contextlib
+import io
+
+buf = io.StringIO()
+with contextlib.redirect_stdout(buf):
+    print("captured")
+result = buf.getvalue()
+""", monkeypatch)
+    assert env["result"] == "captured\n"
+
+
+def test_redirect_stdout_restores_after_exception(monkeypatch):
+    env = run("""
+import contextlib
+import io
+
+buf = io.StringIO()
+caught = false
+try:
+    with contextlib.redirect_stdout(buf):
+        print("inner")
+        raise ValueError("boom")
+except ValueError:
+    caught = true
+print("after")
+result = buf.getvalue()
+""", monkeypatch)
+    assert env["caught"] is True
+    assert env["result"] == "inner\n"

@@ -198,6 +198,17 @@ def install_builtins(env):
         end = kwargs.pop('end', '\n')
         file = kwargs.pop('file', None)
         flush = kwargs.pop('flush', False)
+        if file is None:
+            # contextlib.redirect_stdout(buf) pushes `buf` here for the
+            # duration of its `with` block - EL's own `import sys` gives
+            # back a plain EL dict snapshot of the real sys module, not
+            # a live binding, so reassigning sys.stdout inside EL code
+            # can't actually redirect Python's own print() the way real
+            # Python's redirect_stdout relies on. This stack is the
+            # bridge: print() with no explicit file= consults it first.
+            redirect_stack = getattr(interp, '_stdout_redirect_stack', None)
+            if redirect_stack:
+                file = redirect_stack[-1]
         from .interpreter import ELInstance as _ELInst, _MISSING as _DUNDER_MISSING
         def _el_str(v):
             if isinstance(v, _ELInst):
@@ -1011,6 +1022,26 @@ def install_builtins(env):
         env.define("print", _BuiltinFunction('print', _print_impl))
     else:
         env.define("print", builtin_print)
+
+    def _push_stdout_redirect(interp, args, kwargs):
+        """Internal helper backing contextlib.redirect_stdout: push a
+        new default print() target for the duration of the `with`
+        block."""
+        target = args[0]
+        stack = getattr(interp, '_stdout_redirect_stack', None)
+        if stack is None:
+            stack = []
+            interp._stdout_redirect_stack = stack
+        stack.append(target)
+
+    def _pop_stdout_redirect(interp, args, kwargs):
+        stack = getattr(interp, '_stdout_redirect_stack', None)
+        if stack:
+            stack.pop()
+
+    if _BuiltinFunction is not None:
+        env.define("__push_stdout_redirect__", _BuiltinFunction('__push_stdout_redirect__', _push_stdout_redirect))
+        env.define("__pop_stdout_redirect__", _BuiltinFunction('__pop_stdout_redirect__', _pop_stdout_redirect))
     env.define("len", builtin_len)
     env.define("NotImplemented", NotImplemented)
     env.define("Ellipsis", Ellipsis)
