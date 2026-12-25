@@ -177,3 +177,41 @@ r_qualname = add.__qualname__
     assert interp.env.get('r_call') == 3
     assert interp.env.get('r_name') == 'add'
     assert interp.env.get('r_qualname') == 'add'
+
+
+def test_functools_wraps_does_not_clobber_wrapper_implementation():
+    # Regression test: functools.wraps delegated to real Python's
+    # functools.wraps, whose update_wrapper does
+    # `wrapper.__dict__.update(wrapped.__dict__)` by default - for EL
+    # Function objects, __dict__ *is* the implementation (name, params,
+    # body, closure, ...), so this silently replaced the wrapper's own
+    # body/params with the wrapped function's, breaking decorators that
+    # add real behavior (e.g. an auth check) around the call.
+    code = """
+import functools
+
+def requires_auth(role):
+    def deco(fn):
+        @functools.wraps(fn)
+        def wrapper(user, *args, **kwargs):
+            if user != role:
+                raise PermissionError("nope")
+            return fn(user, *args, **kwargs)
+        return wrapper
+    return deco
+
+@requires_auth("admin")
+def do_thing(user, x):
+    return f"{user} did {x}"
+
+r_allowed = do_thing("admin", 42)
+blocked = false
+try:
+    do_thing("guest", 1)
+except PermissionError:
+    blocked = true
+"""
+    interp = Interpreter()
+    interp.exec(Parser(Lexer(code).lex()).parse())
+    assert interp.env.get('r_allowed') == "admin did 42"
+    assert interp.env.get('blocked') is True

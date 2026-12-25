@@ -183,14 +183,49 @@ def lru_cache(maxsize=128, typed=False):
     return decorator
 
 
-def wraps(wrapped, assigned=None, updated=None):
+_WRAPPER_ASSIGNMENTS = ('__module__', '__name__', '__qualname__', '__annotations__', '__doc__')
+
+
+def update_wrapper(wrapper, wrapped, assigned=_WRAPPER_ASSIGNMENTS, updated=()):
+    """
+    Update wrapper to look like wrapped, copying metadata attributes.
+
+    Unlike real Python's functools.update_wrapper, this never merges
+    __dict__ (the default `updated=('__dict__',)` in real Python) when
+    either side is an EL-native Function/AsyncFunction/GeneratorFunction:
+    for those, __dict__ literally *is* the function's identity (name,
+    params, body, closure, vararg, kwvar, defaults), not incidental
+    metadata - blindly merging it would silently overwrite the
+    wrapper's own implementation with the wrapped function's, breaking
+    the wrapper's actual behavior while still appearing to "work" in
+    simple pass-through cases.
+    """
+    for attr in assigned:
+        try:
+            value = getattr(wrapped, attr)
+        except AttributeError:
+            pass
+        else:
+            setattr(wrapper, attr, value)
+    if not (_is_el_callable(wrapper) or _is_el_callable(wrapped)):
+        for attr in updated:
+            getattr(wrapper, attr).update(getattr(wrapped, attr, {}))
+    try:
+        wrapper.__wrapped__ = wrapped
+    except (AttributeError, TypeError):
+        pass
+    return wrapper
+
+
+def wraps(wrapped, assigned=_WRAPPER_ASSIGNMENTS, updated=()):
     """
     Decorator factory to apply update_wrapper() to a wrapper function.
 
     Args:
         wrapped: Original function being wrapped
         assigned: Tuple of attributes to assign directly
-        updated: Tuple of attributes to update
+        updated: Tuple of attributes to update (never __dict__ for an
+            EL-native wrapper/wrapped - see update_wrapper)
 
     Returns:
         Decorator function
@@ -202,13 +237,7 @@ def wraps(wrapped, assigned=None, updated=None):
                 return f(*args, **kwargs)
             return wrapper
     """
-    if assigned is not None and updated is not None:
-        return _functools_module.wraps(wrapped, assigned=assigned, updated=updated)
-    elif assigned is not None:
-        return _functools_module.wraps(wrapped, assigned=assigned)
-    elif updated is not None:
-        return _functools_module.wraps(wrapped, updated=updated)
-    return _functools_module.wraps(wrapped)
+    return _functools_module.partial(update_wrapper, wrapped=wrapped, assigned=assigned, updated=updated)
 
 
 def cache(user_function):
