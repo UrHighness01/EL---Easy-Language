@@ -1700,6 +1700,16 @@ def install_builtins(env):
         env.define("iter", _BuiltinFunction('iter', _iter_impl))
         env.define("next", _BuiltinFunction('next', _next_impl))
 
+        def _dunder_import_impl(interp, args, kwargs):
+            if not args:
+                raise RuntimeError("__import__() takes at least 1 argument")
+            name = args[0]
+            if not isinstance(name, str):
+                raise RuntimeError("__import__() argument 'name' must be a string")
+            return interp.load_module(name)
+
+        env.define("__import__", _BuiltinFunction('__import__', _dunder_import_impl))
+
         async def _anext_coro(anext_interp, obj, has_default, default):
             from .interpreter import _resolve_aiter
             resolved = _resolve_aiter(anext_interp, obj) if isinstance(obj, (_ELInstance, _ELClass)) else obj
