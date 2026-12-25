@@ -254,6 +254,32 @@ class Parser:
         start_line = self.peek().line
         expr = self.expression()
 
+        def _list_target_to_tuple(e: Expr) -> Expr:
+            # `[a, b] = ...` (a list-literal assignment target) is just
+            # as valid in Python as `(a, b) = ...` or bare `a, b = ...` -
+            # they all desugar to the same unpacking assignment. EL's
+            # destructuring-assignment logic below only ever recognized
+            # TupleLiteral targets, so a bracket-literal target (and any
+            # nested bracket sub-pattern, e.g. `[a, [b, c]] = ...`)
+            # previously crashed with "Unexpected token EQ" - normalize
+            # every ListLiteral in the target tree into the equivalent
+            # TupleLiteral before any of that logic sees it.
+            if isinstance(e, ListLiteral):
+                return TupleLiteral([_list_target_to_tuple(el) for el in e.elements])
+            if isinstance(e, TupleLiteral):
+                return TupleLiteral([_list_target_to_tuple(el) for el in e.elements])
+            if isinstance(e, Spread) and isinstance(e.value, Var):
+                # `*b` inside a bracket target (e.g. `[a, *b] = ...`)
+                # parses generically as a list-literal Spread entry
+                # (the same node a plain `[*other, 1, 2]` list display
+                # uses), not the dedicated StarPattern a destructuring
+                # target expects.
+                return StarPattern(e.value.name)
+            return e
+
+        if isinstance(expr, ListLiteral) and self.peek().type in (TokenType.EQ, TokenType.COMMA):
+            expr = _list_target_to_tuple(expr)
+
         # Variable annotation: `name: Type` (bare declaration, a no-op at
         # runtime like Python's own un-assigned annotation) or
         # `name: Type = value` (annotated assignment - the annotation
@@ -771,15 +797,16 @@ class Parser:
         if self.match(TokenType.STAR):
             ident_tok = self.consume(TokenType.IDENT, "Expected variable name after '*'")
             return StarPattern(ident_tok.lexeme)
-        if self.match(TokenType.LPAREN):
+        if self.match(TokenType.LPAREN) or self.match(TokenType.LBRACK):
+            closing = TokenType.RPAREN if self.tokens[self.pos - 1].type == TokenType.LPAREN else TokenType.RBRACK
             sub_elements: List[Expr] = []
-            if self.peek().type != TokenType.RPAREN:
+            if self.peek().type != closing:
                 sub_elements.append(self._parse_target_pattern_element())
                 while self.match(TokenType.COMMA):
-                    if self.peek().type == TokenType.RPAREN:
+                    if self.peek().type == closing:
                         break
                     sub_elements.append(self._parse_target_pattern_element())
-            self.consume(TokenType.RPAREN, "Expected ')'")
+            self.consume(closing, f"Expected '{')' if closing == TokenType.RPAREN else ']'}'")
             return TupleLiteral(sub_elements)
         var_tok = self.consume(TokenType.IDENT, "Expected variable name")
         return Var(var_tok.lexeme)

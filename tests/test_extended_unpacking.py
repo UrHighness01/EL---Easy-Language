@@ -201,3 +201,44 @@ a, b = (1, 2)
 """)
         assert interp.env.get('a') == 1
         assert interp.env.get('b') == 2
+
+
+class TestListLiteralAsAssignmentTarget:
+    """Regression test: `[a, b] = ...` (a bracket/list-literal
+    assignment target) is just as valid in Python as `(a, b) = ...` or
+    bare `a, b = ...` - all three desugar to the same unpacking
+    assignment. EL's destructuring logic only ever recognized
+    TupleLiteral targets, so a bracket-literal target (anywhere in the
+    target tree, including nested, and a `for` loop's own target)
+    previously crashed with "Unexpected token EQ" / parse errors.
+    """
+
+    def test_flat_list_target(self):
+        interp = run("""
+[a, b] = [1, 2]
+""")
+        assert interp.env.get('a') == 1
+        assert interp.env.get('b') == 2
+
+    def test_nested_list_target(self):
+        interp = run("""
+[a, [b, c]] = [1, [2, 3]]
+""")
+        assert interp.env.get('a') == 1
+        assert interp.env.get('b') == 2
+        assert interp.env.get('c') == 3
+
+    def test_list_target_with_star(self):
+        interp = run("""
+[a, *b] = [1, 2, 3, 4]
+""")
+        assert interp.env.get('a') == 1
+        assert interp.env.get('b') == [2, 3, 4]
+
+    def test_for_loop_with_list_literal_target(self):
+        interp = run("""
+results = []
+for x, [y, z] in [(1, [2, 3]), (4, [5, 6])]:
+    results.append((x, y, z))
+""")
+        assert interp.env.get('results') == [(1, 2, 3), (4, 5, 6)]
