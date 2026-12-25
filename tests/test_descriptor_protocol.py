@@ -199,3 +199,27 @@ r = repr(Foo.prop)
     r = interp.env.get('r')
     assert r.startswith("<property object at 0x")
     assert "PropertyDescriptor" not in r
+
+
+def test_generic_descriptor_delete_dispatch():
+    # Regression test: `del obj.attr` only checked for EL's own
+    # property-descriptor wrapper's fdel - a hand-written descriptor
+    # class defining __delete__ (not property-based) was invisible to
+    # `del`, falling through to "Attribute not found on instance"
+    # instead of calling __delete__.
+    interp = run_code("""
+log = []
+
+class Managed:
+    def __delete__(obj):
+        log.append(obj.name)
+
+class Widget:
+    attr = Managed()
+    def __init__(name):
+        self.name = name
+
+w = Widget("w1")
+del w.attr
+""")
+    assert interp.env.get('log') == ["w1"]

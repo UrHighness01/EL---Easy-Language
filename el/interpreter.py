@@ -4593,6 +4593,22 @@ class Interpreter:
                         elif callable(prop_val.fdel):
                             prop_val.fdel(obj)
                         return
+                    # Generic descriptor protocol: a class attribute that
+                    # is itself a plain ELInstance defining __delete__
+                    # intercepts `del obj.attr` - matching the __get__/
+                    # __set__ handling in ELInstance.get_attr/set_attr.
+                    for cur in _c3_mro(obj.cls):
+                        if attr in cur.attrs:
+                            class_val = cur.attrs[attr]
+                            if isinstance(class_val, ELInstance):
+                                try:
+                                    del_fn = class_val.get_attr('__delete__')
+                                except RuntimeErrorEL:
+                                    del_fn = None
+                                if del_fn is not None:
+                                    del_fn(self, [obj])
+                                    return
+                            break
                     setattr_r = self._try_dunder(obj, '__delattr__', [attr])
                     if setattr_r is not _MISSING:
                         return
