@@ -1034,6 +1034,17 @@ class ELClass:
                 break
 
         if val is _MISSING:
+            if name == '__new__':
+                # object.__new__(cls) is always reachable as a class
+                # attribute, even when no class in the MRO defines its
+                # own __new__ (real Python: `SomeClass.__new__` falls
+                # back to the inherited builtin) - previously only
+                # ELSuper's own fallback (for a bare `super().__new__
+                # (cls)` call) provided this, so accessing __new__
+                # directly as `SomeClass.__new__` on a class with no
+                # custom __new__ anywhere in its MRO raised a bogus
+                # AttributeError instead.
+                return BuiltinFunction('__new__', lambda interp, args, kwargs=None: ELInstance(args[0]))
             raise _attribute_error(f"Attribute '{name}' not found on class '{self.name}'")
 
         # Handle descriptors when accessed on class
