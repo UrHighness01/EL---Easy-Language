@@ -907,9 +907,11 @@ class ELClass:
         # e.g. for a singleton pattern that returns an existing instance.
         instance = None
         new_fn = None
+        new_origin: Optional['ELClass'] = None
         for cur in _c3_mro(self):
             if '__new__' in cur.attrs:
                 new_fn = cur.attrs['__new__']
+                new_origin = cur
                 break
         if isinstance(new_fn, Function):
             bound_new = Function(new_fn.name, new_fn.params, new_fn.body, new_fn.closure)
@@ -917,7 +919,17 @@ class ELClass:
                 if hasattr(new_fn, attr_name):
                     setattr(bound_new, attr_name, getattr(new_fn, attr_name))
             setattr(bound_new, '_bound_class_only', self)
-            setattr(bound_new, '_bound_class', self)
+            # The class that actually *defines* __new__ (not necessarily
+            # self, the class being constructed) - so a bare super() call
+            # inside __new__ resumes the MRO search just past the class
+            # that defines __new__, matching __init__'s own origin
+            # tracking just below. Previously this was wrongly set to
+            # `self`, so `super().__new__(cls)` resumed the search right
+            # after the *constructed* class instead, re-finding (and
+            # re-invoking) the same __new__ a second time whenever it was
+            # inherited rather than defined directly on the class being
+            # constructed.
+            setattr(bound_new, '_bound_class', new_origin)
             if kwargs:
                 kw_values = dict(kwargs)
                 # A __new__(*args, **kwargs)-style signature must get
