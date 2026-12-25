@@ -206,7 +206,7 @@ class Enum:
         for m in cls._members_:
             if m.value == value:
                 return m
-        raise ValueError(str(value) + " is not a valid " + cls.__name__)
+        raise ValueError(repr(value) + " is not a valid " + cls.__name__)
 
     def __init__(value):
         pass
