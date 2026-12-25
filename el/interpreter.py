@@ -4517,7 +4517,7 @@ class Interpreter:
                 except RuntimeErrorEL:
                     class_iter = None
                 if class_iter is None:
-                    raise RuntimeErrorEL("Object is not iterable in for-loop", getattr(stmt, 'line', None))
+                    raise _type_error(f"'{it.name}' object is not iterable")
                 it = class_iter(self, [])
             if isinstance(it, ELInstance):
                 make_iter = getattr(self.env, '_el_make_iterable', None)
@@ -4533,7 +4533,7 @@ class Interpreter:
                     raise RuntimeErrorEL("Object is not iterable in for-loop", getattr(stmt, 'line', None))
                 it = make_iter(it, self)
             elif it is None or not hasattr(it, "__iter__"):
-                raise RuntimeErrorEL("Object is not iterable in for-loop", getattr(stmt, 'line', None))
+                raise _type_error(f"'{_display_type_name(it)}' object is not iterable")
             iterable = cast(Iterable[Any], it)
             broke = False
             for val in iterable:
@@ -5750,7 +5750,7 @@ class Interpreter:
                         return v
                     raise _type_error(f"bad operand type for unary ~: '{r.cls.name}'")
                 if not isinstance(r, int):
-                    raise RuntimeErrorEL(f"unsupported operand type for ~: '{type(r).__name__}'")
+                    raise _type_error(f"bad operand type for unary ~: '{_display_type_name(r)}'")
                 return ~r
             raise RuntimeErrorEL(f"Unknown unary operator {expr.op}")
         from .ast_nodes import ChainedComparison as _ChainedComparison
