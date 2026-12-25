@@ -142,3 +142,24 @@ for x in Foo:
     r.append(x)
 """)
     assert interp.env.get('r') == [1, 2, 3]
+
+
+def test_pep585_generic_alias_subscript_on_builtins():
+    # Regression test: `list[int]`, `dict[str, int]` etc. (PEP 585
+    # generic alias syntax, common in type annotations) crashed with
+    # "'function' object is not subscriptable" - EL's builtin-type
+    # callables (tagged _python_type) didn't forward [] to the real type.
+    interp = run("""
+r1 = str(list[int])
+r2 = str(dict[str, int])
+def f(x: list[int]) -> dict[str, int]:
+    return {}
+r3 = f([1, 2])
+r4 = str(tuple[int, str])
+r5 = str(set[int])
+""")
+    assert interp.env.get('r1') == "list[<class 'int'>]"
+    assert interp.env.get('r2') == "dict[<class 'str'>, <class 'int'>]"
+    assert interp.env.get('r3') == {}
+    assert interp.env.get('r4') == "tuple[<class 'int'>, <class 'str'>]"
+    assert interp.env.get('r5') == "set[<class 'int'>]"

@@ -6238,6 +6238,15 @@ class Interpreter:
                 r = self._try_dunder(idx, '__index__', [])
                 if r is not _MISSING:
                     idx = r
+            # PEP 585 generic alias syntax on EL's builtin-type callables
+            # (e.g. `list[int]`, `dict[str, int]` in a type annotation) -
+            # these are bare Python callables tagged with `_python_type`,
+            # which themselves support the real `[]` subscript.
+            if callable(seq) and not isinstance(seq, type) and hasattr(seq, '_python_type'):
+                try:
+                    return seq._python_type[idx]
+                except Exception as e:
+                    raise RuntimeErrorEL(f"Indexing error: {e}")
             try:
                 return seq[idx]
             except (KeyError, IndexError, TypeError) as e:
