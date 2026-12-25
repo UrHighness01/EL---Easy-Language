@@ -384,3 +384,51 @@ has_dataclass_fields = "attrs" in v or "extra_bases" in v
     assert env["has_x"] is True
     assert env["has_method"] is True
     assert env["has_dataclass_fields"] is False
+
+
+def test_setattr_invokes_property_setter():
+    # Regression test: ELInstance.set_attr() (used directly by
+    # setattr()) doesn't know about EL's own property-setter protocol
+    # at all - that logic lives separately in the interpreter's own
+    # attribute-assignment handling for normal `obj.attr = value`
+    # syntax. setattr(obj, "prop", value) always wrote straight into
+    # the instance's own fields dict, bypassing any property setter
+    # entirely.
+    env = run("""
+class Foo:
+    def __init__():
+        self._x = 0
+    @property
+    def x():
+        return self._x
+    @x.setter
+    def x(v):
+        self._x = v * 2
+
+f = Foo()
+setattr(f, "x", 5)
+result = f.x
+""")
+    assert env["result"] == 10
+
+
+def test_delattr_invokes_property_deleter():
+    # Same root cause, delete side: delattr() only ever checked
+    # __delattr__ then fell straight to deleting the raw field,
+    # bypassing any property deleter and raising "Attribute not
+    # found" for a property-only attribute with no same-named field.
+    env = run("""
+log = []
+
+class Bar:
+    @property
+    def y():
+        return 1
+    @y.deleter
+    def y():
+        log.append("deleted")
+
+b = Bar()
+delattr(b, "y")
+""")
+    assert env["log"] == ["deleted"]

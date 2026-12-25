@@ -4594,52 +4594,7 @@ class Interpreter:
             elif isinstance(target, _BinDel) and target.op == 'attr':
                 obj = self.eval_expr(target.left)
                 attr = target.right.value if isinstance(target.right, _Lit) else str(self.eval_expr(target.right))
-                if isinstance(obj, ELInstance):
-                    from .builtins import PropertyDescriptor as _PropDel
-                    prop_val = None
-                    for cur in _c3_mro(obj.cls):
-                        if attr in cur.attrs and isinstance(cur.attrs[attr], _PropDel):
-                            prop_val = cur.attrs[attr]
-                            break
-                    if prop_val is not None:
-                        if prop_val.fdel is None:
-                            raise _attribute_error(f"property '{attr}' has no deleter")
-                        if isinstance(prop_val.fdel, Function):
-                            bound_del = bind_function(prop_val.fdel, obj)
-                            bound_del(self, [])
-                        elif callable(prop_val.fdel):
-                            prop_val.fdel(obj)
-                        return
-                    # Generic descriptor protocol: a class attribute that
-                    # is itself a plain ELInstance defining __delete__
-                    # intercepts `del obj.attr` - matching the __get__/
-                    # __set__ handling in ELInstance.get_attr/set_attr.
-                    for cur in _c3_mro(obj.cls):
-                        if attr in cur.attrs:
-                            class_val = cur.attrs[attr]
-                            if isinstance(class_val, ELInstance):
-                                try:
-                                    del_fn = class_val.get_attr('__delete__')
-                                except RuntimeErrorEL:
-                                    del_fn = None
-                                if del_fn is not None:
-                                    del_fn(self, [obj])
-                                    return
-                            break
-                    setattr_r = self._try_dunder(obj, '__delattr__', [attr])
-                    if setattr_r is not _MISSING:
-                        return
-                    if obj.fields and attr in obj.fields:
-                        del obj.fields[attr]
-                    else:
-                        raise _attribute_error(f"Attribute '{attr}' not found on instance")
-                elif hasattr(obj, '__dict__'):
-                    try:
-                        delattr(obj, attr)
-                    except AttributeError:
-                        raise _attribute_error(f"Attribute '{attr}' not found")
-                else:
-                    raise RuntimeErrorEL(f"Cannot delete attribute '{attr}' on {type(obj).__name__}")
+                self._del_attr(obj, attr)
             elif isinstance(target, SliceExpr):
                 obj = self.eval_expr(target.sequence)
                 start = self.eval_expr(target.start) if target.start is not None else None
@@ -7268,6 +7223,58 @@ class Interpreter:
         except TypeError:
             pass
         raise RuntimeErrorEL("Cannot set attribute on non-object")
+
+    def _del_attr(self, obj, attr):
+        """Shared by `del obj.attr` (DelStmt's exec handler) and the
+        delattr() builtin: delete `obj.attr`, invoking a property's
+        deleter or a generic descriptor's __delete__ first if either
+        applies (see the matching get_attr/_assign_attr handling)."""
+        if isinstance(obj, ELInstance):
+            from .builtins import PropertyDescriptor as _PropDel
+            prop_val = None
+            for cur in _c3_mro(obj.cls):
+                if attr in cur.attrs and isinstance(cur.attrs[attr], _PropDel):
+                    prop_val = cur.attrs[attr]
+                    break
+            if prop_val is not None:
+                if prop_val.fdel is None:
+                    raise _attribute_error(f"property '{attr}' has no deleter")
+                if isinstance(prop_val.fdel, Function):
+                    bound_del = bind_function(prop_val.fdel, obj)
+                    bound_del(self, [])
+                elif callable(prop_val.fdel):
+                    prop_val.fdel(obj)
+                return
+            # Generic descriptor protocol: a class attribute that
+            # is itself a plain ELInstance defining __delete__
+            # intercepts `del obj.attr` - matching the __get__/
+            # __set__ handling in ELInstance.get_attr/set_attr.
+            for cur in _c3_mro(obj.cls):
+                if attr in cur.attrs:
+                    class_val = cur.attrs[attr]
+                    if isinstance(class_val, ELInstance):
+                        try:
+                            del_fn = class_val.get_attr('__delete__')
+                        except RuntimeErrorEL:
+                            del_fn = None
+                        if del_fn is not None:
+                            del_fn(self, [obj])
+                            return
+                    break
+            setattr_r = self._try_dunder(obj, '__delattr__', [attr])
+            if setattr_r is not _MISSING:
+                return
+            if obj.fields and attr in obj.fields:
+                del obj.fields[attr]
+            else:
+                raise _attribute_error(f"Attribute '{attr}' not found on instance")
+        elif hasattr(obj, '__dict__'):
+            try:
+                delattr(obj, attr)
+            except AttributeError:
+                raise _attribute_error(f"Attribute '{attr}' not found")
+        else:
+            raise RuntimeErrorEL(f"Cannot delete attribute '{attr}' on {type(obj).__name__}")
 
     def _bind_pattern(self, pattern, value):
         from .ast_nodes import TupleLiteral, Var, StarPattern

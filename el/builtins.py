@@ -1344,9 +1344,20 @@ def install_builtins(env):
                     return _code_proxy_for(obj)
             return getattr(obj, name)
 
-        def _el_set_attr(obj, name, value):
+        def _el_set_attr(obj, name, value, interp=None):
             if isinstance(obj, _ELInstance):
-                obj.set_attr(name, value)
+                if interp is not None:
+                    # ELInstance.set_attr() doesn't know about EL's own
+                    # property-setter protocol at all (that logic lives
+                    # separately, in the interpreter's own attribute-
+                    # assignment handling, for normal `obj.attr = value`
+                    # syntax) - setattr(obj, name, value) previously
+                    # always went straight into the instance's own
+                    # fields dict, completely bypassing any property
+                    # setter instead of invoking it.
+                    interp._assign_attr(obj, name, value)
+                else:
+                    obj.set_attr(name, value)
             elif isinstance(obj, _ELClass):
                 obj.attrs[name] = value
             elif hasattr(obj, '__dict__'):
@@ -1359,9 +1370,16 @@ def install_builtins(env):
         def _el_del_attr(obj, name, interp=None):
             if isinstance(obj, _ELInstance):
                 if interp is not None:
-                    r = interp._try_dunder(obj, '__delattr__', [name])
-                    if r is not _INTERP_MISSING_DEL:
-                        return
+                    # Delegates to the same logic as `del obj.attr`
+                    # (property deleter / generic __delete__ descriptor /
+                    # __delattr__ override / plain field) - delattr()
+                    # previously skipped all of that, only ever checking
+                    # __delattr__ then falling straight to deleting the
+                    # raw field, bypassing any property deleter entirely
+                    # (and raising "Attribute not found" for a
+                    # property-only attribute with no same-named field).
+                    interp._del_attr(obj, name)
+                    return
                 fields = obj.fields if obj.fields is not None else {}
                 if name not in fields:
                     raise _RTE(f"Attribute '{name}' not found")
@@ -1401,7 +1419,7 @@ def install_builtins(env):
             if len(args) < 3:
                 raise RuntimeError("setattr(obj, name, value) expects 3 arguments")
             obj, name, value = args[0], str(args[1]), args[2]
-            _el_set_attr(obj, name, value)
+            _el_set_attr(obj, name, value, interp)
 
         def _delattr_impl(interp, args, kwargs):
             if len(args) < 2:
