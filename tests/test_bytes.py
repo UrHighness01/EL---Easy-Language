@@ -256,3 +256,21 @@ r_isinstance = isinstance(b, bytes)
 def test_byte_string_literal_len():
     r = run_expr('len(b"hello")')
     assert r == 5
+
+
+def test_bytes_dispatches_dunder_bytes():
+    # Regression test: bytes(x) never dispatched __bytes__ at all -
+    # builtin_bytes was registered as a plain Python function with no
+    # interpreter reference, so it could never dispatch any EL dunder
+    # and always fell straight to trying to iterate x as a sequence of
+    # ints, raising "cannot convert ELInstance to bytes: ... not
+    # iterable" on any ELInstance regardless of whether it defined
+    # __bytes__.
+    env = run("""
+class B:
+    def __bytes__():
+        return b"hello"
+
+r = bytes(B())
+""")
+    assert env["r"] == b"hello"

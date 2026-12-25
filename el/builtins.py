@@ -2023,8 +2023,26 @@ def install_builtins(env):
     env.define("cached_property", cached_property_factory)
     env.define("ord", builtin_ord)
     env.define("chr", builtin_chr)
-    builtin_bytes._python_type = bytes  # type: ignore[attr-defined]
-    env.define("bytes", builtin_bytes)
+    def _bytes_impl(interp, args, kwargs):
+        x = args[0] if len(args) > 0 else kwargs.get('x', None)
+        encoding = args[1] if len(args) > 1 else kwargs.get('encoding', "utf-8")
+        from .interpreter import ELInstance as _BELInst, _MISSING as _BMISSING
+        if isinstance(x, _BELInst):
+            # bytes(x) dispatches __bytes__ first, like real Python -
+            # builtin_bytes had no interpreter reference at all, so it
+            # could never dispatch any EL dunder and always fell
+            # straight to trying to iterate x as a sequence of ints.
+            r = interp._try_dunder(x, '__bytes__', [])
+            if r is not _BMISSING:
+                return r
+        return builtin_bytes(x, encoding)
+
+    _bytes_bf = _BuiltinFunction('bytes', _bytes_impl) if _BuiltinFunction is not None else builtin_bytes
+    if _BuiltinFunction is not None:
+        _bytes_bf._python_type = bytes  # type: ignore[attr-defined]
+    else:
+        builtin_bytes._python_type = bytes  # type: ignore[attr-defined]
+    env.define("bytes", _bytes_bf)
     builtin_bytearray._python_type = bytearray  # type: ignore[attr-defined]
     env.define("bytearray", builtin_bytearray)
     env.define("bytes_fromhex", builtin_bytes_fromhex)
