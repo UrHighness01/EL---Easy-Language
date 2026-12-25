@@ -211,3 +211,26 @@ with contextlib.ExitStack() as stack:
     assert env['b'] == 2
     # Exits run in LIFO order, after the with-block, like Python's ExitStack.
     assert env['log'] == ["enter 1", "enter 2", "exit 2", "exit 1"]
+
+
+def test_exitstack_calls_three_param_exit_correctly(monkeypatch):
+    # Regression test: ExitStack.close() always called a user class's
+    # __exit__ with exactly one argument (EL's shortcut convention),
+    # so a class declaring Python's usual 3-param (exc_type, exc, tb)
+    # signature raised "Missing required argument" - silently swallowed
+    # by the bare `except e: pass` in close(), so __exit__ never ran
+    # at all and the error went unnoticed.
+    env = run("""
+import contextlib
+log = []
+class CM:
+    def __enter__():
+        return self
+    def __exit__(exc_type, exc, tb):
+        log.append((exc_type, exc, tb))
+        return false
+
+with contextlib.ExitStack() as stack:
+    stack.enter_context(CM())
+""", monkeypatch)
+    assert env["log"] == [(None, None, None)]

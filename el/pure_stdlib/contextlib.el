@@ -98,7 +98,20 @@ class _ExitStack:
         i = len(self._close_on_exit) - 1
         while i >= 0:
             try:
-                self._close_on_exit[i].__exit__(null)
+                exit_fn = self._close_on_exit[i].__exit__
+                # A user class's __exit__ may declare Python's usual
+                # 3-param (exc_type, exc, tb) signature instead of EL's
+                # single-exception-value shortcut - detect via the
+                # bound method's own .params the same way the
+                # with-statement itself does, so either form works
+                # here too (previously only the 1-arg form was ever
+                # called, and the bare `except e:` below silently
+                # swallowed the resulting "Missing required argument"
+                # error for any 3-param __exit__).
+                if hasattr(exit_fn, "params") and len(exit_fn.params) >= 3:
+                    exit_fn(null, null, null)
+                else:
+                    exit_fn(null)
             except e:
                 pass
             i = i - 1
