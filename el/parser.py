@@ -1796,7 +1796,14 @@ class Parser:
             return Literal(tok.lexeme)
         if tok.type == TokenType.BYTES:
             self.pos += 1
-            return Literal(tok.lexeme.encode('utf-8', errors='surrogateescape'))
+            # Bytes-literal escapes (e.g. \xff) are already resolved to a
+            # raw byte value 0-255 (chr(0xff)) by the lexer's shared
+            # escape handling - encode with latin-1 (a direct 1:1
+            # codepoint<->byte mapping for 0-255) rather than utf-8,
+            # which would re-encode e.g. chr(0xff) into the two-byte
+            # UTF-8 sequence for U+00FF instead of the single raw byte
+            # 0xFF, corrupting every non-ASCII byte in the literal.
+            return Literal(tok.lexeme.encode('latin-1', errors='surrogateescape'))
         if tok.type == TokenType.TRUE:
             self.pos += 1
             return Literal(True)
