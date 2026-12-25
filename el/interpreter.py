@@ -81,6 +81,14 @@ def _type_error(msg: str) -> RuntimeErrorEL:
     err.el_pytype = TypeError
     return err
 
+def _display_type_name(v: Any) -> str:
+    """Name to show in a "'<name>' and '<name>'" operand-type error - an
+    EL instance's own class name (e.g. 'Celsius'), not the interpreter's
+    internal 'ELInstance' wrapper type."""
+    if isinstance(v, ELInstance):
+        return v.cls.name
+    return type(v).__name__
+
 def _attribute_error(msg: str) -> RuntimeErrorEL:
     """RuntimeErrorEL tagged so an EL `except AttributeError:` can match it."""
     err = RuntimeErrorEL(msg)
@@ -5400,13 +5408,25 @@ class Interpreter:
                             idx = self._try_dunder(left, '__index__', [])
                             if idx is not _MISSING:
                                 return right * int(idx)
-                if op == '+': return left + right
-                if op == '-': return left - right
-                if op == '*': return left * right
-                if op == '/': return left / right
-                if op == '//': return left // right
-                if op == '%': return left % right
-                if op == '**': return left ** right
+                try:
+                    if op == '+': return left + right
+                    if op == '-': return left - right
+                    if op == '*': return left * right
+                    if op == '/': return left / right
+                    if op == '//': return left // right
+                    if op == '%': return left % right
+                    if op == '**': return left ** right
+                except TypeError:
+                    # Re-raise with the EL instance's own class name (e.g.
+                    # 'Celsius') rather than Python's raw "unsupported
+                    # operand type(s) for +: 'ELInstance' and 'str'" -
+                    # only one side has no matching dunder here (both-
+                    # ELInstance already raised its own message above).
+                    if isinstance(left, ELInstance) or isinstance(right, ELInstance):
+                        raise _type_error(
+                            f"unsupported operand type(s) for {op}: '{_display_type_name(left)}' and '{_display_type_name(right)}'"
+                        )
+                    raise
 
             if op == '@':
                 left = self.eval_expr(expr.left)  # type: ignore[attr-defined]
@@ -5424,7 +5444,7 @@ class Interpreter:
                     r = self._try_dunder(right, '__rmatmul__', [left])
                     if r is not _MISSING and r is not NotImplemented:
                         return r
-                raise _type_error(f"unsupported operand type(s) for @: '{type(left).__name__}' and '{type(right).__name__}'")
+                raise _type_error(f"unsupported operand type(s) for @: '{_display_type_name(left)}' and '{_display_type_name(right)}'")
 
             # Fast-path for comparison operators
             if op in ('==', '!=', '<', '>', '<=', '>='):
@@ -5801,7 +5821,7 @@ class Interpreter:
                     v = self._try_dunder(r, _BIT_RDUNDER[op], [l])
                     if v is not _MISSING and v is not NotImplemented:
                         return v
-                raise _type_error(f"unsupported operand type(s) for {op}: '{type(l).__name__}' and '{type(r).__name__}'")
+                raise _type_error(f"unsupported operand type(s) for {op}: '{_display_type_name(l)}' and '{_display_type_name(r)}'")
             if op == "|":
                 # Dict union operator (Python 3.9+)
                 if isinstance(l, dict) and isinstance(r, dict):
@@ -5828,30 +5848,30 @@ class Interpreter:
                 try:
                     return l | r
                 except TypeError:
-                    raise RuntimeErrorEL(f"unsupported operand type(s) for |: '{type(l).__name__}' and '{type(r).__name__}'")
+                    raise RuntimeErrorEL(f"unsupported operand type(s) for |: '{_display_type_name(l)}' and '{_display_type_name(r)}'")
             if op == "&":
                 if isinstance(l, int) and isinstance(r, int):
                     return l & r
                 try:
                     return l & r
                 except TypeError:
-                    raise RuntimeErrorEL(f"unsupported operand type(s) for &: '{type(l).__name__}' and '{type(r).__name__}'")
+                    raise RuntimeErrorEL(f"unsupported operand type(s) for &: '{_display_type_name(l)}' and '{_display_type_name(r)}'")
             if op == "^":
                 if isinstance(l, int) and isinstance(r, int):
                     return l ^ r
                 try:
                     return l ^ r
                 except TypeError:
-                    raise RuntimeErrorEL(f"unsupported operand type(s) for ^: '{type(l).__name__}' and '{type(r).__name__}'")
+                    raise RuntimeErrorEL(f"unsupported operand type(s) for ^: '{_display_type_name(l)}' and '{_display_type_name(r)}'")
             if op == "<<":
                 if not isinstance(l, int) or not isinstance(r, int):
-                    raise RuntimeErrorEL(f"unsupported operand type(s) for <<: '{type(l).__name__}' and '{type(r).__name__}'")
+                    raise RuntimeErrorEL(f"unsupported operand type(s) for <<: '{_display_type_name(l)}' and '{_display_type_name(r)}'")
                 if r < 0:
                     raise RuntimeErrorEL("negative shift count")
                 return l << r
             if op == ">>":
                 if not isinstance(l, int) or not isinstance(r, int):
-                    raise RuntimeErrorEL(f"unsupported operand type(s) for >>: '{type(l).__name__}' and '{type(r).__name__}'")
+                    raise RuntimeErrorEL(f"unsupported operand type(s) for >>: '{_display_type_name(l)}' and '{_display_type_name(r)}'")
                 if r < 0:
                     raise RuntimeErrorEL("negative shift count")
                 return l >> r

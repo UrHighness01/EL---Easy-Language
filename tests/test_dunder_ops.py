@@ -1785,3 +1785,32 @@ class Coerce:
 r = 4 | Coerce(1)
 """)
     assert env["r"] == 5
+
+
+def test_arithmetic_type_error_names_the_el_class_not_elinstance():
+    """`celsius_obj + "x"` (only one side an ELInstance, with no
+    matching __add__/__radd__ dunder) previously raised Python's raw
+    "unsupported operand type(s) for +: 'ELInstance' and 'str'" -
+    leaking the interpreter's internal wrapper type name instead of
+    the EL class's own name, e.g. 'Celsius'.
+    """
+    env = run("""
+class Celsius:
+    def __init__(degrees):
+        self.degrees = degrees
+
+c = Celsius(10)
+msg1 = ""
+try:
+    c + "x"
+except TypeError as e:
+    msg1 = str(e)
+
+msg2 = ""
+try:
+    5 + c
+except TypeError as e:
+    msg2 = str(e)
+""")
+    assert env["msg1"] == "unsupported operand type(s) for +: 'Celsius' and 'str'"
+    assert env["msg2"] == "unsupported operand type(s) for +: 'int' and 'Celsius'"
