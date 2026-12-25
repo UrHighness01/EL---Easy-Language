@@ -206,6 +206,9 @@ class ExceptionClass:
     name: str
     base: 'ExceptionClass | None' = None
 
+    def __repr__(self):
+        return f"<class '{self.name}'>"
+
     def __call__(self, value=None):
         return {'__type__': self, 'value': value}
 

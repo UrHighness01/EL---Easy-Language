@@ -171,3 +171,26 @@ after = "reached"
     assert len(log) == 2
     assert log[0] == (None, None, None)
     assert log[1][1] is not None
+
+
+def test_exit_receives_exc_type_with_python_class_style_repr():
+    """The exc_type argument passed to __exit__ when an exception
+    propagates out of a `with` block previously repr'd as the raw
+    dataclass ExceptionClass(name='ValueError', base=...) instead of
+    Python's familiar "<class 'ValueError'>" format.
+    """
+    code = """
+class Ctx:
+    def __enter__():
+        return self
+    def __exit__(exc_type, exc_val, exc_tb):
+        self.seen = str(exc_type)
+        return true
+
+c = Ctx()
+with c:
+    raise ValueError("boom")
+result = c.seen
+"""
+    interp = run(code)
+    assert interp.env.get("result") == "<class 'ValueError'>"
