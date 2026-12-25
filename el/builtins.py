@@ -8,6 +8,11 @@ import io
 
 _MISSING = object()  # sentinel for getattr default
 
+# Set by install_builtins() to the exact dict instance used as EL's
+# global `object` - lets other code (e.g. ELClass.__bases__) refer to
+# it by identity without needing an Env reference.
+_OBJECT_BASE_SENTINEL: Any = None
+
 
 class ELFile:
     """File object returned by EL's open(). Wraps Python's file/BytesIO/StringIO.
@@ -1097,7 +1102,7 @@ def install_builtins(env):
         inst = _OSI(cls)
         return inst
 
-    env.define("object", {
+    _object_base_dict = {
         "__setattr__": _object_setattr,
         "__getattribute__": _object_getattribute,
         "__delattr__": _object_delattr,
@@ -1108,7 +1113,10 @@ def install_builtins(env):
         # call non-function" (a dict, which EL's `object` otherwise
         # is, was never callable at all before this).
         "__is_object_base__": True,
-    })
+    }
+    env.define("object", _object_base_dict)
+    global _OBJECT_BASE_SENTINEL
+    _OBJECT_BASE_SENTINEL = _object_base_dict
     env.define("range", builtin_range)
 
     def builtin_slice(*args: Any) -> slice:

@@ -936,6 +936,14 @@ class ELClass:
             return tuple(_c3_mro(self))
         if name == '__bases__':
             bases = ([self.base] if self.base is not None else []) + list(getattr(self, 'extra_bases', []))
+            if not bases:
+                # A class with no explicit base still implicitly derives
+                # from `object` (matching real Python's `class A: pass`
+                # -> A.__bases__ == (object,)), rather than an empty
+                # tuple - EL's `object` global is a plain dict, not an
+                # ELClass, so it's never actually stored as .base itself.
+                from .builtins import _OBJECT_BASE_SENTINEL as _obj_sentinel
+                bases = [_obj_sentinel] if _obj_sentinel is not None else []
             return tuple(bases)
         if name == '__dict__':
             return self.attrs

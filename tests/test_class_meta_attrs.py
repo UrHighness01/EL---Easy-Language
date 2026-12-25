@@ -59,6 +59,22 @@ names = [c.__name__ for c in C.__bases__]
     assert interp.env.get('names') == ['A', 'B']
 
 
+def test_bases_attribute_defaults_to_object():
+    # Regression test: a class with no explicit base returned an empty
+    # tuple from __bases__, unlike real Python (`class A: pass` ->
+    # A.__bases__ == (object,)) - EL's `object` global is a plain dict,
+    # not an ELClass, so it was never implicitly included.
+    interp = run("""
+class A:
+    pass
+bases = A.__bases__
+count = len(bases)
+is_object = bases[0] is object
+""")
+    assert interp.env.get('count') == 1
+    assert interp.env.get('is_object') is True
+
+
 def test_init_subclass_called_on_subclassing():
     interp = run("""
 events = []
