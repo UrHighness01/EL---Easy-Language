@@ -921,10 +921,18 @@ class ELClass:
                         if kwvar_items:
                             setattr(bound, '_pending_kw_capture', kwvar_items)
                     setattr(bound, '_pending_kw_values', kw_values)
-                bound(interp, args)
-            except ReturnSignal:
-                # ignore return value from __init__
-                pass
+                init_result = bound(interp, args)
+                # __init__ must return None, exactly like real Python
+                # (`return 5` inside __init__ raises TypeError, not a
+                # silently-discarded value) - previously any returned
+                # value was just ignored outright. Function.__call__
+                # already catches the body's ReturnSignal internally
+                # and returns its value directly (it never propagates
+                # out here as an exception).
+                if init_result is not None:
+                    raise _type_error(
+                        f"__init__() should return None, not '{_display_type_name(init_result)}'"
+                    )
             finally:
                 interp.call_stack.pop()
         return instance
