@@ -1052,6 +1052,33 @@ class ELClass:
                 return BuiltinFunction('__init__', lambda interp, args, kwargs=None: None)
             if name == '__init_subclass__':
                 return BuiltinFunction('__init_subclass__', lambda interp, args, kwargs=None: None)
+            if name == '__repr__':
+                # object.__repr__(self) -> "<Cls object at 0x...>", the
+                # same default ELInstance.__repr__ already produces when
+                # no class defines its own.
+                def _default_repr(interp, args, kwargs=None):
+                    inst = args[0]
+                    cls_name = inst.cls.name if isinstance(inst, ELInstance) else type(inst).__name__
+                    return f"<{cls_name} object at {hex(id(inst))}>"
+                return BuiltinFunction('__repr__', _default_repr)
+            if name == '__str__':
+                # object.__str__(self) delegates to __repr__ by default.
+                def _default_str(interp, args, kwargs=None):
+                    inst = args[0]
+                    cls_name = inst.cls.name if isinstance(inst, ELInstance) else type(inst).__name__
+                    return f"<{cls_name} object at {hex(id(inst))}>"
+                return BuiltinFunction('__str__', _default_str)
+            if name == '__eq__':
+                # object.__eq__(self, other) -> identity comparison,
+                # returning NotImplemented (not False) when unequal, so
+                # the other operand still gets a chance via __eq__/__req__.
+                def _default_eq(interp, args, kwargs=None):
+                    a, b = args[0], args[1]
+                    return True if a is b else NotImplemented
+                return BuiltinFunction('__eq__', _default_eq)
+            if name == '__hash__':
+                # object.__hash__(self) -> identity-based hash.
+                return BuiltinFunction('__hash__', lambda interp, args, kwargs=None: id(args[0]))
             raise _attribute_error(f"Attribute '{name}' not found on class '{self.name}'")
 
         # Handle descriptors when accessed on class
