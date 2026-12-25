@@ -6541,7 +6541,12 @@ class Interpreter:
             try:
                 return seq[slice(start, end, step)]
             except Exception as e:
-                raise RuntimeErrorEL(f"Slice error: {e}")
+                # Preserve the original exception type/message (e.g. a
+                # real ValueError for a zero slice step) instead of an
+                # untyped, "Slice error: "-prefixed RuntimeErrorEL that
+                # no `except ValueError:`/`except TypeError:` could ever
+                # catch.
+                raise self._augment_error(_wrap_native_exc(e))
         if isinstance(expr, ListLiteral):
             result_list: List[Any] = []
             for e in expr.elements:

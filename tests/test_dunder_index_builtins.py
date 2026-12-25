@@ -123,3 +123,18 @@ r_slice = list(lst)
     )
     assert interp.env.get("r_single") == [20, 30, 40, 50]
     assert interp.env.get("r_slice") == [40, 50]
+
+
+def test_zero_slice_step_raises_catchable_value_error():
+    # Regression test: a zero slice step raised an untyped,
+    # "Slice error: "-prefixed RuntimeErrorEL, so `except ValueError:`
+    # (what real Python raises for e.g. [1,2,3][::0]) couldn't catch it
+    # at all.
+    interp = run_code("""
+caught = ""
+try:
+    x = [1, 2, 3][::0]
+except ValueError as e:
+    caught = str(e)
+""")
+    assert interp.env.get("caught") == "slice step cannot be zero"
