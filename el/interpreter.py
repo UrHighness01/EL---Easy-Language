@@ -949,13 +949,6 @@ class ELClass:
             instance = ELInstance(self)
         if isinstance(instance, ELInstance) and not hasattr(instance, '_interp'):
             instance._interp = interp
-        init = None
-        init_origin: Optional['ELClass'] = None
-        for cur in _c3_mro(self):
-            if '__init__' in cur.attrs:
-                init = cur.attrs['__init__']
-                init_origin = cur
-                break
         # Python only calls __init__ when __new__ actually returned an
         # instance of the class being constructed (or a subclass) -
         # e.g. a factory whose __new__ returns an unrelated object's
@@ -964,6 +957,20 @@ class ELClass:
             isinstance(instance, ELInstance)
             and any(c is self for c in _c3_mro(instance.cls))
         )
+        # __init__ is looked up on the *actual* returned instance's class
+        # (real Python's `type(obj).__init__`), not the originally
+        # invoked class - a factory __new__ that returns a more specific
+        # subclass instance (e.g. Factory("a") returning a SubA) must run
+        # SubA's own __init__, not Factory's (which may not even define
+        # one), matching real Python's `type(obj).__init__(obj, ...)`.
+        init = None
+        init_origin: Optional['ELClass'] = None
+        init_lookup_cls = instance.cls if isinstance(instance, ELInstance) else self
+        for cur in _c3_mro(init_lookup_cls):
+            if '__init__' in cur.attrs:
+                init = cur.attrs['__init__']
+                init_origin = cur
+                break
         if isinstance(init, Function) and instance_is_self_type:
             # Bind 'self', tracking which class in the MRO actually defines
             # __init__ (not necessarily `self`/the class being constructed)
