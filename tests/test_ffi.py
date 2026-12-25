@@ -143,3 +143,37 @@ r2 = a
     interp.exec(Parser(Lexer(code).lex()).parse())
     assert interp.env.get("r1") == [0, 1, 3, 5]
     assert interp.env.get("r2") == [1, 3, 4, 5]
+
+
+def test_python_to_el_does_not_rewrap_el_native_callables():
+    # Regression test: python_to_el wrapped an EL Function returned
+    # unchanged by a real Python decorator (e.g. functools.wraps, which
+    # returns its `wrapper` argument by reference) into a PythonFunction,
+    # since Function defines __call__ and so looks "callable" to Python.
+    # Calling through that extra PythonFunction layer then applied the
+    # FFI argument-conversion calling convention instead of EL's own,
+    # breaking the call entirely ("object of type 'int' has no len()").
+    code = """
+import functools
+
+def log(func):
+    @functools.wraps(func)
+    def wrapper(*args):
+        return func(*args)
+    return wrapper
+
+@log
+def add(a, b):
+    return a + b
+
+r_type = type(add)
+r_call = add(1, 2)
+r_name = add.__name__
+r_qualname = add.__qualname__
+"""
+    interp = Interpreter()
+    interp.exec(Parser(Lexer(code).lex()).parse())
+    assert interp.env.get('r_type') == 'Function'
+    assert interp.env.get('r_call') == 3
+    assert interp.env.get('r_name') == 'add'
+    assert interp.env.get('r_qualname') == 'add'

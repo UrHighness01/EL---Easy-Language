@@ -5600,6 +5600,20 @@ class Interpreter:
                         else:
                             raise RuntimeErrorEL(f"property getter for '{attr_name}' is not callable (type: {type(prop.fget).__name__})")
                     return attr_value
+                # __qualname__ on EL callables: Python itself forbids a
+                # property literally named __qualname__ on a class (type
+                # creation requires it to stay a str), so it can't use
+                # the same mixin property as __name__ - handled here
+                # instead, with the same override-via-assignment support
+                # (f.__qualname__ = ... lands in vars(f) like any other
+                # instance attribute on these plain dataclasses).
+                if isinstance(left_val, (Function, AsyncFunction, GeneratorFunction, AsyncGeneratorFunction)) and attr_name == '__qualname__':
+                    overrides = vars(left_val)
+                    if '_qualname_override' in overrides:
+                        return overrides['_qualname_override']
+                    if '__qualname__' in overrides:
+                        return overrides['__qualname__']
+                    return left_val.__name__
                 # Attribute access on a builtin-type wrapper (e.g. `str`,
                 # `int`, or a bare-callable-but-`_python_type`-tagged
                 # global like `bytes`/`list`/`set`/`tuple`/`frozenset`) for

@@ -342,6 +342,22 @@ def python_to_el(value: Any) -> Any:
     if isinstance(value, type):
         return value
 
+    # EL-native callables (e.g. a Function returned unchanged by a real
+    # Python decorator like functools.wraps/lru_cache's pass-through,
+    # which el_to_python let through untouched on the way in) must stay
+    # as-is rather than being re-wrapped as a PythonFunction - otherwise
+    # calling it would go through the FFI argument-conversion calling
+    # convention instead of EL's own (interp, args) convention, breaking
+    # the call entirely (wrong arg shapes, since el_to_python would
+    # flatten e.g. a *args tuple into individual positional args).
+    from .interpreter import Function as _EL_Function, AsyncFunction as _EL_AsyncFunction, \
+        GeneratorFunction as _EL_GeneratorFunction, AsyncGeneratorFunction as _EL_AsyncGeneratorFunction, \
+        BuiltinFunction as _EL_BuiltinFunction, ELClass as _EL_ELClass
+    if isinstance(value, (_EL_Function, _EL_AsyncFunction, _EL_GeneratorFunction,
+                           _EL_AsyncGeneratorFunction, _EL_BuiltinFunction, _EL_ELClass,
+                           PythonFunction, PythonMethod)):
+        return value
+
     # Functions and methods - wrap them
     if isfunction(value) or ismethod(value) or callable(value):
         return PythonFunction(getattr(value, '__name__', 'anonymous'), value)
