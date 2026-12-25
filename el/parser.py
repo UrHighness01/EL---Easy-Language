@@ -762,10 +762,7 @@ class Parser:
         if self.match(TokenType.ARROW):
             annotations['return'] = self.expression()
         self.consume(TokenType.COLON, "Expected ':' after function header")
-        self.consume(TokenType.NEWLINE, "Expected newline after ':'")
-        self.skip_newlines()
-        self.consume(TokenType.INDENT, "Expected indented block")
-        body = self.block()
+        body = self._suite()
         # Attach defaults onto FuncDef via monkey patch attribute (keeps AST stable)
         # Use the line of the function header for FuncDef.line (for better diagnostics)
         fn = FuncDef(name, params, body, line=def_tok.line or name_tok.line, vararg=vararg, kwvar=kwvar, is_async=is_async, posonly_count=posonly_count)
@@ -786,47 +783,48 @@ class Parser:
             stmts.append(self.statement())
         return Block(stmts)
 
+    def _suite(self) -> Block:
+        """Parse the body right after a compound statement header's ':' -
+        either an indented block on following lines, or Python's
+        single-line form (`if x: y = 1`, `def f(): pass`). A semicolon
+        is tokenized as a NEWLINE with lexeme ';' (see lexer), so a real
+        line break (lexeme '\\n') is what distinguishes "body starts on
+        the next line" from "body is the rest of this line"."""
+        if self.peek().type == TokenType.NEWLINE and self.peek().lexeme == "\n":
+            self.consume(TokenType.NEWLINE, "Expected newline after ':'")
+            self.skip_newlines()
+            self.consume(TokenType.INDENT, "Expected indented block")
+            return self.block()
+        # Single-line suite - one simple statement, which itself consumes
+        # any trailing ';'/newline the same way a block statement would.
+        return Block([self.statement()])
+
     def if_stmt(self) -> If:
         self.consume(TokenType.IF, "Expected 'if'")
         cond = self.expression()
         self.consume(TokenType.COLON, "Expected ':'")
-        self.consume(TokenType.NEWLINE, "Expected newline")
-        self.skip_newlines()
-        self.consume(TokenType.INDENT, "Expected indented block")
-        then_b = self.block()
+        then_b = self._suite()
         elifs: List[tuple[Expr, Block]] = []
         else_b: Optional[Block] = None
         while self.match(TokenType.ELIF):
             ec = self.expression()
             self.consume(TokenType.COLON, "Expected ':'")
-            self.consume(TokenType.NEWLINE, "Expected newline")
-            self.skip_newlines()
-            self.consume(TokenType.INDENT, "Expected indented block")
-            eb = self.block()
+            eb = self._suite()
             elifs.append((ec, eb))
         if self.match(TokenType.ELSE):
             self.consume(TokenType.COLON, "Expected ':'")
-            self.consume(TokenType.NEWLINE, "Expected newline")
-            self.skip_newlines()
-            self.consume(TokenType.INDENT, "Expected indented block")
-            else_b = self.block()
+            else_b = self._suite()
         return If(cond, then_b, elifs, else_b)
 
     def while_stmt(self) -> While:
         wtok = self.consume(TokenType.WHILE, "Expected 'while'")
         cond = self.expression()
         self.consume(TokenType.COLON, "Expected ':'")
-        self.consume(TokenType.NEWLINE, "Expected newline")
-        self.skip_newlines()
-        self.consume(TokenType.INDENT, "Expected indented block")
-        body = self.block()
+        body = self._suite()
         else_body: Optional[Block] = None
         if self.match(TokenType.ELSE):
             self.consume(TokenType.COLON, "Expected ':'")
-            self.consume(TokenType.NEWLINE, "Expected newline")
-            self.skip_newlines()
-            self.consume(TokenType.INDENT, "Expected indented block")
-            else_body = self.block()
+            else_body = self._suite()
         return While(cond, body, line=wtok.line, else_body=else_body)
 
     def _parse_target_pattern_element(self) -> Expr:
@@ -889,17 +887,11 @@ class Parser:
         self.consume(TokenType.IN, "Expected 'in'")
         iterable = self.expression()
         self.consume(TokenType.COLON, "Expected ':'")
-        self.consume(TokenType.NEWLINE, "Expected newline")
-        self.skip_newlines()
-        self.consume(TokenType.INDENT, "Expected indented block")
-        body = self.block()
+        body = self._suite()
         else_body: Optional[Block] = None
         if self.match(TokenType.ELSE):
             self.consume(TokenType.COLON, "Expected ':'")
-            self.consume(TokenType.NEWLINE, "Expected newline")
-            self.skip_newlines()
-            self.consume(TokenType.INDENT, "Expected indented block")
-            else_body = self.block()
+            else_body = self._suite()
         return For(var, iterable, body, line=ftok.line, is_async=is_async, else_body=else_body)
 
     def return_stmt(self) -> Return:
@@ -969,10 +961,7 @@ class Parser:
         if bases_list:
             base = bases_list[0]
         self.consume(TokenType.COLON, "Expected ':' after class header")
-        self.consume(TokenType.NEWLINE, "Expected newline")
-        self.skip_newlines()
-        self.consume(TokenType.INDENT, "Expected indented block")
-        body = self.block()
+        body = self._suite()
         node = ClassDef(name_tok.lexeme, base, body, line=name_tok.line)
         if len(bases_list) > 1:
             node.bases = bases_list
@@ -987,10 +976,7 @@ class Parser:
     def try_stmt(self) -> TryExcept:
         self.consume(TokenType.TRY, "Expected 'try'")
         self.consume(TokenType.COLON, "Expected ':'")
-        self.consume(TokenType.NEWLINE, "Expected newline")
-        self.skip_newlines()
-        self.consume(TokenType.INDENT, "Expected indented block")
-        try_block = self.block()
+        try_block = self._suite()
         handlers: List[tuple[Optional[str], Optional[str], Block]] = []
         else_block = None
         finally_block = None
@@ -1030,10 +1016,7 @@ class Parser:
                     if self.peek().type == TokenType.IDENT:
                         var_name = self.consume(TokenType.IDENT, "Expected variable name").lexeme
             self.consume(TokenType.COLON, "Expected ':'")
-            self.consume(TokenType.NEWLINE, "Expected newline")
-            self.skip_newlines()
-            self.consume(TokenType.INDENT, "Expected indented block")
-            blk = self.block()
+            blk = self._suite()
             if is_star:
                 except_star_handlers.append((type_name or '', var_name, blk))
             elif type_names is not None:
@@ -1046,16 +1029,10 @@ class Parser:
                 handlers.append((type_name, var_name, blk))
         if self.match(TokenType.ELSE):
             self.consume(TokenType.COLON, "Expected ':'")
-            self.consume(TokenType.NEWLINE, "Expected newline")
-            self.skip_newlines()
-            self.consume(TokenType.INDENT, "Expected indented block")
-            else_block = self.block()
+            else_block = self._suite()
         if self.match(TokenType.FINALLY):
             self.consume(TokenType.COLON, "Expected ':'")
-            self.consume(TokenType.NEWLINE, "Expected newline")
-            self.skip_newlines()
-            self.consume(TokenType.INDENT, "Expected indented block")
-            finally_block = self.block()
+            finally_block = self._suite()
         if not handlers and not finally_block and not except_star_handlers:
             raise ParseError("'try' requires at least one except or finally")
         node = TryExcept(try_block, handlers, else_block, finally_block, line=self.peek().line)
@@ -1221,10 +1198,7 @@ class Parser:
             managers = _parse_with_items()
 
         self.consume(TokenType.COLON, "Expected ':'")
-        self.consume(TokenType.NEWLINE, "Expected newline")
-        self.skip_newlines()
-        self.consume(TokenType.INDENT, "Expected indented block")
-        body = self.block()
+        body = self._suite()
 
         result: With | None = None
         for expr, var in reversed(managers):
@@ -1248,10 +1222,7 @@ class Parser:
             if self.match(TokenType.IF):
                 guard = self.expression()
             self.consume(TokenType.COLON, "Expected ':'")
-            self.consume(TokenType.NEWLINE, "Expected newline")
-            self.skip_newlines()
-            self.consume(TokenType.INDENT, "Expected indented block")
-            body = self.block()
+            body = self._suite()
             cases.append(Case(pat, guard, body))
         # close match block (consume the DEDENT that matches the 'match' INDENT)
         self.consume(TokenType.DEDENT, "Expected end of 'match' block")
