@@ -987,6 +987,10 @@ class ELClass:
     def get_attr(self, name: str):
         if name == '__name__':
             return self.name
+        if name == '__qualname__' and '__qualname__' not in self.attrs:
+            return self.name
+        if name == '__module__' and '__module__' not in self.attrs:
+            return '__main__'
         if name == '__mro__':
             return tuple(_c3_mro(self))
         if name == '__bases__':
@@ -5935,6 +5939,13 @@ class Interpreter:
                     if '__module__' in overrides:
                         return overrides['__module__']
                     return getattr(self, 'current_module_name', None) or '__main__'
+                # __globals__: real Python's module-global namespace dict
+                # a function closes over - mapped here to this
+                # interpreter's own top-level globals (EL has one global
+                # namespace per Interpreter, not per-module), previously
+                # unhandled entirely.
+                if isinstance(left_val, (Function, AsyncFunction, GeneratorFunction, AsyncGeneratorFunction)) and attr_name == '__globals__':
+                    return self.globals.values
                 # __code__.co_argcount: a minimal proxy (not a real
                 # CodeType) just enough to support introspection like
                 # `fn.__code__.co_argcount`, computed the same way the
