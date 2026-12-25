@@ -35,6 +35,28 @@ r = str(Color.RED)
     assert env["r"] == "Color.RED"
 
 
+def test_enum_member_repr_includes_value(monkeypatch):
+    # repr() (what list-of-members/print(list(...)) uses for each
+    # element) must include the member's value like real Python's
+    # "<Color.RED: 1>", not just str()'s bare "Color.RED".
+    env = run("""
+from enum import Enum, Flag
+class Color(Enum):
+    RED = 1
+    GREEN = 2
+r = repr(Color.RED)
+members_repr = repr(list(Color))
+
+class Perm(Flag):
+    R = 1
+    W = 2
+combined_repr = repr(Perm.R | Perm.W)
+""", monkeypatch)
+    assert env["r"] == "<Color.RED: 1>"
+    assert env["members_repr"] == "[<Color.RED: 1>, <Color.GREEN: 2>]"
+    assert env["combined_repr"] == "<Perm.R|W: 3>"
+
+
 def test_enum_member_equality(monkeypatch):
     env = run("""
 from enum import Enum

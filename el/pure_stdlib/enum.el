@@ -13,7 +13,7 @@ class _EnumMember:
         self.name = name
         self.value = value
     def __repr__():
-        return self._owner.__name__ + "." + self.name
+        return "<" + self._owner.__name__ + "." + self.name + ": " + repr(self.value) + ">"
     def __str__():
         # StrEnum's str() is the raw value itself (it's a real str
         # subclass), unlike plain Enum's "Owner.NAME".
