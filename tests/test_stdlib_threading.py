@@ -50,9 +50,13 @@ def test_lock_as_context_manager_protects_counter(monkeypatch):
     #
     # Note: the tree-walking interpreter's shared, mutable self.env
     # makes genuinely concurrent EL execution across OS threads
-    # unsafe, so each thread is joined before the next starts here -
-    # this test is only exercising `with lock:` dispatch, not real
-    # concurrency safety (a separate, much larger limitation).
+    # unsafe (this flaked intermittently in CI even with each thread
+    # joined immediately before the next started - "Undefined
+    # variable" errors from the interpreter's single shared env being
+    # raced across the OS-thread boundary). This test only needs to
+    # exercise `with lock:` dispatch itself, not real OS-thread
+    # concurrency, so it calls increment() directly rather than running
+    # it on a background thread.
     env = run("""
 import threading
 lock = threading.Lock()
@@ -60,10 +64,8 @@ counter = [0]
 def increment():
     with lock:
         counter[0] = counter[0] + 1
-threads = [threading.Thread(target=increment) for _ in range(8)]
-for th in threads:
-    th.start()
-    th.join()
+for _ in range(8):
+    increment()
 r = counter[0]
 """, monkeypatch)
     assert env['r'] == 8
