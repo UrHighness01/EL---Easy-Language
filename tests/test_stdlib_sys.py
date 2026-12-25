@@ -57,3 +57,22 @@ argv = sys.argv
 is_list = type(argv) == type([])
 """)
     assert env["is_list"] is True
+
+
+def test_version_info_supports_tuple_comparison_and_field_access():
+    """sys.version_info previously came through as a plain EL list
+    (python_to_el flattened it like any other tuple, since a structseq
+    - a C-level tuple subclass - has no _fields attribute the way a
+    collections.namedtuple does), losing both named-field attribute
+    access (.major) and the ability to compare against a literal tuple
+    with >=/<, which real Python's sys.version_info supports directly.
+    """
+    env = run("""
+import sys
+is_py3 = sys.version_info >= (3, 0)
+major = sys.version_info.major
+first_item = sys.version_info[0]
+""")
+    assert env["is_py3"] is True
+    assert env["major"] == _sys.version_info.major
+    assert env["first_item"] == _sys.version_info[0]

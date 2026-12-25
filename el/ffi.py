@@ -388,11 +388,16 @@ def python_to_el(value: Any) -> Any:
         return [python_to_el(item) for item in value]
 
     # Namedtuples (tuple subclasses with a _fields attribute, e.g.
-    # inspect.FullArgSpec, os.stat_result, time.struct_time) keep their
-    # field-name attribute access and repr by staying wrapped as a
-    # PythonObject, rather than being flattened into a plain EL list
-    # (which would silently discard every field name).
-    if isinstance(value, tuple) and hasattr(value, '_fields'):
+    # inspect.FullArgSpec, os.stat_result, time.struct_time) and C
+    # structseqs that have no _fields but still carry named-field
+    # attribute access (e.g. sys.version_info - a tuple subclass
+    # without _fields) keep that field-name access, repr, and
+    # tuple-style comparison by staying wrapped as a PythonObject,
+    # rather than being flattened into a plain EL list (which would
+    # silently discard every field name and break `>=`/`<` comparisons
+    # against a literal tuple, since a plain EL list can't compare
+    # against a tuple at all).
+    if isinstance(value, tuple) and type(value) is not tuple:
         return PythonObject(value, type(value).__name__)
 
     # Tuples -> EL lists (EL doesn't distinguish tuple from list in some contexts)
