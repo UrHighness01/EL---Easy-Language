@@ -884,7 +884,19 @@ class ELClass:
             setattr(bound_new, '_bound_class_only', self)
             setattr(bound_new, '_bound_class', self)
             if kwargs:
-                setattr(bound_new, '_pending_kw_values', dict(kwargs))
+                kw_values = dict(kwargs)
+                # A __new__(*args, **kwargs)-style signature must get
+                # its **kwargs forwarded too, matching __init__'s own
+                # handling just below - previously only kw_values
+                # matching a named parameter ever reached __new__, so
+                # any keyword arg captured only by a kwvar (no fixed
+                # params at all, e.g. `def __new__(*args, **kwargs):`)
+                # was silently dropped.
+                if getattr(bound_new, 'kwvar', None):
+                    kwvar_items = {k: kw_values.pop(k) for k in list(kw_values.keys()) if k not in bound_new.params}
+                    if kwvar_items:
+                        setattr(bound_new, '_pending_kw_capture', kwvar_items)
+                setattr(bound_new, '_pending_kw_values', kw_values)
             instance = bound_new(interp, list(args))
         if instance is None:
             instance = ELInstance(self)

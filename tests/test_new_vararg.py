@@ -138,3 +138,24 @@ r_type = type(f).__name__
     interp.exec(Parser(Lexer(code).lex()).parse())
     assert interp.env.get('log') == ["Other.__init__"]
     assert interp.env.get('r_type') == "Other"
+
+
+def test_new_kwvar_receives_keyword_arguments():
+    # Regression test: __new__'s kwarg forwarding was missing the
+    # **kwargs capture logic __init__ already has - a keyword argument
+    # only captured by a kwvar (no fixed named params at all, e.g.
+    # `def __new__(*args, **kwargs):`) was silently dropped instead of
+    # reaching __new__'s own kwargs.
+    interp = run_code("""
+class Foo:
+    def __new__(*args, **kwargs):
+        captured.append(kwargs)
+        return object.__new__(cls)
+    def __init__(**kwargs):
+        pass
+
+captured = []
+f = Foo(a=1, b=2)
+result = captured[0]
+""")
+    assert interp.env.get("result") == {"a": 1, "b": 2}

@@ -110,6 +110,17 @@ class NamedTuple:
             result[f] = getattr(self, f)
         return result
 
+
+class TypedDict:
+    # `class Movie(TypedDict): title: str; year: int` - matching real
+    # Python, constructing a subclass (Movie(title=..., year=...))
+    # just returns a plain dict; TypedDict itself contributes no
+    # actual runtime behavior/validation, purely a static-typing aid.
+    def __new__(*args, **kwargs):
+        if args:
+            return dict(args[0], **kwargs)
+        return dict(**kwargs)
+
 def TypeVar(name, *constraints, **kwargs):
     return name
 
