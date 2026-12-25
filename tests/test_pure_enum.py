@@ -228,3 +228,35 @@ except TypeError:
     caught = true
 """, monkeypatch)
     assert env["caught"] is True
+
+
+def test_intflag_int_conversion(monkeypatch):
+    # Regression test: int(intflag_member) raised "int() argument must
+    # be a string, a bytes-like object or a real number, not
+    # '_EnumMember'" - _EnumMember had no __int__/__index__ at all.
+    monkeypatch.setenv("EL_PURE_STDLIB", "1")
+    env = run("""
+import enum
+class Perm(enum.IntFlag):
+    READ = 1
+    WRITE = 2
+    EXEC = 4
+p = Perm.READ | Perm.WRITE
+r_int = int(p)
+""", monkeypatch)
+    assert env["r_int"] == 3
+
+
+def test_plain_enum_int_conversion_still_rejected(monkeypatch):
+    monkeypatch.setenv("EL_PURE_STDLIB", "1")
+    env = run("""
+import enum
+class Color(enum.Enum):
+    RED = "red"
+caught = false
+try:
+    int(Color.RED)
+except TypeError:
+    caught = true
+""", monkeypatch)
+    assert env["caught"] is True

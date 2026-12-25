@@ -52,6 +52,18 @@ class _EnumMember:
         return (self.value & other.value) == other.value
     def __bool__():
         return self.value != 0
+    # IntEnum/IntFlag members behave like plain ints in most contexts
+    # (int(), hex(), arithmetic, ...) - _EnumMember is shared across
+    # every Enum subclass (no per-class metaclass to give IntEnum its
+    # own member type), so this is gated on the value actually being an
+    # int rather than on the owning class, pragmatically covering the
+    # common IntEnum/IntFlag case.
+    def __int__():
+        if isinstance(self.value, int):
+            return self.value
+        raise TypeError("int() argument must be a string, a bytes-like object or a real number, not '" + self._owner.__name__ + "'")
+    def __index__():
+        return self.__int__()
 
 class auto:
     # Minimal stand-in for enum.auto(): each use increments a shared
