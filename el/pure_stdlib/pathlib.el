@@ -127,6 +127,9 @@ class _Path:
     def __str__():
         return self._path
 
+    def as_posix():
+        return self._path.replace("\\", "/")
+
     def __eq__(other):
         try:
             return self._path == other._path

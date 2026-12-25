@@ -247,3 +247,17 @@ p = pathlib.Path("/tmp/sub/file.txt")
 a = p.anchor
 """, monkeypatch)
     assert env["a"] == "/"
+
+
+# ── as_posix ──────────────────────────────────────────────────────────────────
+
+def test_as_posix(monkeypatch):
+    # Regression test: as_posix() wasn't implemented at all ("Attribute
+    # 'as_posix' not found"), despite being a plain Path method in real
+    # Python (forward-slash form of the path, regardless of platform).
+    env = run("""
+import pathlib
+p = pathlib.Path("a") / "b" / "c.txt"
+s = p.as_posix()
+""", monkeypatch)
+    assert env["s"] == "a/b/c.txt"
