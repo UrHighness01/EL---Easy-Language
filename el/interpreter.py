@@ -1045,6 +1045,13 @@ class ELClass:
                 # custom __new__ anywhere in its MRO raised a bogus
                 # AttributeError instead.
                 return BuiltinFunction('__new__', lambda interp, args, kwargs=None: ELInstance(args[0]))
+            if name == '__init__':
+                # Likewise, object.__init__(self) is always reachable
+                # and is a no-op accepting any arguments (matching
+                # ELSuper's own existing __init__ fallback).
+                return BuiltinFunction('__init__', lambda interp, args, kwargs=None: None)
+            if name == '__init_subclass__':
+                return BuiltinFunction('__init_subclass__', lambda interp, args, kwargs=None: None)
             raise _attribute_error(f"Attribute '{name}' not found on class '{self.name}'")
 
         # Handle descriptors when accessed on class
