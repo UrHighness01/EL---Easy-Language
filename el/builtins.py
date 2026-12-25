@@ -1097,12 +1097,29 @@ def install_builtins(env):
             setattr(instance, name, value)
 
     def _object_getattribute(instance, name):
+        # Real Python's object.__getattribute__ runs the *full* default
+        # attribute lookup (instance fields, then the class's own
+        # methods/properties/descriptors via its MRO) - previously this
+        # only ever checked instance fields, so calling
+        # `object.__getattribute__(self, name)` from inside a custom
+        # __getattribute__() override (the standard way to fall back to
+        # default behavior) raised AttributeError for anything that
+        # wasn't a plain instance attribute, e.g. a method defined on
+        # the class.
         from .interpreter import ELInstance as _OSI
         if isinstance(instance, _OSI):
-            fields = instance.fields if instance.fields is not None else {}
-            if name in fields:
-                return fields[name]
-            raise AttributeError(name)
+            attr_value = instance.get_attr(name)
+            # get_attr() is lazy for properties - it only resolves which
+            # descriptor applies, returning a _PropertyAccessor marker
+            # rather than invoking the getter (invocation normally
+            # happens at the `obj.attr` access site, which this bypasses
+            # entirely) - without this, object.__getattribute__ returned
+            # the raw marker object itself instead of the property's
+            # actual value.
+            interp = getattr(instance, '_interp', None)
+            if interp is not None:
+                attr_value = interp._resolve_property_accessor(attr_value, name)
+            return attr_value
         return getattr(instance, name)
 
     def _object_delattr(instance, name):
