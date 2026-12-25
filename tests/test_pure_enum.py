@@ -288,3 +288,22 @@ r_green = Color.GREEN.value
 """, monkeypatch)
     assert (env["r_read"], env["r_write"], env["r_exec"]) == (1, 2, 4)
     assert (env["r_red"], env["r_blue"], env["r_green"]) == (1, 2, 3)
+
+
+def test_duplicate_value_becomes_alias(monkeypatch):
+    # Regression test: a member sharing an earlier member's value
+    # should be an alias (identity-equal to the canonical member,
+    # excluded from iteration) like Python's enum, not a distinct
+    # member.
+    monkeypatch.setenv("EL_PURE_STDLIB", "1")
+    env = run("""
+import enum
+class Color(enum.Enum):
+    RED = 1
+    CRIMSON = 1
+    BLUE = 2
+r_alias = Color.RED is Color.CRIMSON
+r_members = [m.name for m in Color]
+""", monkeypatch)
+    assert env["r_alias"] is True
+    assert env["r_members"] == ["RED", "BLUE"]

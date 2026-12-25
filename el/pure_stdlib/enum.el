@@ -78,7 +78,12 @@ def _build_enum_members(cls, next_auto_value):
     `NAME = value` class attribute into an _EnumMember, resolving any
     auto() placeholder via `next_auto_value()` (sequential 1,2,3,... for
     plain Enum; powers of two 1,2,4,8,... for Flag/IntFlag, matching
-    Python's own auto() behavior under each)."""
+    Python's own auto() behavior under each). A later NAME sharing an
+    earlier member's value becomes an alias (Python's own behavior):
+    its attribute is rebound to the existing canonical member (so e.g.
+    `Color.RED is Color.CRIMSON`), and it's excluded from cls._members_
+    (so iteration only yields canonical members).
+    """
     members = []
     for name in list(keys(cls.__dict__)):
         if name.startswith("_"):
@@ -88,6 +93,14 @@ def _build_enum_members(cls, next_auto_value):
             continue
         if isinstance(val, auto):
             val = next_auto_value()
+        existing = null
+        for m in members:
+            if m.value == val:
+                existing = m
+                break
+        if existing is not null:
+            setattr(cls, name, existing)
+            continue
         member = _EnumMember(cls, name, val)
         setattr(cls, name, member)
         members = members + [member]
