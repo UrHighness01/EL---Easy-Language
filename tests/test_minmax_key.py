@@ -65,6 +65,27 @@ def test_min_empty_iterable_without_default_raises():
         run("x = min([])\n")
 
 
+def test_min_max_empty_iterable_without_default_raises_catchable_value_error():
+    # Regression test: min([])/max([]) with no default raised a plain
+    # Python RuntimeError, so `except ValueError:` (what real Python
+    # raises) couldn't catch it at all.
+    interp = run("""
+caught_min = ""
+try:
+    x = min([])
+except ValueError as e:
+    caught_min = str(e)
+
+caught_max = ""
+try:
+    y = max([])
+except ValueError as e:
+    caught_max = str(e)
+""")
+    assert interp.env.get('caught_min') == "min() arg is an empty sequence"
+    assert interp.env.get('caught_max') == "max() arg is an empty sequence"
+
+
 def test_min_with_key_and_lambda_like_function():
     interp = run("""
 def neg(x):

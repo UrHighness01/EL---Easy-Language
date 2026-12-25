@@ -331,7 +331,10 @@ def install_builtins(env):
                 if not items:
                     if default_given:
                         return default
-                    raise RuntimeError(f"{python_func.__name__}() arg is an empty sequence")
+                    # A plain Python ValueError (matching real Python's
+                    # min([])/max([]) exactly) - not RuntimeError, which
+                    # `except ValueError:` around it could never catch.
+                    raise ValueError(f"{python_func.__name__}() arg is an empty sequence")
             else:
                 items = list(args)
             if key is None:
