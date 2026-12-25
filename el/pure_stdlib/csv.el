@@ -107,7 +107,7 @@ def format_row(row, delimiter):
 
     return join(delimiter, escaped)
 
-def writer(rows, delimiter):
+def writer(rows, delimiter=","):
     if not delimiter:
         delimiter = ","
 
@@ -120,7 +120,7 @@ def writer(rows, delimiter):
 
     return join("\n", lines)
 
-def DictReader(text, delimiter):
+def DictReader(text, delimiter=","):
     if not delimiter:
         delimiter = ","
 
@@ -142,7 +142,7 @@ def DictReader(text, delimiter):
 
     return result
 
-def DictWriter(rows, headers, delimiter):
+def DictWriter(rows, headers, delimiter=","):
     if not delimiter:
         delimiter = ","
 
@@ -164,7 +164,7 @@ def DictWriter(rows, headers, delimiter):
 
     return writer(output_rows, delimiter)
 
-def count_columns(text, delimiter):
+def count_columns(text, delimiter=","):
     if not delimiter:
         delimiter = ","
     rows = reader(text, delimiter)
@@ -172,13 +172,13 @@ def count_columns(text, delimiter):
         return len(rows[0])
     return 0
 
-def count_rows(text, delimiter):
+def count_rows(text, delimiter=","):
     if not delimiter:
         delimiter = ","
     rows = reader(text, delimiter)
     return len(rows)
 
-def get_column(text, col_index, delimiter):
+def get_column(text, col_index, delimiter=","):
     if not delimiter:
         delimiter = ","
     rows = reader(text, delimiter)
@@ -190,7 +190,7 @@ def get_column(text, col_index, delimiter):
         i = i + 1
     return result
 
-def get_column_by_name(text, col_name, delimiter):
+def get_column_by_name(text, col_name, delimiter=","):
     if not delimiter:
         delimiter = ","
     rows = reader(text, delimiter)

@@ -135,3 +135,25 @@ rows = csv.reader(text)
 first = rows[0]
 """, monkeypatch)
     assert env["first"] == ["a", "b", "c"]
+
+
+def test_writer_and_helpers_default_delimiter_to_comma(monkeypatch):
+    # Same missing-default bug as reader(), affecting every other
+    # csv.el function taking a delimiter parameter.
+    env = run("""
+import csv
+w = csv.writer([["a", "b"], ["1", "2"]])
+cols = csv.count_columns("a,b,c")
+rows_n = csv.count_rows("a\\nb\\nc")
+col0 = csv.get_column("a,b\\n1,2", 0)
+col_by_name = csv.get_column_by_name("a,b\\n1,2", "a")
+dict_rows = csv.DictReader("a,b\\n1,2\\n")
+dict_w = csv.DictWriter([{"a": "1", "b": "2"}], ["a", "b"])
+""", monkeypatch)
+    assert env["w"] == "a,b\n1,2"
+    assert env["cols"] == 3
+    assert env["rows_n"] == 3
+    assert env["col0"] == ["a", "1"]
+    assert env["col_by_name"] == ["1"]
+    assert env["dict_rows"] == [{"a": "1", "b": "2"}]
+    assert env["dict_w"] == "a,b\n1,2"
