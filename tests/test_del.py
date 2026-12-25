@@ -139,3 +139,23 @@ del b.a
 result = b.b
 """)
     assert env["result"] == 2
+
+
+def test_del_missing_dict_key_preserves_original_key_type_and_value():
+    # Regression test: `del d[key]` on a missing key re-raised via
+    # `KeyError(str(e))` - but str(e) on a KeyError already reprs its
+    # arg (str(KeyError(5)) == "5"), so wrapping that string as the new
+    # KeyError's own arg double-repr'd it (KeyError(5) became
+    # KeyError('5')) instead of preserving the original int key.
+    env = run("""
+d = {1: 2}
+caught_str = ""
+caught_repr = ""
+try:
+    del d[5]
+except KeyError as e:
+    caught_str = str(e)
+    caught_repr = repr(e)
+""")
+    assert env["caught_str"] == "5"
+    assert env["caught_repr"] == "KeyError(5)"

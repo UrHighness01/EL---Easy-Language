@@ -4571,7 +4571,13 @@ class Interpreter:
                 try:
                     del obj[idx]
                 except KeyError as e:
-                    raise KeyError(str(e)) from e
+                    # Re-raise with the *original* key, not str(e) - str()
+                    # on a KeyError already reprs its arg (str(KeyError(5))
+                    # == "5"), so wrapping that string as the new
+                    # KeyError's arg double-repr'd it (KeyError(5) became
+                    # KeyError('5')) instead of preserving the original
+                    # type/value.
+                    raise KeyError(e.args[0] if e.args else str(e)) from e
                 except IndexError as e:
                     raise IndexError(str(e)) from e
             elif isinstance(target, _BinDel) and target.op == 'attr':
