@@ -6558,7 +6558,7 @@ class Interpreter:
                 # equality/hash, and no attribute can be set on it.
                 if isinstance(cal, dict) and cal.get('__is_object_base__'):
                     return object()
-                raise RuntimeErrorEL("Attempted to call non-function")
+                raise _type_error(f"'{_display_type_name(cal)}' object is not callable")
         if isinstance(expr, Index):
             seq = self.eval_expr(expr.sequence)
             idx = self.eval_expr(expr.index)
