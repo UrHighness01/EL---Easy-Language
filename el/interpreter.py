@@ -5931,6 +5931,17 @@ class Interpreter:
                 # keyword-only ones).
                 if isinstance(left_val, (Function, AsyncFunction, GeneratorFunction, AsyncGeneratorFunction)) and attr_name == '__code__':
                     return _code_proxy_for(left_val)
+                # __defaults__: a tuple of the default values for the
+                # trailing positional parameters that have one, in
+                # declaration order (real Python's own shape) - computed
+                # from the same _default_exprs mapping (param name ->
+                # already-evaluated default value) FuncDef/Lambda attach
+                # at def-time, previously exposed nowhere at all.
+                if isinstance(left_val, (Function, AsyncFunction, GeneratorFunction, AsyncGeneratorFunction)) and attr_name == '__defaults__':
+                    defaults_map = getattr(left_val, '_default_exprs', None) or {}
+                    params = getattr(left_val, 'params', []) or []
+                    vals = [defaults_map[p] for p in params if p in defaults_map]
+                    return tuple(vals) if vals else None
                 # Attribute access on a builtin-type wrapper (e.g. `str`,
                 # `int`, or a bare-callable-but-`_python_type`-tagged
                 # global like `bytes`/`list`/`set`/`tuple`/`frozenset`) for
