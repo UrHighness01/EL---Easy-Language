@@ -1691,15 +1691,23 @@ class Parser:
         `for` statements) - this covers the common dict.items()-style
         and nested-unpacking cases."""
         def parse_element() -> "str | tuple":
-            if self.match(TokenType.LPAREN):
+            if self.peek().type in (TokenType.LPAREN, TokenType.LBRACK):
+                # `[a, b]` is just as valid a comprehension loop-variable
+                # sub-pattern as `(a, b)` - e.g. `for [a, b] in pairs`
+                # (matching Python's own `for [a, b] in pairs:`) -
+                # previously only the parenthesized form was accepted
+                # here.
+                opening = self.peek().type
+                closing = TokenType.RPAREN if opening == TokenType.LPAREN else TokenType.RBRACK
+                self.pos += 1
                 items: List["str | tuple"] = []
-                if self.peek().type != TokenType.RPAREN:
+                if self.peek().type != closing:
                     items.append(parse_element())
                     while self.match(TokenType.COMMA):
-                        if self.peek().type == TokenType.RPAREN:
+                        if self.peek().type == closing:
                             break
                         items.append(parse_element())
-                self.consume(TokenType.RPAREN, "Expected ')' after loop variable")
+                self.consume(closing, f"Expected '{')' if closing == TokenType.RPAREN else ']'}' after loop variable")
                 return tuple(items)
             return self.consume(TokenType.IDENT, err_msg).lexeme
 

@@ -109,3 +109,25 @@ r = [a + b + c + d for a, (b, (c, d)) in data]
 """
     interp = run(code)
     assert interp.env.get('r') == [10]
+
+
+def test_comprehension_loop_var_with_list_literal_sub_pattern():
+    """`for [a, b] in pairs` - a bracket-literal comprehension loop
+    variable, just as valid in Python as `(a, b)` - previously crashed
+    with "Expected loop variable in comprehension": only the
+    parenthesized sub-pattern form was recognized.
+    """
+    code = """
+r = [x for [a, b] in [[1,2],[3,4]] for x in (a, b)]
+"""
+    interp = run(code)
+    assert interp.env.get('r') == [1, 2, 3, 4]
+
+
+def test_comprehension_loop_var_with_mixed_paren_and_bracket_patterns():
+    code = """
+data = [(1, [2, 3])]
+r = [a + b + c for a, [b, c] in data]
+"""
+    interp = run(code)
+    assert interp.env.get('r') == [6]
