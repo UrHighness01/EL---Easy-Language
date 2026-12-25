@@ -209,8 +209,28 @@ class ExceptionClass:
         return False
 
 
+class _NameOverrideMixin:
+    """Gives EL callable objects (Function/AsyncFunction/GeneratorFunction/
+    AsyncGeneratorFunction) a real Python __name__ property, aliasing
+    .name by default but overridable via plain attribute assignment
+    (e.g. Python's functools.update_wrapper/wraps does
+    `wrapper.__name__ = wrapped.__name__` through real Python attribute
+    machinery - without this, that silently no-ops since getattr(wrapped,
+    "__name__") itself would raise AttributeError on a plain dataclass,
+    which update_wrapper swallows)."""
+
+    @property
+    def __name__(self):
+        override = self.__dict__.get('_name_override', None)
+        return override if override is not None else self.name
+
+    @__name__.setter
+    def __name__(self, value):
+        self.__dict__['_name_override'] = value
+
+
 @dataclass
-class Function:
+class Function(_NameOverrideMixin):
     name: str
     params: List[str]
     body: Block
@@ -303,7 +323,7 @@ class Function:
 
 
 @dataclass
-class AsyncFunction:
+class AsyncFunction(_NameOverrideMixin):
     """Async function that returns a coroutine when called"""
     name: str
     params: List[str]
@@ -403,7 +423,7 @@ class _GeneratorCloseSignal(Exception):
     el_pytype = GeneratorExit
 
 
-class AsyncGeneratorFunction:
+class AsyncGeneratorFunction(_NameOverrideMixin):
     """Callable that returns an async generator when called (like async def with yield)"""
     name: str
     params: List[str]
@@ -504,7 +524,7 @@ class AsyncGenerator:
         return await self._python_gen.__anext__()
 
 
-class GeneratorFunction:
+class GeneratorFunction(_NameOverrideMixin):
     """Callable that returns a generator when called (like def with yield)"""
     name: str
     params: List[str]
@@ -5580,13 +5600,6 @@ class Interpreter:
                         else:
                             raise RuntimeErrorEL(f"property getter for '{attr_name}' is not callable (type: {type(prop.fget).__name__})")
                     return attr_value
-                # Attribute access on EL functions (def'd functions are
-                # objects too, like in Python): __name__ aliases .name by
-                # default, unless something (e.g. functools.wraps) has
-                # overridden it via a real instance attribute already.
-                if isinstance(left_val, (Function, AsyncFunction, GeneratorFunction, AsyncGeneratorFunction)) and attr_name == '__name__' \
-                        and '__name__' not in vars(left_val):
-                    return left_val.name
                 # Attribute access on a builtin-type wrapper (e.g. `str`,
                 # `int`, or a bare-callable-but-`_python_type`-tagged
                 # global like `bytes`/`list`/`set`/`tuple`/`frozenset`) for

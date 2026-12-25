@@ -110,3 +110,28 @@ def add(a, b):
 result = add.__doc__
 ''')
     assert interp.env.get("result") == "Add two numbers"
+
+
+def test_functools_wraps_preserves_name():
+    # Regression test: functools.wraps copied __doc__ correctly but
+    # silently failed to copy __name__ - Function had no real Python
+    # __name__ attribute, so Python's own update_wrapper's
+    # getattr(wrapped, "__name__") raised AttributeError internally
+    # (swallowed by update_wrapper), leaving the wrapper's __name__ as
+    # "wrapper" forever.
+    interp = run_code('''
+import functools
+
+def log(func):
+    @functools.wraps(func)
+    def wrapper(*args, **kwargs):
+        return func(*args, **kwargs)
+    return wrapper
+
+@log
+def add(a, b):
+    return a + b
+
+result = add.__name__
+''')
+    assert interp.env.get("result") == "add"
