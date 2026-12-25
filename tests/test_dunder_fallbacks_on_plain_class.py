@@ -1,7 +1,7 @@
-"""Regression test: SomeClass.__repr__/__str__/__eq__/__hash__ should
-always be reachable as class attributes, even when no class in the
-MRO defines its own - real Python falls back to the inherited object
-builtins there. Previously these raised a bogus AttributeError.
+"""Regression test: SomeClass.__repr__/__str__/__eq__/__ne__/__hash__
+should always be reachable as class attributes, even when no class in
+the MRO defines its own - real Python falls back to the inherited
+object builtins there. Previously these raised a bogus AttributeError.
 """
 
 from el.lexer import Lexer
@@ -52,3 +52,17 @@ a = A()
 h = A.__hash__(a)
 """)
     assert isinstance(interp.env.values["h"], int)
+
+
+def test_ne_fallback_identity_semantics():
+    interp = run_code("""
+class A:
+    pass
+
+a = A()
+b = A()
+same = A.__ne__(a, a)
+diff = A.__ne__(a, b)
+""")
+    assert interp.env.values["same"] is False
+    assert interp.env.values["diff"] is NotImplemented

@@ -1079,6 +1079,14 @@ class ELClass:
             if name == '__hash__':
                 # object.__hash__(self) -> identity-based hash.
                 return BuiltinFunction('__hash__', lambda interp, args, kwargs=None: id(args[0]))
+            if name == '__ne__':
+                # object.__ne__(self, other) -> the logical inverse of
+                # __eq__, falling back to identity comparison the same
+                # way __eq__ does when no class defines its own __eq__.
+                def _default_ne(interp, args, kwargs=None):
+                    a, b = args[0], args[1]
+                    return False if a is b else NotImplemented
+                return BuiltinFunction('__ne__', _default_ne)
             raise _attribute_error(f"Attribute '{name}' not found on class '{self.name}'")
 
         # Handle descriptors when accessed on class
