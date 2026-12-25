@@ -192,6 +192,36 @@ except ValueError as e:
     assert env["caught"] == "Unknown format code 'z' for object of type 'int'"
 
 
+def test_format_builtin_preserves_value_error_type():
+    # Regression test: builtin_format always coerced ValueError and
+    # TypeError alike into a ValueError with different wording -
+    # matching real Python's format(5, ".2z") raising a plain,
+    # catchable ValueError with the original message.
+    env = run("""
+caught = ""
+try:
+    x = format(5, ".2z")
+except ValueError as e:
+    caught = str(e)
+""")
+    assert env["caught"] == "Unknown format code 'z' for object of type 'int'"
+
+
+def test_format_builtin_preserves_type_error_type():
+    env = run("""
+class Thing:
+    def __init__(v):
+        self.v = v
+
+caught = ""
+try:
+    x = format(Thing(5), ".2f")
+except TypeError as e:
+    caught = str(e)
+""")
+    assert env["caught"] == "unsupported format string passed to Thing.__format__"
+
+
 def test_fstring_format_on_instance_without_format_dunder_raises_catchable_type_error():
     # Same bug, TypeError case: a non-empty format spec on an
     # ELInstance with no __format__ override raised an untyped

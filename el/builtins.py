@@ -745,10 +745,13 @@ def install_builtins(env):
         return pow(int(base), int(exp), int(mod))
 
     def builtin_format(value: Any, spec: Any = "") -> str:
-        try:
-            return format(value, str(spec))
-        except (ValueError, TypeError) as e:
-            raise ValueError(f"Invalid format spec '{spec}': {e}")
+        # Real Python's format() raises whichever of ValueError/TypeError
+        # the underlying __format__ raises (e.g. TypeError for an
+        # ELInstance with no __format__ override, ValueError for an
+        # unknown format code) - this previously always coerced both to
+        # a ValueError with different wording, so `except TypeError:`
+        # could never catch the TypeError case.
+        return format(value, str(spec))
 
     def _format_impl(interp, args, kwargs):
         value = args[0]
