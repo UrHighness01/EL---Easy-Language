@@ -84,6 +84,7 @@ def _build_enum_members(cls, next_auto_value):
     `Color.RED is Color.CRIMSON`), and it's excluded from cls._members_
     (so iteration only yields canonical members).
     """
+    cls.__members__ = {}
     members = []
     for name in list(keys(cls.__dict__)):
         if name.startswith("_"):
@@ -100,10 +101,12 @@ def _build_enum_members(cls, next_auto_value):
                 break
         if existing is not null:
             setattr(cls, name, existing)
+            cls.__members__[name] = existing
             continue
         member = _EnumMember(cls, name, val)
         setattr(cls, name, member)
         members = members + [member]
+        cls.__members__[name] = member
     cls._members_ = members
 
 
@@ -129,6 +132,15 @@ class Enum:
     @classmethod
     def __iter__():
         return iter(cls._members_)
+
+    def __class_getitem__(name):
+        # EnumClass["NAME"] -> the member with that exact declared name
+        # (including aliases), like Python's enum. Implicitly a
+        # classmethod to the interpreter (no @classmethod needed/wanted
+        # here - see eval_expr's Index handling for ELClass).
+        if name in cls.__members__:
+            return cls.__members__[name]
+        raise KeyError(name)
 
     @classmethod
     def _combined_member(value):

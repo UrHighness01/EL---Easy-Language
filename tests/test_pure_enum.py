@@ -307,3 +307,23 @@ r_members = [m.name for m in Color]
 """, monkeypatch)
     assert env["r_alias"] is True
     assert env["r_members"] == ["RED", "BLUE"]
+
+
+def test_members_dict_and_name_subscript(monkeypatch):
+    # Regression test: __members__ (an ordered name->member dict,
+    # including aliases) and EnumClass["NAME"] subscript lookup were
+    # both missing entirely.
+    monkeypatch.setenv("EL_PURE_STDLIB", "1")
+    env = run("""
+import enum
+class Color(enum.Enum):
+    RED = 1
+    CRIMSON = 1
+    BLUE = 2
+r_members_keys = list(Color.__members__.keys())
+r_by_name = Color["RED"]
+r_alias_by_name = Color["CRIMSON"]
+""", monkeypatch)
+    assert env["r_members_keys"] == ["RED", "CRIMSON", "BLUE"]
+    assert env["r_by_name"].name == "RED"
+    assert env["r_alias_by_name"] is env["r_by_name"]
