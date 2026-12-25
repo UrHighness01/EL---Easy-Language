@@ -297,10 +297,15 @@ class Parser:
             # We need to parse it as a tuple pattern for destructuring
             elements: List[Expr] = [expr]
             while self.match(TokenType.COMMA):
-                elements.append(_parse_unpack_target_element())
-                # Break if we see '=' (end of left-hand side)
+                # A trailing comma right before '=' (e.g. `x, = (10,)`,
+                # a single-element tuple-unpacking target) previously
+                # fell through to _parse_unpack_target_element(), which
+                # tried to parse a target starting at the '=' token
+                # itself ("Unexpected token EQ") - the end-of-LHS check
+                # must happen before parsing the next element, not after.
                 if self.peek().type == TokenType.EQ:
                     break
+                elements.append(_parse_unpack_target_element())
             # Now expr should be a TupleLiteral
             expr = TupleLiteral(elements)
         # Also handle TupleLiteral followed by comma (for nested unpacking like (a, *rest), b = ...)
@@ -308,9 +313,9 @@ class Parser:
             # Build implicit tuple with the already-parsed tuple as first element
             elements: List[Expr] = [expr]
             while self.match(TokenType.COMMA):
-                elements.append(_parse_unpack_target_element())
                 if self.peek().type == TokenType.EQ:
                     break
+                elements.append(_parse_unpack_target_element())
             expr = TupleLiteral(elements)
 
         # Augmented-assignment operator tokens, shared by all assignment

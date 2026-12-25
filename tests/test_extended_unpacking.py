@@ -171,3 +171,33 @@ first, *middle, last = [x * 2 for x in [1, 2, 3, 4]]
         assert interp.env.get("first") == 2
         assert interp.env.get("middle") == [4, 6]
         assert interp.env.get("last") == 8
+
+
+class TestTrailingCommaSingleTargetUnpacking:
+    """Regression test: `x, = (10,)` (a single-element tuple-unpacking
+    assignment target, written with a trailing comma and no other
+    name) previously crashed with "Unexpected token EQ" - the
+    end-of-left-hand-side check (peek() == '=') ran only *after*
+    attempting to parse another target element following the comma,
+    so a comma directly followed by '=' tried to parse a target
+    starting at the '=' token itself.
+    """
+
+    def test_single_element_trailing_comma_target(self):
+        interp = run("""
+x, = (10,)
+""")
+        assert interp.env.get('x') == 10
+
+    def test_single_element_trailing_comma_target_from_list(self):
+        interp = run("""
+y, = [42]
+""")
+        assert interp.env.get('y') == 42
+
+    def test_two_element_target_still_works(self):
+        interp = run("""
+a, b = (1, 2)
+""")
+        assert interp.env.get('a') == 1
+        assert interp.env.get('b') == 2
