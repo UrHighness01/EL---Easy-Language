@@ -4264,10 +4264,13 @@ class Interpreter:
             return
         if isinstance(stmt, DestructureAssign):
             val = self.eval_expr(stmt.value)
-            if isinstance(val, ELInstance):
+            if not isinstance(val, (list, tuple)):
+                # Like Python, destructuring accepts any iterable, not
+                # just list/tuple - a dict (iterates its keys), a
+                # string, a set, or an ELInstance defining __iter__.
+                if val is None or not hasattr(val, '__iter__'):
+                    raise _type_error(f"cannot unpack non-iterable {_display_type_name(val)} object")
                 val = list(self._to_iterable(val))
-            elif not isinstance(val, (list, tuple)):
-                raise _type_error("Right side of destructuring must be list or tuple")
             if len(val) != len(stmt.names):
                 if len(val) > len(stmt.names):
                     raise _value_error(f"too many values to unpack (expected {len(stmt.names)}, got {len(val)})")
