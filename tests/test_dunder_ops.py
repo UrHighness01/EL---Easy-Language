@@ -1835,3 +1835,30 @@ except TypeError as e:
     msg = str(e)
 """)
     assert env["msg"] == "object of type 'Foo' has no len()"
+
+
+def test_abs_and_comparison_type_errors_name_the_el_class_not_elinstance():
+    """abs(obj) and obj < obj2 (no matching dunders) previously raised
+    Python's raw TypeErrors naming the interpreter's internal
+    'ELInstance' wrapper type instead of the EL class itself.
+    """
+    env = run("""
+class Foo:
+    def __init__(v):
+        self.v = v
+
+f = Foo(5)
+msg1 = ""
+try:
+    abs(f)
+except TypeError as e:
+    msg1 = str(e)
+
+msg2 = ""
+try:
+    f < f
+except TypeError as e:
+    msg2 = str(e)
+""")
+    assert env["msg1"] == "bad operand type for abs(): 'Foo'"
+    assert env["msg2"] == "'<' not supported between instances of 'Foo' and 'Foo'"

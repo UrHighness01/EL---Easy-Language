@@ -5497,12 +5497,19 @@ class Interpreter:
                             if r3 is not _MISSING:
                                 return bool(r3)
                             return False
-                if op == '==': return left == right
-                if op == '!=': return left != right
-                if op == '<': return left < right
-                if op == '>': return left > right
-                if op == '<=': return left <= right
-                if op == '>=': return left >= right
+                try:
+                    if op == '==': return left == right
+                    if op == '!=': return left != right
+                    if op == '<': return left < right
+                    if op == '>': return left > right
+                    if op == '<=': return left <= right
+                    if op == '>=': return left >= right
+                except TypeError:
+                    if isinstance(left, ELInstance) or isinstance(right, ELInstance):
+                        raise _type_error(
+                            f"'{op}' not supported between instances of '{_display_type_name(left)}' and '{_display_type_name(right)}'"
+                        )
+                    raise
 
             # Fast-path for logical operators
             if op == 'and':
@@ -6388,15 +6395,27 @@ class Interpreter:
                 try:
                     return seq._python_type[idx]
                 except Exception as e:
-                    raise RuntimeErrorEL(f"Indexing error: {e}")
+                    raise RuntimeErrorEL(str(e))
             try:
                 return seq[idx]
             except (KeyError, IndexError, TypeError) as e:
-                err = RuntimeErrorEL(f"Indexing error: {e}")
+                # str(e) already matches Python's own message for each of
+                # these (e.g. IndexError's is "list index out of range")
+                # - a "Indexing error: " prefix here just added noise not
+                # present in Python's own output. KeyError is special:
+                # its own str() already applies repr() to the missing
+                # key, so re-wrapping that *string* as the reconstructed
+                # KeyError's arg (in _el_pytype_binding_value) would repr
+                # it a second time - the raw key itself must be kept as
+                # the original message so reconstruction gets KeyError(key)
+                # instead of KeyError(repr(key)).
+                err = RuntimeErrorEL(str(e))
                 err.el_pytype = type(e)
+                if isinstance(e, KeyError) and e.args:
+                    err._original_message = e.args[0]
                 raise err
             except Exception as e:
-                raise RuntimeErrorEL(f"Indexing error: {e}")
+                raise RuntimeErrorEL(str(e))
         if isinstance(expr, SliceExpr):
             seq = self.eval_expr(expr.sequence)
             start = self.eval_expr(expr.start) if expr.start is not None else None

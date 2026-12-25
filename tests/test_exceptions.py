@@ -293,3 +293,37 @@ except NameError as e:
     assert interp.env.get('caught_name') is True
     assert interp.env.get('name_type_name') == 'NameError'
     assert interp.env.get('name_args_len') == 1
+
+
+def test_dict_keyerror_message_matches_python_without_extra_prefix_or_quoting():
+    """dict[missing_key] previously raised a RuntimeErrorEL wrapping
+    the message as "Indexing error: 'x'" (an internal-sounding prefix
+    not present in Python's own output), and separately, binding the
+    caught exception back to a real KeyError instance double-repr'd
+    the key (since the wrapper's already-repr'd string message became
+    the reconstructed KeyError's own single arg, and KeyError's __str__
+    applies repr() to that arg again).
+    """
+    code = """
+d = {}
+msg = ""
+try:
+    d["x"]
+except KeyError as e:
+    msg = str(e)
+"""
+    interp = run(code)
+    assert interp.env.get('msg') == "'x'"
+
+
+def test_list_indexerror_message_matches_python():
+    code = """
+l = [1, 2, 3]
+msg = ""
+try:
+    l[10]
+except IndexError as e:
+    msg = str(e)
+"""
+    interp = run(code)
+    assert interp.env.get('msg') == "list index out of range"

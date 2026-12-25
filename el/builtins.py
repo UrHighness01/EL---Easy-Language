@@ -464,6 +464,7 @@ def install_builtins(env):
             r = interp._try_dunder(x, '__abs__', [])
             if r is not _DUNDER_MISSING:
                 return r
+            raise TypeError(f"bad operand type for abs(): '{x.cls.name}'")
         return abs(x)
 
     def builtin_enumerate(seq: Any, start: Any = 0) -> Any:
