@@ -81,6 +81,12 @@ def _type_error(msg: str) -> RuntimeErrorEL:
     err.el_pytype = TypeError
     return err
 
+def _context_manager_type_error(mgr) -> "RuntimeErrorEL":
+    return _type_error(
+        f"'{_display_type_name(mgr)}' object does not support the context "
+        "manager protocol (missed __exit__ method)"
+    )
+
 def _display_type_name(v: Any) -> str:
     """Name to show in a "'<name>' and '<name>'" operand-type error - an
     EL instance's own class name (e.g. 'Celsius'), not the interpreter's
@@ -3189,8 +3195,11 @@ class Interpreter:
                         return fn(*args)
                     raise RuntimeErrorEL(f"Context manager method is not callable: {type(fn).__name__}")
 
-                enter_fn = _get_attr(mgr, '__enter__')
-                exit_fn = _get_attr(mgr, '__exit__')
+                try:
+                    enter_fn = _get_attr(mgr, '__enter__')
+                    exit_fn = _get_attr(mgr, '__exit__')
+                except RuntimeErrorEL:
+                    raise _context_manager_type_error(mgr)
                 enter_val = _call_cm_fn(enter_fn, [])
                 if stmt.var is not None:
                     if isinstance(stmt.var, str):
@@ -5079,7 +5088,7 @@ class Interpreter:
                 enter_fn = _get_attr(mgr, '__enter__')
                 exit_fn = _get_attr(mgr, '__exit__')
             except RuntimeErrorEL:
-                raise
+                raise _context_manager_type_error(mgr)
             # Call __enter__
             enter_val = _call_cm_fn(enter_fn, [])
             # Bind the variable in current environment - a plain name,

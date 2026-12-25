@@ -194,3 +194,32 @@ result = c.seen
 """
     interp = run(code)
     assert interp.env.get("result") == "<class 'ValueError'>"
+
+
+def test_with_on_object_missing_enter_exit_raises_proper_type_error():
+    """`with obj:` where obj's class defines neither __enter__ nor
+    __exit__ previously raised a raw "Attribute '__enter__' not found
+    on instance of 'Foo'" RuntimeErrorEL (uncatchable as TypeError,
+    and not matching Python's own context-manager-protocol message) -
+    ELInstance.get_attr raising its own AttributeError-flavored error
+    before the with-statement's generic "must define __enter__ and
+    __exit__" fallback message was ever reached.
+    """
+    code = """
+class Foo:
+    def __init__():
+        pass
+
+f = Foo()
+msg = ""
+try:
+    with f:
+        pass
+except TypeError as e:
+    msg = str(e)
+"""
+    interp = run(code)
+    assert interp.env.get('msg') == (
+        "'Foo' object does not support the context manager protocol "
+        "(missed __exit__ method)"
+    )
