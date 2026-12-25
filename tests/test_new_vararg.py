@@ -106,3 +106,35 @@ b = Singleton()
 result = a is b
 """)
     assert interp.env.get("result") is True
+
+
+def test_new_returning_unrelated_instance_skips_init(monkeypatch=None):
+    # Regression test: when __new__ returns an instance that is NOT of
+    # the class being constructed (e.g. a factory delegating to a
+    # completely different class), Python skips calling the
+    # constructed class's __init__ entirely - it only runs if __new__
+    # returned an instance of that class (or a subclass). EL used to
+    # call it unconditionally on any ELInstance, re-running the wrong
+    # __init__ with the original (possibly mismatched) constructor args.
+    from el.interpreter import Interpreter
+    from el.lexer import Lexer
+    from el.parser import Parser
+    code = """
+log = []
+class Other:
+    def __init__():
+        log.append("Other.__init__")
+
+class Factory:
+    def __new__(x):
+        return Other()
+    def __init__(x):
+        log.append("Factory.__init__")
+
+f = Factory(5)
+r_type = type(f).__name__
+"""
+    interp = Interpreter()
+    interp.exec(Parser(Lexer(code).lex()).parse())
+    assert interp.env.get('log') == ["Other.__init__"]
+    assert interp.env.get('r_type') == "Other"

@@ -842,7 +842,15 @@ class ELClass:
                 init = cur.attrs['__init__']
                 init_origin = cur
                 break
-        if isinstance(init, Function) and isinstance(instance, ELInstance):
+        # Python only calls __init__ when __new__ actually returned an
+        # instance of the class being constructed (or a subclass) -
+        # e.g. a factory whose __new__ returns an unrelated object's
+        # own __init__ must not be re-run with the wrong arguments.
+        instance_is_self_type = (
+            isinstance(instance, ELInstance)
+            and any(c is self for c in _c3_mro(instance.cls))
+        )
+        if isinstance(init, Function) and instance_is_self_type:
             # Bind 'self', tracking which class in the MRO actually defines
             # __init__ (not necessarily `self`/the class being constructed)
             # so a bare super() inside __init__ can find the next class up.
