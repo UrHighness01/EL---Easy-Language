@@ -3131,6 +3131,10 @@ class Interpreter:
                             return fn(self, [exc_type, exc_value, None])
                         return fn(self, args)
                     if isinstance(fn, (Function, BuiltinFunction)):
+                        if is_exit and isinstance(fn, Function) and len(fn.params) >= 3:
+                            exc_value = args[0] if args else None
+                            exc_type = _exc_type_of(exc_value) if exc_value is not None else None
+                            return fn(self, [exc_type, exc_value, None])
                         return fn(self, args)
                     if callable(fn):
                         if is_exit and _needs_three_arg_exit(fn):
@@ -5005,6 +5009,18 @@ class Interpreter:
                         return fn(self, [exc_type, exc_value, None])
                     return fn(self, args)
                 if isinstance(fn, (Function, BuiltinFunction)):
+                    # An EL class's own __exit__ may declare Python's
+                    # usual 3-param (exc_type, exc, tb) signature
+                    # instead of EL's single-exception-value shortcut -
+                    # expand to match, the same way the raw-callable and
+                    # PythonMethod branches below already do (previously
+                    # this branch always passed `args` through
+                    # unchanged, raising "Missing required argument"
+                    # for any EL __exit__ declaring 3 params).
+                    if is_exit and isinstance(fn, Function) and len(fn.params) >= 3:
+                        exc_value = args[0] if args else None
+                        exc_type = _exc_type_of(exc_value) if exc_value is not None else None
+                        return fn(self, [exc_type, exc_value, None])
                     return fn(self, args)
                 if callable(fn):
                     if is_exit and _needs_three_arg_exit(fn):

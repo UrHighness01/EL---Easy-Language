@@ -138,3 +138,36 @@ with Ctx() as (a, (b, c)):
 """
     interp = run(code)
     assert interp.env.get('r') == [1, 2, 3]
+
+
+def test_with_three_param_exit_normal_and_exception():
+    # Regression test: an EL class's __exit__ declaring Python's usual
+    # 3-param (exc_type, exc, tb) signature raised "Missing required
+    # argument 'exc' for __exit__" even on normal (no exception) exit -
+    # _call_cm_fn's isinstance(fn, (Function, BuiltinFunction)) branch
+    # always passed the single-element args list through unchanged,
+    # unlike the raw-callable/PythonMethod branches which already
+    # detected and expanded for a 3-arg __exit__.
+    code = """
+class CM:
+    def __enter__():
+        return self
+    def __exit__(exc_type, exc, tb):
+        log.append((exc_type, exc, tb))
+        return true
+
+log = []
+with CM():
+    pass
+
+with CM():
+    raise ValueError("boom")
+
+after = "reached"
+"""
+    interp = run(code)
+    assert interp.env.get('after') == "reached"
+    log = interp.env.get('log')
+    assert len(log) == 2
+    assert log[0] == (None, None, None)
+    assert log[1][1] is not None
