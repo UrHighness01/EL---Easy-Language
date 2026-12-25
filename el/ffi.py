@@ -313,6 +313,14 @@ def python_to_el(value: Any) -> Any:
     if isinstance(value, list):
         return [python_to_el(item) for item in value]
 
+    # Namedtuples (tuple subclasses with a _fields attribute, e.g.
+    # inspect.FullArgSpec, os.stat_result, time.struct_time) keep their
+    # field-name attribute access and repr by staying wrapped as a
+    # PythonObject, rather than being flattened into a plain EL list
+    # (which would silently discard every field name).
+    if isinstance(value, tuple) and hasattr(value, '_fields'):
+        return PythonObject(value, type(value).__name__)
+
     # Tuples -> EL lists (EL doesn't distinguish tuple from list in some contexts)
     if isinstance(value, tuple):
         return [python_to_el(item) for item in value]

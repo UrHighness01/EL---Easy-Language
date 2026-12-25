@@ -19,12 +19,13 @@ class Parameter:
     POSITIONAL_OR_KEYWORD = _inspect_module.Parameter.POSITIONAL_OR_KEYWORD
     VAR_POSITIONAL = _inspect_module.Parameter.VAR_POSITIONAL
     VAR_KEYWORD = _inspect_module.Parameter.VAR_KEYWORD
+    KEYWORD_ONLY = _inspect_module.Parameter.KEYWORD_ONLY
     empty = _inspect_module.Parameter.empty
 
-    def __init__(self, name, kind):
+    def __init__(self, name, kind, default=_inspect_module.Parameter.empty):
         self.name = name
         self.kind = kind
-        self.default = _inspect_module.Parameter.empty
+        self.default = default
 
     def __repr__(self):
         return f"<Parameter \"{self.name}\">"
@@ -34,6 +35,8 @@ class Parameter:
             return "*" + self.name
         if self.kind == Parameter.VAR_KEYWORD:
             return "**" + self.name
+        if self.default is not Parameter.empty:
+            return f"{self.name}={self.default!r}"
         return self.name
 
 
@@ -53,12 +56,24 @@ def _is_el_function(obj):
 
 
 def _el_function_parameters(fn):
+    # fn.params holds positional-or-keyword params first, then
+    # keyword-only ones (the last kwonly_count of them) - matching
+    # Python's own display order: positional-or-keyword, *vararg,
+    # keyword-only, **kwvar. Default values (already evaluated at def
+    # time, not raw expressions) live in fn._default_exprs.
+    defaults = getattr(fn, '_default_exprs', None) or {}
+    kwonly_count = getattr(fn, 'kwonly_count', 0) or 0
+    names = list(fn.params)
+    split = len(names) - kwonly_count if kwonly_count else len(names)
+    positional_names, kwonly_names = names[:split], names[split:]
     params = []
-    for name in fn.params:
-        params.append(Parameter(name, Parameter.POSITIONAL_OR_KEYWORD))
+    for name in positional_names:
+        params.append(Parameter(name, Parameter.POSITIONAL_OR_KEYWORD, defaults.get(name, Parameter.empty)))
     vararg = getattr(fn, 'vararg', None)
     if vararg:
         params.append(Parameter(vararg, Parameter.VAR_POSITIONAL))
+    for name in kwonly_names:
+        params.append(Parameter(name, Parameter.KEYWORD_ONLY, defaults.get(name, Parameter.empty)))
     kwvar = getattr(fn, 'kwvar', None)
     if kwvar:
         params.append(Parameter(kwvar, Parameter.VAR_KEYWORD))
@@ -73,13 +88,20 @@ def signature(obj):
 
 def getfullargspec(obj):
     if _is_el_function(obj):
+        all_defaults = getattr(obj, '_default_exprs', None) or {}
+        kwonly_count = getattr(obj, 'kwonly_count', 0) or 0
+        names = list(obj.params)
+        split = len(names) - kwonly_count if kwonly_count else len(names)
+        positional_names, kwonly_names = names[:split], names[split:]
+        pos_defaults = tuple(all_defaults[n] for n in positional_names if n in all_defaults)
+        kwonly_defaults = {n: all_defaults[n] for n in kwonly_names if n in all_defaults}
         return _inspect_module.FullArgSpec(
-            args=list(obj.params),
+            args=positional_names,
             varargs=getattr(obj, 'vararg', None),
             varkw=getattr(obj, 'kwvar', None),
-            defaults=None,
-            kwonlyargs=[],
-            kwonlydefaults=None,
+            defaults=pos_defaults or None,
+            kwonlyargs=kwonly_names,
+            kwonlydefaults=kwonly_defaults or None,
             annotations={},
         )
     return _inspect_module.getfullargspec(obj)

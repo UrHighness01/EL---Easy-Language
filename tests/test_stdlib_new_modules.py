@@ -63,7 +63,9 @@ def foo(a, b, c=1):
     pass
 r = str(inspect.signature(foo))
 """, monkeypatch)
-    assert env["r"] == "(a, b, c)"
+    # inspect.signature now shows default values too (matching real
+    # Python), not just bare parameter names.
+    assert env["r"] == "(a, b, c=1)"
 
 
 def test_inspect_signature_with_varargs(monkeypatch):
