@@ -223,3 +223,29 @@ w = Widget("w1")
 del w.attr
 """)
     assert interp.env.get('log') == ["w1"]
+
+
+def test_generic_descriptor_get_invoked_at_class_level_access():
+    # Regression test: `Owner.d` (accessing a descriptor through the
+    # class itself, not an instance) only invoked __get__ for EL's own
+    # PropertyDescriptor (correctly returning itself unevaluated,
+    # matching real Python's property.__get__(None, owner) behavior) -
+    # a hand-written descriptor class defining its own __get__ was
+    # never invoked at all at class-level access, returning the raw,
+    # uninvoked descriptor instance instead of whatever __get__(None,
+    # owner) computes.
+    interp = run_code("""
+class Desc:
+    def __get__(obj, objtype=null):
+        if obj is null:
+            return "class-level"
+        return "instance-level"
+
+class Owner:
+    d = Desc()
+
+r_class = Owner.d
+r_instance = Owner().d
+""")
+    assert interp.env.get('r_class') == "class-level"
+    assert interp.env.get('r_instance') == "instance-level"

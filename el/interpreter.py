@@ -992,6 +992,23 @@ class ELClass:
             # Properties: accessing on class returns the descriptor itself
             # (This is Python's behavior - you can access the property object on the class)
             return val
+        # Generic descriptor protocol: a class attribute that is itself a
+        # plain ELInstance defining __get__ is invoked even at class-level
+        # access (`Owner.d`, not just `instance.d`) - matching real
+        # Python's `Desc.__get__(None, owner)` - previously only
+        # PropertyDescriptor got this treatment, so a hand-written
+        # descriptor class returned its own raw, uninvoked instance
+        # instead of whatever its __get__ computes for obj=None.
+        if isinstance(val, ELInstance):
+            interp = getattr(val, '_interp', None)
+            if interp is not None:
+                get_fn = None
+                try:
+                    get_fn = val.get_attr('__get__')
+                except RuntimeErrorEL:
+                    get_fn = None
+                if get_fn is not None:
+                    return get_fn(interp, [None, self])
         return val
 
     def _get_raw_attr(self, name: str):
