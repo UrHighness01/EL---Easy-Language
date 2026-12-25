@@ -7220,11 +7220,15 @@ class Interpreter:
             # the raw unconverted slice, matching the read path).
             index = slice(self._slice_bound(index.start), self._slice_bound(index.stop), self._slice_bound(index.step))
         from .ffi import PythonObject as _PO
+        if isinstance(target, (tuple, str, frozenset, bytes)):
+            raise _type_error(f"'{type(target).__name__}' object does not support item assignment")
         if not isinstance(target, (list, dict, bytearray, memoryview, _PO)):
             raise RuntimeErrorEL(f"Cannot assign to index on type {type(target).__name__}")
         try:
             target[index] = value  # type: ignore[index]
-        except (TypeError, KeyError) as e:
+        except TypeError as e:
+            raise _type_error(str(e))
+        except KeyError as e:
             raise RuntimeErrorEL(f"Cannot assign to index: {e}")
 
     def _assign_attr(self, target, attr_name, value):

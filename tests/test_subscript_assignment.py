@@ -182,21 +182,25 @@ class TestSubscriptAssignmentEdgeCases:
     """Test edge cases and error conditions."""
 
     def test_assign_to_tuple_fails(self):
-        """Test that assigning to tuple element raises error."""
+        """Test that assigning to tuple element raises a catchable TypeError,
+        matching real Python's 'tuple' object does not support item
+        assignment (previously an uncatchable RuntimeErrorEL)."""
         code = """
 t = (1, 2, 3)
 t[0] = 99
 """
-        with pytest.raises(RuntimeErrorEL, match="Cannot assign to index"):
+        with pytest.raises(RuntimeErrorEL, match="does not support item assignment"):
             run(code)
 
     def test_assign_to_string_fails(self):
-        """Test that assigning to string character raises error."""
+        """Test that assigning to string character raises a catchable
+        TypeError, matching real Python's 'str' object does not support
+        item assignment (previously an uncatchable RuntimeErrorEL)."""
         code = """
 s = "hello"
 s[0] = "H"
 """
-        with pytest.raises(RuntimeErrorEL, match="Cannot assign to index"):
+        with pytest.raises(RuntimeErrorEL, match="does not support item assignment"):
             run(code)
 
     def test_index_out_of_range(self):
