@@ -308,3 +308,79 @@ h = hasattr(d, "real")
     assert env["a"] == "intercepted"
     assert env["b"] == "intercepted"
     assert env["h"] is True
+
+
+def test_getattr_invokes_property_getter():
+    # Regression test: ELInstance.get_attr() is lazy for properties -
+    # it only resolves which descriptor applies, returning an internal
+    # _PropertyAccessor marker rather than invoking the getter (actual
+    # invocation is normally done by the caller, e.g. eval_expr's
+    # `obj.attr` handling). getattr()/hasattr() skipped that step
+    # entirely, so getattr(obj, "prop") returned the raw internal
+    # marker object itself instead of the property's actual value.
+    env = run("""
+class Foo:
+    @property
+    def val():
+        return 42
+
+f = Foo()
+direct = f.val
+via_getattr = getattr(f, "val")
+""")
+    assert env["direct"] == 42
+    assert env["via_getattr"] == 42
+
+
+def test_hasattr_and_getattr_propagate_non_attribute_error_from_property():
+    # Regression test, same root cause: since the getter was never
+    # actually invoked, an exception it raised could never surface
+    # through hasattr()/getattr() either - hasattr(obj, "prop") just
+    # returned True unconditionally (the lookup for which descriptor
+    # applies never raises), and getattr(obj, "prop") returned the
+    # inert marker object with no error at all. Real Python's
+    # hasattr()/getattr() both actually invoke the getter, so a
+    # non-AttributeError it raises (e.g. ValueError) must propagate
+    # through both, not be swallowed.
+    env = run("""
+class Risky:
+    @property
+    def bad():
+        raise ValueError("boom")
+
+r = Risky()
+caught_hasattr = ""
+try:
+    hasattr(r, "bad")
+except ValueError as e:
+    caught_hasattr = str(e)
+
+caught_getattr = ""
+try:
+    getattr(r, "bad")
+except ValueError as e:
+    caught_getattr = str(e)
+""")
+    assert env["caught_hasattr"] == "boom"
+    assert env["caught_getattr"] == "boom"
+
+
+def test_vars_on_class_returns_class_namespace():
+    # Regression test: vars(SomeClass) fell through to Python's own
+    # hasattr(x, '__dict__')/dict(x.__dict__) branch, returning
+    # ELClass's own Python dataclass fields (name/base/attrs/
+    # extra_bases) instead of the EL class's actual namespace.
+    env = run("""
+class Foo:
+    x = 1
+    def method():
+        pass
+
+v = vars(Foo)
+has_x = "x" in v
+has_method = "method" in v
+has_dataclass_fields = "attrs" in v or "extra_bases" in v
+""")
+    assert env["has_x"] is True
+    assert env["has_method"] is True
+    assert env["has_dataclass_fields"] is False

@@ -7034,6 +7034,44 @@ class Interpreter:
                 i += 1
         return "".join(out)
 
+    def _resolve_property_accessor(self, attr_value: Any, attr_name: str) -> Any:
+        """Given whatever ELInstance.get_attr() returned, invoke the
+        getter if it's a _PropertyAccessor marker (get_attr() itself is
+        lazy: it only resolves *which* descriptor applies, deferring
+        actual invocation to the caller) and return the computed value;
+        otherwise return it unchanged. Shared by normal `obj.attr`
+        access (eval_expr's Binary 'attr' case) and the hasattr()/
+        getattr() builtins (_el_get_attr), which previously skipped this
+        entirely - returning the raw _PropertyAccessor marker object
+        itself instead of the property's actual value, and (more
+        importantly) never invoking the getter at all, so an exception
+        a property getter raised could never surface through
+        hasattr()/getattr()."""
+        if not isinstance(attr_value, _PropertyAccessor):
+            return attr_value
+        from .builtins import PropertyDescriptor, CachedPropertyDescriptor
+        prop = attr_value.prop
+        if not isinstance(prop, PropertyDescriptor):
+            raise RuntimeErrorEL("Internal error: _PropertyAccessor with non-PropertyDescriptor")
+        if prop.fget is None:
+            raise _attribute_error(f"property '{attr_name}' has no getter")
+        if isinstance(prop.fget, (Function, AsyncFunction, GeneratorFunction, AsyncGeneratorFunction)):
+            if isinstance(prop.fget, AsyncFunction):
+                bound_getter = bind_async_function(prop.fget, attr_value.instance, attr_value.owner_class)
+            else:
+                bound_getter = bind_function(prop.fget, attr_value.instance, attr_value.owner_class)  # type: ignore
+            result = bound_getter(self, [])
+        elif callable(prop.fget):
+            result = prop.fget(attr_value.instance)
+        else:
+            raise RuntimeErrorEL(f"property getter for '{attr_name}' is not callable (type: {type(prop.fget).__name__})")
+        if isinstance(prop, CachedPropertyDescriptor):
+            inst = attr_value.instance
+            if inst.fields is None:
+                inst.fields = {}
+            inst.fields[attr_name] = result
+        return result
+
     def _try_dunder(self, obj: Any, name: str, args: List[Any]) -> Any:
         """Call obj.__<name>__ with args if it exists; return _MISSING sentinel otherwise."""
         if not isinstance(obj, ELInstance):

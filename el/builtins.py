@@ -1310,7 +1310,17 @@ def install_builtins(env):
                     if ga is not _INTERP_MISSING_GA:
                         return ga
                 try:
-                    return obj.get_attr(name)
+                    attr_value = obj.get_attr(name)
+                    if interp is not None:
+                        # obj.get_attr() is lazy for properties - it only
+                        # resolves which descriptor applies, returning a
+                        # _PropertyAccessor marker rather than invoking
+                        # the getter. Without this, hasattr()/getattr()
+                        # returned that raw marker object itself (never
+                        # actually computing the property), so a getter
+                        # that raises never surfaced through them at all.
+                        attr_value = interp._resolve_property_accessor(attr_value, name)
+                    return attr_value
                 except _RTE:
                     # Dispatch an EL-level __getattr__ fallback, matching
                     # normal attribute-access dispatch (previously
@@ -1996,11 +2006,19 @@ def install_builtins(env):
         env.define("__copy_dispatch", _BuiltinFunction('__copy_dispatch', _copy_impl))
 
     def builtin_vars(x: Any = None) -> Any:
-        from .interpreter import ELInstance as _ELInst
+        from .interpreter import ELInstance as _ELInst, ELClass as _ELCls
         if x is None:
             return env.values
         if isinstance(x, _ELInst):
             return x.fields if x.fields is not None else {}
+        if isinstance(x, _ELCls):
+            # vars(SomeClass) must give the class's own EL-level
+            # namespace (.attrs) - falling through to the generic
+            # hasattr(x, '__dict__') branch below instead returned
+            # ELClass's own Python dataclass __dict__ (its
+            # name/base/attrs/extra_bases fields), not the EL class's
+            # actual members at all.
+            return x.attrs
         if hasattr(x, '__dict__'):
             return dict(x.__dict__)
         raise TypeError(f"vars() argument must have __dict__ attribute")
