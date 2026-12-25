@@ -1596,7 +1596,15 @@ def install_builtins(env):
             obj = args[0]
             r = interp._try_dunder(obj, '__len__', [])
             if r is not _INTERP_MISSING:
-                r = int(r)
+                if not isinstance(r, int) or isinstance(r, bool):
+                    # Real Python's len() requires __len__ to return a
+                    # genuine int (bool is excluded despite being an
+                    # int subclass) - calling int(r) on it directly
+                    # instead raised int()'s own ValueError for a
+                    # non-numeric string, uncaught/untagged, rather
+                    # than the real, catchable TypeError.
+                    from .interpreter import _display_type_name as _dtn
+                    raise TypeError(f"'{_dtn(r)}' object cannot be interpreted as an integer")
                 if r < 0:
                     raise ValueError("__len__() should return >= 0")
                 return r
@@ -1649,12 +1657,18 @@ def install_builtins(env):
             obj = args[0]
             r = interp._try_dunder(obj, '__str__', [])
             if r is not _INTERP_MISSING:
-                return str(r)
+                if not isinstance(r, str):
+                    from .interpreter import _display_type_name as _dtn
+                    raise TypeError(f"__str__ returned non-string (type {_dtn(r)})")
+                return r
             # Python's str() falls back to __repr__ when a class defines
             # only that one, not __str__.
             r = interp._try_dunder(obj, '__repr__', [])
             if r is not _INTERP_MISSING:
-                return str(r)
+                if not isinstance(r, str):
+                    from .interpreter import _display_type_name as _dtn
+                    raise TypeError(f"__repr__ returned non-string (type {_dtn(r)})")
+                return r
             if callable(obj) and not isinstance(obj, type):
                 python_type = getattr(obj, '_python_type', None)
                 if python_type is not None:

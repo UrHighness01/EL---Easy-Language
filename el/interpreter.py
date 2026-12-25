@@ -7107,7 +7107,14 @@ class Interpreter:
         if isinstance(v, ELInstance):
             r = self._try_dunder(v, '__bool__', [])
             if r is not _MISSING:
-                return bool(r)
+                if not isinstance(r, bool):
+                    # Real Python's bool()/truthiness requires __bool__
+                    # to return an actual bool, not merely something
+                    # bool()-coercible - silently coercing it (as
+                    # `bool(r)` did) masked a __bool__ bug that real
+                    # Python would catch immediately.
+                    raise _type_error(f"__bool__ should return bool, returned {_display_type_name(r)}")
+                return r
             r = self._try_dunder(v, '__len__', [])
             if r is not _MISSING:
                 return bool(r)

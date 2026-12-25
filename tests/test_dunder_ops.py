@@ -1105,6 +1105,56 @@ except TypeError as e:
     assert env["caught"] == "unhashable type: 'Unhashable'"
 
 
+def test_len_requires_int_return_from_dunder():
+    # Regression test: len() called int(r) directly on whatever
+    # __len__ returned, raising int()'s own ValueError for a
+    # non-numeric string, uncaught/untagged, instead of real Python's
+    # catchable TypeError ("'str' object cannot be interpreted as an
+    # integer").
+    env = run("""
+class BadLen:
+    def __len__():
+        return "notanint"
+
+caught = ""
+try:
+    len(BadLen())
+except TypeError as e:
+    caught = str(e)
+""")
+    assert env["caught"] == "'str' object cannot be interpreted as an integer"
+
+
+def test_str_requires_str_return_from_dunder():
+    env = run("""
+class BadStr:
+    def __str__():
+        return 5
+
+caught = ""
+try:
+    str(BadStr())
+except TypeError as e:
+    caught = str(e)
+""")
+    assert env["caught"] == "__str__ returned non-string (type int)"
+
+
+def test_bool_requires_bool_return_from_dunder():
+    env = run("""
+class BadBool:
+    def __bool__():
+        return "yes"
+
+caught = ""
+try:
+    bool(BadBool())
+except TypeError as e:
+    caught = str(e)
+""")
+    assert env["caught"] == "__bool__ should return bool, returned str"
+
+
 def test_vars_builtin_on_instance():
     env = run("""
 class N:
