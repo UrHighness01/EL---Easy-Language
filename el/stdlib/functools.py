@@ -378,6 +378,41 @@ def total_ordering(cls):
             def __lt__(self, other):
                 return self.name < other.name
     """
+    # Real CPython's functools.total_ordering inspects `cls` via plain
+    # Python attribute access (getattr(cls, op, None) is not
+    # getattr(object, op, None)) - that's meaningless for an ELClass,
+    # whose EL-level methods live in its own `.attrs` dict, not as
+    # Python attributes of the ELClass dataclass itself. Calling real
+    # Python's implementation on one silently produces broken ordering
+    # methods instead of erroring. pure_stdlib's own total_ordering
+    # (el/pure_stdlib/functools.el) already implements this correctly
+    # in EL terms, so delegate to it for an ELClass input rather than
+    # re-deriving the same logic in Python glue code.
+    if _interp_ref is not None and type(cls).__name__ == 'ELClass':
+        fn = getattr(total_ordering, '_pure_total_ordering_fn', None)
+        if fn is None:
+            import os
+            # This module is loaded standalone (via importlib outside the
+            # `el` package, see Interpreter.load_module), so relative
+            # imports don't work here - import by absolute path instead.
+            from el.lexer import Lexer
+            from el.parser import Parser
+            from el.interpreter import Env as _ELEnv
+            pure_path = os.path.join(os.path.dirname(os.path.dirname(__file__)), 'pure_stdlib', 'functools.el')
+            with open(pure_path, encoding='utf-8') as f:
+                source = f.read()
+            program = Parser(Lexer(source).lex()).parse()
+            mod_env = _ELEnv(parent=_interp_ref.globals)
+            saved_env = _interp_ref.env
+            _interp_ref.env = mod_env
+            try:
+                _interp_ref.exec_block(program, mod_env)
+            finally:
+                _interp_ref.env = saved_env
+            fn = mod_env.values.get('total_ordering')
+            setattr(total_ordering, '_pure_total_ordering_fn', fn)
+        if fn is not None:
+            return fn(_interp_ref, [cls])
     return _functools_module.total_ordering(cls)
 
 
