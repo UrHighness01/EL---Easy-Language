@@ -242,6 +242,22 @@ s = pure_json.dumps({'a': 1}, 2)
     assert env["s"] == '{\n  "a": 1\n}'
 
 
+def test_dumps_sort_keys(monkeypatch):
+    # json.dumps(..., sort_keys=True) raised "Unexpected keyword args:
+    # sort_keys" (not implemented at all), both compact and indented.
+    env = run("""
+import json
+compact = json.dumps({'b': 1, 'a': 2}, sort_keys=true)
+indented = json.dumps({'b': 1, 'a': 2}, indent=2, sort_keys=true)
+nested = json.dumps({'z': {'y': 1, 'x': 2}, 'a': 1}, sort_keys=true)
+unsorted = json.dumps({'b': 1, 'a': 2})
+""", monkeypatch)
+    assert env["compact"] == '{"a": 2, "b": 1}'
+    assert env["indented"] == '{\n  "a": 2,\n  "b": 1\n}'
+    assert env["nested"] == '{"a": 1, "z": {"x": 2, "y": 1}}'
+    assert env["unsorted"] == '{"b": 1, "a": 2}'
+
+
 def test_dump_and_load_aliases(monkeypatch):
     env = run("""
 import pure_json

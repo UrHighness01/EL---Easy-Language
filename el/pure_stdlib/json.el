@@ -5,7 +5,7 @@
 
 import pure_json
 
-def _dumps_compact(value, default=null):
+def _dumps_compact(value, default=null, sort_keys=false):
     # Python's default dumps() separators are ", " and ": " (space after
     # comma/colon) even with no indent - pure_json.el's own no-indent
     # path omits that space, so reimplement the compact case here to
@@ -20,13 +20,14 @@ def _dumps_compact(value, default=null):
     elif vtype == "NoneType":
         return "null"
     elif vtype == "list":
-        parts = [_dumps_compact(v, default) for v in value]
+        parts = [_dumps_compact(v, default, sort_keys) for v in value]
         return "[" + ", ".join(parts) + "]"
     elif vtype == "dict":
-        parts = [pure_json.escape_string(k) + ": " + _dumps_compact(value[k], default) for k in value]
+        ks = sorted(keys(value)) if sort_keys else keys(value)
+        parts = [pure_json.escape_string(k) + ": " + _dumps_compact(value[k], default, sort_keys) for k in ks]
         return "{" + ", ".join(parts) + "}"
     elif default is not null:
-        return _dumps_compact(default(value), default)
+        return _dumps_compact(default(value), default, sort_keys)
     else:
         # vtype is a string for native types (e.g. "int") but the actual
         # ELClass object for instances of user-defined classes, since
@@ -35,16 +36,16 @@ def _dumps_compact(value, default=null):
         type_name = vtype if type(vtype) == "str" else vtype.__name__
         raise TypeError("Object of type " + type_name + " is not JSON serializable")
 
-def dumps(obj, indent=null, default=null):
+def dumps(obj, indent=null, default=null, sort_keys=false):
     if indent is null or indent == 0:
-        return _dumps_compact(obj, default)
-    return pure_json.dumps(obj, indent)
+        return _dumps_compact(obj, default, sort_keys)
+    return pure_json.dumps(obj, indent, sort_keys)
 
 def loads(s):
     return pure_json.loads(s)
 
-def dump(obj, fp, indent=null, default=null):
-    fp.write(dumps(obj, indent, default))
+def dump(obj, fp, indent=null, default=null, sort_keys=false):
+    fp.write(dumps(obj, indent, default, sort_keys))
 
 def load(fp):
     return loads(fp.read())

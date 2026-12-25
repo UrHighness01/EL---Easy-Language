@@ -270,7 +270,7 @@ def escape_string(s):
     result = result + "\""
     return result
 
-def dumps_value(value, indent, current_indent):
+def dumps_value(value, indent, current_indent, sort_keys=false):
     vtype = type(value)
 
     if vtype == "str":
@@ -299,7 +299,7 @@ def dumps_value(value, indent, current_indent):
                 while j < current_indent + indent:
                     result = result + " "
                     j = j + 1
-                result = result + dumps_value(value[i], indent, current_indent + indent)
+                result = result + dumps_value(value[i], indent, current_indent + indent, sort_keys)
                 i = i + 1
             result = result + "\n"
             j = 0
@@ -314,11 +314,13 @@ def dumps_value(value, indent, current_indent):
             while i < len(value):
                 if i > 0:
                     result = result + ","
-                result = result + dumps_value(value[i], 0, 0)
+                result = result + dumps_value(value[i], 0, 0, sort_keys)
                 i = i + 1
             return result + "]"
     elif vtype == "dict":
         ks = keys(value)
+        if sort_keys:
+            ks = sorted(ks)
         if len(ks) == 0:
             return "{}"
 
@@ -335,7 +337,7 @@ def dumps_value(value, indent, current_indent):
                     result = result + " "
                     j = j + 1
                 result = result + escape_string(key) + ": "
-                result = result + dumps_value(value[key], indent, current_indent + indent)
+                result = result + dumps_value(value[key], indent, current_indent + indent, sort_keys)
                 i = i + 1
             result = result + "\n"
             j = 0
@@ -352,19 +354,19 @@ def dumps_value(value, indent, current_indent):
                 if i > 0:
                     result = result + ","
                 result = result + escape_string(key) + ":"
-                result = result + dumps_value(value[key], 0, 0)
+                result = result + dumps_value(value[key], 0, 0, sort_keys)
                 i = i + 1
             return result + "}"
     else:
         error("Cannot serialize type: " + vtype)
 
-def dumps(value, indent):
+def dumps(value, indent, sort_keys=false):
     if not indent:
         indent = 0
-    return dumps_value(value, indent, 0)
+    return dumps_value(value, indent, 0, sort_keys)
 
-def dump(value, indent):
-    return dumps(value, indent)
+def dump(value, indent, sort_keys=false):
+    return dumps(value, indent, sort_keys)
 
 def load(s):
     return loads(s)
