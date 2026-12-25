@@ -277,6 +277,24 @@ class _NameOverrideMixin:
         self.__dict__['_name_override'] = value
 
 
+class _CodeProxy:
+    """Minimal stand-in for a Python CodeType, exposing only the fields
+    EL's `fn.__code__` actually supports. Not a real CodeType - just
+    enough for introspection idioms like `fn.__code__.co_argcount`."""
+
+    def __init__(self, co_argcount: int):
+        self.co_argcount = co_argcount
+
+    def __repr__(self):
+        return f"<code object, co_argcount={self.co_argcount}>"
+
+
+def _code_proxy_for(fn: Any) -> "_CodeProxy":
+    total_params = len(getattr(fn, 'params', []) or [])
+    kwonly_count = getattr(fn, 'kwonly_count', 0)
+    return _CodeProxy(total_params - kwonly_count)
+
+
 @dataclass
 class Function(_NameOverrideMixin):
     name: str
@@ -5784,6 +5802,13 @@ class Interpreter:
                     if '__qualname__' in overrides:
                         return overrides['__qualname__']
                     return left_val.__name__
+                # __code__.co_argcount: a minimal proxy (not a real
+                # CodeType) just enough to support introspection like
+                # `fn.__code__.co_argcount`, computed the same way the
+                # call-arity check above does (positional params minus
+                # keyword-only ones).
+                if isinstance(left_val, (Function, AsyncFunction, GeneratorFunction, AsyncGeneratorFunction)) and attr_name == '__code__':
+                    return _code_proxy_for(left_val)
                 # Attribute access on a builtin-type wrapper (e.g. `str`,
                 # `int`, or a bare-callable-but-`_python_type`-tagged
                 # global like `bytes`/`list`/`set`/`tuple`/`frozenset`) for

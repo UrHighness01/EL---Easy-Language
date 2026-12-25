@@ -1259,6 +1259,10 @@ def install_builtins(env):
                     raise AttributeError(name)
             if isinstance(obj, dict) and name in obj:
                 return obj[name]
+            if name == '__code__':
+                from .interpreter import Function as _CGF, AsyncFunction as _CGAF, GeneratorFunction as _CGGF, AsyncGeneratorFunction as _CGAGF, _code_proxy_for
+                if isinstance(obj, (_CGF, _CGAF, _CGGF, _CGAGF)):
+                    return _code_proxy_for(obj)
             return getattr(obj, name)
 
         def _el_set_attr(obj, name, value):
