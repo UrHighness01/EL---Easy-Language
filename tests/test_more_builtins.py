@@ -85,3 +85,21 @@ r2 = list(map(lambda a, b, c: a + b + c, [1], [2], [3]))
 """)
     assert interp.env.get('r1') == [11, 22, 33]
     assert interp.env.get('r2') == [6]
+
+
+def test_dict_from_chainmap():
+    # Regression test: dict(chainmap) raised "string index out of range" -
+    # ChainMap isn't a dict subclass, so it fell through to the
+    # "iterable of (k, v) pairs" path, which iterated its keys (strings)
+    # and tried to unpack each one into two characters.
+    from el.interpreter import Interpreter
+    from el.lexer import Lexer
+    from el.parser import Parser
+    code = """
+import collections
+cm = collections.ChainMap({"a": 1}, {"b": 2})
+r = dict(cm)
+"""
+    interp = Interpreter()
+    interp.exec(Parser(Lexer(code).lex()).parse())
+    assert interp.env.get('r') == {"a": 1, "b": 2}

@@ -1142,6 +1142,8 @@ def install_builtins(env):
                     item = list(interp._to_iterable(item))
                 yield item[0], item[1]
 
+        import collections.abc as _collections_abc
+
         def _dict_impl(interp, args, kwargs):
             if not args:
                 result = {}
@@ -1162,6 +1164,13 @@ def install_builtins(env):
                     # would be wrongly unpacked as (k, v) pairs below.
                     underlying = arg.py_obj if isinstance(arg, _DictPyObj) else arg
                     if isinstance(underlying, dict):
+                        result = dict(underlying)
+                    elif isinstance(underlying, _collections_abc.Mapping):
+                        # Any other real Python mapping (ChainMap,
+                        # MappingProxyType, OrderedDict/Counter's
+                        # underlying dict-like, ...) - not a `dict`
+                        # subclass necessarily, but still a genuine
+                        # mapping, not an iterable of (k, v) pairs.
                         result = dict(underlying)
                     elif isinstance(arg, _DictELInst2):
                         items_method = interp._try_dunder(arg, 'items', [])
