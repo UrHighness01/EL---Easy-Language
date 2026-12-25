@@ -292,6 +292,74 @@ def cmp_to_key(mycmp):
     return _K
 
 
+def cached_property(func):
+    """
+    functools.cached_property: like @property, but the computed value is
+    cached into the instance after the first access.
+
+    Delegates to EL's own global `cached_property` decorator (the same
+    one used for a bare `@cached_property` with no import), which is
+    already wired into the interpreter's attribute-access/caching
+    machinery - this is just a thin alias so `functools.cached_property`
+    resolves too.
+    """
+    if _interp_ref is not None:
+        factory = _interp_ref.globals.get('cached_property')
+        if factory is not None:
+            return factory(_interp_ref, [func])
+    raise RuntimeError("functools.cached_property requires interpreter context")
+
+
+def singledispatch(func):
+    """
+    A simplified functools.singledispatch: dispatches on the type of the
+    first positional argument via isinstance() against each registered
+    type, in registration order (first match wins) - rather than
+    Python's full MRO-based "most specific match" - covering the common
+    case of a handful of unrelated registered types. Supports both
+    `@wrapper.register(SomeType)` and the bare `@wrapper.register` form
+    that infers the type from the registered function's first-parameter
+    annotation, matching real Python.
+    """
+    registry = []
+
+    def _invoke(fn, args, kwargs):
+        if _is_el_callable(fn) and _interp_ref is not None:
+            return _el_call(_interp_ref, fn, list(args))
+        return fn(*args, **kwargs)
+
+    def wrapper(*args, **kwargs):
+        if args:
+            for cls, impl in registry:
+                if isinstance(args[0], cls):
+                    return _invoke(impl, args, kwargs)
+        return _invoke(func, args, kwargs)
+
+    def register(cls, impl=None):
+        if impl is not None:
+            registry.append((cls, impl))
+            return impl
+        if isinstance(cls, type):
+            def decorator(fn):
+                registry.append((cls, fn))
+                return fn
+            return decorator
+        # Bare form: `cls` is actually the function being registered -
+        # infer its dispatch type from its first parameter's annotation.
+        fn = cls
+        annotations = getattr(fn, '__annotations__', None) or {}
+        params = [k for k in annotations if k != 'return']
+        if not params:
+            raise TypeError("Invalid first argument to `register()`: "
+                             f"{fn!r}. Use either `@register(some_class)` "
+                             "or plain `@register` on an annotated function.")
+        registry.append((annotations[params[0]], fn))
+        return fn
+
+    wrapper.register = register
+    return wrapper
+
+
 def total_ordering(cls):
     """
     Class decorator that fills in missing ordering methods.
@@ -322,4 +390,6 @@ __all__ = [
     'cache',
     'cmp_to_key',
     'total_ordering',
+    'cached_property',
+    'singledispatch',
 ]

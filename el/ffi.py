@@ -437,6 +437,21 @@ def python_to_el(value: Any) -> Any:
                            PythonFunction, PythonMethod)):
         return value
 
+    # EL's own descriptor-protocol wrapper objects (property/
+    # staticmethod/classmethod/cached_property) - e.g. a real Python
+    # decorator like `functools.cached_property` delegating straight to
+    # EL's own global `cached_property` factory and returning its
+    # result unchanged - must also stay as-is: the interpreter's
+    # attribute-access dispatch specifically isinstance()-checks for
+    # these types on a class attribute, so wrapping one as a generic
+    # PythonFunction (since they're all callable, used as decorator
+    # factories) would make it invisible to that dispatch entirely.
+    from .builtins import PropertyDescriptor as _EL_PropertyDescriptor, \
+        StaticMethodDescriptor as _EL_StaticMethodDescriptor, \
+        ClassMethodDescriptor as _EL_ClassMethodDescriptor
+    if isinstance(value, (_EL_PropertyDescriptor, _EL_StaticMethodDescriptor, _EL_ClassMethodDescriptor)):
+        return value
+
     # Functions and methods - wrap them
     if isfunction(value) or ismethod(value) or callable(value):
         return PythonFunction(getattr(value, '__name__', 'anonymous'), value)
