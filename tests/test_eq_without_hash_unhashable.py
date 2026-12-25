@@ -4,11 +4,13 @@ Python's rule that __hash__ is implicitly set to None in that case -
 `{instance}` should raise TypeError("unhashable type: '<ClassName>'"),
 not silently succeed.
 
-Also covers the message itself: CPython's own dict/set-literal
-construction wraps that TypeError with "cannot use '<type>' as a set
-element/dict key (...)", and the wrapped type was the internal
-ELInstance's own Python-level qualified name ('el.interpreter.
-ELInstance') rather than the EL class name real Python would show.
+On Python 3.12+, CPython's own dict/set-literal construction also
+wraps that TypeError with "cannot use '<type>' as a set element/dict
+key (...)" (older versions raise the bare "unhashable type: ..."); the
+wrapped type was the internal ELInstance's own Python-level qualified
+name ('el.interpreter.ELInstance') rather than the EL class name real
+Python would show. Only the inner "unhashable type: 'Point'" portion
+is asserted here, since the outer wrapper is version-dependent.
 """
 
 from el.lexer import Lexer
@@ -39,7 +41,8 @@ try:
 except TypeError as e:
     caught = str(e)
 """)
-    assert interp.env.values["caught"] == "cannot use 'Point' as a set element (unhashable type: 'Point')"
+    assert "unhashable type: 'Point'" in interp.env.values["caught"]
+    assert "el.interpreter.ELInstance" not in interp.env.values["caught"]
 
 
 def test_eq_without_hash_unhashable_as_dict_key():
@@ -57,7 +60,8 @@ try:
 except TypeError as e:
     caught = str(e)
 """)
-    assert interp.env.values["caught"] == "cannot use 'Point' as a dict key (unhashable type: 'Point')"
+    assert "unhashable type: 'Point'" in interp.env.values["caught"]
+    assert "el.interpreter.ELInstance" not in interp.env.values["caught"]
 
 
 def test_class_with_own_hash_and_eq_stays_hashable():
