@@ -27,7 +27,11 @@ c = sorted(words, key=by_len)
     interp = run(code)
     assert interp.env.get('a') == [1, 3, 5, 9]
     assert interp.env.get('b') == [9, 5, 3, 1]
-    assert interp.env.get('c') == ["fig", "kiwi", "pear", "banana"]
+    # sorted() is stable: "pear" and "kiwi" tie at length 4, so they
+    # keep their original relative order (pear before kiwi), matching
+    # real Python - this previously asserted the old, incorrect
+    # alphabetical-tiebreak behavior ("kiwi" before "pear").
+    assert interp.env.get('c') == ["fig", "pear", "kiwi", "banana"]
 
 
 def test_map_and_filter_with_function():

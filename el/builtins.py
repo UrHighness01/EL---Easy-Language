@@ -844,14 +844,16 @@ def install_builtins(env):
 
                     return sorted(lst, key=_functools.cmp_to_key(_cmp), reverse=bool(reverse))
                 raise
-        # Prefer breaking ties by the original item value if comparable
-        try:
-            key_func = cast(Any, (lambda x: (_call1(interp, key, x), x)))
-            return sorted(lst, key=key_func, reverse=bool(reverse))
-        except Exception:
-            # Fallback to key-only when items aren't directly comparable
-            key_func2 = cast(Any, (lambda x: _call1(interp, key, x)))
-            return sorted(lst, key=key_func2, reverse=bool(reverse))
+        # Python's sorted() is guaranteed stable - items that compare
+        # equal under `key` keep their original relative order. This
+        # previously broke that guarantee by tacking the raw item on as
+        # a secondary sort key (to "break ties"), which actively
+        # reorders ties among otherwise-comparable items instead of
+        # preserving input order, and needed its own except-fallback
+        # for items that aren't comparable. Using only the key - which
+        # is all Python's own sort ever needs - avoids both problems.
+        key_func = cast(Any, (lambda x: _call1(interp, key, x)))
+        return sorted(lst, key=key_func, reverse=bool(reverse))
 
     def el_map(interp, fn, seq: Any, *more):
         iterables = [interp._to_iterable(seq)] + [interp._to_iterable(s) for s in more]
