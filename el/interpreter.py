@@ -593,6 +593,27 @@ class AsyncGenerator:
 
         return await self._python_gen.__anext__()
 
+    async def aclose(self):
+        """Close the async generator, matching real Python's
+        AsyncGenerator.aclose() - previously missing entirely, so
+        `await some_async_gen.aclose()` crashed with an unrelated
+        'Left side of '.' must be...' attribute error."""
+        if self._python_gen is None:
+            self._python_gen = self._create_python_generator()
+        await self._python_gen.aclose()
+
+    async def asend(self, value=None):
+        if self._python_gen is None:
+            self._python_gen = self._create_python_generator()
+        return await self._python_gen.asend(value)
+
+    async def athrow(self, exc_type, exc_val=None, exc_tb=None):
+        if self._python_gen is None:
+            self._python_gen = self._create_python_generator()
+        if exc_val is not None:
+            return await self._python_gen.athrow(exc_type, exc_val, exc_tb)
+        return await self._python_gen.athrow(exc_type)
+
 
 class GeneratorFunction(_NameOverrideMixin):
     """Callable that returns a generator when called (like def with yield)"""
