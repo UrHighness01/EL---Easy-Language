@@ -131,6 +131,16 @@ def _dataclass_setattr_frozen(name, value):
         raise AttributeError("cannot assign to field '" + name + "' (frozen dataclass)")
     self.__dict__[name] = value
 
+def _dataclass_hash():
+    fields = self.__class__._fields
+    values = []
+    i = 0
+    while i < len(fields):
+        fname = fields[i]
+        values = append(values, getattr(self, fname) if hasattr(self, fname) else null)
+        i = i + 1
+    return hash(tuple(values))
+
 def _dataclass_lt(other):
     if not is_dataclass(other):
         return NotImplemented
@@ -208,4 +218,5 @@ def dataclass(cls=null, frozen=false, order=false, **ignored_kwargs):
         cls.__lt__ = _dataclass_lt
     if frozen:
         cls.__setattr__ = _dataclass_setattr_frozen
+        cls.__hash__ = _dataclass_hash
     return cls

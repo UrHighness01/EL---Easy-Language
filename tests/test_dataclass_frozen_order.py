@@ -84,6 +84,30 @@ except Exception as e:
     assert env["caught"] is True
 
 
+def test_frozen_dataclass_is_hashable_by_field_values(monkeypatch):
+    """Frozen dataclasses previously had no __hash__ at all, so equal
+    instances (same field values) hashed differently (identity-based
+    default), unlike real Python where frozen+eq generates a __hash__
+    from the field tuple.
+    """
+    env = run("""
+from dataclasses import dataclass
+@dataclass(frozen=true)
+class P:
+    x: int
+    y: int
+a = P(1, 2)
+b = P(1, 2)
+c = P(1, 3)
+same_hash = hash(a) == hash(b)
+different_hash = hash(a) != hash(c)
+s = {a, b, c}
+""", monkeypatch)
+    assert env["same_hash"] is True
+    assert env["different_hash"] is True
+    assert len(env["s"]) == 2
+
+
 def test_dataclass_inheritance_keeps_parent_fields_and_factories(monkeypatch):
     """A dataclass subclassing another dataclass previously only used
     its own __annotations__ for _fields, silently dropping every
