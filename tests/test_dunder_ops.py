@@ -1814,3 +1814,24 @@ except TypeError as e:
 """)
     assert env["msg1"] == "unsupported operand type(s) for +: 'Celsius' and 'str'"
     assert env["msg2"] == "unsupported operand type(s) for +: 'int' and 'Celsius'"
+
+
+def test_len_error_names_the_el_class_not_elinstance():
+    """len(obj) on an instance with no __len__ previously raised
+    Python's raw "object of type 'ELInstance' has no len()" - leaking
+    the interpreter's internal wrapper type name instead of the EL
+    class's own name, e.g. 'Foo'.
+    """
+    env = run("""
+class Foo:
+    def __init__(v):
+        self.v = v
+
+f = Foo(5)
+msg = ""
+try:
+    len(f)
+except TypeError as e:
+    msg = str(e)
+""")
+    assert env["msg"] == "object of type 'Foo' has no len()"

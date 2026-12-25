@@ -1469,7 +1469,16 @@ def install_builtins(env):
                 if r < 0:
                     raise ValueError("__len__() should return >= 0")
                 return r
-            return len(obj)
+            try:
+                return len(obj)
+            except TypeError:
+                from .interpreter import ELInstance as _ELI
+                if isinstance(obj, _ELI):
+                    # Python's raw `len(obj)` names its *internal*
+                    # 'ELInstance' wrapper type, not the EL class the
+                    # user actually wrote (e.g. 'Foo').
+                    raise TypeError(f"object of type '{obj.cls.name}' has no len()")
+                raise
 
         env.define("len", _BuiltinFunction('len', _len_impl))
 
