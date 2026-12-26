@@ -246,6 +246,18 @@ def _exc_type_of(value):
         return value.cls
     if isinstance(value, dict) and '__type__' in value:
         return value['__type__']
+    # A value tagged with el_pytype (e.g. _GeneratorCloseSignal standing
+    # in for GeneratorExit, which it can't literally subclass - see its
+    # docstring) reports that Python type instead of its own internal
+    # engine-fault class name, so __exit__ sees e.g. GeneratorExit rather
+    # than _GeneratorCloseSignal. This is still the real Python type
+    # object, not the EL-global ExceptionClass of the same name, so
+    # `exc_type is GeneratorExit` from EL code won't match it - a lesser
+    # version of the same known gap as other builtin-exception identity
+    # mismatches.
+    el_pytype = getattr(value, 'el_pytype', None)
+    if isinstance(el_pytype, type):
+        return el_pytype
     return type(value)
 
 
