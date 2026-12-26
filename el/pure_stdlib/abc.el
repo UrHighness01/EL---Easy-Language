@@ -12,6 +12,16 @@ def abstractproperty(f):
     # module - equivalent to combining the two.
     return property(abstractmethod(f))
 
+def abstractclassmethod(f):
+    # Deprecated since Python 3.3 (favor `@classmethod @abstractmethod`
+    # instead), but still a real, importable name.
+    return classmethod(abstractmethod(f))
+
+def abstractstaticmethod(f):
+    # Deprecated since Python 3.3 (favor `@staticmethod @abstractmethod`
+    # instead), but still a real, importable name.
+    return staticmethod(abstractmethod(f))
+
 class ABC:
     def __new__(*args, **kwargs):
         abstract_names = set()
@@ -35,6 +45,33 @@ class ABC:
                              " with abstract method" + plural + " " + names)
 
         return object.__new__(cls)
+
+    @classmethod
+    def register(other):
+        # Virtual subclass registration - EL has no real metaclass to
+        # hook isinstance()/issubclass() through, but the interpreter's
+        # own isinstance/issubclass checks already consult a class's
+        # __subclasshook__ if one is defined (the same protocol real
+        # Python's ABCMeta uses for this), so register() just needs to
+        # record `other` somewhere __subclasshook__ can see it. Checked
+        # via cls.__dict__ (not plain hasattr/getattr) so each ABC
+        # subclass gets its own registry instead of silently sharing
+        # (and mutating) one inherited from a sibling subclass.
+        if "_registered" not in cls.__dict__:
+            cls._registered = []
+        cls._registered.append(other)
+        return other
+
+    @classmethod
+    def __subclasshook__(C):
+        for c in cls.__mro__:
+            registered = c.__dict__.get("_registered", [])
+            for r in registered:
+                if C is r:
+                    return true
+                if hasattr(C, "__mro__") and r in C.__mro__:
+                    return true
+        return NotImplemented
 
 class ABCMeta:
     pass

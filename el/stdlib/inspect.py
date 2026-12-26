@@ -114,6 +114,15 @@ def isfunction(obj):
 
 
 def ismethod(obj):
+    # A bound EL method (an instance method accessed via `instance.
+    # method`, or a classmethod accessed either way) carries
+    # _bound_self or _bound_class_only, set when the interpreter binds
+    # it - real Python's own ismethod() has no concept of this EL-
+    # specific bound-function representation, so without this check it
+    # always returned False for one, unlike for a genuine bound
+    # MethodType.
+    if hasattr(obj, '_bound_self') or hasattr(obj, '_bound_class_only'):
+        return True
     return _inspect_module.ismethod(obj)
 
 
