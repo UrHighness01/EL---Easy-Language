@@ -335,8 +335,19 @@ class ExceptionClass:
     def __repr__(self):
         return f"<class '{self.name}'>"
 
-    def __call__(self, value=None):
-        return {'__type__': self, 'value': value}
+    def __call__(self, *args):
+        # Real Python exceptions accept any number of positional args
+        # (stored as .args, with str(e) showing args[0] when there's
+        # exactly one) - this previously only accepted a single
+        # `value` positional, so `ValueError("a", "b", 3)` crashed
+        # outright with a TypeError instead of constructing the
+        # exception. `.args`/multi-value str() itself remain a known,
+        # deeper gap (EL's caught exception value is the bare message,
+        # not an object exposing .args) - this only fixes construction
+        # so multi-arg raises no longer crash; the first arg is kept
+        # as the legacy single 'value' entry for display/str(e).
+        value = args[0] if args else None
+        return {'__type__': self, 'value': value, 'args': tuple(args)}
 
     def is_instance(self, obj):
         if isinstance(obj, dict) and '__type__' in obj:

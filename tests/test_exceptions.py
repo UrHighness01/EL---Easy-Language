@@ -353,3 +353,24 @@ except KeyError as e:
 """
     interp = run(code)
     assert interp.env.get('msg') == "'not enough banana'"
+
+
+def test_builtin_exception_multi_arg_construction_does_not_crash():
+    """ExceptionClass.__call__ previously only accepted a single
+    `value` positional, so `ValueError("a", "b", 3)` crashed outright
+    with "ExceptionClass.__call__() takes from 1 to 2 positional
+    arguments but 4 were given" instead of real Python's behavior of
+    constructing the exception with all args stored in `.args`. Full
+    `.args`/`.__cause__` support on the bound `except X as e:` value
+    remains a known, deeper gap - this only checks construction no
+    longer crashes and the first arg is still usable as the message.
+    """
+    code = """
+msg = ""
+try:
+    raise ValueError("a", "b", 3)
+except ValueError as e:
+    msg = str(e)
+"""
+    interp = run(code)
+    assert interp.env.get('msg') == "a"
