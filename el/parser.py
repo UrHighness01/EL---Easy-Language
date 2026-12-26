@@ -1977,14 +1977,25 @@ class Parser:
                 fmt_spec: str = ""
                 colon_pos = -1
                 _depth = 0
-                for _k, _ch in enumerate(expr_src):
-                    if _ch in "([{":
+                _in_str: str | None = None
+                _k = 0
+                while _k < len(expr_src):
+                    _ch = expr_src[_k]
+                    if _in_str is not None:
+                        if _ch == '\\':
+                            _k += 1
+                        elif _ch == _in_str:
+                            _in_str = None
+                    elif _ch in ("'", '"'):
+                        _in_str = _ch
+                    elif _ch in "([{":
                         _depth += 1
                     elif _ch in ")]}":
                         _depth -= 1
                     elif _ch == ":" and _depth == 0:
                         colon_pos = _k
                         break
+                    _k += 1
                 if colon_pos != -1:
                     fmt_spec = expr_src[colon_pos + 1:]
                     expr_src = expr_src[:colon_pos]

@@ -55,7 +55,7 @@ class Lexer:
                     self.advance(); self.advance(); self.advance()
                     closed = True
                     break
-            if c == "\\":
+            if c == "\\" and not (interpolated and depth > 0):
                 if raw:
                     val.append(self.advance())
                     if self.peek() == quote:
@@ -66,6 +66,22 @@ class Lexer:
                 val.append(self._read_escape(esc, start_line, start_col))
                 continue
             if interpolated:
+                if c == '\\' and depth > 0:
+                    # Inside a {...} expression (not the surrounding
+                    # literal text) a backslash belongs to a *nested*
+                    # string literal in the expression itself (e.g.
+                    # f"{'a\"b'}") - it must stay untouched here and
+                    # get re-lexed/resolved later when that nested
+                    # expression text is parsed as its own code,
+                    # rather than being resolved as an f-string escape
+                    # right now (which corrupted the expression source
+                    # by consuming the backslash early, e.g. turning
+                    # \" into a bare " that then looked like the
+                    # string's own closing quote to the later parse).
+                    val.append(self.advance())
+                    if self.peek() not in ("\0", "\n"):
+                        val.append(self.advance())
+                    continue
                 if c == '{':
                     depth += 1
                     val.append(self.advance())
@@ -282,6 +298,21 @@ class Lexer:
                         raise LexError(f"Unterminated interpolated string at {start_line}:{start_col}")
                     if c == "\n":
                         val.append(self.advance())
+                        continue
+                    if c == "\\" and depth > 0:
+                        # Inside a {...} expression segment, a backslash
+                        # belongs to a nested string literal in the
+                        # expression itself (e.g. f"{'a\"b'}") - leave it
+                        # untouched so it's re-lexed/resolved later when
+                        # that expression text is parsed as its own
+                        # code, rather than resolving it as an f-string
+                        # escape right now (which corrupted the
+                        # expression source, e.g. turning \" into a bare
+                        # " that then looked like the string's own
+                        # closing quote).
+                        val.append(self.advance())
+                        if self.peek() not in ("\0",):
+                            val.append(self.advance())
                         continue
                     if c == "\\":
                         self.advance()

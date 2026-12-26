@@ -196,6 +196,26 @@ def test_octal_escape_stops_after_three_digits():
     assert env["x"] == "A9"
 
 
+def test_fstring_escaped_quote_in_nested_string_literal():
+    """Regression test: an escaped quote char matching the OUTER
+    f-string's quote, inside a nested string literal within an
+    expression segment (e.g. f"{'quote: \\"hi\\"'}") crashed with
+    "Unterminated string" - the outer scan resolved \\" to a bare "
+    too early (corrupting the expression's own source text before it
+    was re-lexed), and separately, the format-spec colon-detector
+    didn't skip over quoted substrings, so a literal ':' inside a
+    nested string (e.g. f"{'a:b'}") was wrongly treated as the
+    expression/format-spec separator.
+    """
+    env = _run('x = f"{\'quote: \\"hi\\"\'}"\n')
+    assert env["x"] == 'quote: "hi"'
+
+
+def test_fstring_colon_inside_nested_string_not_treated_as_format_spec():
+    env = _run("x = f\"{'a:b'}\"\n")
+    assert env["x"] == "a:b"
+
+
 def test_hex_escape_in_string():
     env = _run('x = "\\x41\\x42\\x0b"\n')
     assert env["x"] == "AB\x0b"
