@@ -24,6 +24,26 @@ def wrap(text, width=70):
 def fill(text, width=70):
     return join("\n", wrap(text, width))
 
+_module_wrap = wrap
+_module_fill = fill
+
+class TextWrapper:
+    # OOP wrapper matching real Python's textwrap.TextWrapper for the
+    # common "configure once, wrap/fill many times" usage - only width
+    # is actually applied (same scope as the plain wrap()/fill()
+    # functions above); the other constructor kwargs real Python's
+    # TextWrapper accepts are accepted here too but not enforced, same
+    # "kwargs not enforced" pattern used elsewhere in this codebase
+    # (dataclasses.field()'s kw_only, etc.) rather than raising on them.
+    def __init__(width=70, **kwargs):
+        self.width = width
+
+    def wrap(text):
+        return _module_wrap(text, self.width)
+
+    def fill(text):
+        return _module_fill(text, self.width)
+
 def shorten(text, width=70, placeholder=" [...]"):
     # Collapse all whitespace runs first (matching Python's own
     # textwrap.shorten), then greedily keep whole words that still fit
