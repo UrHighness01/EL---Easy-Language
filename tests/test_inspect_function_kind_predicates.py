@@ -43,3 +43,31 @@ print(inspect.isasyncgenfunction(ag))
         tmp_path,
     )
     assert out.strip().splitlines() == ["False", "True", "True", "False", "True", "False"]
+
+
+def test_inspect_ismodule_isgenerator_isbuiltin_and_doc_fns(tmp_path):
+    """inspect.ismodule/isgenerator/isawaitable/isbuiltin/getdoc/cleandoc
+    were missing from the EL inspect module ("Attribute ... not found"),
+    and isgenerator returned False for EL's own Generator/GenExprGenerator
+    objects."""
+    out = _run_el(
+        """
+import inspect
+def gen():
+    yield 1
+g = gen()
+ge = (x for x in [1])
+print(inspect.ismodule(inspect))
+print(inspect.ismodule(5))
+print(inspect.isgenerator(g))
+print(inspect.isgenerator(ge))
+print(inspect.isgenerator([1]))
+print(inspect.isbuiltin(len))
+print(inspect.isawaitable(5))
+print(inspect.cleandoc("  a\\n    b\\n"))
+""",
+        tmp_path,
+    )
+    assert out.strip().splitlines() == [
+        "True", "False", "True", "True", "False", "True", "False", "a", "b",
+    ]

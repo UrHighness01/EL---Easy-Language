@@ -203,6 +203,42 @@ def isclass(obj):
     return _inspect_module.isclass(obj)
 
 
+def ismodule(obj):
+    # An EL module is a plain dict carrying '__name__'/'__file__' (see
+    # the interpreter's module loader) - not a types.ModuleType, so
+    # real inspect.ismodule() always returned False for it.
+    if isinstance(obj, dict) and '__name__' in obj and '__file__' in obj:
+        return True
+    return _inspect_module.ismodule(obj)
+
+
+def isgenerator(obj):
+    # EL's own generator objects (def ... yield / generator expressions)
+    # are custom classes, not real Python generator types, so real
+    # inspect.isgenerator() always returned False for them.
+    if type(obj).__name__ in ('Generator', 'GenExprGenerator'):
+        return True
+    return _inspect_module.isgenerator(obj)
+
+
+def isawaitable(obj):
+    return _inspect_module.isawaitable(obj)
+
+
+def isbuiltin(obj):
+    if type(obj).__name__ == 'BuiltinFunction':
+        return True
+    return _inspect_module.isbuiltin(obj)
+
+
+def getdoc(obj):
+    return _inspect_module.getdoc(obj)
+
+
+def cleandoc(doc):
+    return _inspect_module.cleandoc(doc)
+
+
 def _is_el_class(obj):
     return hasattr(obj, 'attrs') and hasattr(obj, 'name') and hasattr(obj, 'base')
 
@@ -251,4 +287,6 @@ __all__ = [
     'Parameter', 'Signature', 'signature', 'getfullargspec',
     'isfunction', 'ismethod', 'isclass', 'getmembers',
     'iscoroutinefunction', 'isgeneratorfunction', 'isasyncgenfunction',
+    'ismodule', 'isgenerator', 'isawaitable', 'isbuiltin',
+    'getdoc', 'cleandoc',
 ]
