@@ -175,6 +175,16 @@ class StaticMethodDescriptor:
         self.func = func
         self.__doc__ = func.__doc__ if func and hasattr(func, '__doc__') else None
 
+    @property
+    def __func__(self):
+        # Matches real Python's staticmethod.__func__ naming (this
+        # class's own `.func` predates that convention).
+        return self.func
+
+    @property
+    def __isabstractmethod__(self):
+        return bool(getattr(self.func, '__isabstractmethod__', False))
+
     def __call__(self, interp, args):
         """EL calling convention - used when @staticmethod decorates a function."""
         if len(args) != 1:
@@ -190,6 +200,14 @@ class ClassMethodDescriptor:
     def __init__(self, func=None):
         self.func = func
         self.__doc__ = func.__doc__ if func and hasattr(func, '__doc__') else None
+
+    @property
+    def __func__(self):
+        return self.func
+
+    @property
+    def __isabstractmethod__(self):
+        return bool(getattr(self.func, '__isabstractmethod__', False))
 
     def __call__(self, interp, args):
         """EL calling convention - used when @classmethod decorates a function."""

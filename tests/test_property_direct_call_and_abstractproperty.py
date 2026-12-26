@@ -61,6 +61,25 @@ except TypeError as e:
     assert "value" in caught
 
 
+def test_staticmethod_and_classmethod_func_attribute():
+    # Regression test: staticmethod()/classmethod() only exposed their
+    # wrapped function as `.func` - real Python exposes it as
+    # `.__func__`, a different, commonly-relied-on name.
+    code = """
+def f(x):
+    return x * 2
+
+s = staticmethod(f)
+r1 = s.__func__(5)
+
+c = classmethod(f)
+r2 = c.__func__(5)
+"""
+    interp = run_code(code)
+    assert interp.env.get('r1') == 10
+    assert interp.env.get('r2') == 10
+
+
 def test_abstractproperty_helper():
     code = """
 from abc import ABC, abstractproperty
