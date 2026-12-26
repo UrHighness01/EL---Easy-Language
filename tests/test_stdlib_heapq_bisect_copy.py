@@ -192,3 +192,19 @@ r2 = copy.deepcopy(c).v
 """)
     assert interp.env.get('r1') == 105
     assert interp.env.get('r2') == 205
+
+
+def test_ffi_bisect_insort_support_key_parameter(monkeypatch):
+    # Regression test: the default (FFI) bisect module had no `key=`
+    # parameter at all ("bisect() got an unexpected keyword argument
+    # 'key'"), despite real Python's bisect module supporting it since
+    # 3.10.
+    monkeypatch.setenv("EL_PURE_STDLIB", "0")
+    interp = run("""
+    import bisect
+    data = [(1, "a"), (3, "b"), (5, "c")]
+    idx = bisect.bisect(data, 3, key=lambda t: t[0])
+    bisect.insort(data, (4, "d"), key=lambda t: t[0])
+    """)
+    assert interp.env.get('idx') == 2
+    assert interp.env.get('data') == [(1, "a"), (3, "b"), (4, "d"), (5, "c")]

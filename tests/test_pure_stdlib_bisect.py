@@ -92,3 +92,23 @@ r = [bisect.bisect_left(a, {x}), bisect.bisect_right(a, {x}), l_left, l_right]
             oracle_left,
             oracle_right,
         ]
+
+
+def test_bisect_and_insort_with_key(monkeypatch):
+    # Regression test: bisect/insort had no `key=` parameter at all
+    # ("bisect() got an unexpected keyword argument 'key'"), despite
+    # real Python's bisect module supporting it since 3.10. Real
+    # Python applies key() to list items but NOT to the search value x
+    # for bisect_left/bisect_right/bisect, while insort_left/
+    # insort_right/insort (which insert the raw item x) apply key(x)
+    # internally for the comparison, then insert x unchanged.
+    env = run("""
+import bisect
+data = [(1, "a"), (3, "b"), (5, "c")]
+idx_left = bisect.bisect_left(data, 3, key=lambda t: t[0])
+idx_right = bisect.bisect(data, 3, key=lambda t: t[0])
+bisect.insort(data, (4, "d"), key=lambda t: t[0])
+""", monkeypatch)
+    assert env["idx_left"] == 1
+    assert env["idx_right"] == 2
+    assert env["data"] == [(1, "a"), (3, "b"), (4, "d"), (5, "c")]
