@@ -2133,6 +2133,7 @@ class Interpreter:
         # Register common Python exception types so EL code can catch them
         self.globals.define('TypeError', TypeError)
         self.globals.define('AttributeError', AttributeError)
+        self.globals.define('LookupError', LookupError)
         self.globals.define('KeyError', KeyError)
         self.globals.define('IndexError', IndexError)
         self.globals.define('ZeroDivisionError', ZeroDivisionError)
