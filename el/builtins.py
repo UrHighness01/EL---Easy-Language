@@ -1569,7 +1569,7 @@ def install_builtins(env):
             if isinstance(cls, dict) and cls.get('__is_object_base__'):
                 return True
             if isinstance(cls, _ELClass):
-                hook = _call_subclasshook(interp, cls, type(obj).__name__ if not isinstance(obj, _ELInstance) else obj.cls)
+                hook = _call_subclasshook(interp, cls, obj.cls if isinstance(obj, _ELInstance) else type(obj))
                 if hook is not None:
                     return hook
                 if not isinstance(obj, _ELInstance):

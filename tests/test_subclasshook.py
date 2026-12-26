@@ -70,3 +70,31 @@ r3 = isinstance(B(), A)
     assert interp.env.get('r1') is True
     assert interp.env.get('r2') is False
     assert interp.env.get('r3') is True
+
+
+def test_subclasshook_sees_real_type_not_name_string():
+    # Regression test: isinstance()/issubclass() passed the candidate
+    # class to __subclasshook__ as type(obj).__name__ (a bare string)
+    # for a non-ELInstance value, instead of the real type object -
+    # hasattr(candidate, "__len__") on the string "int" spuriously
+    # returned True (plain Python strings have their own __len__),
+    # so isinstance(5, Sized) wrongly matched a Sized Protocol.
+    code = """
+from typing import Protocol, runtime_checkable
+
+@runtime_checkable
+class Sized(Protocol):
+    @classmethod
+    def __subclasshook__(C):
+        return hasattr(C, "__len__")
+
+class Box:
+    def __len__():
+        return 5
+
+is_box_sized = isinstance(Box(), Sized)
+is_int_sized = isinstance(5, Sized)
+"""
+    interp = run_code(code)
+    assert interp.env.get('is_box_sized') is True
+    assert interp.env.get('is_int_sized') is False

@@ -129,3 +129,13 @@ def cast(typ, val):
 
 def get_type_hints(obj):
     return getattr(obj, "__annotations__", {})
+
+def runtime_checkable(cls):
+    # Real Python's @runtime_checkable enables isinstance()/
+    # issubclass() against a Protocol by generating a structural
+    # __subclasshook__ - EL's Protocol is just a subclassable marker
+    # with no such auto-generated hook (a Protocol subclass can define
+    # its own __subclasshook__ by hand, which isinstance()/issubclass()
+    # already dispatch), so this is a no-op pass-through rather than
+    # raising "Symbol 'runtime_checkable' not found".
+    return cls
