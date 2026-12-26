@@ -123,6 +123,12 @@ def setstate(state) -> None:
     _random_module.setstate(state)
 
 
+# Random: real Python's own class, for an independent, seedable
+# generator instance (e.g. `rng = random.Random(42)`) rather than the
+# module-level shared one the functions above all use.
+Random = _random_module.Random
+
+
 # Module exports
 __all__ = [
     # Integer
@@ -135,4 +141,6 @@ __all__ = [
     'gauss', 'normalvariate', 'expovariate', 'betavariate', 'gammavariate',
     # State
     'seed', 'getstate', 'setstate',
+    # Class
+    'Random',
 ]

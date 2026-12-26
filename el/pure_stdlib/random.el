@@ -191,4 +191,115 @@ def weibullvariate(alpha, beta):
 def lognormvariate(mu, sigma):
     return math.exp(gauss(mu, sigma))
 
-__all__ = ['random', 'seed', 'getstate', 'setstate', 'randint', 'randrange', 'uniform', 'triangular', 'choice', 'choices', 'shuffle', 'sample', 'gauss', 'normalvariate', 'expovariate', 'getrandbits', 'randbytes', 'gammavariate', 'betavariate', 'paretovariate', 'weibullvariate', 'lognormvariate']
+class Random:
+    # An independent, seedable generator instance (e.g. `rng =
+    # random.Random(42)`), rather than the module-level shared state the
+    # plain functions above all use - same splitmix64-style PRNG, just
+    # scoped to this instance's own _state instead of the module global.
+    def __init__(seed_value=null):
+        if seed_value is null:
+            self._state = _default_seed()
+        elif type(seed_value) == "str":
+            h = 0
+            for ch in seed_value:
+                h = (h * 31 + ord(ch)) & _MASK64
+            self._state = h
+        else:
+            self._state = int(seed_value) & _MASK64
+
+    def seed(a=null):
+        if a is null:
+            self._state = _default_seed()
+        elif type(a) == "str":
+            h = 0
+            for ch in a:
+                h = (h * 31 + ord(ch)) & _MASK64
+            self._state = h
+        else:
+            self._state = int(a) & _MASK64
+
+    def _next_u64():
+        self._state = (self._state + 0x9E3779B97F4A7C15) & _MASK64
+        z = self._state
+        z = ((z ^ (z >> 30)) * 0xBF58476D1CE4E5B9) & _MASK64
+        z = ((z ^ (z >> 27)) * 0x94D049BB133111EB) & _MASK64
+        z = z ^ (z >> 31)
+        return z
+
+    def random():
+        return (self._next_u64() >> 11) / 9007199254740992.0
+
+    def getstate():
+        return self._state
+
+    def setstate(state):
+        self._state = state & _MASK64
+
+    def randint(a, b):
+        return a + int(self.random() * (b - a + 1))
+
+    def randrange(start, stop=null, step=1):
+        if stop is null:
+            lo = 0
+            hi = start
+        else:
+            lo = start
+            hi = stop
+        n = (hi - lo + step - 1) // step
+        if n <= 0:
+            raise ValueError("empty range for randrange()")
+        return lo + step * int(self.random() * n)
+
+    def uniform(a, b):
+        return a + (b - a) * self.random()
+
+    def choice(seq):
+        return seq[self.randint(0, len(seq) - 1)]
+
+    def choices(population, weights=null, k=1):
+        n = len(population)
+        result = []
+        if weights is null:
+            i = 0
+            while i < k:
+                result.append(population[self.randint(0, n - 1)])
+                i = i + 1
+            return result
+        total = sum(weights)
+        cumulative = []
+        running = 0
+        for w in weights:
+            running = running + w
+            cumulative.append(running)
+        i = 0
+        while i < k:
+            r = self.random() * total
+            j = 0
+            while j < n - 1 and cumulative[j] <= r:
+                j = j + 1
+            result.append(population[j])
+            i = i + 1
+        return result
+
+    def shuffle(seq):
+        i = len(seq) - 1
+        while i > 0:
+            j = self.randint(0, i)
+            tmp = seq[i]
+            seq[i] = seq[j]
+            seq[j] = tmp
+            i = i - 1
+
+    def sample(population, k):
+        pool = list(population)
+        self.shuffle(pool)
+        return pool[0:k]
+
+    def gauss(mu, sigma):
+        u1 = self.random()
+        u2 = self.random()
+        z = (-2.0 * math.log(u1)) ** 0.5 * math.cos(2.0 * 3.141592653589793 * u2)
+        return mu + z * sigma
+
+
+__all__ = ['random', 'seed', 'getstate', 'setstate', 'randint', 'randrange', 'uniform', 'triangular', 'choice', 'choices', 'shuffle', 'sample', 'gauss', 'normalvariate', 'expovariate', 'getrandbits', 'randbytes', 'gammavariate', 'betavariate', 'paretovariate', 'weibullvariate', 'lognormvariate', 'Random']
