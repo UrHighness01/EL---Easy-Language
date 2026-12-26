@@ -209,3 +209,17 @@ result = yaml.dumps(parsed)
     el = env["result"]
     re_parsed = pyyaml.safe_load(el)
     assert re_parsed == ["one", "two", "three"], f"roundtrip list: {re_parsed!r}"
+
+
+def test_safe_load_and_safe_dump_aliases(monkeypatch):
+    """PyYAML's standard spellings yaml.safe_load()/yaml.safe_dump()
+    weren't exposed (the module only defined loads/dumps/load/dump), so
+    the common `data = yaml.safe_load(text)` raised "Attribute
+    'safe_load' not found"."""
+    env = run("""
+import yaml
+data = yaml.safe_load("a: 1\\nb:\\n  - x\\n  - y\\n")
+out = yaml.safe_dump({"a": 1, "b": [1, 2]})
+""", monkeypatch)
+    assert env["data"] == {"a": 1, "b": ["x", "y"]}
+    assert isinstance(env["out"], str) and "a:" in env["out"]

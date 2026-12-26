@@ -298,3 +298,9 @@ def load(yaml_str):
 
 def dump(value):
     return dumps(value)
+
+# PyYAML's standard spellings for the same operations - `yaml.safe_load`/
+# `yaml.safe_dump` are what most real-world Python code calls, but this
+# module only exposed loads/dumps.
+safe_load = loads
+safe_dump = dumps
