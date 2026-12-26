@@ -158,9 +158,16 @@ def _wrap_native_exc(e: BaseException) -> RuntimeErrorEL:
         err._original_message = str(e)
     return err
 
-class ELExceptionGroup:
-    """EL implementation of ExceptionGroup — a container of multiple exceptions."""
+class ELExceptionGroup(Exception):
+    """EL implementation of ExceptionGroup — a container of multiple exceptions.
+
+    Subclasses Exception (as real Python's ExceptionGroup does) so a
+    plain `except Exception:`/`except BaseException:`/bare `except:`
+    - not just `except*` - can catch one raised directly, matching
+    real Python's own behavior.
+    """
     def __init__(self, message: str, exceptions: list):
+        super().__init__(message)
         self.message = message
         self.exceptions = list(exceptions)
 
@@ -169,6 +176,37 @@ class ELExceptionGroup:
 
     def __str__(self):
         return f"{self.message} ({len(self.exceptions)} sub-exception{'s' if len(self.exceptions) != 1 else ''})"
+
+    def _matches(self, ex, condition) -> bool:
+        # `condition` is a type, a tuple of types, or an EL-callable
+        # predicate (real Python's ExceptionGroup.split()/subgroup()
+        # accept all three forms).
+        if isinstance(condition, tuple):
+            return any(self._matches(ex, c) for c in condition)
+        ex_type = _exc_type_of(ex)
+        if isinstance(condition, type) and issubclass(condition, BaseException):
+            if isinstance(ex, condition):
+                return True
+            return isinstance(ex_type, type) and issubclass(ex_type, condition)
+        if isinstance(condition, ExceptionClass):
+            return isinstance(ex_type, ExceptionClass) and ex_type.name == condition.name
+        if isinstance(condition, ELClass):
+            return _exc_matches_elclass(ex, condition)
+        return False
+
+    def subgroup(self, condition):
+        matched = [ex for ex in self.exceptions if self._matches(ex, condition)]
+        return ELExceptionGroup(self.message, matched) if matched else None
+
+    def split(self, condition):
+        matched = [ex for ex in self.exceptions if self._matches(ex, condition)]
+        rest = [ex for ex in self.exceptions if not self._matches(ex, condition)]
+        matched_group = ELExceptionGroup(self.message, matched) if matched else None
+        rest_group = ELExceptionGroup(self.message, rest) if rest else None
+        return (matched_group, rest_group)
+
+    def derive(self, exceptions):
+        return ELExceptionGroup(self.message, exceptions)
 
     def get_attr(self, name: str):
         if name == 'message':
@@ -291,6 +329,13 @@ class ExceptionClass:
                 if cur is self or cur.name == self.name:
                     return True
                 cur = cur.base
+        # `Exception`/`BaseException` are meant to be catch-alls for
+        # absolutely anything raiseable - including a real Python
+        # exception instance (e.g. ELExceptionGroup, which is a real
+        # Exception subclass) that was raised as itself rather than
+        # wrapped in the dict shape above.
+        if self.name in ('Exception', 'BaseException') and isinstance(obj, BaseException):
+            return True
         return False
 
 
