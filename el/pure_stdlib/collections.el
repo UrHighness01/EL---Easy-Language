@@ -179,7 +179,14 @@ class Counter:
         return result
 
     def __repr__():
-        return "Counter(" + str(self.data) + ")"
+        # Real Python's Counter.__repr__ displays entries in
+        # most_common() order (count descending, ties broken by
+        # insertion order) rather than the underlying dict's own
+        # insertion order.
+        ordered = {}
+        for k, v in self.most_common():
+            ordered[k] = v
+        return "Counter(" + str(ordered) + ")"
 
 
 class defaultdict:
