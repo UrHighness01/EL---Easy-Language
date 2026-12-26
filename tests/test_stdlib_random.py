@@ -123,3 +123,23 @@ samp = random.sample(cards, 2)
 cls_names = [type(x).__name__ for x in samp]
 """, monkeypatch)
     assert env["cls_names"] == ["Card", "Card"]
+
+
+def test_ffi_random_getrandbits_randbytes_and_distributions(monkeypatch):
+    """el/stdlib/random.py (FFI wrapper) lacked getrandbits, randbytes,
+    paretovariate, weibullvariate, lognormvariate that the pure overlay
+    has - calling them raised "Attribute ... not found"."""
+    env = _run_ffi_backed("""
+import random
+random.seed(1)
+bits = random.getrandbits(8)
+raw = random.randbytes(4)
+pv = random.paretovariate(2)
+wv = random.weibullvariate(1, 2)
+lnv = random.lognormvariate(0, 1)
+""", monkeypatch)
+    assert isinstance(env["bits"], int) and 0 <= env["bits"] < 256
+    assert isinstance(env["raw"], bytes) and len(env["raw"]) == 4
+    assert env["pv"] >= 1
+    assert env["wv"] >= 0
+    assert env["lnv"] > 0

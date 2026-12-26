@@ -122,6 +122,31 @@ def gammavariate(alpha: float, beta: float) -> float:
     return _random_module.gammavariate(alpha, beta)
 
 
+def paretovariate(alpha: float) -> float:
+    """Pareto distribution with shape alpha."""
+    return _random_module.paretovariate(alpha)
+
+
+def weibullvariate(alpha: float, beta: float) -> float:
+    """Weibull distribution with scale alpha and shape beta."""
+    return _random_module.weibullvariate(alpha, beta)
+
+
+def lognormvariate(mu: float, sigma: float) -> float:
+    """Log-normal distribution with mean mu and standard deviation sigma."""
+    return _random_module.lognormvariate(mu, sigma)
+
+
+def getrandbits(k: int) -> int:
+    """Return a non-negative int with k random bits."""
+    return _random_module.getrandbits(k)
+
+
+def randbytes(n: int) -> bytes:
+    """Generate n random bytes."""
+    return _random_module.randbytes(n)
+
+
 # Seeding and state management
 def seed(a: int | float | str | bytes | None = None) -> None:
     """
@@ -157,6 +182,9 @@ __all__ = [
     'choice', 'choices', 'shuffle', 'sample',
     # Distributions
     'gauss', 'normalvariate', 'expovariate', 'betavariate', 'gammavariate',
+    'paretovariate', 'weibullvariate', 'lognormvariate',
+    # Bits/bytes
+    'getrandbits', 'randbytes',
     # State
     'seed', 'getstate', 'setstate',
     # Class
