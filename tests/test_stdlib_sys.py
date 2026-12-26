@@ -76,3 +76,22 @@ first_item = sys.version_info[0]
     assert env["is_py3"] is True
     assert env["major"] == _sys.version_info.major
     assert env["first_item"] == _sys.version_info[0]
+
+
+def test_getsizeof_intern_and_encoding_fns():
+    """sys.getsizeof/intern/getdefaultencoding/getfilesystemencoding/
+    getrefcount were missing from the EL sys module."""
+    env = run("""
+import sys
+sz = sys.getsizeof([1, 2, 3])
+s = sys.intern("hello")
+enc = sys.getdefaultencoding()
+fsenc = sys.getfilesystemencoding()
+rc = sys.getrefcount([1, 2, 3])
+got_default = sys.getsizeof([], 42)
+""")
+    assert isinstance(env["sz"], int) and env["sz"] > 0
+    assert env["s"] == "hello"
+    assert isinstance(env["enc"], str) and isinstance(env["fsenc"], str)
+    assert env["rc"] >= 1
+    assert env["got_default"] == _sys.getsizeof([])

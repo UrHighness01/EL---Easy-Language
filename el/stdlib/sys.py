@@ -62,6 +62,33 @@ def setrecursionlimit(limit: int) -> None:
     _sys_module.setrecursionlimit(limit)
 
 
+def getsizeof(obj, default=None) -> int:
+    """Return the size of an object in bytes."""
+    if default is None:
+        return _sys_module.getsizeof(obj)
+    return _sys_module.getsizeof(obj, default)
+
+
+def intern(string: str) -> str:
+    """Enter string in the table of interned strings and return it."""
+    return _sys_module.intern(string)
+
+
+def getdefaultencoding() -> str:
+    """Return the current default string encoding used by the Unicode implementation."""
+    return _sys_module.getdefaultencoding()
+
+
+def getfilesystemencoding() -> str:
+    """Return the name of the encoding used to convert Unicode filenames to system file names."""
+    return _sys_module.getfilesystemencoding()
+
+
+def getrefcount(obj) -> int:
+    """Return the reference count of object."""
+    return _sys_module.getrefcount(obj)
+
+
 # Standard streams
 stdin = _sys_module.stdin
 stdout = _sys_module.stdout
@@ -74,6 +101,7 @@ __all__ = [
     'argv', 'platform', 'version', 'version_info', 'path', 'maxsize', 'byteorder',
     # Functions
     'exit', 'getrecursionlimit', 'setrecursionlimit',
+    'getsizeof', 'intern', 'getdefaultencoding', 'getfilesystemencoding', 'getrefcount',
     # Streams
     'stdin', 'stdout', 'stderr',
 ]
