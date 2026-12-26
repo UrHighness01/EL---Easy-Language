@@ -15,6 +15,34 @@ def partial(func, *fixed_args, **fixed_kwargs):
         return func(*all_args, **all_kwargs)
     return wrapper
 
+class partialmethod:
+    # functools.partialmethod(func, *args, **kwargs) stored as a class
+    # attribute (e.g. `double = functools.partialmethod(multiply, 2)`)
+    # needs to act as a descriptor - accessing it through an instance
+    # must bind that instance as `self` (the function's own first
+    # positional arg) before applying the pre-bound args/kwargs on top,
+    # which plain `partial()` above can't do since it has no concept of
+    # an instance at all. ELInstance's attribute lookup already honors
+    # any class-attribute value implementing __get__ as a descriptor
+    # (the same generic protocol a hand-written property-like class
+    # would use), so this just needs to implement that.
+    def __init__(func, *fixed_args, **fixed_kwargs):
+        self.func = func
+        self.fixed_args = fixed_args
+        self.fixed_kwargs = fixed_kwargs
+
+    def __get__(obj, objtype=null):
+        func = self.func
+        fixed_args = self.fixed_args
+        fixed_kwargs = self.fixed_kwargs
+        def bound(*args, **kwargs):
+            all_args = [obj] + list(fixed_args) + list(args)
+            all_kwargs = dict(fixed_kwargs)
+            for k in kwargs:
+                all_kwargs[k] = kwargs[k]
+            return func(*all_args, **all_kwargs)
+        return bound
+
 def reduce_list(func, iterable, initial=null):
     if len(iterable) == 0:
         if initial == null:
