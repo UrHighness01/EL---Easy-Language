@@ -76,6 +76,36 @@ def _el_binary(func):
     return lambda a, b: _el_call(func, [a, b])
 
 
+def _raw_to_python(value):
+    # Like el_to_python, but leaves an ELInstance (at any nesting
+    # depth inside a list/tuple) alone instead of flattening it to a
+    # plain dict of its fields - every function below that accepts an
+    # "iterable" argument is tagged _el_raw_args so its elements keep
+    # their real identity/class, instead of the generic FFI argument
+    # conversion silently reducing each one to a lossy dict copy
+    # before the real itertools function ever sees them.
+    if type(value).__name__ == 'ELInstance':
+        return value
+    if isinstance(value, list):
+        return [_raw_to_python(v) for v in value]
+    if isinstance(value, tuple):
+        return tuple(_raw_to_python(v) for v in value)
+    if isinstance(value, dict):
+        return {k: _raw_to_python(v) for k, v in value.items()}
+    from el.ffi import el_to_python
+    return el_to_python(value)
+
+
+def _raw_iterable(iterable):
+    # Only lists/tuples need the recursive treatment - any other
+    # iterable (a generator, a real Python iterator, an already-tagged
+    # raw result from another itertools call, etc.) is passed through
+    # untouched.
+    if isinstance(iterable, (list, tuple)):
+        return _raw_to_python(iterable)
+    return iterable
+
+
 # Infinite iterators
 def count(start=0, step=1):
     """
@@ -95,7 +125,7 @@ def count(start=0, step=1):
     """
     return _itertools_module.count(start, step)
 
-def cycle(iterable):
+def cycle(interp, iterable):
     """
     Return iterator that cycles through iterable indefinitely.
 
@@ -109,7 +139,10 @@ def cycle(iterable):
         cycler = itertools.cycle([1, 2, 3])
         # Yields: 1, 2, 3, 1, 2, 3, ...
     """
-    return _itertools_module.cycle(iterable)
+    return _itertools_module.cycle(_raw_iterable(iterable))
+
+
+cycle._el_raw_args = True
 
 def repeat(obj, times=None):
     """
@@ -130,7 +163,7 @@ def repeat(obj, times=None):
     return _itertools_module.repeat(obj, times)
 
 # Combinatoric iterators
-def product(*iterables, repeat=1):
+def product(interp, *iterables, repeat=1):
     """
     Cartesian product of input iterables.
 
@@ -145,9 +178,13 @@ def product(*iterables, repeat=1):
         list(itertools.product([1, 2], ['a', 'b']))
         # [(1, 'a'), (1, 'b'), (2, 'a'), (2, 'b')]
     """
-    return _itertools_module.product(*iterables, repeat=repeat)
+    return _itertools_module.product(*[_raw_iterable(it) for it in iterables], repeat=repeat)
 
-def permutations(iterable, r=None):
+
+product._el_raw_args = True
+
+
+def permutations(interp, iterable, r=None):
     """
     Return successive r-length permutations of elements from iterable.
 
@@ -162,9 +199,13 @@ def permutations(iterable, r=None):
         list(itertools.permutations([1, 2, 3], 2))
         # [(1, 2), (1, 3), (2, 1), (2, 3), (3, 1), (3, 2)]
     """
-    return _itertools_module.permutations(iterable, r)
+    return _itertools_module.permutations(_raw_iterable(iterable), r)
 
-def combinations(iterable, r):
+
+permutations._el_raw_args = True
+
+
+def combinations(interp, iterable, r):
     """
     Return r-length combinations of elements from iterable.
 
@@ -179,9 +220,13 @@ def combinations(iterable, r):
         list(itertools.combinations([1, 2, 3], 2))
         # [(1, 2), (1, 3), (2, 3)]
     """
-    return _itertools_module.combinations(iterable, r)
+    return _itertools_module.combinations(_raw_iterable(iterable), r)
 
-def combinations_with_replacement(iterable, r):
+
+combinations._el_raw_args = True
+
+
+def combinations_with_replacement(interp, iterable, r):
     """
     Return r-length combinations with replacement from iterable.
 
@@ -196,10 +241,14 @@ def combinations_with_replacement(iterable, r):
         list(itertools.combinations_with_replacement([1, 2], 2))
         # [(1, 1), (1, 2), (2, 2)]
     """
-    return _itertools_module.combinations_with_replacement(iterable, r)
+    return _itertools_module.combinations_with_replacement(_raw_iterable(iterable), r)
+
+
+combinations_with_replacement._el_raw_args = True
+
 
 # Terminating iterators
-def accumulate(iterable, func=None, initial=None):
+def accumulate(interp, iterable, func=None, initial=None):
     """
     Return iterator of accumulated results (running totals by default).
 
@@ -215,6 +264,7 @@ def accumulate(iterable, func=None, initial=None):
         list(itertools.accumulate([1, 2, 3, 4]))
         # [1, 3, 6, 10]
     """
+    iterable = _raw_iterable(iterable)
     func = _el_binary(func)
     if initial is not None:
         return _itertools_module.accumulate(iterable, func, initial=initial)
@@ -223,7 +273,11 @@ def accumulate(iterable, func=None, initial=None):
     else:
         return _itertools_module.accumulate(iterable)
 
-def pairwise(iterable):
+
+accumulate._el_raw_args = True
+
+
+def pairwise(interp, iterable):
     """
     Return successive overlapping pairs from an iterable.
 
@@ -237,9 +291,14 @@ def pairwise(iterable):
         list(itertools.pairwise([1, 2, 3, 4]))
         # [(1, 2), (2, 3), (3, 4)]
     """
+    iterable = _raw_iterable(iterable)
     if hasattr(_itertools_module, 'pairwise'):
         return _itertools_module.pairwise(iterable)
     return _pairwise_fallback(iterable)
+
+
+pairwise._el_raw_args = True
+
 
 def _pairwise_fallback(iterable):
     it = iter(iterable)
@@ -251,7 +310,7 @@ def _pairwise_fallback(iterable):
         yield (prev, item)
         prev = item
 
-def batched(iterable, n, strict=False):
+def batched(interp, iterable, n, strict=False):
     """
     Batch data from the iterable into tuples of length n (Python 3.12+).
     The last batch may be shorter than n unless strict is true, in which
@@ -262,12 +321,16 @@ def batched(iterable, n, strict=False):
         list(itertools.batched([1, 2, 3, 4, 5], 2))
         # [(1, 2), (3, 4), (5,)]
     """
+    iterable = _raw_iterable(iterable)
     if hasattr(_itertools_module, 'batched'):
         try:
             return _itertools_module.batched(iterable, n, strict=strict)
         except TypeError:
             return _itertools_module.batched(iterable, n)
     return _batched_fallback(iterable, n, strict)
+
+
+batched._el_raw_args = True
 
 
 def _batched_fallback(iterable, n, strict):
@@ -283,7 +346,7 @@ def _batched_fallback(iterable, n, strict):
         yield batch
 
 
-def chain(*iterables):
+def chain(interp, *iterables):
     """
     Chain multiple iterables into single iterator.
 
@@ -297,9 +360,13 @@ def chain(*iterables):
         list(itertools.chain([1, 2], [3, 4]))
         # [1, 2, 3, 4]
     """
-    return _itertools_module.chain(*iterables)
+    return _itertools_module.chain(*[_raw_iterable(it) for it in iterables])
 
-def chain_from_iterable(iterable):
+
+chain._el_raw_args = True
+
+
+def chain_from_iterable(interp, iterable):
     """
     Chain iterables from a single iterable of iterables.
 
@@ -313,7 +380,13 @@ def chain_from_iterable(iterable):
         list(itertools.chain.from_iterable([[1, 2], [3, 4]]))
         # [1, 2, 3, 4]
     """
+    iterable = _raw_iterable(iterable)
+    if isinstance(iterable, list):
+        iterable = [_raw_iterable(it) for it in iterable]
     return _itertools_module.chain.from_iterable(iterable)
+
+
+chain_from_iterable._el_raw_args = True
 
 
 # Real Python exposes this as itertools.chain.from_iterable(...), not a
@@ -325,7 +398,7 @@ def chain_from_iterable(iterable):
 chain.from_iterable = chain_from_iterable
 
 
-def compress(data, selectors):
+def compress(interp, data, selectors):
     """
     Filter data using selector values.
 
@@ -340,9 +413,13 @@ def compress(data, selectors):
         list(itertools.compress([1, 2, 3, 4], [1, 0, 1, 0]))
         # [1, 3]
     """
-    return _itertools_module.compress(data, selectors)
+    return _itertools_module.compress(_raw_iterable(data), _raw_iterable(selectors))
 
-def dropwhile(predicate, iterable):
+
+compress._el_raw_args = True
+
+
+def dropwhile(interp, predicate, iterable):
     """
     Drop elements from iterable while predicate is true.
 
@@ -357,9 +434,13 @@ def dropwhile(predicate, iterable):
         list(itertools.dropwhile(lambda x: x < 5, [1, 4, 6, 3, 8]))
         # [6, 3, 8]
     """
-    return _itertools_module.dropwhile(_el_unary(predicate), iterable)
+    return _itertools_module.dropwhile(_el_unary(predicate), _raw_iterable(iterable))
 
-def filterfalse(predicate, iterable):
+
+dropwhile._el_raw_args = True
+
+
+def filterfalse(interp, predicate, iterable):
     """
     Filter elements where predicate returns false.
 
@@ -374,9 +455,13 @@ def filterfalse(predicate, iterable):
         list(itertools.filterfalse(lambda x: x % 2, [1, 2, 3, 4]))
         # [2, 4]
     """
-    return _itertools_module.filterfalse(_el_unary(predicate), iterable)
+    return _itertools_module.filterfalse(_el_unary(predicate), _raw_iterable(iterable))
 
-def groupby(iterable, key=None):
+
+filterfalse._el_raw_args = True
+
+
+def groupby(interp, iterable, key=None):
     """
     Group consecutive elements by key function.
 
@@ -392,9 +477,13 @@ def groupby(iterable, key=None):
         for k, g in itertools.groupby(data):
             print(k, list(g))  # 1 [1, 1], 2 [2, 2], 3 [3]
     """
-    return _itertools_module.groupby(iterable, _el_unary(key))
+    return _itertools_module.groupby(_raw_iterable(iterable), _el_unary(key))
 
-def islice(iterable, *args):
+
+groupby._el_raw_args = True
+
+
+def islice(interp, iterable, *args):
     """
     Return iterator with selected slice of iterable.
 
@@ -409,9 +498,13 @@ def islice(iterable, *args):
         list(itertools.islice([1, 2, 3, 4, 5], 2, 4))
         # [3, 4]
     """
-    return _itertools_module.islice(iterable, *args)
+    return _itertools_module.islice(_raw_iterable(iterable), *args)
 
-def starmap(func, iterable):
+
+islice._el_raw_args = True
+
+
+def starmap(interp, func, iterable):
     """
     Apply function using arguments from iterable.
 
@@ -426,9 +519,13 @@ def starmap(func, iterable):
         list(itertools.starmap(pow, [(2, 3), (3, 2)]))
         # [8, 9]
     """
-    return (_el_call(func, args) for args in iterable)
+    return (_el_call(func, args) for args in _raw_iterable(iterable))
 
-def takewhile(predicate, iterable):
+
+starmap._el_raw_args = True
+
+
+def takewhile(interp, predicate, iterable):
     """
     Take elements from iterable while predicate is true.
 
@@ -443,9 +540,13 @@ def takewhile(predicate, iterable):
         list(itertools.takewhile(lambda x: x < 5, [1, 4, 6, 3, 8]))
         # [1, 4]
     """
-    return _itertools_module.takewhile(_el_unary(predicate), iterable)
+    return _itertools_module.takewhile(_el_unary(predicate), _raw_iterable(iterable))
 
-def tee(iterable, n=2):
+
+takewhile._el_raw_args = True
+
+
+def tee(interp, iterable, n=2):
     """
     Return n independent iterators from single iterable.
 
@@ -461,9 +562,13 @@ def tee(iterable, n=2):
         list(it1)  # [1, 2, 3]
         list(it2)  # [1, 2, 3]
     """
-    return _itertools_module.tee(iterable, n)
+    return _itertools_module.tee(_raw_iterable(iterable), n)
 
-def zip_longest(*iterables, fillvalue=None):
+
+tee._el_raw_args = True
+
+
+def zip_longest(interp, *iterables, fillvalue=None):
     """
     Zip iterables with longest length, filling missing values.
 
@@ -478,7 +583,10 @@ def zip_longest(*iterables, fillvalue=None):
         list(itertools.zip_longest([1, 2], ['a', 'b', 'c'], fillvalue=0))
         # [(1, 'a'), (2, 'b'), (0, 'c')]
     """
-    return _itertools_module.zip_longest(*iterables, fillvalue=fillvalue)
+    return _itertools_module.zip_longest(*[_raw_iterable(it) for it in iterables], fillvalue=fillvalue)
+
+
+zip_longest._el_raw_args = True
 
 __all__ = [
     # Infinite iterators

@@ -287,3 +287,62 @@ def test_itertools_accumulate_with_el_function():
     r = list(itertools.accumulate([1, 2, 3, 4], lambda a, b: a * b))
     """)
     assert interp.env.get('r') == [1, 2, 6, 24]
+
+
+def test_itertools_chain_preserves_elinstance_identity(monkeypatch):
+    """Regression test: itertools.chain()/islice()/combinations()/
+    permutations()/product()/compress()/groupby()/tee()/etc.'s generic
+    FFI argument conversion flattened every ELInstance in the input
+    iterable(s) into a plain dict of its fields before the real
+    itertools function ever ran, so iterating the result always gave
+    back lossy dict copies instead of the real objects.
+    """
+    interp = _run_ffi_backed("""
+    import itertools
+    class Pt:
+        def __init__(x):
+            self.x = x
+    pts = [Pt(1), Pt(2), Pt(3)]
+    chained = list(itertools.chain(pts, [Pt(4)]))
+    cls_names = [type(p).__name__ for p in chained]
+    """, monkeypatch)
+    assert interp.env.get('cls_names') == ["Pt", "Pt", "Pt", "Pt"]
+
+
+def test_itertools_combinations_preserves_elinstance_identity(monkeypatch):
+    interp = _run_ffi_backed("""
+    import itertools
+    class Pt:
+        def __init__(x):
+            self.x = x
+    pts = [Pt(1), Pt(2), Pt(3)]
+    first_combo = list(itertools.combinations(pts, 2))[0]
+    cls_names = [type(p).__name__ for p in first_combo]
+    """, monkeypatch)
+    assert interp.env.get('cls_names') == ["Pt", "Pt"]
+
+
+def test_itertools_islice_preserves_elinstance_identity(monkeypatch):
+    interp = _run_ffi_backed("""
+    import itertools
+    class Pt:
+        def __init__(x):
+            self.x = x
+    pts = [Pt(1), Pt(2), Pt(3)]
+    sliced = list(itertools.islice(pts, 2))
+    cls_names = [type(p).__name__ for p in sliced]
+    """, monkeypatch)
+    assert interp.env.get('cls_names') == ["Pt", "Pt"]
+
+
+def test_itertools_tee_preserves_elinstance_identity(monkeypatch):
+    interp = _run_ffi_backed("""
+    import itertools
+    class Pt:
+        def __init__(x):
+            self.x = x
+    pts = [Pt(1), Pt(2)]
+    t1, t2 = itertools.tee(pts)
+    cls_names = [type(p).__name__ for p in list(t1)]
+    """, monkeypatch)
+    assert interp.env.get('cls_names') == ["Pt", "Pt"]
