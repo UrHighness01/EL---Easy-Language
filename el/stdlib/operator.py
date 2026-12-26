@@ -101,6 +101,14 @@ def is_not(a, b):
     return _operator_module.is_not(a, b)
 
 
+def countOf(a, b):
+    return _operator_module.countOf(a, b)
+
+
+def indexOf(a, b):
+    return _operator_module.indexOf(a, b)
+
+
 def contains(a, b):
     return _operator_module.contains(a, b)
 
@@ -207,7 +215,7 @@ __all__ = [
     'add', 'sub', 'mul', 'truediv', 'floordiv', 'mod', 'pow', 'neg', 'pos', 'abs',
     'eq', 'ne', 'lt', 'le', 'gt', 'ge',
     'and_', 'or_', 'xor', 'not_', 'truth',
-    'is_', 'is_not', 'contains',
+    'is_', 'is_not', 'contains', 'countOf', 'indexOf',
     'getitem', 'setitem', 'delitem', 'concat',
     'itemgetter', 'attrgetter', 'methodcaller',
 ]

@@ -2,6 +2,10 @@ import os
 import subprocess
 import sys
 
+import pytest
+
+_needs_taskgroup = pytest.mark.skipif(sys.version_info < (3, 11), reason="asyncio.TaskGroup needs Python 3.11+")
+
 
 def _run_el(code, tmp_path, expect_success=True):
     script = tmp_path / "probe.el"
@@ -17,6 +21,7 @@ def _run_el(code, tmp_path, expect_success=True):
     return result
 
 
+@_needs_taskgroup
 def test_except_star_catches_taskgroup_exception_async(tmp_path):
     result = _run_el(
         """
@@ -38,6 +43,7 @@ asyncio.run(main())
     assert result.stdout.strip() == "caught 1"
 
 
+@_needs_taskgroup
 def test_except_star_lets_unmatched_taskgroup_exception_propagate(tmp_path):
     result = _run_el(
         """

@@ -77,6 +77,21 @@ def is_(a, b):
 def is_not(a, b):
     return not (a is b)
 
+def countOf(a, b):
+    count = 0
+    for item in a:
+        if item == b:
+            count = count + 1
+    return count
+
+def indexOf(a, b):
+    i = 0
+    for item in a:
+        if item == b:
+            return i
+        i = i + 1
+    raise ValueError("sequence.index(x): x not in sequence")
+
 def contains(a, b):
     return b in a
 
@@ -116,4 +131,4 @@ def methodcaller(name, *args, **kwargs):
         return method(*args, **kwargs)
     return caller
 
-__all__ = ['add', 'sub', 'mul', 'truediv', 'floordiv', 'mod', 'pow', 'neg', 'pos', 'abs', 'eq', 'ne', 'lt', 'le', 'gt', 'ge', 'and_', 'or_', 'xor', 'not_', 'truth', 'is_', 'is_not', 'contains', 'getitem', 'setitem', 'delitem', 'concat', 'itemgetter', 'attrgetter', 'methodcaller']
+__all__ = ['add', 'sub', 'mul', 'truediv', 'floordiv', 'mod', 'pow', 'neg', 'pos', 'abs', 'eq', 'ne', 'lt', 'le', 'gt', 'ge', 'and_', 'or_', 'xor', 'not_', 'truth', 'is_', 'is_not', 'contains', 'countOf', 'indexOf', 'getitem', 'setitem', 'delitem', 'concat', 'itemgetter', 'attrgetter', 'methodcaller']
