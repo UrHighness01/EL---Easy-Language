@@ -25,6 +25,29 @@ m = statistics.mean([2, 4, 6, 8, 10])
     assert env["m"] == 6.0
 
 
+def test_mean_of_ints_dividing_evenly_returns_int(monkeypatch):
+    # Regression test: real Python's statistics.mean() computes the sum
+    # exactly (via Fraction) and only converts to float at the end, so
+    # an all-int input whose sum divides the count evenly comes back as
+    # a plain int (type(mean([1,2,2,3,4,7,9])) is int, not float) -
+    # plain `/` division always produced a float instead.
+    env = run("""
+import statistics
+m1 = statistics.mean([1, 2, 2, 3, 4, 7, 9])
+m2 = statistics.mean([1, 2, 3])
+t1 = type(m1)
+t2 = type(m2)
+m_uneven = statistics.mean([1, 2])
+t_uneven = type(m_uneven)
+m_float_input = statistics.mean([1.0, 2.0, 3.0])
+t_float_input = type(m_float_input)
+""", monkeypatch)
+    assert env["m1"] == 4 and env["t1"] == "int"
+    assert env["m2"] == 2 and env["t2"] == "int"
+    assert env["m_uneven"] == 1.5 and env["t_uneven"] == "float"
+    assert env["m_float_input"] == 2.0 and env["t_float_input"] == "float"
+
+
 def test_median_odd(monkeypatch):
     env = run("""
 import statistics

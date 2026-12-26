@@ -6,11 +6,21 @@ def mean(data):
         return null
 
     total = 0
+    all_int = true
     i = 0
     while i < len(data):
         total = total + data[i]
+        if type(data[i]) != "int":
+            all_int = false
         i = i + 1
 
+    # Real Python's statistics.mean() computes the sum exactly (via
+    # Fraction) and only converts to float at the very end, so an
+    # all-int input whose sum divides the count evenly comes back as a
+    # plain int (e.g. mean([1,2,2,3,4,7,9]) == 4, not 4.0) - plain `/`
+    # division here would always produce a float instead.
+    if all_int and total % len(data) == 0:
+        return total // len(data)
     return total / len(data)
 
 def median(data):
