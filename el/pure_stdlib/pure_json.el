@@ -43,6 +43,25 @@ def parse_string(s, pos):
                 result = result + "\b"
             elif next_ch == "f":
                 result = result + "\f"
+            elif next_ch == "u":
+                if pos + 6 > len(s):
+                    return [null, pos, "Incomplete unicode escape"]
+                hex4 = s[pos + 2:pos + 6]
+                cp = int(hex4, 16)
+                pos = pos + 6
+                # A high surrogate followed immediately by a \u low
+                # surrogate escape encodes one astral character (e.g.
+                # emoji) across the pair, matching real Python's
+                # json.loads - combine them instead of keeping each
+                # lone surrogate as its own (unencodable) code point.
+                if 0xd800 <= cp <= 0xdbff and pos + 6 <= len(s) and s[pos] == "\\" and s[pos + 1] == "u":
+                    low_hex = s[pos + 2:pos + 6]
+                    low = int(low_hex, 16)
+                    if 0xdc00 <= low <= 0xdfff:
+                        cp = 0x10000 + ((cp - 0xd800) << 10) + (low - 0xdc00)
+                        pos = pos + 6
+                result = result + chr(cp)
+                continue
             else:
                 result = result + next_ch
 
