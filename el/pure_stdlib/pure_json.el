@@ -127,6 +127,19 @@ def parse_value(s, pos):
         if pos + 4 <= len(s) and s[pos:pos + 4] == "null":
             return [null, pos + 4, null]
         return [null, pos, "Invalid literal"]
+    elif ch == "N":
+        # Real Python's json module accepts the non-standard NaN/
+        # Infinity/-Infinity literals (its own dumps() emits them by
+        # default too) even though they aren't valid JSON.
+        if pos + 3 <= len(s) and s[pos:pos + 3] == "NaN":
+            return [float("nan"), pos + 3, null]
+        return [null, pos, "Invalid literal"]
+    elif ch == "I":
+        if pos + 8 <= len(s) and s[pos:pos + 8] == "Infinity":
+            return [float("inf"), pos + 8, null]
+        return [null, pos, "Invalid literal"]
+    elif ch == "-" and pos + 9 <= len(s) and s[pos:pos + 9] == "-Infinity":
+        return [float("-inf"), pos + 9, null]
     elif ch == "-" or (ch >= "0" and ch <= "9"):
         return parse_number(s, pos)
     else:
@@ -237,15 +250,32 @@ def loads(s):
     err = result[2]
 
     if err:
-        error("JSON parse error: " + err)
+        raise ValueError("JSON parse error: " + err)
 
     pos = skip_whitespace(s, pos)
     if pos < len(s):
-        error("Extra data after JSON")
+        raise ValueError("Extra data after JSON")
 
     return value
 
-def escape_string(s):
+def _key_str(k):
+    # JSON object keys must be strings - real Python's json.dumps
+    # coerces int/float/bool/None dict keys to their str() (e.g.
+    # {1: "a"} -> {"1": "a"}) rather than raising.
+    ktype = type(k)
+    if ktype == "str":
+        return k
+    if ktype == "bool":
+        return "true" if k else "false"
+    if ktype == "NoneType":
+        return "null"
+    return str(k)
+
+def _hex4(n):
+    digits = "0123456789abcdef"
+    return digits[(n >> 12) & 0xf] + digits[(n >> 8) & 0xf] + digits[(n >> 4) & 0xf] + digits[n & 0xf]
+
+def escape_string(s, ensure_ascii=true):
     result = "\""
     i = 0
     while i < len(s):
@@ -264,18 +294,37 @@ def escape_string(s):
             result = result + "\\b"
         elif ch == "\f":
             result = result + "\\f"
+        elif ensure_ascii and ord(ch) > 126:
+            cp = ord(ch)
+            if cp > 0xffff:
+                # Encode as a UTF-16 surrogate pair, matching real
+                # Python's json.dumps(ensure_ascii=True) output for
+                # characters outside the Basic Multilingual Plane.
+                cp = cp - 0x10000
+                high = 0xd800 + (cp >> 10)
+                low = 0xdc00 + (cp & 0x3ff)
+                result = result + "\\u" + _hex4(high) + "\\u" + _hex4(low)
+            else:
+                result = result + "\\u" + _hex4(cp)
         else:
             result = result + ch
         i = i + 1
     result = result + "\""
     return result
 
-def dumps_value(value, indent, current_indent, sort_keys=false):
+def dumps_value(value, indent, current_indent, sort_keys=false, ensure_ascii=true):
     vtype = type(value)
 
     if vtype == "str":
-        return escape_string(value)
+        return escape_string(value, ensure_ascii)
     elif vtype == "int" or vtype == "float":
+        if vtype == "float":
+            if value != value:
+                return "NaN"
+            if value == float("inf"):
+                return "Infinity"
+            if value == float("-inf"):
+                return "-Infinity"
         return str(value)
     elif vtype == "bool":
         if value:
@@ -299,7 +348,7 @@ def dumps_value(value, indent, current_indent, sort_keys=false):
                 while j < current_indent + indent:
                     result = result + " "
                     j = j + 1
-                result = result + dumps_value(value[i], indent, current_indent + indent, sort_keys)
+                result = result + dumps_value(value[i], indent, current_indent + indent, sort_keys, ensure_ascii)
                 i = i + 1
             result = result + "\n"
             j = 0
@@ -314,7 +363,7 @@ def dumps_value(value, indent, current_indent, sort_keys=false):
             while i < len(value):
                 if i > 0:
                     result = result + ","
-                result = result + dumps_value(value[i], 0, 0, sort_keys)
+                result = result + dumps_value(value[i], 0, 0, sort_keys, ensure_ascii)
                 i = i + 1
             return result + "]"
     elif vtype == "dict":
@@ -336,8 +385,8 @@ def dumps_value(value, indent, current_indent, sort_keys=false):
                 while j < current_indent + indent:
                     result = result + " "
                     j = j + 1
-                result = result + escape_string(key) + ": "
-                result = result + dumps_value(value[key], indent, current_indent + indent, sort_keys)
+                result = result + escape_string(_key_str(key), ensure_ascii) + ": "
+                result = result + dumps_value(value[key], indent, current_indent + indent, sort_keys, ensure_ascii)
                 i = i + 1
             result = result + "\n"
             j = 0
@@ -353,20 +402,20 @@ def dumps_value(value, indent, current_indent, sort_keys=false):
                 key = ks[i]
                 if i > 0:
                     result = result + ","
-                result = result + escape_string(key) + ":"
-                result = result + dumps_value(value[key], 0, 0, sort_keys)
+                result = result + escape_string(_key_str(key), ensure_ascii) + ":"
+                result = result + dumps_value(value[key], 0, 0, sort_keys, ensure_ascii)
                 i = i + 1
             return result + "}"
     else:
-        error("Cannot serialize type: " + vtype)
+        raise TypeError("Cannot serialize type: " + vtype)
 
-def dumps(value, indent, sort_keys=false):
+def dumps(value, indent, sort_keys=false, ensure_ascii=true):
     if not indent:
         indent = 0
-    return dumps_value(value, indent, 0, sort_keys)
+    return dumps_value(value, indent, 0, sort_keys, ensure_ascii)
 
-def dump(value, indent, sort_keys=false):
-    return dumps(value, indent, sort_keys)
+def dump(value, indent, sort_keys=false, ensure_ascii=true):
+    return dumps(value, indent, sort_keys, ensure_ascii)
 
 def load(s):
     return loads(s)
