@@ -40,8 +40,8 @@ def _parse_format(fmt):
 
 def _get_type_size(type_char):
     # Return size in bytes for each type
-    if type_char == "b" or type_char == "B" or type_char == "x":
-        return 1  # byte (signed/unsigned/pad)
+    if type_char == "b" or type_char == "B" or type_char == "x" or type_char == "?":
+        return 1  # byte (signed/unsigned/pad/bool)
     if type_char == "h" or type_char == "H":
         return 2  # short
     if type_char == "i" or type_char == "I":
@@ -409,6 +409,8 @@ def pack(fmt, *values):
                                 result = result + _pack_byte(val, true)
                             elif type_char == "B":
                                 result = result + _pack_byte(val, false)
+                            elif type_char == "?":
+                                result = result + _pack_byte(1 if val else 0, false)
                             elif type_char == "h":
                                 result = result + _pack_short(val, byte_order, true)
                             elif type_char == "H":
@@ -434,6 +436,10 @@ def pack(fmt, *values):
             elif char == "B":
                 if value_idx < len(values):
                     result = result + _pack_byte(values[value_idx], false)
+                    value_idx = value_idx + 1
+            elif char == "?":
+                if value_idx < len(values):
+                    result = result + _pack_byte(1 if values[value_idx] else 0, false)
                     value_idx = value_idx + 1
             elif char == "h":
                 if value_idx < len(values):
@@ -535,6 +541,9 @@ def unpack(fmt, data):
                         elif type_char == "B":
                             result = result + (_unpack_byte(data, offset, false),)
                             offset = offset + 1
+                        elif type_char == "?":
+                            result = result + (_unpack_byte(data, offset, false) != 0,)
+                            offset = offset + 1
                         elif type_char == "h":
                             result = result + (_unpack_short(data, offset, byte_order, true),)
                             offset = offset + 2
@@ -565,6 +574,10 @@ def unpack(fmt, data):
             elif char == "B":
                 if offset < len(data):
                     result = result + (_unpack_byte(data, offset, false),)
+                    offset = offset + 1
+            elif char == "?":
+                if offset < len(data):
+                    result = result + (_unpack_byte(data, offset, false) != 0,)
                     offset = offset + 1
             elif char == "h":
                 if offset + 1 < len(data):

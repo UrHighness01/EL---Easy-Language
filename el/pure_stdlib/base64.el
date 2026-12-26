@@ -7,6 +7,17 @@
 # take a wider breaking change to align with Python's bytes-returning
 # API. Use b64encode_str/b64decode_str for the string round-trip.
 
+def _as_ascii_str(data):
+    # Real Python's decode functions accept either str or
+    # bytes-like input (ASCII-encoded base64 alphabets are always
+    # representable as plain ASCII either way); this module's own
+    # tables are all keyed by str characters, so bytes input is
+    # decoded to str once up front rather than needing every table
+    # lookup site to handle both key types.
+    if type(data) == "bytes" or type(data) == "bytearray":
+        return data.decode("ascii")
+    return data
+
 def _get_base64_chars():
     return "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/"
 
@@ -64,6 +75,7 @@ def b64encode(data):
     return result
 
 def b64decode(data):
+    data = _as_ascii_str(data)
     if not data:
         return []
 
@@ -115,6 +127,7 @@ def urlsafe_b64encode(data):
     return b64encode(data).replace("+", "-").replace("/", "_")
 
 def urlsafe_b64decode(data):
+    data = _as_ascii_str(data)
     return b64decode(data.replace("-", "+").replace("_", "/"))
 
 def _get_base32_chars():
@@ -189,6 +202,7 @@ def b32encode(data):
     return result
 
 def b32decode(data):
+    data = _as_ascii_str(data)
     if not data:
         return []
 
@@ -247,6 +261,7 @@ def b16encode(data):
     return result
 
 def b16decode(data):
+    data = _as_ascii_str(data)
     hex_map = {}
     hex_map["0"] = 0
     hex_map["1"] = 1
