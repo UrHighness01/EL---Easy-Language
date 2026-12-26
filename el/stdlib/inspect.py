@@ -40,6 +40,15 @@ class Parameter:
         return self.name
 
 
+class BoundArguments:
+    def __init__(self, args, kwargs):
+        self.args = tuple(args)
+        self.kwargs = kwargs
+
+    def __repr__(self):
+        return f"<BoundArguments ({', '.join(str(a) for a in self.args)})>"
+
+
 class Signature:
     def __init__(self, parameters):
         self.parameters = {p.name: p for p in parameters}
@@ -49,6 +58,50 @@ class Signature:
 
     def __repr__(self):
         return f"<Signature {str(self)}>"
+
+    def _bind(self, args, kwargs, partial):
+        args = list(args)
+        kwargs = dict(kwargs)
+        out_args = []
+        out_kwargs = {}
+        params = list(self.parameters.values())
+        i = 0
+        for p in params:
+            if p.kind == Parameter.VAR_POSITIONAL:
+                out_args.extend(args[i:])
+                args = args[:i]
+                continue
+            if p.kind == Parameter.VAR_KEYWORD:
+                for k, v in kwargs.items():
+                    out_kwargs[k] = v
+                kwargs = {}
+                continue
+            if i < len(args):
+                out_args.append(args[i])
+                i += 1
+            elif p.name in kwargs:
+                if p.kind == Parameter.KEYWORD_ONLY:
+                    out_kwargs[p.name] = kwargs.pop(p.name)
+                else:
+                    out_args.append(kwargs.pop(p.name))
+            elif p.default is not Parameter.empty:
+                if not partial:
+                    if p.kind == Parameter.KEYWORD_ONLY:
+                        out_kwargs[p.name] = p.default
+                    else:
+                        out_args.append(p.default)
+            elif not partial:
+                raise TypeError(f"missing a required argument: '{p.name}'")
+        if kwargs and not partial:
+            unexpected = ", ".join(repr(k) for k in kwargs)
+            raise TypeError(f"got an unexpected keyword argument {unexpected}")
+        return BoundArguments(out_args, out_kwargs)
+
+    def bind(self, *args, **kwargs):
+        return self._bind(args, kwargs, False)
+
+    def bind_partial(self, *args, **kwargs):
+        return self._bind(args, kwargs, True)
 
 
 def _is_el_function(obj):

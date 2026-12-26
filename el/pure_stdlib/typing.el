@@ -124,6 +124,18 @@ class TypedDict:
 def TypeVar(name, *constraints, **kwargs):
     return name
 
+def NewType(name, tp):
+    # Real Python's NewType returns a callable identity function (at
+    # runtime it just returns its argument unchanged - the "new type"
+    # is purely a static-checker fiction) tagged with __name__ and
+    # __supertype__, matching what real code inspects it for.
+    def _new_type(x):
+        return x
+    _new_type.__name__ = name
+    _new_type.__qualname__ = name
+    _new_type.__supertype__ = tp
+    return _new_type
+
 def cast(typ, val):
     return val
 
