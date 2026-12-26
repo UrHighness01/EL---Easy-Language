@@ -29,7 +29,18 @@ def adler32(data, value=1):
     return _zlib_module.adler32(data, value)
 
 
+def compressobj(*args, **kwargs):
+    return _zlib_module.compressobj(*args, **kwargs)
+
+
+def decompressobj(*args, **kwargs):
+    return _zlib_module.decompressobj(*args, **kwargs)
+
+
+error = _zlib_module.error
+
+
 __all__ = [
-    'compress', 'decompress', 'crc32', 'adler32',
+    'compress', 'decompress', 'compressobj', 'decompressobj', 'crc32', 'adler32', 'error',
     'Z_DEFAULT_COMPRESSION', 'Z_BEST_COMPRESSION', 'Z_BEST_SPEED', 'Z_NO_COMPRESSION',
 ]

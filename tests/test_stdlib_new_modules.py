@@ -108,3 +108,26 @@ roundtrip = r.read() == data
 """, monkeypatch)
     assert env["smaller"] is True
     assert env["roundtrip"] is True
+
+
+def test_zlib_compressobj_decompressobj(monkeypatch):
+    """zlib.compressobj()/decompressobj() (and zlib.error) were missing
+    from the EL zlib wrapper ("Attribute 'compressobj' not found")."""
+    env = run("""
+import zlib
+co = zlib.compressobj()
+data = co.compress(b"hello ") + co.flush()
+do = zlib.decompressobj()
+out = do.decompress(data)
+""", monkeypatch)
+    assert env["out"] == b"hello "
+
+
+def test_zlib_crc32_adler32(monkeypatch):
+    env = run("""
+import zlib
+c = zlib.crc32(b"hello")
+a = zlib.adler32(b"hello")
+""", monkeypatch)
+    assert env["c"] == 907060870
+    assert env["a"] == 103547413
