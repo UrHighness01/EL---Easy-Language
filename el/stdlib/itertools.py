@@ -315,6 +315,16 @@ def chain_from_iterable(iterable):
     """
     return _itertools_module.chain.from_iterable(iterable)
 
+
+# Real Python exposes this as itertools.chain.from_iterable(...), not a
+# separate top-level chain_from_iterable() function (kept above too, for
+# anyone already calling it that way) - PythonFunction.__getattr__
+# proxies attribute access on the EL-visible `chain` through to this
+# plain function object, so setting the attribute here is enough to make
+# `itertools.chain.from_iterable(...)` work from EL code.
+chain.from_iterable = chain_from_iterable
+
+
 def compress(data, selectors):
     """
     Filter data using selector values.
