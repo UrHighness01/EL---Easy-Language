@@ -1554,6 +1554,21 @@ class ELInstance:
             raise TypeError(f"unsupported format string passed to {self.cls.name}.__format__")
         return str(self)
 
+    def __getitem__(self, key):
+        # Bridges to EL's own __getitem__ dunder so real Python
+        # machinery that subscripts an ELInstance directly (e.g.
+        # str.format_map(mapping) doing mapping[key] internally) works,
+        # instead of raising "'ELInstance' object is not subscriptable"
+        # - the normal EL `obj[key]` syntax already dispatches via
+        # eval_expr's own Binary 'index' handling and never goes
+        # through this, so it's only reached from native Python code.
+        interp = getattr(self, '_interp', None)
+        if interp is not None:
+            r = interp._try_dunder(self, '__getitem__', [key])
+            if r is not _MISSING:
+                return r
+        raise TypeError(f"'{self.cls.name}' object is not subscriptable")
+
     def __deepcopy__(self, memo):
         import copy as _copy
         new = ELInstance.__new__(ELInstance)
