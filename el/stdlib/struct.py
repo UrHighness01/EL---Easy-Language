@@ -29,6 +29,11 @@ def unpack_from(fmt, buffer, offset=0):
 
 
 error = _struct_module.error
+Struct = _struct_module.Struct
 
 
-__all__ = ['pack', 'unpack', 'calcsize', 'pack_into', 'unpack_from', 'error']
+def iter_unpack(fmt, buffer):
+    return list(_struct_module.iter_unpack(fmt, buffer))
+
+
+__all__ = ['pack', 'unpack', 'calcsize', 'pack_into', 'unpack_from', 'iter_unpack', 'Struct', 'error']

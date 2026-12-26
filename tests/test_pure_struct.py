@@ -466,3 +466,20 @@ has_error = hasattr(struct, "error")
     assert list(env["buf"]) == [0, 1, 2, 0]
     assert env["vals"] == (258,)
     assert env["has_error"] is True
+
+
+def test_struct_class_and_iter_unpack(monkeypatch):
+    """struct.Struct and struct.iter_unpack were missing from the pure
+    struct overlay ("Attribute 'Struct' not found")."""
+    env = run("""
+import struct
+s = struct.Struct("!H")
+s_size = s.size
+packed = s.pack(1)
+unpacked = s.unpack(b"\\x00\\x01")
+vals = struct.iter_unpack("!H", b"\\x00\\x01\\x00\\x02")
+""", monkeypatch)
+    assert env["s_size"] == 2
+    assert env["packed"] == b"\x00\x01"
+    assert env["unpacked"] == (1,)
+    assert env["vals"] == [(1,), (2,)]

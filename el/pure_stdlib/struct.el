@@ -737,3 +737,45 @@ class error:
     # Mirrors Python's struct.error exception type name (an EL class,
     # since EL can't subclass native exception types).
     pass
+
+
+def iter_unpack(fmt, buffer):
+    # Iterate over unpacked tuples, starting at successive positions -
+    # returned as a list here (matching this overlay's function style).
+    if type(buffer) != "bytes":
+        buffer = bytes(buffer)
+    size = calcsize(fmt)
+    results = []
+    i = 0
+    while i + size <= len(buffer):
+        results = append(results, unpack(fmt, buffer[i:i + size]))
+        i = i + size
+    return results
+
+
+# Aliases so Struct's methods (named the same as the module functions
+# for API parity) can still reach the module-level implementations.
+_pack_fn = pack
+_unpack_fn = unpack
+_pack_into_fn = pack_into
+_unpack_from_fn = unpack_from
+
+
+class Struct:
+    # struct.Struct(fmt): compiled-format object with .size/.pack/.unpack/
+    # .pack_into/.unpack_from, delegating to this module's functions.
+    def __init__(fmt):
+        self.format = fmt
+        self.size = calcsize(fmt)
+
+    def pack(*values):
+        return _pack_fn(self.format, *values)
+
+    def unpack(buffer):
+        return _unpack_fn(self.format, buffer)
+
+    def pack_into(buffer, offset, *values):
+        return _pack_into_fn(self.format, buffer, offset, *values)
+
+    def unpack_from(buffer, offset=0):
+        return _unpack_from_fn(self.format, buffer, offset)

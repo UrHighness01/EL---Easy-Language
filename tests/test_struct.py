@@ -623,3 +623,21 @@ result = struct.unpack("<fff", data)
     assert abs(result[0] - 1.0) < 0.01
     assert abs(result[1] - 2.0) < 0.01
     assert abs(result[2] - 3.0) < 0.01
+
+
+def test_struct_class_and_iter_unpack_ffi(monkeypatch):
+    """The FFI struct wrapper lacked Struct and iter_unpack
+    ("Attribute 'Struct' not found")."""
+    monkeypatch.setenv("EL_PURE_STDLIB", "0")
+    env = run_code("""
+import struct
+s = struct.Struct("!H")
+s_size = s.size
+packed = s.pack(1)
+unpacked = s.unpack(b"\\x00\\x01")
+vals = struct.iter_unpack("!H", b"\\x00\\x01\\x00\\x02")
+""")
+    assert env["s_size"] == 2
+    assert env["packed"] == b"\x00\x01"
+    assert list(env["unpacked"]) == [1]
+    assert [list(v) for v in env["vals"]] == [[1], [2]]
