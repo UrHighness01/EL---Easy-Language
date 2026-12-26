@@ -58,10 +58,21 @@ def islice(iterable, *args):
             step = 1
     if start is null:
         start = 0
+    # A `for item in iterable: if i >= stop: break` loop pulls the
+    # next item from `iterable` *before* checking the stop condition,
+    # so it over-consumes exactly one extra item past the slice - a
+    # caller still holding `iterable` (e.g. `it = iter(...); islice(it,
+    # 2); list(it)`) then sees one fewer item than real Python's
+    # itertools.islice leaves behind. Driving the iterator by hand
+    # with next()/StopIteration instead stops it at exactly the right
+    # point.
+    it = iter(iterable)
     i = 0
-    for item in iterable:
-        if stop is not null and i >= stop:
-            break
+    while stop is null or i < stop:
+        try:
+            item = next(it)
+        except StopIteration:
+            return
         if i >= start and (i - start) % step == 0:
             yield item
         i = i + 1
