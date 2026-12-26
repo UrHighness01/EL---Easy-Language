@@ -64,3 +64,47 @@ import calendar
 r = calendar.leapdays(2000, 2024)
 """, monkeypatch)
     assert env["r"] == 6
+
+
+def test_month_matches_real_python_format(monkeypatch):
+    """Regression test: calendar.month()/monthcalendar()/TextCalendar/
+    firstweekday()/setfirstweekday() were entirely missing from
+    pure_stdlib/calendar.el.
+    """
+    import calendar as real_calendar
+    env = run("""
+import calendar
+r = calendar.month(2024, 2)
+""", monkeypatch)
+    assert env["r"] == real_calendar.month(2024, 2)
+
+
+def test_monthcalendar_matches_real_python(monkeypatch):
+    import calendar as real_calendar
+    env = run("""
+import calendar
+r = calendar.monthcalendar(2024, 2)
+""", monkeypatch)
+    assert env["r"] == [list(w) for w in real_calendar.monthcalendar(2024, 2)]
+
+
+def test_textcalendar_formatmonth_matches_real_python(monkeypatch):
+    import calendar as real_calendar
+    env = run("""
+import calendar
+tc = calendar.TextCalendar()
+r = tc.formatmonth(2024, 1)
+""", monkeypatch)
+    assert env["r"] == real_calendar.TextCalendar().formatmonth(2024, 1)
+
+
+def test_firstweekday_default_and_setfirstweekday(monkeypatch):
+    env = run("""
+import calendar
+before = calendar.firstweekday()
+calendar.setfirstweekday(6)
+after = calendar.firstweekday()
+calendar.setfirstweekday(0)
+""", monkeypatch)
+    assert env["before"] == 0
+    assert env["after"] == 6

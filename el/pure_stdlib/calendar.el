@@ -105,6 +105,58 @@ class Calendar:
             i = i + 7
         return weeks
 
+_firstweekday = 0
+
+def firstweekday():
+    return _firstweekday
+
+def setfirstweekday(wd):
+    global _firstweekday
+    _firstweekday = wd
+
+def monthcalendar(year, month):
+    c = Calendar(_firstweekday)
+    return c.monthdayscalendar(year, month)
+
+def _day_header():
+    abbrs = []
+    i = 0
+    while i < 7:
+        abbrs = append(abbrs, day_abbr[(_firstweekday + i) % 7][0:2])
+        i = i + 1
+    return " ".join(abbrs)
+
+def _format_week(week):
+    cells = []
+    for day in week:
+        if day == 0:
+            cells = append(cells, "  ")
+        else:
+            cells = append(cells, str(day).rjust(2))
+    return " ".join(cells).rstrip()
+
+class TextCalendar:
+    def __init__(firstweekday=0):
+        self.firstweekday = firstweekday
+
+    def formatmonth(year, month):
+        c = Calendar(self.firstweekday)
+        weeks = c.monthdayscalendar(year, month)
+        title = (month_name[month] + " " + str(year)).center(20).rstrip()
+        abbrs = []
+        i = 0
+        while i < 7:
+            abbrs = append(abbrs, day_abbr[(self.firstweekday + i) % 7][0:2])
+            i = i + 1
+        lines = [title, " ".join(abbrs)]
+        for week in weeks:
+            lines = append(lines, _format_week(week))
+        return "\n".join(lines) + "\n"
+
+def month(year, mon):
+    return TextCalendar(_firstweekday).formatmonth(year, mon)
+
 __all__ = ['MONDAY', 'TUESDAY', 'WEDNESDAY', 'THURSDAY', 'FRIDAY', 'SATURDAY', 'SUNDAY',
            'month_name', 'month_abbr', 'day_name', 'day_abbr',
-           'isleap', 'leapdays', 'weekday', 'monthrange', 'Calendar']
+           'isleap', 'leapdays', 'weekday', 'monthrange', 'Calendar',
+           'firstweekday', 'setfirstweekday', 'monthcalendar', 'month', 'TextCalendar']
