@@ -59,7 +59,7 @@ try:
 except AttributeError as e:
     caught = str(e)
 """)
-    assert interp.env.values["caught"] == "'Sub' object has no attribute 'c'"
+    assert interp.env.values["caught"] == "'Sub' object has no attribute 'c' and no __dict__ for setting new attributes"
 
 
 def test_intermediate_non_slots_ancestor_grants_dict_to_leaf():

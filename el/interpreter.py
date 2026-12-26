@@ -1675,7 +1675,7 @@ class ELInstance:
         declared = self._slots_declared()
         if declared is not None and name not in declared:
             raise AttributeError(
-                f"'{self.cls.name}' object has no attribute '{name}'"
+                f"'{self.cls.name}' object has no attribute '{name}' and no __dict__ for setting new attributes"
             )
 
 
