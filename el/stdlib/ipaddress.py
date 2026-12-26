@@ -35,7 +35,29 @@ def IPv6Network(address, strict=True):
     return _ipaddress_module.IPv6Network(address, strict)
 
 
+def summarize_address_range(first, last):
+    return list(_ipaddress_module.summarize_address_range(first, last))
+
+
+def collapse_addresses(addresses):
+    return list(_ipaddress_module.collapse_addresses(addresses))
+
+
+def v4_int_to_packed(address):
+    return _ipaddress_module.v4_int_to_packed(address)
+
+
+def v6_int_to_packed(address):
+    return _ipaddress_module.v6_int_to_packed(address)
+
+
+def get_mixed_type_key(obj):
+    return _ipaddress_module.get_mixed_type_key(obj)
+
+
 __all__ = [
     'ip_address', 'ip_network', 'ip_interface',
     'IPv4Address', 'IPv6Address', 'IPv4Network', 'IPv6Network',
+    'summarize_address_range', 'collapse_addresses',
+    'v4_int_to_packed', 'v6_int_to_packed', 'get_mixed_type_key',
 ]
