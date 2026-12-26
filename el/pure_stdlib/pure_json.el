@@ -66,6 +66,11 @@ def parse_string(s, pos):
                 result = result + next_ch
 
             pos = pos + 2
+        elif ord(ch) < 0x20:
+            # Strict JSON (and real Python's json.loads by default)
+            # rejects a raw, unescaped control character inside a
+            # string literal - it must appear as a \u00XX escape.
+            return [null, pos, "Invalid control character"]
         else:
             result = result + ch
             pos = pos + 1
@@ -313,6 +318,12 @@ def escape_string(s, ensure_ascii=true):
             result = result + "\\b"
         elif ch == "\f":
             result = result + "\\f"
+        elif ord(ch) < 0x20:
+            # The JSON spec requires every control character (U+0000-
+            # U+001F) to be escaped, regardless of ensure_ascii - real
+            # Python's json.dumps always emits \u00XX for these (not
+            # just the handful with their own short escape above).
+            result = result + "\\u" + _hex4(ord(ch))
         elif ensure_ascii and ord(ch) > 126:
             cp = ord(ch)
             if cp > 0xffff:
