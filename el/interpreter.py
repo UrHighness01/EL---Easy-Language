@@ -2096,23 +2096,40 @@ class Env:
             name: Variable name
             value: Value to assign
         """
-        # global/nonlocal overrides — delegate immediately to the right scope
-        if name in self._global_names:
-            # Write to the root (global) scope
-            e: Optional[Env] = self
-            while e.parent is not None:
-                e = e.parent
-            e.values[name] = value
-            return
-        if name in self._nonlocal_names:
-            # Write to the nearest enclosing scope that defines name
-            p = self.parent
-            while p is not None:
-                if name in p.values:
-                    p.values[name] = value
-                    return
-                p = p.parent
-            raise RuntimeErrorEL(f"nonlocal: name '{name}' not found in enclosing scope")
+        # global/nonlocal overrides — delegate immediately to the right scope.
+        # A `global`/`nonlocal` declared at the top of a function body is
+        # marked on that function-call Env, but a nested `for` loop's own
+        # body runs in a *separate* block-scope Env (created fresh per
+        # loop, to hold the loop variable) whose own _global_names/
+        # _nonlocal_names starts out empty - so an assignment reached only
+        # through that nested Env (e.g. `global x` then `for ...: x += 1`)
+        # needs to walk up through any chain of block-scope envs (mirroring
+        # the plain-assignment walk below) to find where the declaration
+        # actually landed, the same way a `while`/`if` body (which reuses
+        # the declaring Env directly, with no new child Env) already does
+        # implicitly.
+        decl_env: Env = self
+        while True:
+            if name in decl_env._global_names:
+                # Write to the root (global) scope
+                e: Optional[Env] = decl_env
+                while e.parent is not None:
+                    e = e.parent
+                e.values[name] = value
+                return
+            if name in decl_env._nonlocal_names:
+                # Write to the nearest enclosing scope that defines name
+                p = decl_env.parent
+                while p is not None:
+                    if name in p.values:
+                        p.values[name] = value
+                        return
+                    p = p.parent
+                raise RuntimeErrorEL(f"nonlocal: name '{name}' not found in enclosing scope")
+            if decl_env.is_block_scope and decl_env.parent is not None:
+                decl_env = decl_env.parent
+                continue
+            break
         env: Env = self
         while True:
             if name in env.values:

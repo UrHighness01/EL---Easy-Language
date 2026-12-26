@@ -157,3 +157,40 @@ local_val = read_other()
 """)
     assert env["x"] == 100
     assert env["local_val"] == 999
+
+
+def test_global_assignment_inside_nested_for_loop_reaches_module_scope():
+    """`global x` declared at a function's top, then assigned only from
+    inside a `for` loop nested in that function, previously never
+    reached the real module-level `x` - a `for` loop body runs in its
+    own fresh block-scope Env (to hold the loop variable), whose own
+    _global_names starts out empty, so Env.assign()'s global check only
+    looked at that nested Env and fell through to creating a brand new
+    shadowing local inside the loop instead. (`while`/`if` bodies
+    happened to work already, since they reuse the declaring Env
+    directly rather than creating a child Env.)
+    """
+    env = run("""
+counter = 0
+def worker():
+    global counter
+    for _ in range(5):
+        counter += 1
+worker()
+""")
+    assert env["counter"] == 5
+
+
+def test_nonlocal_assignment_inside_nested_for_loop_reaches_enclosing_scope():
+    env = run("""
+def outer():
+    total = 0
+    def inner():
+        nonlocal total
+        for i in range(5):
+            total += i
+    inner()
+    return total
+result = outer()
+""")
+    assert env["result"] == 10
