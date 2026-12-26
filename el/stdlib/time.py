@@ -76,6 +76,33 @@ def monotonic() -> float:
     return _time_module.monotonic()
 
 
+def gmtime(secs=None):
+    """Convert a Unix timestamp (or now, if omitted) to a UTC struct_time."""
+    return _time_module.gmtime(secs)
+
+
+def localtime(secs=None):
+    """Convert a Unix timestamp (or now, if omitted) to a local-time struct_time."""
+    return _time_module.localtime(secs)
+
+
+def mktime(t) -> float:
+    """Convert a local-time struct_time back to a Unix timestamp."""
+    return _time_module.mktime(t)
+
+
+def strftime(format: str, t=None) -> str:
+    """Format a struct_time (or now, if omitted) using strftime format codes."""
+    if t is None:
+        return _time_module.strftime(format)
+    return _time_module.strftime(format, t)
+
+
+def strptime(string: str, format: str = "%a %b %d %H:%M:%S %Y"):
+    """Parse a string into a struct_time using strptime format codes."""
+    return _time_module.strptime(string, format)
+
+
 # Module exports
 __all__ = [
     'time',
@@ -83,4 +110,9 @@ __all__ = [
     'now',
     'perf_counter',
     'monotonic',
+    'gmtime',
+    'localtime',
+    'mktime',
+    'strftime',
+    'strptime',
 ]

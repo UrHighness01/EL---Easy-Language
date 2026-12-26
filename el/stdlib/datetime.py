@@ -119,7 +119,8 @@ date._python_type = dt.date  # type: ignore[attr-defined]
 
 def datetime(year: int, month: int, day: int,
             hour: int = 0, minute: int = 0, second: int = 0,
-            microsecond: int = 0, timezone: Optional[str] = None) -> dt.datetime:
+            microsecond: int = 0, timezone: Optional[str] = None,
+            tzinfo: Optional[dt.tzinfo] = None) -> dt.datetime:
     """
     Create a datetime object.
 
@@ -143,7 +144,7 @@ def datetime(year: int, month: int, day: int,
         >>> datetime(2025, 12, 25, 10, 30, timezone='UTC')
         datetime.datetime(2025, 12, 25, 10, 30, tzinfo=ZoneInfo('UTC'))
     """
-    tz = ZoneInfo(timezone) if timezone else None
+    tz = tzinfo if tzinfo is not None else (ZoneInfo(timezone) if timezone else None)
     return dt.datetime(year, month, day, hour, minute, second, microsecond, tzinfo=tz)
 
 
@@ -734,13 +735,17 @@ timedelta = dt.timedelta
 # the unrelated `time` *module* (time.time(), time.sleep(), ...).
 time = dt.time
 
+# Real fixed-offset tzinfo class (datetime.timezone(offset)), plus its
+# .utc singleton - same reasoning as timedelta/time above.
+timezone = dt.timezone
+
 
 # Export public API
 __all__ = [
     # Current date/time
     'now', 'today', 'timestamp', 'timestamp_ms',
     # Creation
-    'date', 'datetime', 'timedelta', 'time', 'from_timestamp',
+    'date', 'datetime', 'timedelta', 'time', 'timezone', 'from_timestamp',
     # Parsing/formatting
     'parse', 'format', 'isoformat',
     # Arithmetic
