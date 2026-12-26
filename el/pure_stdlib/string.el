@@ -88,6 +88,24 @@ class Template:
                 out.append(str(mapping[text]))
         return "".join(out)
 
+    def get_identifiers():
+        # Real Python's Template.get_identifiers() is 3.11+, but this
+        # is pure EL logic with no version dependency at all, so it's
+        # unconditionally available here regardless of the host Python.
+        # Returns each identifier once, in first-appearance order.
+        seen = []
+        for kind, text in self._scan():
+            if kind != "literal" and text not in seen:
+                seen.append(text)
+        return seen
+
+    def is_valid():
+        try:
+            self._scan()
+            return true
+        except ValueError:
+            return false
+
     def safe_substitute(*args, **kwargs):
         mapping = args[0] if args else kwargs
         if args and kwargs:
