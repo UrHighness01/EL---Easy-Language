@@ -87,3 +87,16 @@ m2 = regex.fullmatch("[a-z]+", "hello world")
 """, monkeypatch)
     assert env["m1"] is not None
     assert env["m2"] is None
+
+
+def test_match_alias_and_finditer(monkeypatch):
+    """The pure regex module exposed only `rematch` (not re's standard
+    `match` spelling) and had no `finditer` at all."""
+    env = run("""
+import regex
+m = regex.match("[0-9]+", "123")
+mt = m["matched_text"]
+found = [x["matched_text"] for x in regex.finditer("[0-9]+", "a1 b22")]
+""", monkeypatch)
+    assert env["mt"] == "123"
+    assert env["found"] == ["1", "22"]

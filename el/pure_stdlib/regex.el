@@ -310,6 +310,31 @@ def search(pattern, string, flags=0):
 
     return null
 
+def finditer(pattern, string, flags=0):
+    # Python's re.finditer: iterate Match objects for every
+    # non-overlapping match (returned as a list here).
+    pat = pattern
+    f = int(flags)
+    if pattern != null and type(pattern) == "dict" and "pattern" in pattern:
+        pat = pattern["pattern"]
+        f = _combine_flags(f, pattern["flags"])
+
+    s = str(string)
+    p = str(pat)
+    results = []
+    pos = 0
+    while pos <= len(s):
+        result = _match_at(p, s, 0, pos, f)
+        if result[0]:
+            results = append(results, _make_match(true, s, pos, result[1], result[2]))
+            if result[1] > pos:
+                pos = result[1]
+            else:
+                pos = pos + 1
+        else:
+            pos = pos + 1
+    return results
+
 def findall(pattern, string, flags=0):
     pat = pattern
     f = int(flags)
@@ -452,4 +477,11 @@ def escape(pattern):
         i = i + 1
     return join(result, "")
 
-__all__ = ['IGNORECASE', 'MULTILINE', 'DOTALL', 'VERBOSE', 'ASCII', 'LOCALE', 'compile', 'rematch', 'fullmatch', 'search', 'findall', 'split', 'sub', 'subn', 'escape']
+__all__ = ['IGNORECASE', 'MULTILINE', 'DOTALL', 'VERBOSE', 'ASCII', 'LOCALE', 'compile', 'rematch', 'match', 'fullmatch', 'search', 'findall', 'finditer', 'split', 'sub', 'subn', 'escape']
+
+def match(pattern, string, flags=0):
+    # Python's re module spells this `match` (rematch above predates the
+    # parser accepting `def match(...)` - a plain `match = rematch`
+    # assignment at statement start still parses as a match statement,
+    # so this is a thin def wrapper instead).
+    return rematch(pattern, string, flags)
