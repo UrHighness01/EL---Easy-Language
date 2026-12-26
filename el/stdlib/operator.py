@@ -107,8 +107,11 @@ def not_(a):
     return _operator_module.not_(a)
 
 
-def truth(a):
-    return _operator_module.truth(a)
+def truth(interp, a):
+    return _operator_module.truth(_raw_to_python(a))
+
+
+truth._el_raw_args = True
 
 
 def is_(a, b):

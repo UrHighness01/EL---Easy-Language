@@ -1624,6 +1624,19 @@ class ELInstance:
                 return bool(r)
         return any(item == x for x in self)
 
+    def __bool__(self):
+        # Bridges to EL's own __bool__ (falling back to __len__, then
+        # True) so real Python machinery that checks truthiness on a
+        # raw ELInstance via the native protocol (e.g.
+        # operator.truth(obj)) works, instead of defaulting to Python's
+        # object.__bool__ (always True) or, worse, being flattened to
+        # a field dict first (whose own truthiness has nothing to do
+        # with the EL class's __bool__).
+        interp = getattr(self, '_interp', None)
+        if interp is not None:
+            return interp.truthy(self)
+        return True
+
     def __deepcopy__(self, memo):
         import copy as _copy
         new = ELInstance.__new__(ELInstance)
