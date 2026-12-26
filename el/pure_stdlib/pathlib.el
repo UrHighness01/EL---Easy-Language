@@ -303,6 +303,59 @@ class _Path:
         else:
             _p.Path(self._path).touch(mode, exist_ok)
 
+    # Remaining Path methods that delegate to the real pathlib.Path
+    # (same approach touch() above already uses) - these previously just
+    # didn't exist on the pure overlay's _Path at all ("Attribute ...
+    # not found"), even though the FFI pathlib exposes them.
+    def read_bytes():
+        return py_import("pathlib").Path(self._path).read_bytes()
+
+    def write_bytes(data):
+        py_import("pathlib").Path(self._path).write_bytes(data)
+
+    def stat():
+        return py_import("pathlib").Path(self._path).stat()
+
+    def lstat():
+        return py_import("pathlib").Path(self._path).lstat()
+
+    def expanduser():
+        return Path(str(py_import("pathlib").Path(self._path).expanduser()))
+
+    def as_uri():
+        return py_import("pathlib").Path(self._path).as_uri()
+
+    def is_symlink():
+        return py_import("pathlib").Path(self._path).is_symlink()
+
+    def is_mount():
+        return py_import("pathlib").Path(self._path).is_mount()
+
+    def rename(target):
+        return Path(str(py_import("pathlib").Path(self._path).rename(str(target))))
+
+    def replace(target):
+        return Path(str(py_import("pathlib").Path(self._path).replace(str(target))))
+
+    def symlink_to(target, target_is_directory=false):
+        py_import("pathlib").Path(self._path).symlink_to(str(target), target_is_directory=target_is_directory)
+
+    def chmod(mode):
+        py_import("pathlib").Path(self._path).chmod(mode)
+
+    def open(mode="r", buffering=-1, encoding=null, errors=null, newline=null):
+        return py_import("pathlib").Path(self._path).open(mode, buffering, encoding, errors, newline)
+
+    def owner():
+        return py_import("pathlib").Path(self._path).owner()
+
+    def group():
+        return py_import("pathlib").Path(self._path).group()
+
+    def walk(top_down=true, on_error=null, follow_symlinks=false):
+        _p = py_import("pathlib")
+        return _p.Path(self._path).walk(top_down=top_down, on_error=on_error, follow_symlinks=follow_symlinks)
+
     def unlink(missing_ok=false):
         try:
             _builtin_remove_file(self._path)

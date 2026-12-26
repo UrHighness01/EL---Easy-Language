@@ -347,3 +347,40 @@ absolute_reset = str(Path("/a", "/b"))
     assert env["p"] == "a/b/c"
     assert env["empty"] == "."
     assert env["absolute_reset"] == "/b"
+
+
+def test_missing_path_methods_exist_and_work(tmp_path, monkeypatch):
+    """read_bytes/write_bytes/stat/lstat/expanduser/as_uri/is_symlink/
+    is_mount/rename/replace/symlink_to/chmod/open were all missing from
+    the pure overlay's _Path ("Attribute ... not found"), even though
+    the FFI pathlib exposes them."""
+    p = tmp_path / "f.bin"
+    q = tmp_path / "g.bin"
+    env = run(f"""
+from pathlib import Path
+p = Path("{p}")
+p.write_bytes(b"hello")
+data = p.read_bytes()
+size = p.stat().st_size
+lstat_size = p.lstat().st_size
+sym = p.is_symlink()
+mnt = p.is_mount()
+uri = p.as_uri().startswith("file://")
+q = Path("{q}")
+p.rename(q)
+renamed_q_exists = q.exists()
+renamed_p_exists = p.exists()
+q.replace(p)
+replaced_p_exists = p.exists()
+with p.open("rb") as fh:
+    opened = fh.read()
+""", monkeypatch)
+    assert env["data"] == b"hello"
+    assert env["size"] == 5 and env["lstat_size"] == 5
+    assert env["sym"] is False
+    assert env["mnt"] is False
+    assert env["uri"] is True
+    assert env["renamed_q_exists"] is True
+    assert env["renamed_p_exists"] is False
+    assert env["replaced_p_exists"] is True
+    assert env["opened"] == b"hello"
