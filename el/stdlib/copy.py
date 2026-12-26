@@ -32,6 +32,15 @@ def copy(interp, x):
         if r is not _DUNDER_MISSING:
             return r
         from el.interpreter import ELInstance
+        state = interp._try_dunder(x, '__getstate__', [])
+        if state is not _DUNDER_MISSING:
+            inst = ELInstance(x.cls, {})
+            if hasattr(x, '_interp'):
+                inst._interp = x._interp
+            r = interp._try_dunder(inst, '__setstate__', [state])
+            if r is _DUNDER_MISSING and isinstance(state, dict):
+                inst.fields.update(state)
+            return inst
         new_fields = dict(x.fields) if x.fields is not None else None
         inst = ELInstance(x.cls, new_fields)
         if hasattr(x, '_interp'):
@@ -79,6 +88,17 @@ def deepcopy(interp, x, memo=None):
             memo[oid] = r
             return r
         from el.interpreter import ELInstance
+        state = interp._try_dunder(x, '__getstate__', [])
+        if state is not _DUNDER_MISSING:
+            inst = ELInstance(x.cls, {})
+            memo[oid] = inst
+            if hasattr(x, '_interp'):
+                inst._interp = x._interp
+            copied_state = deepcopy(interp, state, memo)
+            r = interp._try_dunder(inst, '__setstate__', [copied_state])
+            if r is _DUNDER_MISSING and isinstance(copied_state, dict):
+                inst.fields.update(copied_state)
+            return inst
         new_fields: dict = {}
         inst = ELInstance(x.cls, new_fields)
         memo[oid] = inst

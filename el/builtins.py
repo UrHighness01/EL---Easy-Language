@@ -2241,6 +2241,18 @@ def install_builtins(env):
             r = interp._try_dunder(x, dunder, [memo] if deep else [])
             if r is not _DUNDER_MISSING:
                 return r
+            state = interp._try_dunder(x, '__getstate__', [])
+            if state is not _DUNDER_MISSING:
+                new = _ELInst.__new__(_ELInst)
+                new.cls = x.cls
+                new.fields = {}
+                if hasattr(x, '_interp'):
+                    new._interp = x._interp
+                copied_state = _py_copy.deepcopy(state) if deep else state
+                r = interp._try_dunder(new, '__setstate__', [copied_state])
+                if r is _DUNDER_MISSING and isinstance(copied_state, dict):
+                    new.fields.update(copied_state)
+                return new
             if deep:
                 return _py_copy.deepcopy(x)
             new = _ELInst.__new__(_ELInst)
