@@ -1,6 +1,8 @@
 # Statistics Module
 # Statistical functions for data analysis
 
+import math
+
 def mean(data):
     if len(data) == 0:
         return null
@@ -413,3 +415,62 @@ def quantiles(data, n=4, method="exclusive"):
         result = append(result, value)
         i = i + 1
     return result
+
+class NormalDist:
+    def __init__(mu=0.0, sigma=1.0):
+        self.mu = mu
+        self.sigma = sigma
+
+    @property
+    def mean():
+        return self.mu
+
+    @property
+    def stdev():
+        return self.sigma
+
+    @property
+    def variance():
+        return self.sigma * self.sigma
+
+    def pdf(x):
+        if self.sigma <= 0:
+            raise ValueError("pdf() not defined when sigma is zero")
+        diff = x - self.mu
+        exponent = -(diff * diff) / (2 * self.sigma * self.sigma)
+        return math.exp(exponent) / (self.sigma * math.sqrt(2 * math.pi))
+
+    def cdf(x):
+        if self.sigma <= 0:
+            raise ValueError("cdf() not defined when sigma is zero")
+        z = (x - self.mu) / (self.sigma * math.sqrt(2))
+        return 0.5 * (1.0 + math.erf(z))
+
+    def __add__(other):
+        if isinstance(other, NormalDist):
+            return NormalDist(self.mu + other.mu, math.sqrt(self.sigma * self.sigma + other.sigma * other.sigma))
+        return NormalDist(self.mu + other, self.sigma)
+
+    def __sub__(other):
+        if isinstance(other, NormalDist):
+            return NormalDist(self.mu - other.mu, math.sqrt(self.sigma * self.sigma + other.sigma * other.sigma))
+        return NormalDist(self.mu - other, self.sigma)
+
+    def __mul__(other):
+        return NormalDist(self.mu * other, abs(self.sigma * other))
+
+    def __repr__():
+        return "NormalDist(mu=" + repr(self.mu) + ", sigma=" + repr(self.sigma) + ")"
+
+def _normaldist_from_samples(data):
+    m = mean(data)
+    s = stdev(data)
+    return NormalDist(m, s)
+
+NormalDist.from_samples = staticmethod(_normaldist_from_samples)
+
+__all__ = ['mean', 'median', 'mode', 'variance', 'stdev', 'quantile', 'correlation',
+           'covariance', 'linear_regression', 'min_value', 'max_value', 'range_value',
+           'sum_values', 'product_values', 'harmonic_mean', 'geometric_mean', 'pow',
+           'pvariance', 'pstdev', 'fmean', 'median_low', 'median_high', 'multimode',
+           'quantiles', 'NormalDist']
