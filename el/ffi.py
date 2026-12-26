@@ -332,6 +332,59 @@ class PythonMethod:
         return f"<PythonMethod '{self.method_name}'>"
 
 
+class _ELFileAdapter:
+    """Lets a real Python FFI call (zipfile.ZipFile, pickle.dump(), ...)
+    treat an EL-native file-like object (e.g. io.el's pure-EL
+    StringIO/BytesIO, what io.StringIO()/io.BytesIO() actually return)
+    the same way it would a genuine Python file handle. Without this,
+    el_to_python's normal ELInstance branch flattens such an object to a
+    plain dict of its fields before the FFI call ever runs, silently
+    losing its .read()/.write()/.seek()/... methods entirely - raised
+    either as a missing-attribute error (dicts have no .write) or, when
+    the method is found via plain Python attribute access on the
+    ELInstance itself (which also exposes EL methods that way), a
+    TypeError from calling a bound EL method with a plain Python call
+    (EL methods take (interp, args), not *args directly)."""
+
+    _METHODS = ('read', 'write', 'readline', 'readlines', 'seek', 'tell',
+                'seekable', 'writable', 'readable', 'close', 'flush', 'getvalue')
+
+    def __init__(self, interp, el_obj):
+        self._interp = interp
+        self._el_obj = el_obj
+
+    def __getattr__(self, name):
+        if name not in self._METHODS:
+            raise AttributeError(name)
+        try:
+            fn = self._el_obj.get_attr(name)
+        except Exception:
+            raise AttributeError(name) from None
+
+        def call(*args):
+            return fn(self._interp, list(args))
+        return call
+
+    def __iter__(self):
+        return iter(self._el_obj.get_attr('readlines')(self._interp, []))
+
+
+def _el_file_adapter(value):
+    """Return an _ELFileAdapter for `value` if it's an EL-native
+    file-like object (has a read or write method and an attached
+    interpreter reference), else None."""
+    interp = getattr(value, '_interp', None)
+    if interp is None:
+        return None
+    for name in ('read', 'write'):
+        try:
+            if callable(value.get_attr(name)):
+                return _ELFileAdapter(interp, value)
+        except Exception:
+            continue
+    return None
+
+
 # Type conversion functions
 
 def el_to_python(value: Any) -> Any:
@@ -386,6 +439,9 @@ def el_to_python(value: Any) -> Any:
     # EL class instances - convert fields to dict
     from .interpreter import ELInstance
     if isinstance(value, ELInstance):
+        file_adapter = _el_file_adapter(value)
+        if file_adapter is not None:
+            return file_adapter
         if value.fields:
             return {k: el_to_python(v) for k, v in value.fields.items()}
         return {}

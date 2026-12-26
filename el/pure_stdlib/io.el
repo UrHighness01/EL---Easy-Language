@@ -85,10 +85,16 @@ class _StringIO:
             self.write(str(lines[i]))
             i = i + 1
 
-    def seek(pos):
+    def seek(pos, whence=0):
         if self._closed:
             raise ValueError("I/O operation on closed file")
-        self._pos = int(pos)
+        if whence == 1:
+            self._pos = self._pos + int(pos)
+        elif whence == 2:
+            self._pos = len(self._buf) + int(pos)
+        else:
+            self._pos = int(pos)
+        return self._pos
 
     def tell():
         if self._closed:
@@ -111,6 +117,15 @@ class _StringIO:
 
     def close():
         self._closed = true
+
+    def seekable():
+        return true
+
+    def readable():
+        return true
+
+    def writable():
+        return true
 
     def __enter__():
         return self
@@ -194,10 +209,16 @@ class _BytesIO:
             self.write(bytes(lines[i]))
             i = i + 1
 
-    def seek(pos):
+    def seek(pos, whence=0):
         if self._closed:
             raise ValueError("I/O operation on closed file")
-        self._pos = int(pos)
+        if whence == 1:
+            self._pos = self._pos + int(pos)
+        elif whence == 2:
+            self._pos = len(self._buf) + int(pos)
+        else:
+            self._pos = int(pos)
+        return self._pos
 
     def tell():
         if self._closed:
@@ -220,6 +241,15 @@ class _BytesIO:
 
     def close():
         self._closed = true
+
+    def seekable():
+        return true
+
+    def readable():
+        return true
+
+    def writable():
+        return true
 
     def __enter__():
         return self

@@ -7014,10 +7014,35 @@ class Interpreter:
                     except Exception as e:
                         raise self._augment_error(_wrap_native_exc(e))
                 if callable(cal):
+                    # A bare real-Python callable bound directly as a
+                    # module attribute (e.g. `ZipFile = _zipfile_module.
+                    # ZipFile`), rather than wrapped in PythonFunction/
+                    # PythonClass above - unlike those, nothing converts
+                    # an EL-native file-like object (io.BytesIO()) before
+                    # it reaches here, so e.g. zipfile.ZipFile(buf, 'w')
+                    # saw the raw ELInstance and its own internal
+                    # `self.fp.tell()` calls failed outright. Only
+                    # file-like ELInstance arguments are swapped for
+                    # their _ELFileAdapter (via el_to_python's own
+                    # ELInstance branch) here - every other argument is
+                    # passed through completely unchanged, since this
+                    # branch is reached by many callables (real Python
+                    # dunders like object.__eq__, sort/comparison key
+                    # functions, ...) that need the actual EL value
+                    # (identity, __lt__ dispatch, etc.), not a
+                    # universally Python-converted one.
+                    from .ffi import el_to_python as _el_to_python, _el_file_adapter as _el_file_adapter_of
+                    def _maybe_file_adapter(v):
+                        if isinstance(v, ELInstance):
+                            adapted = _el_file_adapter_of(v)
+                            if adapted is not None:
+                                return adapted
+                        return v
+                    native_positional = [_maybe_file_adapter(v) for v in positional]
                     if kw_evaluated:
                         try:
-                            native_kw = {k: self._as_native_callable(v) for k, v in kw_evaluated.items()}
-                            return cal(*positional, **native_kw)  # type: ignore
+                            native_kw = {k: _maybe_file_adapter(self._as_native_callable(v)) for k, v in kw_evaluated.items()}
+                            return cal(*native_positional, **native_kw)  # type: ignore
                         except UserExceptionEL: raise
                         except RuntimeErrorEL as e:
                             raise self._augment_error(e)
@@ -7025,7 +7050,7 @@ class Interpreter:
                         except Exception as e:
                             raise self._augment_error(_wrap_native_exc(e))
                     try:
-                        return cal(*positional)
+                        return cal(*native_positional)
                     except UserExceptionEL: raise
                     except RuntimeErrorEL as e:
                         raise self._augment_error(e)
