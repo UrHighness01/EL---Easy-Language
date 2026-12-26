@@ -41,4 +41,22 @@ def extract_stack(f=None, limit=None):
     return _traceback_module.extract_stack(f, limit=limit)
 
 
-__all__ = ['format_exc', 'print_exc', 'format_exception', 'extract_stack']
+def format_exception_only(exc, value=None):
+    # Needs no traceback object at all (just the exception type +
+    # message), unlike format_exception() - useful here since EL's own
+    # raised values aren't real Python exception objects with a native
+    # __traceback__ the way Python's are.
+    if value is None:
+        # Python 3.10+ single-argument form: format_exception_only(exc)
+        return _traceback_module.format_exception_only(exc)
+    return _traceback_module.format_exception_only(exc, value)
+
+
+def print_exception(exc, value=None, tb=None, limit=None, file=None, chain=True):
+    if value is None and tb is None:
+        _traceback_module.print_exception(exc, limit=limit, file=file, chain=chain)
+        return
+    _traceback_module.print_exception(exc, value, tb, limit=limit, file=file, chain=chain)
+
+
+__all__ = ['format_exc', 'print_exc', 'format_exception', 'format_exception_only', 'print_exception', 'extract_stack']
