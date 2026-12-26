@@ -118,6 +118,11 @@ Event = _asyncio.Event
 Semaphore = _asyncio.Semaphore
 BoundedSemaphore = _asyncio.BoundedSemaphore
 Condition = _asyncio.Condition
+Barrier = getattr(_asyncio, 'Barrier', None)
+# TaskGroup needs Python 3.11+ (this project's CI matrix goes back to
+# 3.9) - fall back to None rather than AttributeError on import, same
+# as Barrier (3.11+) above.
+TaskGroup = getattr(_asyncio, 'TaskGroup', None)
 
 
 # Export TimeoutError as whatever the real asyncio module itself raises
@@ -155,4 +160,6 @@ __all__ = [
     'Semaphore',
     'BoundedSemaphore',
     'Condition',
+    'Barrier',
+    'TaskGroup',
 ]
