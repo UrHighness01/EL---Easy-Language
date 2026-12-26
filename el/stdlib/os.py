@@ -186,6 +186,41 @@ def join(*paths: str) -> str:
     return _os_module.path.join(*paths)
 
 
+def walk(top: str, topdown: bool = True):
+    """
+    Generate the file names in a directory tree, top-down or bottom-up.
+
+    Args:
+        top: Root directory to walk
+        topdown: If True, yield the root before its subdirectories
+
+    Yields:
+        (dirpath, dirnames, filenames) tuples
+    """
+    for dirpath, dirnames, filenames in _os_module.walk(top, topdown=topdown):
+        yield (dirpath, dirnames, filenames)
+
+
+def scandir(path: str = '.'):
+    """
+    Return an iterator of os.DirEntry objects for the given directory.
+
+    Args:
+        path: Directory path (default: current directory)
+    """
+    return list(_os_module.scandir(path))
+
+
+def stat(path: str):
+    """
+    Get the status of a file or directory (an os.stat_result).
+
+    Args:
+        path: Path to check
+    """
+    return _os_module.stat(path)
+
+
 def splitext(path: str) -> tuple:
     """
     Split the path into root and extension.
@@ -228,6 +263,7 @@ name = _os_module.name
 __all__ = [
     # Directory operations
     'listdir', 'getcwd', 'chdir', 'makedirs', 'mkdir', 'rmdir',
+    'walk', 'scandir', 'stat',
     # File operations
     'remove', 'rename',
     # Path checks
