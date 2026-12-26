@@ -1421,6 +1421,17 @@ def install_builtins(env):
                             result = {k: v for k, v in items_method}
                         else:
                             result = {k: v for k, v in _dict_pair_items(interp, arg)}
+                    elif hasattr(underlying, 'keys') and callable(getattr(underlying, 'keys')):
+                        # Python's dict(obj) mapping protocol: an object
+                        # with a keys() method (e.g. sqlite3.Row, whose
+                        # iteration yields values not (k, v) pairs) is
+                        # converted via {k: obj[k] for k in obj.keys()} -
+                        # previously falling straight to the pair-unpacking
+                        # path made dict(sqlite3_row) raise "'int' object
+                        # is not subscriptable".
+                        result = {}
+                        for k in underlying.keys():
+                            result[k] = underlying[k]
                     else:
                         result = {k: v for k, v in _dict_pair_items(interp, arg)}
             result.update(kwargs)
@@ -1479,6 +1490,18 @@ def install_builtins(env):
                     raise AttributeError(name)
             if isinstance(obj, dict) and name in obj:
                 return obj[name]
+            from .ffi import PythonObject as _PyObjGA
+            if isinstance(obj, _PyObjGA):
+                # A PythonObject wraps a live Python object; its
+                # attributes aren't visible to plain getattr() (they go
+                # through .get_attr()), so hasattr()/getattr() on a
+                # wrapped object (e.g. a sqlite3.Row's .keys, which works
+                # fine as `row.keys` in normal attribute access) always
+                # returned False / raised.
+                try:
+                    return obj.get_attr(name)
+                except AttributeError:
+                    raise AttributeError(name)
             if name == '__code__':
                 from .interpreter import Function as _CGF, AsyncFunction as _CGAF, GeneratorFunction as _CGGF, AsyncGeneratorFunction as _CGAGF, _code_proxy_for
                 if isinstance(obj, (_CGF, _CGAF, _CGGF, _CGAGF)):

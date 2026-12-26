@@ -20,6 +20,9 @@ IntegrityError = _sqlite3_module.IntegrityError
 OperationalError = _sqlite3_module.OperationalError
 ProgrammingError = _sqlite3_module.ProgrammingError
 DatabaseError = _sqlite3_module.DatabaseError
+Row = _sqlite3_module.Row
+sqlite_version = _sqlite3_module.sqlite_version
+sqlite_version_info = _sqlite3_module.sqlite_version_info
 
 
 __all__ = [
@@ -30,4 +33,7 @@ __all__ = [
     'OperationalError',
     'ProgrammingError',
     'DatabaseError',
+    'Row',
+    'sqlite_version',
+    'sqlite_version_info',
 ]

@@ -316,6 +316,17 @@ class PythonFunction:
             return PythonFunction(name, val)
         return python_to_el(val)
 
+    def set_attr(self, name: str, value: Any) -> None:
+        # Attribute assignment on the wrapper must reach the wrapped
+        # Python object itself, mirroring __getattr__'s read proxying -
+        # e.g. a sqlite3.Connection (callable, so wrapped as
+        # PythonFunction rather than PythonObject) has its
+        # .row_factory assigned before .cursor(); storing it on the
+        # wrapper instead made the connection keep its default
+        # row_factory of None, so fetchone() returned plain tuples
+        # instead of sqlite3.Row rows.
+        setattr(self.py_func, name, el_to_python(value))
+
 
 class PythonMethod:
     """Wrapper for Python methods (bound to an object)"""

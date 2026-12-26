@@ -3788,7 +3788,26 @@ class Interpreter:
                         return True
 
                 def _call_cm_fn(fn, args, is_exit=False):
-                    from .ffi import PythonMethod as _WithPyMethod
+                    from .ffi import PythonMethod as _WithPyMethod, PythonFunction as _WithPyFunc
+                    if isinstance(fn, _WithPyMethod):
+                        if is_exit and _needs_three_arg_exit(fn.py_method):
+                            exc_value = args[0] if args else None
+                            exc_type = _exc_type_of(exc_value) if exc_value is not None else None
+                            return fn(self, [exc_type, exc_value, None])
+                        return fn(self, args)
+                    if isinstance(fn, _WithPyFunc):
+                        # A PythonFunction-wrapped callable (e.g. a
+                        # callable Python object like sqlite3.Connection
+                        # used as `with con:`) takes EL's (interp, args)
+                        # convention, not `fn(*args)` - previously hit the
+                        # generic `callable(fn)` branch below and raised
+                        # "PythonFunction.__call__() missing 2 required
+                        # positional arguments: 'interp' and 'args'".
+                        if is_exit and _needs_three_arg_exit(fn.py_func):
+                            exc_value = args[0] if args else None
+                            exc_type = _exc_type_of(exc_value) if exc_value is not None else None
+                            return fn(self, [exc_type, exc_value, None])
+                        return fn(self, args)
                     if isinstance(fn, _WithPyMethod):
                         if is_exit and _needs_three_arg_exit(fn.py_method):
                             exc_value = args[0] if args else None
@@ -5799,7 +5818,20 @@ class Interpreter:
                     return True
 
             def _call_cm_fn(fn, args, is_exit=False):
-                from .ffi import PythonMethod as _WithPyMethod
+                from .ffi import PythonMethod as _WithPyMethod, PythonFunction as _WithPyFunc
+                if isinstance(fn, _WithPyFunc):
+                    # A PythonFunction-wrapped callable (e.g. a callable
+                    # Python object like sqlite3.Connection used as
+                    # `with con:`) takes EL's (interp, args) convention,
+                    # not `fn(*args)` - previously hit the generic
+                    # `callable(fn)` branch below and raised
+                    # "PythonFunction.__call__() missing 2 required
+                    # positional arguments: 'interp' and 'args'".
+                    if is_exit and _needs_three_arg_exit(fn.py_func):
+                        exc_value = args[0] if args else None
+                        exc_type = _exc_type_of(exc_value) if exc_value is not None else None
+                        return fn(self, [exc_type, exc_value, None])
+                    return fn(self, args)
                 if isinstance(fn, _WithPyMethod):
                     if is_exit and _needs_three_arg_exit(fn.py_method):
                         exc_value = args[0] if args else None
@@ -8039,8 +8071,11 @@ class Interpreter:
         if isinstance(target, (Function, AsyncFunction, GeneratorFunction, AsyncGeneratorFunction, BuiltinFunction)):
             setattr(target, attr_name, value)
             return
-        from .ffi import PythonObject as _PyObj
+        from .ffi import PythonObject as _PyObj, PythonFunction as _PyFunc
         if isinstance(target, _PyObj):
+            target.set_attr(attr_name, value)
+            return
+        if isinstance(target, _PyFunc):
             target.set_attr(attr_name, value)
             return
         # A bare Python object (e.g. a real `object()` instance,
