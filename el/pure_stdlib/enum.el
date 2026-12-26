@@ -50,6 +50,14 @@ class _EnumMember:
         # _EnumMember is shared across every Enum subclass.
         if getattr(self._owner, '_is_str_enum', false) and isinstance(self.value, str):
             return self.value == other
+        # IntEnum/IntFlag members are real int subclasses in Python, so
+        # they compare equal to plain ints too - same gating idea as
+        # the StrEnum case above (_EnumMember is shared across every
+        # Enum subclass, so this only applies when the value is
+        # actually an int and the class opted into int-mixin behavior).
+        if isinstance(other, int) and not isinstance(other, bool) and isinstance(self.value, int):
+            if getattr(self._owner, '_is_int_enum', false) or getattr(self._owner, '_is_flag_enum', false):
+                return self.value == other
         return NotImplemented
     def __hash__():
         if getattr(self._owner, '_is_str_enum', false) and isinstance(self.value, str):
@@ -298,7 +306,7 @@ class Enum:
         return _EnumMember(cls, name, value)
 
 class IntEnum(Enum):
-    pass
+    _is_int_enum = true
 
 class Flag(Enum):
     _is_flag_enum = true

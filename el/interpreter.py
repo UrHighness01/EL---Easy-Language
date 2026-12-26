@@ -6570,9 +6570,13 @@ class Interpreter:
                 _r = self._try_dunder(r, '__contains__', [l])
                 if _r is not _MISSING:
                     return _r
-                if isinstance(r, ELInstance):
+                if isinstance(r, (ELInstance, ELClass)):
                     # Fall back to __iter__, like Python does when __contains__
-                    # is missing but the object is iterable.
+                    # is missing but the object is iterable. Also covers
+                    # `member in EnumClass` - an ELClass itself (not an
+                    # instance) has no __contains__, but supports
+                    # __iter__ (e.g. iterating an Enum's members), the
+                    # same way `list(Color)` already worked.
                     iterable = self._to_iterable(r)
                     if iterable is not None:
                         return any(l == v for v in iterable)
