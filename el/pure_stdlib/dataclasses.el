@@ -89,6 +89,7 @@ def make_dataclass(name, field_names, frozen=false, order=false, eq=true, **igno
         i = i + 1
     cls._defaults = defaults
     cls._default_factories = default_factories
+    cls.__match_args__ = tuple(cls._fields)
     cls.__init__ = _dataclass_init
     cls.__repr__ = _dataclass_repr
     cls.__str__ = _dataclass_repr
@@ -295,6 +296,7 @@ def dataclass(cls=null, frozen=false, order=false, eq=true, **ignored_kwargs):
     cls._all_fields = field_names
     cls._init_var_fields = init_var_names
     cls._fields = [f for f in field_names if f not in init_var_names]
+    cls.__match_args__ = tuple(cls._fields)
     factories = dict(getattr(cls, "_factories")) if hasattr(cls, "_factories") else {}
     for fname in own_field_names:
         if hasattr(cls, fname):
