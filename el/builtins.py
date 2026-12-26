@@ -14,6 +14,18 @@ _MISSING = object()  # sentinel for getattr default
 _OBJECT_BASE_SENTINEL: Any = None
 
 
+class _ObjectBaseDict(dict):
+    """EL's global `object` is a plain dict of default dunders so that
+    `class Foo(object):` works as a no-op base - but a bare dict's own
+    repr leaked its internal dunder-keys-to-functions contents whenever
+    it showed up nested inside another repr (e.g. inside a __mro__ or
+    __bases__ tuple), instead of printing like the class it represents.
+    """
+
+    def __repr__(self) -> str:
+        return "<class 'object'>"
+
+
 class ELFile:
     """File object returned by EL's open(). Wraps Python's file/BytesIO/StringIO.
 
@@ -1226,7 +1238,7 @@ def install_builtins(env):
         inst = _OSI(cls)
         return inst
 
-    _object_base_dict = {
+    _object_base_dict = _ObjectBaseDict({
         "__setattr__": _object_setattr,
         "__getattribute__": _object_getattribute,
         "__delattr__": _object_delattr,
@@ -1237,7 +1249,7 @@ def install_builtins(env):
         # call non-function" (a dict, which EL's `object` otherwise
         # is, was never callable at all before this).
         "__is_object_base__": True,
-    }
+    })
     env.define("object", _object_base_dict)
     global _OBJECT_BASE_SENTINEL
     _OBJECT_BASE_SENTINEL = _object_base_dict

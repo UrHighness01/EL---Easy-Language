@@ -30,7 +30,9 @@ class C(B):
     pass
 names = [c.__name__ for c in C.__mro__]
 """)
-    assert interp.env.get('names') == ['C', 'B', 'A']
+    # Matches real Python's type.__mro__, which always ends in `object`
+    # even for single-inheritance chains.
+    assert interp.env.get('names') == ['C', 'B', 'A', 'object']
 
 
 def test_mro_attribute_multiple_inheritance():
@@ -43,7 +45,7 @@ class Combo(Mixin1, Mixin2):
     pass
 names = [c.__name__ for c in Combo.__mro__]
 """)
-    assert interp.env.get('names') == ['Combo', 'Mixin1', 'Mixin2']
+    assert interp.env.get('names') == ['Combo', 'Mixin1', 'Mixin2', 'object']
 
 
 def test_bases_attribute():

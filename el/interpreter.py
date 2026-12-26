@@ -1102,7 +1102,16 @@ class ELClass:
         if name == '__module__' and '__module__' not in self.attrs:
             return '__main__'
         if name == '__mro__':
-            return tuple(_c3_mro(self))
+            mro = _c3_mro(self)
+            # Every class implicitly ends in `object` in real Python's
+            # MRO (even single/no-inheritance chains) - EL's `object`
+            # global is a plain dict sentinel, not an ELClass, so
+            # _c3_mro() (used internally for method/attribute lookup)
+            # never includes it; append it only here, for display.
+            from .builtins import _OBJECT_BASE_SENTINEL as _obj_sentinel
+            if _obj_sentinel is not None:
+                mro = mro + [_obj_sentinel]
+            return tuple(mro)
         if name == '__bases__':
             bases = ([self.base] if self.base is not None else []) + list(getattr(self, 'extra_bases', []))
             if not bases:
@@ -6243,6 +6252,19 @@ class Interpreter:
                         raise RuntimeErrorEL(str(e))
                 # Attribute access on module dicts
                 if isinstance(left_val, dict):
+                    if left_val.get('__is_object_base__') and attr_name not in left_val:
+                        # EL's global `object` sentinel - give it the
+                        # same class-identity attributes real Python's
+                        # `object` exposes (e.g. `C.__mro__[-1].__name__`),
+                        # rather than raising "not found" on a plain dict.
+                        if attr_name == '__name__' or attr_name == '__qualname__':
+                            return 'object'
+                        if attr_name == '__mro__':
+                            return (left_val,)
+                        if attr_name == '__bases__':
+                            return ()
+                        if attr_name == '__module__':
+                            return 'builtins'
                     if attr_name not in left_val:
                         # Attempt lazy submodule import if left is a package
                         parent_name = left_val.get('__name__') if isinstance(left_val, dict) else None
