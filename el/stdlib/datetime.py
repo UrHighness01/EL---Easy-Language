@@ -114,6 +114,9 @@ def date(year: int, month: int, day: int) -> dt.date:
     return dt.date(year, month, day)
 
 
+date._python_type = dt.date  # type: ignore[attr-defined]
+
+
 def datetime(year: int, month: int, day: int,
             hour: int = 0, minute: int = 0, second: int = 0,
             microsecond: int = 0, timezone: Optional[str] = None) -> dt.datetime:
@@ -142,6 +145,14 @@ def datetime(year: int, month: int, day: int,
     """
     tz = ZoneInfo(timezone) if timezone else None
     return dt.datetime(year, month, day, hour, minute, second, microsecond, tzinfo=tz)
+
+
+# Tagged so attribute access on the bare `datetime` callable (e.g.
+# `datetime.strptime(...)`, a classmethod in real Python) falls back
+# to dt.datetime's own class attribute, the same mechanism that lets
+# `str.maketrans(...)`/`bytes.fromhex(...)` work on EL's other
+# builtin-type-wrapping functions.
+datetime._python_type = dt.datetime  # type: ignore[attr-defined]
 
 
 def from_timestamp(ts: float, timezone: Optional[str] = None) -> dt.datetime:
@@ -718,13 +729,18 @@ def to_dict(dt_obj: Union[dt.datetime, dt.date]) -> Dict[str, Any]:
 # a date/datetime via the already-supported operator dispatch.
 timedelta = dt.timedelta
 
+# Real time-of-day class (datetime.time(hour, minute, second, ...)),
+# exposed the same way - distinct from both date/datetime above and
+# the unrelated `time` *module* (time.time(), time.sleep(), ...).
+time = dt.time
+
 
 # Export public API
 __all__ = [
     # Current date/time
     'now', 'today', 'timestamp', 'timestamp_ms',
     # Creation
-    'date', 'datetime', 'timedelta', 'from_timestamp',
+    'date', 'datetime', 'timedelta', 'time', 'from_timestamp',
     # Parsing/formatting
     'parse', 'format', 'isoformat',
     # Arithmetic
