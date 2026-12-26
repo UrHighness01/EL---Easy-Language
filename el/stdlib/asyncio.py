@@ -8,6 +8,11 @@ import asyncio as _asyncio
 from typing import Any, List
 
 
+def _is_el_callable(f):
+    return type(f).__name__ in ('Function', 'AsyncFunction', 'GeneratorFunction',
+                                 'BuiltinFunction', 'PythonFunction', 'PythonMethod')
+
+
 async def gather(*awaitables, return_exceptions=False):
     """
     Run multiple awaitables concurrently and return their results.
@@ -92,6 +97,23 @@ async def shield(awaitable):
     return await _asyncio.shield(awaitable)
 
 
+async def to_thread(interp, func, *args, **kwargs):
+    """
+    Run a synchronous function in a separate thread without blocking
+    the event loop.
+
+    Usage:
+        result = await asyncio.to_thread(blocking_func, arg1, arg2)
+    """
+    if _is_el_callable(func):
+        call = lambda: func(interp, list(args), dict(kwargs)) if kwargs else func(interp, list(args))
+        return await _asyncio.to_thread(call)
+    return await _asyncio.to_thread(func, *args, **kwargs)
+
+
+to_thread._el_raw_args = True
+
+
 def get_event_loop():
     """
     Get the current event loop.
@@ -140,6 +162,10 @@ Barrier = getattr(_asyncio, 'Barrier', None)
 # 3.9) - fall back to None rather than AttributeError on import, same
 # as Barrier (3.11+) above.
 TaskGroup = getattr(_asyncio, 'TaskGroup', None)
+# asyncio.timeout() needs Python 3.11+ (this project's CI matrix goes
+# back to 3.9) - fall back to None rather than AttributeError on import,
+# same pattern as Barrier/TaskGroup above.
+timeout = getattr(_asyncio, 'timeout', None)
 
 
 # Export TimeoutError as whatever the real asyncio module itself raises
@@ -164,6 +190,7 @@ __all__ = [
     'run',
     'wait_for',
     'shield',
+    'to_thread',
     'get_event_loop',
     'new_event_loop',
     'set_event_loop',
@@ -180,4 +207,5 @@ __all__ = [
     'Condition',
     'Barrier',
     'TaskGroup',
+    'timeout',
 ]
