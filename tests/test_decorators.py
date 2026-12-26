@@ -485,3 +485,21 @@ except AttributeError:
 """
     interp = run(code)
     assert interp.env.get('caught') is True
+
+
+def test_bound_native_method_as_decorator():
+    """A raw native Python callable (e.g. list.append bound via
+    `registry.append`) used directly as `@registry.append` must be
+    called as a plain `decorator(target)`, not via EL's own
+    (interp, args) convention - it previously crashed with
+    'list.append() takes exactly one argument (2 given)'."""
+    code = """
+registry = []
+
+@registry.append
+def noop():
+    pass
+"""
+    interp = run(code)
+    registry = interp.env.get('registry')
+    assert len(registry) == 1

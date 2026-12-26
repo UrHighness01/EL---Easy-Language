@@ -103,6 +103,7 @@ class ELFile:
 # Descriptor protocol support - property, staticmethod, classmethod
 class PropertyDescriptor:
     """Implements Python's property descriptor protocol."""
+    _el_decorator_convention = True
     def __repr__(self):
         return f"<property object at {hex(id(self))}>"
 
@@ -138,6 +139,7 @@ class PropertyDescriptor:
         parent_prop = self  # Capture reference to avoid 'self' confusion
 
         class _FieldDecorator:
+            _el_decorator_convention = True
             def __init__(self, prop, field_name):
                 self.prop = prop
                 self.field_name = field_name
@@ -180,6 +182,7 @@ class CachedPropertyDescriptor(PropertyDescriptor):
 
 class StaticMethodDescriptor:
     """Implements Python's staticmethod descriptor protocol."""
+    _el_decorator_convention = True
     def __repr__(self):
         return f"<staticmethod object at {hex(id(self))}>"
 
@@ -206,6 +209,7 @@ class StaticMethodDescriptor:
 
 class ClassMethodDescriptor:
     """Implements Python's classmethod descriptor protocol."""
+    _el_decorator_convention = True
     def __repr__(self):
         return f"<classmethod object at {hex(id(self))}>"
 

@@ -7810,7 +7810,14 @@ class Interpreter:
                 return r
             raise RuntimeErrorEL(f"Decorator must be callable, got {decorator.cls.name}")
         if callable(decorator):
-            return decorator(self, [target])
+            from .ffi import PythonFunction, PythonMethod, PythonClass
+            if isinstance(decorator, (Function, AsyncFunction, GeneratorFunction, AsyncGeneratorFunction, BuiltinFunction, ELClass, PythonFunction, PythonMethod, PythonClass)) or getattr(decorator, '_el_decorator_convention', False):
+                return decorator(self, [target])
+            # A genuinely raw, unwrapped native Python callable (e.g. a
+            # bound builtin method like `registry.append` used directly
+            # as `@registry.append`) doesn't follow EL's own
+            # (interp, args) calling convention - call it plainly.
+            return decorator(target)
         raise RuntimeErrorEL(f"Decorator must be callable, got {type(decorator).__name__}")
 
     def _try_dunder(self, obj: Any, name: str, args: List[Any]) -> Any:
