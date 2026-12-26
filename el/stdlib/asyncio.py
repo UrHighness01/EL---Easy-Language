@@ -8,14 +8,21 @@ import asyncio as _asyncio
 from typing import Any, List
 
 
-def gather(*awaitables):
+async def gather(*awaitables, return_exceptions=False):
     """
     Run multiple awaitables concurrently and return their results.
 
     Usage:
         results = await asyncio.gather(coro1(), coro2(), coro3())
     """
-    return _asyncio.gather(*awaitables)
+    results = await _asyncio.gather(*awaitables, return_exceptions=return_exceptions)
+    if return_exceptions:
+        from el.interpreter import UserExceptionEL
+
+        results = [
+            r.value if isinstance(r, UserExceptionEL) else r for r in results
+        ]
+    return results
 
 
 def wait(awaitables, timeout=None):
