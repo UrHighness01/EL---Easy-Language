@@ -29,6 +29,8 @@ def _is_ident_char(c, first):
     return false
 
 class Template:
+    delimiter = "$"
+
     def __init__(template):
         self.template = template
 
@@ -37,37 +39,43 @@ class Template:
         parts = []
         buf = []
         s = self.template
+        d = self.delimiter
+        dlen = len(d)
         i = 0
         n = len(s)
         while i < n:
-            c = s[i]
-            if c == "$" and i + 1 < n:
-                nxt = s[i + 1]
-                if nxt == "$":
-                    buf.append("$")
-                    i += 2
+            if s[i:i + dlen] == d:
+                rest_start = i + dlen
+                if rest_start < n and s[rest_start:rest_start + dlen] == d:
+                    buf.append(d)
+                    i = rest_start + dlen
                     continue
-                if nxt == "{":
+                if rest_start < n and s[rest_start] == "{":
                     if buf:
                         parts.append(("literal", "".join(buf)))
                         buf = []
-                    end = s.find("}", i + 2)
+                    end = s.find("}", rest_start + 1)
                     if end == -1:
-                        raise ValueError("Invalid placeholder in string: unterminated ${")
-                    parts.append(("ident", s[i + 2:end]))
+                        raise ValueError("Invalid placeholder in string: unterminated " + d + "{")
+                    parts.append(("ident", s[rest_start + 1:end]))
                     i = end + 1
                     continue
-                if _is_ident_char(nxt, true):
+                if rest_start < n and _is_ident_char(s[rest_start], true):
                     if buf:
                         parts.append(("literal", "".join(buf)))
                         buf = []
-                    j = i + 1
+                    j = rest_start + 1
                     while j < n and _is_ident_char(s[j], false):
                         j += 1
-                    parts.append(("ident", s[i + 1:j]))
+                    parts.append(("ident", s[rest_start:j]))
                     i = j
                     continue
-            buf.append(c)
+                # A delimiter not followed by '$', '{', or an identifier
+                # start (including a trailing delimiter at end of string)
+                # is invalid - matching real Python's Template, which
+                # raises here rather than treating it as literal text.
+                raise ValueError("Invalid placeholder in string: line 1, col " + str(i + 1))
+            buf.append(s[i])
             i += 1
         if buf:
             parts.append(("literal", "".join(buf)))
