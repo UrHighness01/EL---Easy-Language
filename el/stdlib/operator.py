@@ -207,6 +207,58 @@ class _ELMethodCaller:
         return f"operator.methodcaller({self.name!r})"
 
 
+def index(a):
+    return _operator_module.index(a)
+
+
+def length_hint(obj, default=0):
+    return _operator_module.length_hint(obj, default)
+
+
+def iadd(a, b):
+    return _operator_module.iadd(a, b)
+
+
+def isub(a, b):
+    return _operator_module.isub(a, b)
+
+
+def imul(a, b):
+    return _operator_module.imul(a, b)
+
+
+def itruediv(a, b):
+    return _operator_module.itruediv(a, b)
+
+
+def ifloordiv(a, b):
+    return _operator_module.ifloordiv(a, b)
+
+
+def imod(a, b):
+    return _operator_module.imod(a, b)
+
+
+def ipow(a, b):
+    return _operator_module.ipow(a, b)
+
+
+def iand(a, b):
+    return _operator_module.iand(a, b)
+
+
+def ior(a, b):
+    return _operator_module.ior(a, b)
+
+
+def ixor(a, b):
+    return _operator_module.ixor(a, b)
+
+
+def iconcat(a, b):
+    return _operator_module.iconcat(a, b)
+
+
 def methodcaller(name, *args, **kwargs):
     return _ELMethodCaller(name, *args, **kwargs)
 
@@ -218,4 +270,7 @@ __all__ = [
     'is_', 'is_not', 'contains', 'countOf', 'indexOf',
     'getitem', 'setitem', 'delitem', 'concat',
     'itemgetter', 'attrgetter', 'methodcaller',
+    'index', 'length_hint',
+    'iadd', 'isub', 'imul', 'itruediv', 'ifloordiv', 'imod', 'ipow',
+    'iand', 'ior', 'ixor', 'iconcat',
 ]

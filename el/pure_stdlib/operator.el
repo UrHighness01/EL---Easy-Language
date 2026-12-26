@@ -107,6 +107,55 @@ def delitem(obj, key):
 def concat(a, b):
     return a + b
 
+def index(a):
+    return a.__index__() if hasattr(a, "__index__") else int(a)
+
+def length_hint(obj, default=0):
+    if hasattr(obj, "__len__"):
+        return len(obj)
+    if hasattr(obj, "__length_hint__"):
+        return obj.__length_hint__()
+    return default
+
+# In-place operators: EL's augmented-assignment dispatch (x += y) is
+# what actually implements __iadd__/etc. on class instances, so these
+# simply apply the plain operator and return the result - the common
+# fallback real Python's own operator.iadd/etc. use when a type has no
+# __iadd__ of its own (e.g. a plain int), and adequate here since EL
+# calls these as plain functions rather than through `+=` itself.
+def iadd(a, b):
+    return a + b
+
+def isub(a, b):
+    return a - b
+
+def imul(a, b):
+    return a * b
+
+def itruediv(a, b):
+    return a / b
+
+def ifloordiv(a, b):
+    return a // b
+
+def imod(a, b):
+    return a % b
+
+def ipow(a, b):
+    return a ** b
+
+def iand(a, b):
+    return a & b
+
+def ior(a, b):
+    return a | b
+
+def ixor(a, b):
+    return a ^ b
+
+def iconcat(a, b):
+    return a + b
+
 def itemgetter(*items):
     if len(items) == 1:
         i = items[0]
@@ -131,4 +180,4 @@ def methodcaller(name, *args, **kwargs):
         return method(*args, **kwargs)
     return caller
 
-__all__ = ['add', 'sub', 'mul', 'truediv', 'floordiv', 'mod', 'pow', 'neg', 'pos', 'abs', 'eq', 'ne', 'lt', 'le', 'gt', 'ge', 'and_', 'or_', 'xor', 'not_', 'truth', 'is_', 'is_not', 'contains', 'countOf', 'indexOf', 'getitem', 'setitem', 'delitem', 'concat', 'itemgetter', 'attrgetter', 'methodcaller']
+__all__ = ['add', 'sub', 'mul', 'truediv', 'floordiv', 'mod', 'pow', 'neg', 'pos', 'abs', 'eq', 'ne', 'lt', 'le', 'gt', 'ge', 'and_', 'or_', 'xor', 'not_', 'truth', 'is_', 'is_not', 'contains', 'countOf', 'indexOf', 'getitem', 'setitem', 'delitem', 'concat', 'itemgetter', 'attrgetter', 'methodcaller', 'index', 'length_hint', 'iadd', 'isub', 'imul', 'itruediv', 'ifloordiv', 'imod', 'ipow', 'iand', 'ior', 'ixor', 'iconcat']
