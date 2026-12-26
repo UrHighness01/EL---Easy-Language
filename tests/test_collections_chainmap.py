@@ -49,12 +49,18 @@ r_cm_b = cm["b"]
 
 
 def test_chainmap_keys_dedup_in_order(monkeypatch):
+    # Real Python's ChainMap.keys() iterates self.maps in *reverse*,
+    # dict.update()-ing a key-only dict each time, so the last map's
+    # keys come first - confirmed directly against real Python:
+    # list(collections.ChainMap({"a": 1, "b": 2}, {"b": 99, "c":
+    # 3}).keys()) == ["b", "c", "a"], not the simple forward-order
+    # dedup this test previously (incorrectly) asserted.
     env = run("""
 import collections
 cm = collections.ChainMap({"a": 1, "b": 2}, {"b": 99, "c": 3})
 r = cm.keys()
 """, monkeypatch)
-    assert env["r"] == ["a", "b", "c"]
+    assert env["r"] == ["b", "c", "a"]
 
 
 def test_chainmap_default_empty(monkeypatch):

@@ -3,6 +3,8 @@
 # EL classes supporting the same method-call syntax as Python's objects
 # (c["x"] += 1, dq.append(x), d["missing"].append(1), etc.).
 
+_MISSING = {}
+
 class Counter:
     def __init__(iterable=null, **kwargs):
         self.data = {}
@@ -453,14 +455,19 @@ class ChainMap:
         return false
 
     def __iter__():
-        seen = set()
-        result = []
-        for m in self.maps:
+        # Real Python builds this by iterating self.maps in *reverse*
+        # order, dict.update()-ing a key-only dict each time (so a key
+        # already seen from a later map keeps its original position
+        # instead of moving) - meaning the last map's keys come first
+        # in iteration order, with earlier (higher-priority) maps'
+        # new keys appended after. Iterating maps in forward order (the
+        # previous implementation here) produced a different, wrong
+        # order whenever the maps' key sets overlapped only partially.
+        d = {}
+        for m in reversed(self.maps):
             for k in m:
-                if k not in seen:
-                    seen.add(k)
-                    result.append(k)
-        return iter(result)
+                d[k] = null
+        return iter(d)
 
     def __len__():
         return len(list(iter(self)))
@@ -491,7 +498,235 @@ class ChainMap:
         return "ChainMap(" + ", ".join([str(m) for m in self.maps]) + ")"
 
 
-__all__ = ['Counter', 'defaultdict', 'deque', 'OrderedDict', 'ChainMap']
+class UserDict:
+    # Wraps a plain dict in self.data - the point of UserDict over a
+    # plain dict subclass (which EL can't do - subclassing a builtin
+    # type isn't supported) is exactly this: override one method
+    # (__setitem__, say) and every other dict-like operation still
+    # routes through it via self.data, unlike trying to wrap a raw
+    # dict object directly.
+    def __init__(initial=null, **kwargs):
+        self.data = {}
+        if initial is not null:
+            if hasattr(initial, "items"):
+                for k in initial:
+                    self.data[k] = initial[k]
+            else:
+                for k, v in initial:
+                    self.data[k] = v
+        for k in kwargs:
+            self.data[k] = kwargs[k]
+
+    def __len__():
+        return len(self.data)
+
+    def __getitem__(key):
+        return self.data[key]
+
+    def __setitem__(key, value):
+        self.data[key] = value
+
+    def __delitem__(key):
+        del self.data[key]
+
+    def __contains__(key):
+        return key in self.data
+
+    def __iter__():
+        return iter(self.data)
+
+    def __eq__(other):
+        if isinstance(other, UserDict):
+            return self.data == other.data
+        return self.data == other
+
+    def __repr__():
+        return repr(self.data)
+
+    def get(key, default=null):
+        return self.data.get(key, default)
+
+    def keys():
+        return self.data.keys()
+
+    def values():
+        return self.data.values()
+
+    def items():
+        return self.data.items()
+
+    def copy():
+        new = self.__class__()
+        new.data = dict(self.data)
+        return new
+
+    def update(*args, **kwargs):
+        if args:
+            other = args[0]
+            if hasattr(other, "items"):
+                for k in other:
+                    self[k] = other[k]
+            else:
+                for k, v in other:
+                    self[k] = v
+        for k in kwargs:
+            self[k] = kwargs[k]
+
+    def pop(key, default=_MISSING):
+        if key in self.data:
+            v = self.data[key]
+            del self.data[key]
+            return v
+        if default is not _MISSING:
+            return default
+        raise KeyError(key)
+
+    def setdefault(key, default=null):
+        if key not in self.data:
+            self.data[key] = default
+        return self.data[key]
+
+class UserList:
+    # Same idea as UserDict, but wrapping a plain list in self.data.
+    def __init__(initial=null):
+        self.data = list(initial) if initial is not null else []
+
+    def __len__():
+        return len(self.data)
+
+    def __getitem__(i):
+        return self.data[i]
+
+    def __setitem__(i, value):
+        self.data[i] = value
+
+    def __delitem__(i):
+        del self.data[i]
+
+    def __contains__(item):
+        return item in self.data
+
+    def __iter__():
+        return iter(self.data)
+
+    def __eq__(other):
+        if isinstance(other, UserList):
+            return self.data == other.data
+        return self.data == other
+
+    def __add__(other):
+        other_data = other.data if isinstance(other, UserList) else other
+        result = self.__class__()
+        result.data = self.data + list(other_data)
+        return result
+
+    def __repr__():
+        return repr(self.data)
+
+    def append(item):
+        self.data.append(item)
+
+    def extend(other):
+        other_data = other.data if isinstance(other, UserList) else other
+        self.data.extend(other_data)
+
+    def insert(i, item):
+        self.data.insert(i, item)
+
+    def pop(i=-1):
+        return self.data.pop(i)
+
+    def remove(item):
+        self.data.remove(item)
+
+    def index(item):
+        return self.data.index(item)
+
+    def count(item):
+        return self.data.count(item)
+
+    def sort(**kwargs):
+        self.data.sort(**kwargs)
+
+    def reverse():
+        self.data.reverse()
+
+    def copy():
+        new = self.__class__()
+        new.data = list(self.data)
+        return new
+
+class UserString:
+    # Same idea again, but wrapping a plain str in self.data -
+    # immutable like a real str, so every method returns a new
+    # UserString rather than mutating in place.
+    def __init__(seq):
+        self.data = seq.data if isinstance(seq, UserString) else str(seq)
+
+    def __len__():
+        return len(self.data)
+
+    def __getitem__(i):
+        return self.data[i]
+
+    def __contains__(item):
+        return str(item) in self.data
+
+    def __iter__():
+        return iter(self.data)
+
+    def __eq__(other):
+        if isinstance(other, UserString):
+            return self.data == other.data
+        return self.data == other
+
+    def __lt__(other):
+        other_data = other.data if isinstance(other, UserString) else other
+        return self.data < other_data
+
+    def __hash__():
+        return hash(self.data)
+
+    def __add__(other):
+        other_data = other.data if isinstance(other, UserString) else other
+        return self.__class__(self.data + other_data)
+
+    def __radd__(other):
+        other_data = other.data if isinstance(other, UserString) else other
+        return self.__class__(other_data + self.data)
+
+    def __mul__(n):
+        return self.__class__(self.data * n)
+
+    def __str__():
+        return self.data
+
+    def __repr__():
+        return repr(self.data)
+
+    def upper():
+        return self.__class__(self.data.upper())
+
+    def lower():
+        return self.__class__(self.data.lower())
+
+    def strip(chars=null):
+        return self.__class__(self.data.strip(chars) if chars is not null else self.data.strip())
+
+    def split(*args, **kwargs):
+        return self.data.split(*args, **kwargs)
+
+    def replace(old, new, count=-1):
+        return self.__class__(self.data.replace(old, new, count))
+
+    def startswith(prefix):
+        return self.data.startswith(prefix)
+
+    def endswith(suffix):
+        return self.data.endswith(suffix)
+
+
+__all__ = ['Counter', 'defaultdict', 'deque', 'OrderedDict', 'ChainMap', 'UserDict', 'UserList', 'UserString']
 
 class _NamedTupleBase:
     # Base class whose instances behave like a Python namedtuple:
