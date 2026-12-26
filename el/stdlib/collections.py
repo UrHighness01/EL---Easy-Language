@@ -28,7 +28,33 @@ def _wrap_factory(f):
     return wrapped
 
 
-def Counter(iterable=None, **kwds):
+def _raw_to_python(value):
+    # Like el_to_python, but leaves any ELInstance found - at any
+    # nesting depth, e.g. inside OrderedDict([("a", Pt(1))])'s list of
+    # (key, value) tuples - alone instead of flattening it to a plain
+    # dict of its fields. Needed by the constructors below
+    # (Counter/deque/OrderedDict) so a custom __hash__/__eq__/__repr__
+    # is still reachable once the object actually lands inside the
+    # real container, rather than a lossy dict copy (which also can't
+    # be hashed at all, breaking Counter outright). Only fixes
+    # construction from an initial iterable - elements added
+    # afterwards via a method call on the returned container (e.g. a
+    # bare deque.append(...)) still go through PythonMethod's own
+    # generic argument conversion, which has no equivalent raw-args
+    # escape hatch yet.
+    if type(value).__name__ == 'ELInstance':
+        return value
+    if isinstance(value, list):
+        return [_raw_to_python(v) for v in value]
+    if isinstance(value, tuple):
+        return tuple(_raw_to_python(v) for v in value)
+    if isinstance(value, dict):
+        return {k: _raw_to_python(v) for k, v in value.items()}
+    from el.ffi import el_to_python
+    return el_to_python(value)
+
+
+def Counter(interp, iterable=None, **kwds):
     """
     Dict subclass for counting hashable objects.
 
@@ -44,8 +70,12 @@ def Counter(iterable=None, **kwds):
         # Counter({'b': 3, 'a': 2, 'c': 1})
     """
     if iterable is not None:
-        return _collections_module.Counter(iterable, **kwds)
+        raw_iterable = _raw_to_python(iterable) if isinstance(iterable, (list, tuple)) else iterable
+        return _collections_module.Counter(raw_iterable, **kwds)
     return _collections_module.Counter(**kwds)
+
+
+Counter._el_raw_args = True
 
 
 def defaultdict(default_factory=None, **kwargs):
@@ -68,17 +98,22 @@ def defaultdict(default_factory=None, **kwargs):
     return _collections_module.defaultdict(**kwargs)
 
 
-def OrderedDict(*args, **kwds):
+def OrderedDict(interp, *args, **kwds):
     """
     Dict subclass that remembers the order entries were added.
 
     Returns:
         OrderedDict object
     """
-    return _collections_module.OrderedDict(*args, **kwds)
+    raw_args = [_raw_to_python(a) for a in args]
+    raw_kwds = {k: _raw_to_python(v) for k, v in kwds.items()}
+    return _collections_module.OrderedDict(*raw_args, **raw_kwds)
 
 
-def deque(iterable=None, maxlen=None):
+OrderedDict._el_raw_args = True
+
+
+def deque(interp, iterable=None, maxlen=None):
     """
     List-like container with fast appends and pops on either end.
 
@@ -95,12 +130,16 @@ def deque(iterable=None, maxlen=None):
         d.appendleft(0)  # Add to left
     """
     if iterable is not None:
+        raw_iterable = _raw_to_python(iterable) if isinstance(iterable, (list, tuple)) else iterable
         if maxlen is not None:
-            return _collections_module.deque(iterable, maxlen=maxlen)
-        return _collections_module.deque(iterable)
+            return _collections_module.deque(raw_iterable, maxlen=maxlen)
+        return _collections_module.deque(raw_iterable)
     if maxlen is not None:
         return _collections_module.deque(maxlen=maxlen)
     return _collections_module.deque()
+
+
+deque._el_raw_args = True
 
 
 def namedtuple(typename, field_names, **kwargs):

@@ -129,3 +129,62 @@ d["a"].append(2)
 r = dict(d)
 """)
     assert env["r"] == {"a": [1, 2]}
+
+
+def test_deque_preserves_elinstance_identity(monkeypatch):
+    """Regression test: deque()/Counter()/OrderedDict()'s generic FFI
+    argument conversion flattened any ELInstance in the initial
+    iterable/args into a plain dict of its fields, so a custom
+    __repr__/__eq__/__hash__ was never reachable once the object
+    landed inside the real container - Counter specifically crashed
+    outright with "unhashable type: 'dict'" for any class defining
+    __hash__.
+    """
+    monkeypatch.setenv("EL_PURE_STDLIB", "0")
+    env = run("""
+import collections
+
+class Pt:
+    def __init__(x):
+        self.x = x
+
+d = collections.deque([Pt(1), Pt(2)])
+cls_names = [type(x).__name__ for x in d]
+""")
+    assert env["cls_names"] == ["Pt", "Pt"]
+
+
+def test_counter_with_custom_hashable_class(monkeypatch):
+    monkeypatch.setenv("EL_PURE_STDLIB", "0")
+    env = run("""
+import collections
+
+class Pt:
+    def __init__(x):
+        self.x = x
+    def __eq__(other):
+        return isinstance(other, Pt) and self.x == other.x
+    def __hash__():
+        return hash(self.x)
+
+c = collections.Counter([Pt(1), Pt(1), Pt(2)])
+r = c[Pt(1)]
+"""
+)
+    assert env["r"] == 2
+
+
+def test_ordereddict_construction_from_elinstance_values(monkeypatch):
+    monkeypatch.setenv("EL_PURE_STDLIB", "0")
+    env = run("""
+import collections
+
+class Pt:
+    def __init__(x):
+        self.x = x
+
+od = collections.OrderedDict([("a", Pt(1))])
+cls_name = type(od["a"]).__name__
+"""
+)
+    assert env["cls_name"] == "Pt"
