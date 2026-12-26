@@ -152,6 +152,52 @@ def ctime(secs=None) -> str:
     return _time_module.ctime(secs)
 
 
+def get_clock_info(name: str):
+    """Return information about the named clock."""
+    return _time_module.get_clock_info(name)
+
+
+def clock_gettime(clk_id):
+    """Return the time of the specified clock clk_id."""
+    return _time_module.clock_gettime(clk_id)
+
+
+def clock_gettime_ns(clk_id):
+    """Return the time of the specified clock clk_id in nanoseconds."""
+    return _time_module.clock_gettime_ns(clk_id)
+
+
+def clock_getres(clk_id):
+    """Return the resolution of the specified clock clk_id."""
+    return _time_module.clock_getres(clk_id)
+
+
+def clock_settime(clk_id, time):
+    """Set the time of the specified clock clk_id."""
+    return _time_module.clock_settime(clk_id, time)
+
+
+def clock_settime_ns(clk_id, time):
+    """Set the time of the specified clock clk_id in nanoseconds."""
+    return _time_module.clock_settime_ns(clk_id, time)
+
+
+def tzset():
+    """Reset the time conversion rules based on the TZ env var."""
+    return _time_module.tzset()
+
+
+# Local-timezone metadata and clock constants
+altzone = _time_module.altzone
+daylight = _time_module.daylight
+tzname = _time_module.tzname
+struct_time = _time_module.struct_time
+CLOCK_REALTIME = _time_module.CLOCK_REALTIME
+CLOCK_MONOTONIC = _time_module.CLOCK_MONOTONIC
+CLOCK_PROCESS_CPUTIME_ID = _time_module.CLOCK_PROCESS_CPUTIME_ID
+CLOCK_THREAD_CPUTIME_ID = _time_module.CLOCK_THREAD_CPUTIME_ID
+
+
 # Module exports
 __all__ = [
     'time',
@@ -173,4 +219,9 @@ __all__ = [
     'thread_time_ns',
     'asctime',
     'ctime',
+    'get_clock_info', 'clock_gettime', 'clock_gettime_ns',
+    'clock_getres', 'clock_settime', 'clock_settime_ns', 'tzset',
+    'altzone', 'daylight', 'tzname', 'struct_time',
+    'CLOCK_REALTIME', 'CLOCK_MONOTONIC',
+    'CLOCK_PROCESS_CPUTIME_ID', 'CLOCK_THREAD_CPUTIME_ID',
 ]

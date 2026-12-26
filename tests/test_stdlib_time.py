@@ -89,3 +89,26 @@ ct = time.ctime(0)
     assert env["tt"] >= 0 and env["ttns"] >= 0
     assert env["asc"] == _time.asctime(_time.gmtime(0))
     assert env["ct"] == _time.ctime(0)
+
+
+def test_clock_functions_and_tz_constants():
+    """time.get_clock_info/clock_gettime/clock_getres/clock_gettime_ns/
+    tzset and the altzone/daylight/tzname/struct_time/CLOCK_* constants
+    were missing from the EL time module."""
+    env = run("""
+import time
+ci = time.get_clock_info("monotonic")
+t = time.clock_gettime(time.CLOCK_MONOTONIC)
+tns = time.clock_gettime_ns(time.CLOCK_MONOTONIC)
+res = time.clock_getres(time.CLOCK_MONOTONIC)
+tz = time.tzname
+dl = time.daylight
+az = time.altzone
+time.tzset()
+""")
+    assert env["t"] >= 0
+    assert env["tns"] >= 0
+    assert env["res"] >= 0
+    assert isinstance(env["tz"], list)
+    assert isinstance(env["dl"], int)
+    assert isinstance(env["az"], int)
