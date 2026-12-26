@@ -31,6 +31,8 @@ class _EnumMember:
             return self.value
         return self._owner.__name__ + "." + self.name
     def __eq__(other):
+        if "__eq__" in self._owner.__dict__:
+            return _bind_method_to_instance(self._owner.__dict__["__eq__"], self)(other)
         if isinstance(other, _EnumMember):
             return self is other
         # StrEnum members compare equal to plain strings (they're real

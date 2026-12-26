@@ -518,3 +518,26 @@ f = f"{Color.RED}"
 """, monkeypatch)
     assert env["s"] == "Color:RED"
     assert env["f"] == "Color:RED"
+
+
+def test_custom_eq_override_on_enum(monkeypatch):
+    # Regression test: a user-defined __eq__ in an Enum subclass body
+    # was ignored the same way __str__/__repr__ were - _EnumMember's
+    # own hardcoded __eq__ always won.
+    env = run("""
+from enum import Enum
+
+class Color(Enum):
+    RED = 1
+    GREEN = 2
+
+    def __eq__(other):
+        if isinstance(other, Color):
+            return self.value == other.value
+        return self.value == other
+
+eq_int = Color.RED == 1
+eq_member = Color.RED == Color.RED
+""", monkeypatch)
+    assert env["eq_int"] is True
+    assert env["eq_member"] is True
