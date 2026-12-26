@@ -116,7 +116,18 @@ class PythonObject:
         setattr(self.py_obj, name, py_value)
 
     def __repr__(self) -> str:
-        return f"<PythonObject '{self.class_name}' at {id(self.py_obj)}>"
+        # Delegate to the wrapped object's own __repr__ (e.g. real
+        # Python's xml.etree.ElementTree.Element reprs itself as
+        # "<Element 'tag' at 0x...>") rather than this generic wrapper
+        # format, which showed up whenever such an object appeared
+        # inside a printed list/dict (a single wrapped value calling
+        # str()/print() on it directly already went through
+        # PythonObject's own __str__/other dunders and displayed
+        # correctly - only this repr-inside-a-container path was wrong).
+        try:
+            return repr(self.py_obj)
+        except Exception:
+            return f"<PythonObject '{self.class_name}' at {id(self.py_obj)}>"
 
     def __truediv__(self, other: Any) -> Any:
         result = self.py_obj / (other.py_obj if isinstance(other, PythonObject) else other)
