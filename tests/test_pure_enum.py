@@ -438,3 +438,33 @@ good_members = list(Good)
     assert env["caught"] is not None
     assert "Bad" in env["caught"]
     assert len(env["good_members"]) == 2
+
+
+def test_user_defined_method_on_enum_members(monkeypatch):
+    # Regression test: a regular method defined in an Enum subclass
+    # body (e.g. `def describe(): return self.name.lower()`) was
+    # silently swallowed into a bogus _EnumMember wrapping the
+    # function itself as its "value" (_build_enum_members treated
+    # every non-underscore class attribute as a potential member),
+    # corrupting both the method and the member list/iteration/
+    # __members__. Fixed by skipping callables/descriptors when
+    # building members, and by having _EnumMember.__getattr__ look up
+    # and bind such a method onto the member by hand (it isn't
+    # actually an instance of its owning Enum class, unlike real
+    # Python, so normal attribute dispatch can't find it).
+    env = run("""
+from enum import Enum, auto
+
+class Status(Enum):
+    ACTIVE = auto()
+    INACTIVE = auto()
+    def describe():
+        return self.name.lower()
+
+described = Status.ACTIVE.describe()
+members = list(Status)
+member_names = list(Status.__members__.keys())
+""", monkeypatch)
+    assert env["described"] == "active"
+    assert len(env["members"]) == 2
+    assert env["member_names"] == ["ACTIVE", "INACTIVE"]

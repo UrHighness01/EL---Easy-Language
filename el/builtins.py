@@ -2108,6 +2108,21 @@ def install_builtins(env):
     env.define("staticmethod", staticmethod_factory)
     env.define("classmethod", classmethod_factory)
     env.define("cached_property", cached_property_factory)
+
+    def _bind_method_to_instance(func, obj):
+        """Binds a plain (unbound) Function to `obj` as its implicit
+        `self`, returning a callable usable exactly like a normal bound
+        method - e.g. for a pure-EL library (enum.el's _EnumMember)
+        that needs to dispatch a lookalike-but-unrelated class's own
+        user-defined methods onto one of its own wrapper instances,
+        which normal instance-attribute dispatch can't do since `obj`
+        isn't actually an instance of the class that defines `func`."""
+        from .interpreter import Function as _BindFn, bind_function as _bind_fn, ELInstance as _BindELInst
+        if not isinstance(func, _BindFn) or not isinstance(obj, _BindELInst):
+            return func
+        return _bind_fn(func, obj)
+
+    env.define("_bind_method_to_instance", _bind_method_to_instance)
     env.define("ord", builtin_ord)
     env.define("chr", builtin_chr)
     def _bytes_impl(interp, args, kwargs):

@@ -35,6 +35,19 @@ class _EnumMember:
             return hash(self.value)
         return hash((self._owner.__name__, self.name))
     def __getattr__(name):
+        # A regular method the user defined in the Enum subclass body
+        # (e.g. `def describe(): return self.name.lower()`) is a plain
+        # Function on self._owner (_build_enum_members skips it when
+        # building members, so it's never consumed into a bogus
+        # member) - _EnumMember isn't actually an instance of
+        # self._owner (EL has no metaclass to make real Python's
+        # "members are instances of their own Enum class" trick work
+        # here), so normal attribute dispatch can't find/bind it;
+        # fetch it directly and bind it to this member by hand.
+        if hasattr(self._owner, name):
+            candidate = getattr(self._owner, name)
+            if type(candidate).__name__ == "Function":
+                return _bind_method_to_instance(candidate, self)
         # StrEnum members behave like real strings in most contexts
         # (.upper(), .split(), str concatenation via `in` on a dict of
         # str keys, ...) - delegate any attribute _EnumMember itself
@@ -173,6 +186,15 @@ def _build_enum_members(cls, next_auto_value):
             continue
         val = cls.__dict__[name]
         if isinstance(val, _EnumMember):
+            continue
+        # A regular method/property/staticmethod/classmethod defined in
+        # the Enum subclass body (e.g. `def describe(): ...`) isn't a
+        # member value, even though it's a non-underscore class
+        # attribute - real Python's EnumMeta skips callables/
+        # descriptors the same way. Without this, every such method
+        # was silently swallowed into a bogus _EnumMember wrapping the
+        # function itself as its "value", destroying the method.
+        if callable(val) or hasattr(val, "fget") or hasattr(val, "func"):
             continue
         if isinstance(val, auto):
             val = next_auto_value()
