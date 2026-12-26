@@ -450,3 +450,12 @@ class TestEdgeCases:
 
 if __name__ == '__main__':
     pytest.main([__file__, '-v'])
+
+
+def test_module_constants_and_tzinfo_class():
+    """datetime.tzinfo/MINYEAR/MAXYEAR/UTC were missing from the EL
+    datetime wrapper ("Attribute ... not found")."""
+    assert datetime.tzinfo is dt.tzinfo
+    assert datetime.MINYEAR == dt.MINYEAR
+    assert datetime.MAXYEAR == dt.MAXYEAR
+    assert datetime.UTC == dt.timezone.utc

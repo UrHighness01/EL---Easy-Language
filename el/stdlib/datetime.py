@@ -739,6 +739,14 @@ time = dt.time
 # .utc singleton - same reasoning as timedelta/time above.
 timezone = dt.timezone
 
+# tzinfo base class, calendar bounds, and the UTC singleton (datetime.UTC
+# was added in Python 3.11; timezone.utc is the same object and works on
+# every supported Python version).
+tzinfo = dt.tzinfo
+MINYEAR = dt.MINYEAR
+MAXYEAR = dt.MAXYEAR
+UTC = dt.timezone.utc
+
 
 # Export public API
 __all__ = [
@@ -757,7 +765,9 @@ __all__ = [
     'year', 'month', 'day', 'hour', 'minute', 'second',
     'weekday', 'weekday_name', 'month_name',
     # Timezone
-    'timezones', 'to_timezone', 'to_utc',
+    'timezones', 'to_timezone', 'to_utc', 'tzinfo', 'UTC',
+    # Bounds
+    'MINYEAR', 'MAXYEAR',
     # Calendar
     'is_leap_year', 'days_in_month', 'month_calendar',
     # Utility
