@@ -46,6 +46,88 @@ class _Queue:
             i = i + 1
         self._items = new_items
 
+class Empty:
+    # Can't subclass the builtin Exception (a known EL limitation on
+    # native-type subclassing) - a plain class works fine as a `raise`/
+    # `except` target on its own, which is all real Python's queue
+    # module needs these two exception classes for.
+    pass
+
+class Full:
+    pass
+
+def Queue(maxsize=0):
+    # Matches real Python's queue.Queue API (put/get/qsize/empty/full),
+    # as opposed to create()'s own established put/get/size/empty
+    # naming above - both exist since changing create()'s existing
+    # naming would break its own tests.
+    q = _QueueClass()
+    q._items = []
+    q._maxsize = maxsize
+    return q
+
+class _QueueClass:
+    def put(item):
+        if self.full():
+            raise Full()
+        self._items = append(self._items, item)
+
+    def get():
+        if len(self._items) == 0:
+            raise Empty()
+        item = self._items[0]
+        self._items = self._items[1:]
+        return item
+
+    def get_nowait():
+        return self.get()
+
+    def put_nowait(item):
+        self.put(item)
+
+    def qsize():
+        return len(self._items)
+
+    def empty():
+        return len(self._items) == 0
+
+    def full():
+        return self._maxsize > 0 and len(self._items) >= self._maxsize
+
+class _LifoQueueClass:
+    def put(item):
+        if self.full():
+            raise Full()
+        self._items = append(self._items, item)
+
+    def get():
+        if len(self._items) == 0:
+            raise Empty()
+        item = self._items[len(self._items) - 1]
+        self._items = self._items[0:len(self._items) - 1]
+        return item
+
+    def get_nowait():
+        return self.get()
+
+    def put_nowait(item):
+        self.put(item)
+
+    def qsize():
+        return len(self._items)
+
+    def empty():
+        return len(self._items) == 0
+
+    def full():
+        return self._maxsize > 0 and len(self._items) >= self._maxsize
+
+def LifoQueue(maxsize=0):
+    q = _LifoQueueClass()
+    q._items = []
+    q._maxsize = maxsize
+    return q
+
 def PriorityQueue():
     q = _PriorityQueue()
     q._items = []

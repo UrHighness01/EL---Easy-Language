@@ -50,3 +50,60 @@ v3 = pq.get()
 def test_queue_clear(monkeypatch):
     env = run("import queue\nq = queue.create()\nq.put(1)\nq.clear()\ns = q.size()", monkeypatch)
     assert env["s"] == 0
+
+
+# ── queue.Queue / queue.LifoQueue (real Python's own naming/API) ──────────────
+
+def test_queue_class_matches_real_python_api(monkeypatch):
+    # Regression test: queue.Queue (real Python's class name and
+    # put/get/qsize/empty/full API) wasn't implemented at all -
+    # "Attribute 'Queue' not found" - only this module's own
+    # queue.create()/put/get/size naming was.
+    env = run("""
+import queue
+q = queue.Queue()
+q.put(1)
+q.put(2)
+q.put(3)
+first = q.get()
+size = q.qsize()
+is_empty = q.empty()
+""", monkeypatch)
+    assert env["first"] == 1
+    assert env["size"] == 2
+    assert env["is_empty"] is False
+
+
+def test_queue_full_and_empty_raise(monkeypatch):
+    env = run("""
+import queue
+fq = queue.Queue(maxsize=1)
+fq.put(1)
+full_caught = false
+try:
+    fq.put(2)
+except queue.Full:
+    full_caught = true
+
+eq = queue.Queue()
+empty_caught = false
+try:
+    eq.get()
+except queue.Empty:
+    empty_caught = true
+""", monkeypatch)
+    assert env["full_caught"] is True
+    assert env["empty_caught"] is True
+
+
+def test_lifo_queue(monkeypatch):
+    env = run("""
+import queue
+lq = queue.LifoQueue()
+lq.put(1)
+lq.put(2)
+first = lq.get()
+second = lq.get()
+""", monkeypatch)
+    assert env["first"] == 2
+    assert env["second"] == 1
