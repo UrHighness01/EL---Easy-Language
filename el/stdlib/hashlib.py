@@ -2,31 +2,47 @@
 import hashlib as _hashlib
 
 
-def md5(data):
+# data=None (the common incremental-hashing use case: hashlib.sha256()
+# with no args, then .update(chunk) repeatedly for each chunk of a large
+# file, finally .hexdigest()) returns the real Python hash object
+# itself, exposing .update()/.hexdigest()/.digest() - unlike the
+# data-given case below, which returns the hexdigest string directly
+# for backward compatibility with existing callers/tests.
+def md5(data=None):
+    if data is None:
+        return _hashlib.md5()
     if isinstance(data, str):
         data = data.encode()
     return _hashlib.md5(data).hexdigest()
 
 
-def sha1(data):
+def sha1(data=None):
+    if data is None:
+        return _hashlib.sha1()
     if isinstance(data, str):
         data = data.encode()
     return _hashlib.sha1(data).hexdigest()
 
 
-def sha256(data):
+def sha256(data=None):
+    if data is None:
+        return _hashlib.sha256()
     if isinstance(data, str):
         data = data.encode()
     return _hashlib.sha256(data).hexdigest()
 
 
-def sha512(data):
+def sha512(data=None):
+    if data is None:
+        return _hashlib.sha512()
     if isinstance(data, str):
         data = data.encode()
     return _hashlib.sha512(data).hexdigest()
 
 
-def sha3_256(data):
+def sha3_256(data=None):
+    if data is None:
+        return _hashlib.sha3_256()
     if isinstance(data, str):
         data = data.encode()
     return _hashlib.sha3_256(data).hexdigest()

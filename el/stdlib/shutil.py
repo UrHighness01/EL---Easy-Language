@@ -26,6 +26,13 @@ def copyfile(src, dst):
     return _shutil_module.copyfile(src, dst)
 
 
+def copyfileobj(fsrc, fdst, length=0):
+    if length:
+        _shutil_module.copyfileobj(fsrc, fdst, length)
+    else:
+        _shutil_module.copyfileobj(fsrc, fdst)
+
+
 def copytree(src, dst):
     return _shutil_module.copytree(src, dst)
 
@@ -47,6 +54,6 @@ def get_terminal_size(fallback=(80, 24)):
 
 
 __all__ = [
-    'which', 'copy', 'copy2', 'copyfile', 'copytree', 'move', 'rmtree',
-    'disk_usage', 'get_terminal_size',
+    'which', 'copy', 'copy2', 'copyfile', 'copyfileobj', 'copytree', 'move',
+    'rmtree', 'disk_usage', 'get_terminal_size',
 ]

@@ -150,8 +150,22 @@ class ConfigParser:
     def __getitem__(section):
         return self._data[section]
 
+    def __setitem__(section, mapping):
+        self._data[section] = dict(mapping)
+
     def __contains__(section):
         return section in self._data
+
+    def read_file(f, source=null):
+        self.read_string(f.read())
+
+    def write(fileobj, space_around_delimiters=true):
+        delim = " = " if space_around_delimiters else "="
+        for section in self.sections():
+            fileobj.write("[" + section + "]\n")
+            for key in self._data[section]:
+                fileobj.write(key + delim + str(self._data[section][key]) + "\n")
+            fileobj.write("\n")
 
 def stringify(config):
     lines = []
