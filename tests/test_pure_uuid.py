@@ -79,3 +79,51 @@ b = uuid.uuid5(uuid.NAMESPACE_DNS, "example.com")
 same = a == b
 """, monkeypatch)
     assert env["same"] is True
+
+
+# ── UUID class ──────────────────────────────────────────────────────────────
+
+def test_uuid_class_parses_string(monkeypatch):
+    # Regression test: uuid.UUID(...) (parsing an existing UUID string,
+    # exposing .hex/.int) wasn't implemented at all - "Attribute 'UUID'
+    # not found" - despite being real Python's uuid module's own
+    # constructor.
+    env = run("""
+import uuid
+u = uuid.UUID("12345678-1234-5678-1234-567812345678")
+s = str(u)
+h = u.hex
+i = u.int
+r = repr(u)
+""", monkeypatch)
+    assert env["s"] == "12345678-1234-5678-1234-567812345678"
+    assert env["h"] == "12345678123456781234567812345678"
+    assert env["i"] == 24197857161011715162171839636988778104
+    assert env["r"] == "UUID('12345678-1234-5678-1234-567812345678')"
+
+
+def test_uuid_class_equality(monkeypatch):
+    env = run("""
+import uuid
+u1 = uuid.UUID("12345678-1234-5678-1234-567812345678")
+u2 = uuid.UUID("12345678-1234-5678-1234-567812345678")
+u3 = uuid.UUID("87654321-4321-8765-4321-876543218765")
+eq = u1 == u2
+neq = u1 == u3
+eq_str = u1 == "12345678-1234-5678-1234-567812345678"
+""", monkeypatch)
+    assert env["eq"] is True
+    assert env["neq"] is False
+    assert env["eq_str"] is True
+
+
+def test_uuid_class_rejects_invalid(monkeypatch):
+    env = run("""
+import uuid
+caught = null
+try:
+    uuid.UUID("not-a-uuid")
+except ValueError as e:
+    caught = str(e)
+""", monkeypatch)
+    assert env["caught"] == "badly formed hexadecimal UUID string"

@@ -44,6 +44,52 @@ def is_uuid(s):
         return false
     return true
 
+class UUID:
+    # Minimal wrapper for an already-formed UUID string (e.g.
+    # uuid.UUID("12345678-...")), exposing .hex/.int the way real
+    # Python's uuid.UUID does - uuid4()/uuid3()/uuid5() themselves
+    # still return a plain str (established, tested behavior that
+    # existing code indexes/len()s directly), so this is purely an
+    # additive constructor for parsing an existing UUID string.
+    def __init__(uuid_str):
+        s = str(uuid_str)
+        if not is_uuid(s):
+            raise ValueError("badly formed hexadecimal UUID string")
+        self._str = s
+
+    @property
+    def hex():
+        return self._str.replace("-", "")
+
+    @property
+    def int():
+        # Can't call the builtin int(...) here - a known EL limitation
+        # makes a class body's own method names (like this property's
+        # own "int") shadow same-named outer globals inside every
+        # method of the class, not just this one, so int(...) would
+        # recurse into this property instead of the builtin.
+        digits = "0123456789abcdef"
+        result = 0
+        for ch in self.hex:
+            result = result * 16 + digits.index(ch)
+        return result
+
+    def __str__():
+        return self._str
+
+    def __repr__():
+        return "UUID('" + self._str + "')"
+
+    def __eq__(other):
+        if isinstance(other, UUID):
+            return self._str == other._str
+        if isinstance(other, str):
+            return self._str == other
+        return NotImplemented
+
+    def __hash__():
+        return hash(self._str)
+
 import hashlib
 
 NAMESPACE_DNS = "6ba7b810-9dad-11d1-80b4-00c04fd430c8"
