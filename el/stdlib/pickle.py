@@ -28,6 +28,15 @@ def _to_pickleable(obj, interp=None, seen=None):
     if _is_el_instance(obj):
         from el.interpreter import _MISSING
         if interp is not None:
+            reduced = interp._try_dunder(obj, '__reduce__', [])
+            if reduced is not _MISSING and isinstance(reduced, tuple) and len(reduced) >= 2:
+                callable_, ctor_args = reduced[0], reduced[1]
+                from el.interpreter import ELClass
+                if isinstance(callable_, ELClass):
+                    return {
+                        '__el_pickle_reduce_class__': callable_.name,
+                        '__el_pickle_reduce_args__': _to_pickleable(list(ctor_args), interp, seen),
+                    }
             state = interp._try_dunder(obj, '__getstate__', [])
             if state is not _MISSING:
                 return {
@@ -55,6 +64,18 @@ def _from_pickled(obj, interp):
     envelopes, looking up the class by name in the interpreter's
     globals (falls back to a plain dict if the class no longer exists,
     rather than failing the whole load)."""
+    if isinstance(obj, dict) and '__el_pickle_reduce_class__' in obj and '__el_pickle_reduce_args__' in obj:
+        ctor_args = _from_pickled(obj['__el_pickle_reduce_args__'], interp)
+        cls = None
+        if interp is not None:
+            try:
+                cls = interp.globals.get(obj['__el_pickle_reduce_class__'])
+            except Exception:
+                cls = None
+        from el.interpreter import ELClass
+        if isinstance(cls, ELClass) and interp is not None:
+            return cls(interp, list(ctor_args))
+        return ctor_args
     if isinstance(obj, dict) and '__el_pickle_class__' in obj and '__el_pickle_state__' in obj:
         state = _from_pickled(obj['__el_pickle_state__'], interp)
         cls = None
