@@ -47,8 +47,8 @@ m = map(double, vals)
 f = filter(is_even, vals)
 """
     interp = run(code)
-    assert interp.env.get('m') == [2, 4, 6, 8]
-    assert interp.env.get('f') == [2, 4]
+    assert list(interp.env.get('m')) == [2, 4, 6, 8]
+    assert list(interp.env.get('f')) == [2, 4]
 
 
 def test_read_json_write_json(tmp_path):

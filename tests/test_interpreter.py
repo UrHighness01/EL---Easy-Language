@@ -90,7 +90,7 @@ def test_new_builtins_abs_enumerate_zip():
     src = (
         "print(abs(-5))\n"
         "print(enumerate(['x','y']))\n"
-        "print(zip([1,2],[3,4]))\n"
+        "print(list(zip([1,2],[3,4])))\n"
     )
     out = run(src).strip().splitlines()
     assert out[0] == "5"

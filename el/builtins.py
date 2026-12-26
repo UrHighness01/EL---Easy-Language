@@ -549,12 +549,41 @@ def install_builtins(env):
         # 3.10 onward, and passing it at all - even strict=False -
         # raises "zip() takes no keyword arguments" on 3.9, which this
         # project still supports/tests against in CI.
-        lists = [list(_el_iter_for_builtin(it)) for it in iterables]
-        if strict and lists:
-            lengths = {len(l) for l in lists}
-            if len(lengths) > 1:
-                raise ValueError("zip() argument lengths are not equal")
-        return list(zip(*lists))
+        #
+        # A lazy generator (rather than eagerly materializing every
+        # argument into a list up front) matters whenever an iterator
+        # is shared with the caller: real Python's zip() only pulls
+        # each source one step at a time, so a caller still holding
+        # one of the iterators sees it advanced by exactly as many
+        # elements as zip() actually yielded, not fully drained.
+        def _gen():
+            iters = [iter(_el_iter_for_builtin(it)) for it in iterables]
+            if not iters:
+                return
+            while True:
+                values = []
+                exhausted_at = None
+                for idx, it in enumerate(iters):
+                    try:
+                        values.append(next(it))
+                    except StopIteration:
+                        exhausted_at = idx
+                        break
+                if exhausted_at is not None:
+                    if strict and exhausted_at != 0:
+                        raise ValueError("zip() argument lengths are not equal")
+                    if strict and exhausted_at == 0:
+                        # Confirm the other iterators are also exhausted,
+                        # matching real Python's own strict=True check.
+                        for it in iters[1:]:
+                            try:
+                                next(it)
+                            except StopIteration:
+                                continue
+                            raise ValueError("zip() argument lengths are not equal")
+                    return
+                yield tuple(values)
+        return _gen()
 
     def builtin_list(x: Any = None) -> list:
         """Convert an iterable to a list"""
@@ -941,17 +970,32 @@ def install_builtins(env):
         return sorted(lst, key=key_func, reverse=bool(reverse))
 
     def el_map(interp, fn, seq: Any, *more):
+        # Real Python's map() is a lazy iterator - it advances its
+        # source(s) one at a time, from next(mapped) calls, rather than
+        # consuming everything up front. Returning a plain list instead
+        # broke next(mapped) entirely ("'list' object is not an
+        # iterator") and over-consumed any iterator shared with the
+        # caller. A plain Python generator gets real suspend/resume for
+        # free - no EL-level yield/threading machinery needed, since
+        # the loop body here is plain Python, not user EL code.
         iterables = [interp._to_iterable(seq)] + [interp._to_iterable(s) for s in more]
         if len(iterables) == 1:
-            return [_call1(interp, fn, x) for x in iterables[0]]
-        return [_call_many(interp, fn, args) for args in zip(*iterables)]
+            for x in iterables[0]:
+                yield _call1(interp, fn, x)
+        else:
+            for args in zip(*iterables):
+                yield _call_many(interp, fn, args)
 
     def el_filter(interp, fn, seq: Any):
-        # Python's filter(None, iterable) keeps the truthy items (using
-        # EL's truthiness so EL class __bool__/__len__ dispatch works).
+        # Same laziness reasoning as el_map above.
         if fn is None:
-            return [x for x in interp._to_iterable(seq) if interp.truthy(x)]
-        return [x for x in interp._to_iterable(seq) if interp.truthy(_call1(interp, fn, x))]
+            for x in interp._to_iterable(seq):
+                if interp.truthy(x):
+                    yield x
+        else:
+            for x in interp._to_iterable(seq):
+                if interp.truthy(_call1(interp, fn, x)):
+                    yield x
 
     # any/all
     def builtin_any(seq: Any) -> bool:
