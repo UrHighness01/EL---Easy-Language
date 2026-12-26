@@ -1569,6 +1569,27 @@ class ELInstance:
                 return r
         raise TypeError(f"'{self.cls.name}' object is not subscriptable")
 
+    def __setitem__(self, key, value):
+        # Bridges to EL's own __setitem__, mirroring __getitem__ above,
+        # for real Python machinery that assigns into an ELInstance via
+        # the native subscript-assignment protocol directly (e.g.
+        # operator.setitem(obj, key, value)).
+        interp = getattr(self, '_interp', None)
+        if interp is not None:
+            r = interp._try_dunder(self, '__setitem__', [key, value])
+            if r is not _MISSING:
+                return None
+        raise TypeError(f"'{self.cls.name}' object does not support item assignment")
+
+    def __delitem__(self, key):
+        # Bridges to EL's own __delitem__, mirroring __getitem__ above.
+        interp = getattr(self, '_interp', None)
+        if interp is not None:
+            r = interp._try_dunder(self, '__delitem__', [key])
+            if r is not _MISSING:
+                return None
+        raise TypeError(f"'{self.cls.name}' object doesn't support item deletion")
+
     def __iter__(self):
         # Bridges to EL's own __iter__ (or __getitem__-based fallback
         # iteration) so real Python machinery that iterates an
@@ -1585,6 +1606,23 @@ class ELInstance:
             except RuntimeErrorEL:
                 pass
         raise TypeError(f"'{self.cls.name}' object is not iterable")
+
+    def __contains__(self, item):
+        # Bridges to EL's own __contains__ so real Python machinery
+        # that performs a native `in` check on an ELInstance directly
+        # (e.g. operator.contains(obj, x), or any FFI stdlib function
+        # doing `x in obj` internally) reaches it, instead of silently
+        # falling back to Python's default __iter__-based membership
+        # test over this same bridge's own iteration (which still
+        # works, but bypasses a custom __contains__ with different
+        # semantics than a plain scan, e.g. a set-like class with O(1)
+        # membership).
+        interp = getattr(self, '_interp', None)
+        if interp is not None:
+            r = interp._try_dunder(self, '__contains__', [item])
+            if r is not _MISSING:
+                return bool(r)
+        return any(item == x for x in self)
 
     def __deepcopy__(self, memo):
         import copy as _copy

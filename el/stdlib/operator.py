@@ -9,6 +9,24 @@ functools.reduce, map, etc.
 import operator as _operator_module
 
 
+def _is_el_instance(obj):
+    return type(obj).__name__ == 'ELInstance'
+
+
+def _raw_to_python(value):
+    # Like the generic FFI boundary's el_to_python, but leaves an
+    # ELInstance alone instead of flattening it to a plain dict of its
+    # fields - needed by the container-protocol ops below (contains/
+    # getitem/setitem/delitem/countOf/indexOf) so a custom __contains__/
+    # __getitem__/etc. can still be reached via ELInstance's own native
+    # dunder bridges, which only work on the real object, not a lossy
+    # dict copy of its fields.
+    if _is_el_instance(value):
+        return value
+    from el.ffi import el_to_python
+    return el_to_python(value)
+
+
 def add(a, b):
     return _operator_module.add(a, b)
 
@@ -101,28 +119,46 @@ def is_not(a, b):
     return _operator_module.is_not(a, b)
 
 
-def countOf(a, b):
-    return _operator_module.countOf(a, b)
+def countOf(interp, a, b):
+    return _operator_module.countOf(_raw_to_python(a), _raw_to_python(b))
 
 
-def indexOf(a, b):
-    return _operator_module.indexOf(a, b)
+countOf._el_raw_args = True
 
 
-def contains(a, b):
-    return _operator_module.contains(a, b)
+def indexOf(interp, a, b):
+    return _operator_module.indexOf(_raw_to_python(a), _raw_to_python(b))
 
 
-def getitem(obj, key):
-    return _operator_module.getitem(obj, key)
+indexOf._el_raw_args = True
 
 
-def setitem(obj, key, value):
-    return _operator_module.setitem(obj, key, value)
+def contains(interp, a, b):
+    return _operator_module.contains(_raw_to_python(a), _raw_to_python(b))
 
 
-def delitem(obj, key):
-    return _operator_module.delitem(obj, key)
+contains._el_raw_args = True
+
+
+def getitem(interp, obj, key):
+    return _operator_module.getitem(_raw_to_python(obj), _raw_to_python(key))
+
+
+getitem._el_raw_args = True
+
+
+def setitem(interp, obj, key, value):
+    return _operator_module.setitem(_raw_to_python(obj), _raw_to_python(key), _raw_to_python(value))
+
+
+setitem._el_raw_args = True
+
+
+def delitem(interp, obj, key):
+    return _operator_module.delitem(_raw_to_python(obj), _raw_to_python(key))
+
+
+delitem._el_raw_args = True
 
 
 def concat(a, b):
