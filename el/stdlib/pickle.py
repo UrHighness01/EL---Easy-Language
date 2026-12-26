@@ -19,26 +19,34 @@ def _is_el_instance(obj):
     return type(obj).__name__ == 'ELInstance'
 
 
-def _to_pickleable(obj, seen=None):
+def _to_pickleable(obj, interp=None, seen=None):
     """Recursively convert EL values to a plain, real-pickle-able
     structure, wrapping each ELInstance in an envelope that records its
     class name and field values so _from_pickled can reconstruct it."""
     if seen is None:
         seen = set()
     if _is_el_instance(obj):
+        from el.interpreter import _MISSING
+        if interp is not None:
+            state = interp._try_dunder(obj, '__getstate__', [])
+            if state is not _MISSING:
+                return {
+                    '__el_pickle_class__': obj.cls.name,
+                    '__el_pickle_state__': _to_pickleable(state, interp, seen),
+                }
         fields = obj.fields or {}
         return {
             '__el_pickle_class__': obj.cls.name,
-            '__el_pickle_fields__': {k: _to_pickleable(v, seen) for k, v in fields.items()},
+            '__el_pickle_fields__': {k: _to_pickleable(v, interp, seen) for k, v in fields.items()},
         }
     if isinstance(obj, dict):
-        return {k: _to_pickleable(v, seen) for k, v in obj.items()}
+        return {k: _to_pickleable(v, interp, seen) for k, v in obj.items()}
     if isinstance(obj, list):
-        return [_to_pickleable(v, seen) for v in obj]
+        return [_to_pickleable(v, interp, seen) for v in obj]
     if isinstance(obj, tuple):
-        return tuple(_to_pickleable(v, seen) for v in obj)
+        return tuple(_to_pickleable(v, interp, seen) for v in obj)
     if isinstance(obj, set):
-        return {_to_pickleable(v, seen) for v in obj}
+        return {_to_pickleable(v, interp, seen) for v in obj}
     return obj
 
 
@@ -47,6 +55,23 @@ def _from_pickled(obj, interp):
     envelopes, looking up the class by name in the interpreter's
     globals (falls back to a plain dict if the class no longer exists,
     rather than failing the whole load)."""
+    if isinstance(obj, dict) and '__el_pickle_class__' in obj and '__el_pickle_state__' in obj:
+        state = _from_pickled(obj['__el_pickle_state__'], interp)
+        cls = None
+        if interp is not None:
+            try:
+                cls = interp.globals.get(obj['__el_pickle_class__'])
+            except Exception:
+                cls = None
+        from el.interpreter import ELClass, ELInstance, _MISSING
+        if isinstance(cls, ELClass):
+            instance = ELInstance(cls, {})
+            instance._interp = interp
+            r = interp._try_dunder(instance, '__setstate__', [state])
+            if r is _MISSING and isinstance(state, dict):
+                instance.fields.update(state)
+            return instance
+        return state
     if isinstance(obj, dict) and '__el_pickle_class__' in obj and '__el_pickle_fields__' in obj:
         fields = {k: _from_pickled(v, interp) for k, v in obj['__el_pickle_fields__'].items()}
         cls = None
@@ -73,7 +98,7 @@ def _from_pickled(obj, interp):
 
 
 def dumps(interp, obj, protocol=None):
-    return _pickle.dumps(_to_pickleable(obj), protocol)
+    return _pickle.dumps(_to_pickleable(obj, interp), protocol)
 
 
 dumps._el_raw_args = True
@@ -87,7 +112,7 @@ loads._el_raw_args = True
 
 
 def dump(interp, obj, file, protocol=None):
-    _pickle.dump(_to_pickleable(obj), file, protocol)
+    _pickle.dump(_to_pickleable(obj, interp), file, protocol)
 
 
 dump._el_raw_args = True
