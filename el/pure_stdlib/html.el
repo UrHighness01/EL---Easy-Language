@@ -175,3 +175,53 @@ def style(content):
 
 def comment(text):
     return "<!-- " + text + " -->"
+
+# Real Python's html.escape()/html.unescape() - distinct from the
+# templating helpers above, but exported from the same `html` module
+# name since that's what `import html` resolves to here.
+def escape(s, quote=true):
+    s = str(s)
+    s = replace(s, "&", "&amp;")
+    s = replace(s, "<", "&lt;")
+    s = replace(s, ">", "&gt;")
+    if quote:
+        s = replace(s, "\"", "&quot;")
+        s = replace(s, "'", "&#x27;")
+    return s
+
+_UNESCAPE_ENTITIES = {
+    "&amp;": "&", "&lt;": "<", "&gt;": ">",
+    "&quot;": "\"", "&#39;": "'", "&#x27;": "'", "&apos;": "'",
+    "&nbsp;": "\u00a0",
+}
+
+def unescape(s):
+    s = str(s)
+    # Named entities first (order matters: &amp; must not itself be
+    # re-interpreted after replacing a shorter entity that happens to
+    # be a substring of it, so longer/overlapping cases are handled by
+    # doing &amp; last).
+    for entity in ["&lt;", "&gt;", "&quot;", "&#39;", "&#x27;", "&apos;", "&nbsp;"]:
+        s = replace(s, entity, _UNESCAPE_ENTITIES[entity])
+    # Numeric character references: &#NNN; and &#xHHHH;
+    result = ""
+    i = 0
+    while i < len(s):
+        if s[i] == "&" and i + 1 < len(s) and s[i + 1] == "#":
+            end = s.find(";", i)
+            if end > i:
+                code_str = s[i + 2:end]
+                try:
+                    if len(code_str) > 0 and (code_str[0] == "x" or code_str[0] == "X"):
+                        code = int(code_str[1:], 16)
+                    else:
+                        code = int(code_str)
+                    result = result + chr(code)
+                    i = end + 1
+                    continue
+                except ValueError:
+                    pass
+        result = result + s[i]
+        i = i + 1
+    s = replace(result, "&amp;", "&")
+    return s
