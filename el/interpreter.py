@@ -227,6 +227,16 @@ def _el_pytype_binding_value(py_exc):
     msg = _orig if _orig is not None else str(py_exc)
     el_pytype = getattr(py_exc, 'el_pytype', None)
     if el_pytype is not None and isinstance(el_pytype, type) and issubclass(el_pytype, BaseException):
+        # OSError (and its subclasses, e.g. FileNotFoundError) carry
+        # extra state beyond the message - errno/strerror/filename/
+        # filename2 - that a single-arg reconstruction from just the
+        # message can't recover, so prefer the real original exception
+        # object whenever one is available, rather than only falling
+        # back to it when reconstruction raises outright.
+        if issubclass(el_pytype, OSError):
+            original = getattr(py_exc, '_original_exception', None)
+            if original is not None:
+                return original
         try:
             return el_pytype(msg)
         except Exception:
