@@ -286,35 +286,22 @@ class _Path:
                 raise
 
     def glob(pattern):
-        _fnmatch = py_import("fnmatch")
-        matches = []
-        all_items = _builtin_list_dir(self._path)
-        i = 0
-        while i < len(all_items):
-            item = all_items[i]
-            if _fnmatch.fnmatch(item, pattern):
-                matches = append(matches, Path(self._path + "/" + item))
-            i = i + 1
-        return matches
+        # Delegates to the glob module's own full-pathname matching
+        # (wildcards in any path segment, not just the last one, and
+        # "**" recursive segments) - the previous implementation here
+        # only matched a single path segment against the whole
+        # pattern, silently finding nothing for a multi-segment
+        # pattern like "*/*.txt" or "**/*.txt".
+        import glob as _glob_module
+        sep = _builtin_os_sep()
+        full_pattern = self._path + sep + pattern
+        return [Path(p) for p in _glob_module.glob(full_pattern, recursive=true)]
 
     def rglob(pattern):
-        _fnmatch = py_import("fnmatch")
-        matches = []
-
-        def _walk(dir_path):
-            items = _builtin_list_dir(dir_path)
-            i = 0
-            while i < len(items):
-                item = items[i]
-                full = dir_path + "/" + item
-                if _fnmatch.fnmatch(item, pattern):
-                    matches.append(Path(full))
-                if _builtin_is_dir(full):
-                    _walk(full)
-                i = i + 1
-
-        _walk(self._path)
-        return matches
+        import glob as _glob_module
+        sep = _builtin_os_sep()
+        full_pattern = self._path + sep + "**" + sep + pattern
+        return [Path(p) for p in _glob_module.glob(full_pattern, recursive=true)]
 
     def iterdir():
         items = _builtin_list_dir(self._path)
