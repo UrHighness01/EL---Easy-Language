@@ -61,12 +61,17 @@ def dumps(obj: Any, indent: int | None = None, sort_keys: bool = False,
                                ensure_ascii=ensure_ascii, **kwargs)
 
 
-def loads(s: str) -> Any:
+def loads(s: str, object_hook=None, object_pairs_hook=None) -> Any:
     """
     Deserialize JSON string to Python object.
 
     Args:
         s: JSON string to parse
+        object_hook: Called with each decoded dict, its return value used
+            in its place
+        object_pairs_hook: Called with the list of (key, value) pairs
+            decoded for each object, its return value used in its place
+            (takes priority over object_hook, matching real json.loads())
 
     Returns:
         Python object (dict, list, str, int, float, bool, None)
@@ -79,10 +84,38 @@ def loads(s: str) -> Any:
         data = json.loads(json_str)
         print(data["name"])  # "Bob"
     """
-    return _json_module.loads(s)
+    kwargs: dict[str, Any] = {}
+    if object_hook is not None:
+        kwargs['object_hook'] = _wrap_default(object_hook)
+    if object_pairs_hook is not None:
+        kwargs['object_pairs_hook'] = _wrap_default(object_pairs_hook)
+    return _json_module.loads(s, **kwargs)
 
 
-def dump(obj: Any, file, indent: int | None = None) -> None:
+def _call_el_method(obj, name, args):
+    """Call obj.<name>(*args) where obj may be a real Python object (a
+    genuine open() file handle) or an EL-native object (e.g. io.el's
+    pure-EL StringIO/BytesIO classes, which el_to_python would otherwise
+    flatten to a plain dict of fields, losing their .write()/.read()
+    methods entirely - so this is only reached via the _el_raw_args
+    functions below, which see `obj` before that conversion happens)."""
+    from el.interpreter import ELInstance
+    if isinstance(obj, ELInstance):
+        # Checked before the generic hasattr() branch below: ELInstance
+        # exposes its EL-level methods through plain Python attribute
+        # access too, but as a bound EL Function (interp, args) rather
+        # than a plain Python callable - calling it the latter way is a
+        # TypeError (missing the interp argument).
+        if _interp_ref is None:
+            raise AttributeError(f"'{obj.cls.name}' object has no attribute '{name}'")
+        method = obj.get_attr(name)
+        return method(_interp_ref, list(args))
+    if hasattr(obj, name):
+        return getattr(obj, name)(*args)
+    raise AttributeError(f"'{type(obj).__name__}' object has no attribute '{name}'")
+
+
+def dump(interp, obj, file, indent: int | None = None, sort_keys: bool = False) -> None:
     """
     Serialize Python object to JSON and write to file.
 
@@ -96,10 +129,15 @@ def dump(obj: Any, file, indent: int | None = None) -> None:
         with open("data.json", "w") as f:
             json.dump(data, f, indent=2)
     """
-    _json_module.dump(obj, file, indent=indent)
+    from el.ffi import el_to_python
+    text = dumps(el_to_python(obj), indent=indent, sort_keys=sort_keys)
+    _call_el_method(file, 'write', [text])
 
 
-def load(file) -> Any:
+dump._el_raw_args = True
+
+
+def load(interp, file) -> Any:
     """
     Deserialize JSON from file to Python object.
 
@@ -113,7 +151,12 @@ def load(file) -> Any:
         with open("data.json", "r") as f:
             data = json.load(f)
     """
-    return _json_module.load(file)
+    text = _call_el_method(file, 'read', [])
+    from el.ffi import el_to_python
+    return loads(el_to_python(text))
+
+
+load._el_raw_args = True
 
 
 # Export JSONDecodeError for exception handling
