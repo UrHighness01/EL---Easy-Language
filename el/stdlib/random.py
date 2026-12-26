@@ -50,12 +50,24 @@ def triangular(low: float = 0.0, high: float = 1.0, mode: float | None = None) -
 
 
 # Sequence operations
-def choice(seq: list | tuple | str):
+#
+# choice()/choices()/sample() are tagged _el_raw_args so a custom
+# ELInstance element in `seq`/`population` keeps its real identity
+# instead of being flattened to a plain dict of fields by the generic
+# FFI argument conversion before these functions ever run - shuffle()
+# never needed this (it mutates the list in place and returns nothing,
+# so there's no return value to flatten), but choice()/sample() return
+# elements straight out of the input, which otherwise always came back
+# as a lossy dict copy rather than the real object.
+def choice(interp, seq: list | tuple | str):
     """Return a random element from the non-empty sequence seq."""
     return _random_module.choice(seq)
 
 
-def choices(population: list | tuple | str, weights: list | None = None, k: int = 1) -> list:
+choice._el_raw_args = True
+
+
+def choices(interp, population: list | tuple | str, weights: list | None = None, k: int = 1) -> list:
     """
     Return a k-length list of elements chosen from population with replacement.
     If weights is given, selections are made according to relative weights.
@@ -65,17 +77,23 @@ def choices(population: list | tuple | str, weights: list | None = None, k: int 
     return _random_module.choices(population, weights=weights, k=k)
 
 
+choices._el_raw_args = True
+
+
 def shuffle(seq: list) -> None:
     """Shuffle the sequence in place."""
     _random_module.shuffle(seq)
 
 
-def sample(population: list | tuple | str, k: int) -> list:
+def sample(interp, population: list | tuple | str, k: int) -> list:
     """
     Return a k-length list of unique elements from population.
     Used for random sampling without replacement.
     """
     return _random_module.sample(population, k)
+
+
+sample._el_raw_args = True
 
 
 # Statistical distributions

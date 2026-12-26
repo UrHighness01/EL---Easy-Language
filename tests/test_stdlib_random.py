@@ -15,6 +15,15 @@ def run(code: str):
     return interp.env.values
 
 
+def _run_ffi_backed(code: str, monkeypatch):
+    # tests/conftest.py defaults EL_PURE_STDLIB=1 for the whole session, so
+    # the plain run() helper above actually exercises el/pure_stdlib's own
+    # random module, not the FFI-backed el/stdlib/random.py these
+    # regression tests target.
+    monkeypatch.setenv("EL_PURE_STDLIB", "0")
+    return run(code)
+
+
 def test_randint_range():
     env = run("""
 import random
@@ -76,3 +85,41 @@ count = len(s)
 """)
     assert env["count"] == 3
     assert all(x in range(1, 11) for x in env["s"])
+
+
+def test_choice_preserves_elinstance_identity(monkeypatch):
+    """Regression test: choice()/choices()/sample()'s generic FFI
+    argument conversion flattened every ELInstance element in the
+    input sequence into a plain dict of its fields before these
+    functions ever ran, so the element returned was always a lossy
+    dict copy instead of the real object.
+    """
+    env = _run_ffi_backed("""
+import random
+
+class Card:
+    def __init__(name):
+        self.name = name
+
+random.seed(42)
+cards = [Card("A"), Card("B"), Card("C")]
+c = random.choice(cards)
+cls_name = type(c).__name__
+""", monkeypatch)
+    assert env["cls_name"] == "Card"
+
+
+def test_sample_preserves_elinstance_identity(monkeypatch):
+    env = _run_ffi_backed("""
+import random
+
+class Card:
+    def __init__(name):
+        self.name = name
+
+random.seed(42)
+cards = [Card("A"), Card("B"), Card("C")]
+samp = random.sample(cards, 2)
+cls_names = [type(x).__name__ for x in samp]
+""", monkeypatch)
+    assert env["cls_names"] == ["Card", "Card"]
