@@ -131,3 +131,20 @@ a = zlib.adler32(b"hello")
 """, monkeypatch)
     assert env["c"] == 907060870
     assert env["a"] == 103547413
+
+
+def test_platform_python_version_tuple_and_architecture(monkeypatch):
+    """platform.python_version_tuple(), python_implementation(),
+    architecture(), libc_ver() were missing from the EL platform
+    wrapper ("Attribute ... not found")."""
+    env = run("""
+import platform
+tup = platform.python_version_tuple()
+impl = platform.python_implementation()
+arch = platform.architecture()
+libc = platform.libc_ver()
+""", monkeypatch)
+    assert len(env["tup"]) == 3 and env["tup"][0].isdigit()
+    assert env["impl"] == "CPython"
+    assert len(env["arch"]) == 2
+    assert len(env["libc"]) == 2
