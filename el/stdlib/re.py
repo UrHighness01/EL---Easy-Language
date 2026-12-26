@@ -56,6 +56,53 @@ def _wrap_repl(repl):
         return repl(_interp_ref, list(args))
     return wrapped
 
+class _ELPattern:
+    """Thin wrapper around a compiled re.Pattern.
+
+    compile() previously returned the raw re.Pattern, whose own
+    sub()/subn() accept a callable `repl` but call it directly as a
+    plain Python function - an EL Function used as `repl` crashed with
+    "Function.__call__() missing 1 required positional argument:
+    'args'", since the module-level re.sub()/re.subn() wrap EL
+    callbacks via _wrap_repl() but the compiled-pattern methods
+    bypassed that entirely.
+    """
+
+    def __init__(self, pattern):
+        self._pattern = pattern
+
+    @property
+    def pattern(self):
+        return self._pattern.pattern
+
+    @property
+    def flags(self):
+        return self._pattern.flags
+
+    @property
+    def groups(self):
+        return self._pattern.groups
+
+    @property
+    def groupindex(self):
+        return self._pattern.groupindex
+
+    def sub(self, repl, string, count=0):
+        return self._pattern.sub(_wrap_repl(repl), string, count)
+
+    def subn(self, repl, string, count=0):
+        return self._pattern.subn(_wrap_repl(repl), string, count)
+
+    def __getattr__(self, name):
+        return getattr(self._pattern, name)
+
+
+def _unwrap_pattern(pattern):
+    if isinstance(pattern, _ELPattern):
+        return pattern._pattern
+    return pattern
+
+
 def compile(pattern, flags=0):
     """
     Compile a regular expression pattern into a pattern object.
@@ -71,7 +118,7 @@ def compile(pattern, flags=0):
         pattern = re.compile(r"\\d+")
         match = pattern.search("abc123def")
     """
-    return _re_module.compile(pattern, flags)
+    return _ELPattern(_re_module.compile(pattern, flags))
 
 def search(pattern, string, flags=0):
     """
@@ -90,7 +137,7 @@ def search(pattern, string, flags=0):
         if match:
             print(match.group())  # "world"
     """
-    return _re_module.search(pattern, string, flags)
+    return _re_module.search(_unwrap_pattern(pattern), string, flags)
 
 def match(pattern, string, flags=0):
     """
@@ -109,7 +156,7 @@ def match(pattern, string, flags=0):
         if match:
             print(match.group())  # "123"
     """
-    return _re_module.match(pattern, string, flags)
+    return _re_module.match(_unwrap_pattern(pattern), string, flags)
 
 def fullmatch(pattern, string, flags=0):
     """
@@ -127,7 +174,7 @@ def fullmatch(pattern, string, flags=0):
         match = re.fullmatch(r"\\d+", "123")
         print(match is not None)  # True
     """
-    return _re_module.fullmatch(pattern, string, flags)
+    return _re_module.fullmatch(_unwrap_pattern(pattern), string, flags)
 
 def split(pattern, string, maxsplit=0, flags=0):
     """
@@ -146,7 +193,7 @@ def split(pattern, string, maxsplit=0, flags=0):
         words = re.split(r"\\s+", "hello   world")
         print(words)  # ['hello', 'world']
     """
-    return _re_module.split(pattern, string, maxsplit, flags)
+    return _re_module.split(_unwrap_pattern(pattern), string, maxsplit, flags)
 
 def findall(pattern, string, flags=0):
     """
@@ -164,7 +211,7 @@ def findall(pattern, string, flags=0):
         numbers = re.findall(r"\\d+", "abc123def456")
         print(numbers)  # ['123', '456']
     """
-    return _re_module.findall(pattern, string, flags)
+    return _re_module.findall(_unwrap_pattern(pattern), string, flags)
 
 def finditer(pattern, string, flags=0):
     """
@@ -182,7 +229,7 @@ def finditer(pattern, string, flags=0):
         for match in re.finditer(r"\\d+", "abc123def456"):
             print(match.group())  # "123", then "456"
     """
-    return _re_module.finditer(pattern, string, flags)
+    return _re_module.finditer(_unwrap_pattern(pattern), string, flags)
 
 def sub(pattern, repl, string, count=0, flags=0):
     """
@@ -202,7 +249,7 @@ def sub(pattern, repl, string, count=0, flags=0):
         text = re.sub(r"\\d+", "X", "Room 101")
         print(text)  # "Room X"
     """
-    return _re_module.sub(pattern, _wrap_repl(repl), string, count, flags)
+    return _re_module.sub(_unwrap_pattern(pattern), _wrap_repl(repl), string, count, flags)
 
 def subn(pattern, repl, string, count=0, flags=0):
     """
@@ -222,7 +269,7 @@ def subn(pattern, repl, string, count=0, flags=0):
         text, n = re.subn(r"\\d+", "X", "Room 101 and 202")
         print(text, n)  # "Room X and X" 2
     """
-    return _re_module.subn(pattern, _wrap_repl(repl), string, count, flags)
+    return _re_module.subn(_unwrap_pattern(pattern), _wrap_repl(repl), string, count, flags)
 
 def escape(pattern):
     """

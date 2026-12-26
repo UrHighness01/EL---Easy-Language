@@ -323,3 +323,21 @@ sn, n = re.subn("a+", repl, "baaanaa")
     assert env["s"] == "bAAAnAA"
     assert env["sn"] == "bAAAnAA"
     assert env["n"] == 2
+
+
+def test_compiled_pattern_sub_with_el_function_repl():
+    """re.compile() returned the raw re.Pattern, whose own sub()/subn()
+    bypassed _wrap_repl() - calling p.sub(el_function, s) crashed with
+    "Function.__call__() missing 1 required positional argument:
+    'args'" even though module-level re.sub() handled EL callbacks."""
+    env = run("""
+import re
+p = re.compile(r"\\d+")
+out = p.sub(lambda m: str(int(m.group()) * 2), "x123")
+outn, n = p.subn(lambda m: "N", "a1 b2")
+also_module = re.sub(p, "X", "a1")
+""")
+    assert env["out"] == "x246"
+    assert env["outn"] == "aN bN"
+    assert env["n"] == 2
+    assert env["also_module"] == "aX"
