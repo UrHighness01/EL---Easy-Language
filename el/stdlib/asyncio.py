@@ -82,6 +82,16 @@ async def wait_for(awaitable, timeout):
     return await _asyncio.wait_for(awaitable, timeout)
 
 
+async def shield(awaitable):
+    """
+    Protect an awaitable from cancellation.
+
+    Usage:
+        result = await asyncio.shield(coro())
+    """
+    return await _asyncio.shield(awaitable)
+
+
 def get_event_loop():
     """
     Get the current event loop.
@@ -153,6 +163,7 @@ __all__ = [
     'create_task',
     'run',
     'wait_for',
+    'shield',
     'get_event_loop',
     'new_event_loop',
     'set_event_loop',
