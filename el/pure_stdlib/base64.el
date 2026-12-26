@@ -109,6 +109,14 @@ def b64decode_str(data):
     bytes_list = b64decode(data)
     return bytes(bytes_list).decode("utf-8")
 
+def urlsafe_b64encode(data):
+    # The "URL-safe" alphabet swaps the two characters that aren't
+    # safe to put in a URL/filename as-is: '+' -> '-' and '/' -> '_'.
+    return b64encode(data).replace("+", "-").replace("/", "_")
+
+def urlsafe_b64decode(data):
+    return b64decode(data.replace("-", "+").replace("_", "/"))
+
 def _get_base32_chars():
     return "ABCDEFGHIJKLMNOPQRSTUVWXYZ234567"
 
