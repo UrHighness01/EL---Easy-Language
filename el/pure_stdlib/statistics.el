@@ -189,6 +189,45 @@ def covariance(x, y, sample=true):
     else:
         return sum_prod / n
 
+class LinearRegression:
+    # Mirrors real Python's statistics.LinearRegression namedtuple
+    # (slope, intercept): attribute access (.slope/.intercept),
+    # subscripting (lr[0] / lr["slope"]), and iteration/unpacking
+    # (`slope, intercept = linear_regression(x, y)`) all work. A plain
+    # dict return value broke unpacking - iterating a dict yields its
+    # keys, so `slope, intercept = ...` bound the strings "slope" and
+    # "intercept" instead of the numeric values.
+    def __init__(slope, intercept):
+        self.slope = slope
+        self.intercept = intercept
+
+    def __iter__():
+        yield self.slope
+        yield self.intercept
+
+    def __getitem__(i):
+        if i == 0 or i == "slope":
+            return self.slope
+        if i == 1 or i == "intercept":
+            return self.intercept
+        raise IndexError(i)
+
+    def __len__():
+        return 2
+
+    def __eq__(other):
+        if isinstance(other, LinearRegression):
+            return self.slope == other.slope and self.intercept == other.intercept
+        if isinstance(other, (tuple, list)) and len(other) == 2:
+            return self.slope == other[0] and self.intercept == other[1]
+        if isinstance(other, dict):
+            return other.get("slope") == self.slope and other.get("intercept") == self.intercept
+        return NotImplemented
+
+    def __repr__():
+        return "LinearRegression(slope=" + repr(self.slope) + ", intercept=" + repr(self.intercept) + ")"
+
+
 def linear_regression(x, y):
     if len(x) != len(y) or len(x) < 2:
         return null
@@ -217,10 +256,7 @@ def linear_regression(x, y):
     slope = sum_xy / sum_xx
     intercept = mean_y - (slope * mean_x)
 
-    result = {}
-    result["slope"] = slope
-    result["intercept"] = intercept
-    return result
+    return LinearRegression(slope, intercept)
 
 def min_value(data):
     if len(data) == 0:
@@ -473,4 +509,4 @@ __all__ = ['mean', 'median', 'mode', 'variance', 'stdev', 'quantile', 'correlati
            'covariance', 'linear_regression', 'min_value', 'max_value', 'range_value',
            'sum_values', 'product_values', 'harmonic_mean', 'geometric_mean', 'pow',
            'pvariance', 'pstdev', 'fmean', 'median_low', 'median_high', 'multimode',
-           'quantiles', 'NormalDist']
+           'quantiles', 'NormalDist', 'LinearRegression']

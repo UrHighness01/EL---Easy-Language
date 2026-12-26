@@ -168,3 +168,34 @@ q2 = statistics.quantiles([1, 2, 3, 4, 5, 6], n=3)
 """, monkeypatch)
     assert env["q1"] == [1.25, 2.5, 3.75]
     assert env["q2"] == [2.3333333333333335, 4.666666666666667]
+
+
+def test_linear_regression_result_is_unpackable_collection(monkeypatch):
+    """linear_regression() returned a plain dict, so the common Python
+    idiom `slope, intercept = statistics.linear_regression(x, y)` bound
+    the dict's keys ("slope", "intercept") instead of the numeric
+    values, and repr() was a dict repr rather than Python's
+    LinearRegression(slope=..., intercept=...). Now returns a
+    LinearRegression object supporting attribute access, both
+    subscript forms, and unpacking."""
+    env = run("""
+import statistics
+lr = statistics.linear_regression([1, 2, 3], [2, 4, 6])
+slope, intercept = lr
+attr_slope = lr.slope
+attr_intercept = lr.intercept
+sub0 = lr[0]
+sub_key = lr["slope"]
+r = repr(lr)
+eq_tuple = (lr == (2.0, 0.0))
+mismatch = (lr == (1.0, 0.0))
+""", monkeypatch)
+    assert env["slope"] == 2.0
+    assert env["intercept"] == 0.0
+    assert env["attr_slope"] == 2.0
+    assert env["attr_intercept"] == 0.0
+    assert env["sub0"] == 2.0
+    assert env["sub_key"] == 2.0
+    assert env["r"] == "LinearRegression(slope=2.0, intercept=0.0)"
+    assert env["eq_tuple"] is True
+    assert env["mismatch"] is False
