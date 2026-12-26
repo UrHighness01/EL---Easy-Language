@@ -7,15 +7,30 @@
 #   dataclasses.is_dataclass(obj) -> bool
 #   dataclasses.fields(obj) -> list
 
-def _dataclass_init(*args):
+# Python's dataclasses.FrozenInstanceError is a subclass of
+# AttributeError. EL classes can't subclass native Python exception
+# types, so expose the name bound directly to AttributeError -
+# `from dataclasses import FrozenInstanceError` and
+# `except FrozenInstanceError:` work against the frozen-assignment
+# error this module raises, at the documented cost of also catching
+# any other AttributeError.
+FrozenInstanceError = AttributeError
+
+def _dataclass_init(*args, **kwargs):
     fields = self.__class__._fields
     defaults = getattr(self.__class__, "_defaults", {})
     default_factories = getattr(self.__class__, "_default_factories", {})
+    kw_only = getattr(self.__class__, "_kw_only_fields", [])
+    kw_only_set = set(kw_only) if len(kw_only) > 0 else set()
     fi = 0
+    pos_index = 0
     while fi < len(fields):
         fname = fields[fi]
-        if fi < len(args):
-            setattr(self, fname, args[fi])
+        if fname not in kw_only_set and pos_index < len(args):
+            setattr(self, fname, args[pos_index])
+            pos_index = pos_index + 1
+        elif fname in kwargs:
+            setattr(self, fname, kwargs[fname])
         elif fname in default_factories:
             setattr(self, fname, default_factories[fname]())
         elif fname in defaults:
@@ -64,6 +79,7 @@ def make_dataclass(name, field_names, frozen=false, order=false, eq=true, **igno
     cls._fields = []
     defaults = {}
     default_factories = {}
+    kw_only_fields = []
     i = 0
     while i < len(field_names):
         f = field_names[i]
@@ -83,13 +99,16 @@ def make_dataclass(name, field_names, frozen=false, order=false, eq=true, **igno
                         default_factories[fname] = spec.default_factory
                     else:
                         defaults[fname] = spec.default
+                    if spec.kw_only == true:
+                        kw_only_fields = append(kw_only_fields, fname)
                 else:
                     defaults[fname] = spec
         cls._fields = append(cls._fields, fname)
         i = i + 1
     cls._defaults = defaults
     cls._default_factories = default_factories
-    cls.__match_args__ = tuple(cls._fields)
+    cls._kw_only_fields = kw_only_fields
+    cls.__match_args__ = tuple([f for f in cls._fields if f not in set(kw_only_fields)])
     cls.__init__ = _dataclass_init
     cls.__repr__ = _dataclass_repr
     cls.__str__ = _dataclass_repr
@@ -210,21 +229,29 @@ class InitVar:
     def __class_getitem__(item):
         return cls
 
+class KW_ONLY:
+    # Python 3.10+ dataclasses.KW_ONLY marker: `_: KW_ONLY` as a field
+    # annotation (the field's name is arbitrary, `_` by convention) is
+    # a pseudo-field - not a real field - that turns every field
+    # declared after it into a keyword-only __init__ parameter.
+    pass
+
 class _FieldSpec:
     # Sentinel returned by field(), recognized by @dataclass to build a
     # field whose default comes from calling default_factory() per
     # instance (so mutable defaults like [] aren't shared across instances).
-    def __init__(default=null, default_factory=null):
+    def __init__(default=null, default_factory=null, kw_only=false):
         self.default = default
         self.default_factory = default_factory
+        self.kw_only = kw_only
 
-def field(default=null, default_factory=null, **kwargs):
+def field(default=null, default_factory=null, kw_only=false, **kwargs):
     # Real dataclasses.field() also accepts repr=/compare=/hash=/
-    # kw_only=/metadata=, which EL doesn't enforce (same as it doesn't
-    # enforce annotations) - accepted-and-ignored via **kwargs rather
-    # than crashing with "Unexpected keyword args" on the common
-    # `field(default=..., repr=False)` idiom.
-    return _FieldSpec(default, default_factory)
+    # metadata=, which EL doesn't enforce (same as it doesn't enforce
+    # annotations) - accepted-and-ignored via **kwargs rather than
+    # crashing with "Unexpected keyword args" on the common
+    # `field(default=..., repr=False)` idiom. kw_only is honored.
+    return _FieldSpec(default, default_factory, kw_only)
 
 def _dataclass_setattr_frozen(name, value):
     # Allow the very first assignment per field (made by __init__ itself,
@@ -274,6 +301,25 @@ def dataclass(cls=null, frozen=false, order=false, eq=true, **ignored_kwargs):
         return decorator
     own_field_names = getattr(cls, "__annotations__", [])
     annotations = getattr(cls, "__annotations__", {})
+    # KW_ONLY pseudo-field (`_: KW_ONLY`): not a real field at all -
+    # every field declared after it becomes keyword-only (Python
+    # 3.10+). field(kw_only=true) marks an individual field keyword-
+    # only too.
+    own_kw_only = []
+    filtered_own = []
+    in_kw_only_section = false
+    for f in own_field_names:
+        if annotations.get(f) is KW_ONLY:
+            in_kw_only_section = true
+            continue
+        filtered_own = append(filtered_own, f)
+        if in_kw_only_section:
+            own_kw_only = append(own_kw_only, f)
+        elif hasattr(cls, f):
+            dv = getattr(cls, f)
+            if isinstance(dv, _FieldSpec) and dv.kw_only == true:
+                own_kw_only = append(own_kw_only, f)
+    own_field_names = filtered_own
     # InitVar[...] (or bare InitVar) fields participate in __init__'s
     # parameter list and are forwarded to __post_init__, but are never
     # stored as instance attributes and never appear in _fields (so
@@ -292,11 +338,15 @@ def dataclass(cls=null, frozen=false, order=false, eq=true, **ignored_kwargs):
     # a subclass to rediscover on its own).
     inherited_fields = list(getattr(cls, "_all_fields")) if hasattr(cls, "_all_fields") else (list(getattr(cls, "_fields")) if hasattr(cls, "_fields") else [])
     field_names = inherited_fields + [f for f in own_field_names if f not in inherited_fields]
+    inherited_kw_only = list(getattr(cls, "_kw_only_fields")) if hasattr(cls, "_kw_only_fields") else []
+    kw_only_names = inherited_kw_only + [f for f in own_kw_only if f not in inherited_kw_only]
+    kw_only_set = set(kw_only_names)
     cls._is_dataclass = true
     cls._all_fields = field_names
     cls._init_var_fields = init_var_names
+    cls._kw_only_fields = kw_only_names
     cls._fields = [f for f in field_names if f not in init_var_names]
-    cls.__match_args__ = tuple(cls._fields)
+    cls.__match_args__ = tuple([f for f in cls._fields if f not in kw_only_set])
     factories = dict(getattr(cls, "_factories")) if hasattr(cls, "_factories") else {}
     for fname in own_field_names:
         if hasattr(cls, fname):
@@ -313,11 +363,13 @@ def dataclass(cls=null, frozen=false, order=false, eq=true, **ignored_kwargs):
 
     def __init__(*args, **kwargs):
         init_var_values = []
+        pos_index = 0
         i = 0
         while i < len(field_names):
             fname = field_names[i]
-            if i < len(args):
-                value = args[i]
+            if fname not in kw_only_set and pos_index < len(args):
+                value = args[pos_index]
+                pos_index = pos_index + 1
             elif fname in kwargs:
                 value = kwargs[fname]
             elif fname in factories:

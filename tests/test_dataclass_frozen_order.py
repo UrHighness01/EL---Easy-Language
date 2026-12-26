@@ -165,3 +165,28 @@ p1.tags.append("a")
 r = [p1.x, p1.y, p1.z, p1.tags, p2.tags, p2.tags is p1.tags]
 """, monkeypatch)
     assert env["r"] == [1, 2, 3, ["a"], [], False]
+
+
+def test_frozen_instance_error_symbol_exists(monkeypatch):
+    """`from dataclasses import FrozenInstanceError` failed with "Symbol
+    'FrozenInstanceError' not found in module 'dataclasses'" - the pure
+    EL dataclasses overlay never defined it, even though it's part of
+    Python's dataclasses API (an AttributeError subclass). EL classes
+    can't subclass native exception types, so it's exposed bound to
+    AttributeError; catching it still catches the frozen-assignment
+    error from the same module."""
+    env = run("""
+from dataclasses import dataclass, FrozenInstanceError
+@dataclass(frozen=true)
+class Point:
+    x: int
+    y: int
+p = Point(1, 2)
+caught = false
+try:
+    p.x = 5
+except FrozenInstanceError:
+    caught = true
+""", monkeypatch)
+    assert env["caught"] is True
+    assert env["p"].x == 1

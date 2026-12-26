@@ -395,3 +395,54 @@ except AttributeError as e:
     caught = str(e)
 """, monkeypatch)
     assert env["caught"] == "cannot assign to field 'a' (frozen dataclass)"
+
+
+def test_kw_only_marker_and_field_kw_only(monkeypatch):
+    """dataclasses.KW_ONLY didn't exist at all in the pure overlay
+    (Python 3.10+ API), and field(kw_only=true) was silently ignored.
+    Fields after the KW_ONLY pseudo-field (or marked kw_only) must not
+    consume positional args, and __match_args__ must exclude them."""
+    env = run("""
+from dataclasses import dataclass, KW_ONLY, field
+
+@dataclass
+class C:
+    x: int
+    _: KW_ONLY
+    y: int = 0
+
+c = C(1, y=2)
+c2 = C(1)
+match_args = C.__match_args__
+
+@dataclass
+class D:
+    a: int
+    b: int = field(default=0, kw_only=true)
+
+d = D(1, b=9)
+d2 = D(1)
+""", monkeypatch)
+    assert env["c"].x == 1 and env["c"].y == 2
+    assert env["c2"].x == 1 and env["c2"].y == 0
+    assert env["match_args"] == ("x",)
+    assert env["d"].a == 1 and env["d"].b == 9
+    assert env["d2"].a == 1 and env["d2"].b == 0
+
+
+def test_make_dataclass_accepts_keyword_args(monkeypatch):
+    """make_dataclass-created __init__ only took *args and silently
+    ignored keyword arguments - P(x=1, y=2) left every field null
+    instead of raising or filling them. Keyword arguments now fill
+    fields, and field(kw_only=true) in the tuple form works too."""
+    env = run("""
+from dataclasses import make_dataclass, field
+P = make_dataclass("P", ["x", "y"])
+p = P(x=1, y=2)
+p2 = P(3, y=4)
+Q = make_dataclass("Q", ["a", ("b", int, field(default=0, kw_only=true))])
+q = Q(1, b=3)
+""", monkeypatch)
+    assert env["p"].x == 1 and env["p"].y == 2
+    assert env["p2"].x == 3 and env["p2"].y == 4
+    assert env["q"].a == 1 and env["q"].b == 3
