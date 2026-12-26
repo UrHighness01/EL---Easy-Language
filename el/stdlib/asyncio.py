@@ -65,6 +65,26 @@ def create_task(coro):
     return _asyncio.create_task(coro)
 
 
+def current_task():
+    """
+    Return the currently running Task, or null if not called from a Task.
+
+    Usage:
+        task = asyncio.current_task()
+    """
+    return _asyncio.current_task()
+
+
+def all_tasks():
+    """
+    Return the set of not-yet-finished Task objects in the current loop.
+
+    Usage:
+        tasks = asyncio.all_tasks()
+    """
+    return _asyncio.all_tasks()
+
+
 def run(coro):
     """
     Run a coroutine to completion and return the result.
@@ -179,6 +199,7 @@ timeout = getattr(_asyncio, 'timeout', None)
 # class on pre-3.11 and `except asyncio.TimeoutError:` could never match
 # what wait_for() actually raised there.
 TimeoutError = _asyncio.TimeoutError
+CancelledError = _asyncio.CancelledError
 
 
 # Module exports
@@ -187,6 +208,8 @@ __all__ = [
     'wait',
     'sleep',
     'create_task',
+    'current_task',
+    'all_tasks',
     'run',
     'wait_for',
     'shield',
@@ -195,6 +218,7 @@ __all__ = [
     'new_event_loop',
     'set_event_loop',
     'TimeoutError',
+    'CancelledError',
     'Queue',
     'LifoQueue',
     'PriorityQueue',

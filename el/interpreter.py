@@ -3153,7 +3153,14 @@ class Interpreter:
                             self.env.define(var_name, bind_value)
                         await self.exec_block_async(block, self.env)
                         self.env = saved_env
-                    except Exception as py_exc:
+                    except (Exception, asyncio.CancelledError) as py_exc:
+                        # asyncio.CancelledError is a BaseException (not
+                        # an Exception) since Python 3.8, so it needs its
+                        # own branch alongside Exception here too -
+                        # matching real Python, where a bare `except:`
+                        # (type_name is None, handled by
+                        # _match_py_exception_handler below) catches it
+                        # but a typed `except Exception:` does not.
                         self.env = saved_env
                         matched = self._match_py_exception_handler(py_exc, stmt.handlers)
                         if matched is None:
@@ -3694,7 +3701,12 @@ class Interpreter:
                     self.env = saved_env
                     _call_cm_fn(exit_fn, [None], is_exit=True)
                     raise
-                except Exception as py_exc:
+                except (Exception, asyncio.CancelledError) as py_exc:
+                    # asyncio.CancelledError is a BaseException (not an
+                    # Exception) since Python 3.8, so it needs its own
+                    # branch alongside Exception here too, or a `with`
+                    # block's __exit__ never runs when the task it's in
+                    # is cancelled while awaiting inside the block.
                     self.env = saved_env
                     res = _call_cm_fn(exit_fn, [py_exc], is_exit=True)
                     if self.truthy(res):
