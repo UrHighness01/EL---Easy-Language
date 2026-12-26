@@ -59,6 +59,31 @@ class Fraction:
     def __repr__():
         return "Fraction(" + str(self.numerator) + ", " + str(self.denominator) + ")"
 
+    def limit_denominator(max_denominator=1000000):
+        # Standard continued-fraction best-rational-approximation
+        # algorithm, matching real Python's Fraction.limit_denominator.
+        if max_denominator < 1:
+            raise ValueError("max_denominator should be at least 1")
+        if self.denominator <= max_denominator:
+            return self
+        p0, q0, p1, q1 = 0, 1, 1, 0
+        n, d = self.numerator, self.denominator
+        while true:
+            a = n // d
+            q2 = q0 + a * q1
+            if q2 > max_denominator:
+                break
+            p0, q0, p1, q1 = p1, q1, p0 + a * p1, q2
+            n, d = d, n - a * d
+            if d == 0:
+                break
+        k = (max_denominator - q0) // q1
+        bound1 = Fraction(p0 + k * p1, q0 + k * q1)
+        bound2 = Fraction(p1, q1)
+        if abs(bound2 - self) <= abs(bound1 - self):
+            return bound2
+        return bound1
+
     def __str__():
         if self.denominator == 1:
             return str(self.numerator)
@@ -130,6 +155,13 @@ class Fraction:
 
     def __abs__():
         return Fraction(abs(self.numerator), self.denominator)
+
+    def __pow__(other):
+        if isinstance(other, int):
+            if other >= 0:
+                return Fraction(self.numerator ** other, self.denominator ** other)
+            return Fraction(self.denominator ** (-other), self.numerator ** (-other))
+        return float(self) ** other
 
     def __eq__(other):
         other = _coerce(other)
