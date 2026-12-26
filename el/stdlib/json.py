@@ -32,7 +32,7 @@ def _wrap_default(default):
     return wrapped
 
 
-def dumps(obj: Any, indent: int | None = None, sort_keys: bool = False,
+def dumps(interp, obj: Any, indent: int | None = None, sort_keys: bool = False,
           separators=None, ensure_ascii: bool = True, default=None) -> str:
     """
     Serialize Python object to JSON string.
@@ -52,13 +52,26 @@ def dumps(obj: Any, indent: int | None = None, sort_keys: bool = False,
         data = {"name": "Alice", "age": 30, "active": True}
         json_str = json.dumps(data, indent=2)
     """
+    # Tagged _el_raw_args so `obj` (and anything nested inside it) keeps
+    # its real ELInstance identity instead of being flattened to a
+    # plain dict of fields by the generic FFI argument conversion -
+    # otherwise an ELInstance nested anywhere in `obj` always looked
+    # like an already-JSON-serializable dict to the encoder, so
+    # `default` was never even called on it (e.g. a custom
+    # to_json()-style default callback silently never ran).
     kwargs: dict[str, Any] = {}
     if separators is not None:
         kwargs['separators'] = tuple(separators)
     if default is not None:
+        global _interp_ref
+        if interp is not None:
+            _interp_ref = interp
         kwargs['default'] = _wrap_default(default)
     return _json_module.dumps(obj, indent=indent, sort_keys=sort_keys,
                                ensure_ascii=ensure_ascii, **kwargs)
+
+
+dumps._el_raw_args = True
 
 
 def loads(s: str, object_hook=None, object_pairs_hook=None) -> Any:
@@ -115,7 +128,8 @@ def _call_el_method(obj, name, args):
     raise AttributeError(f"'{type(obj).__name__}' object has no attribute '{name}'")
 
 
-def dump(interp, obj, file, indent: int | None = None, sort_keys: bool = False) -> None:
+def dump(interp, obj, file, indent: int | None = None, sort_keys: bool = False,
+         separators=None, default=None) -> None:
     """
     Serialize Python object to JSON and write to file.
 
@@ -129,8 +143,12 @@ def dump(interp, obj, file, indent: int | None = None, sort_keys: bool = False) 
         with open("data.json", "w") as f:
             json.dump(data, f, indent=2)
     """
-    from el.ffi import el_to_python
-    text = dumps(el_to_python(obj), indent=indent, sort_keys=sort_keys)
+    # `obj` must stay raw here too (see dumps()'s own docstring note) -
+    # this used to flatten it via el_to_python() before ever calling
+    # dumps(), re-introducing exactly the identity-loss bug dumps()
+    # itself was just fixed for.
+    text = dumps(interp, obj, indent=indent, sort_keys=sort_keys,
+                 separators=separators, default=default)
     _call_el_method(file, 'write', [text])
 
 

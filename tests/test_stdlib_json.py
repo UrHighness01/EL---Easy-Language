@@ -141,3 +141,50 @@ import json
 s = json.dumps([1, 2, 3], separators=(",", ":"))
 """, monkeypatch)
     assert env["s"] == "[1,2,3]"
+
+
+def test_dumps_default_callback_reaches_nested_elinstance(monkeypatch):
+    """Regression test: dumps()'s generic FFI argument conversion
+    flattened `obj` (and anything nested inside it) into a plain dict
+    of fields before dumps() ever ran, so a custom `default` callback
+    was never actually called on a nested ELInstance - it already
+    looked like an ordinary, already-serializable dict to the encoder.
+    """
+    env = _run_ffi_backed("""
+import json
+
+class Money:
+    def __init__(amount):
+        self.amount = amount
+    def to_json():
+        return self.amount
+
+def default_handler(obj):
+    return obj.to_json()
+
+s1 = json.dumps({"price": Money(100)}, default=default_handler)
+s2 = json.dumps([Money(1), Money(2)], default=default_handler)
+""", monkeypatch)
+    assert env["s1"] == '{"price": 100}'
+    assert env["s2"] == "[1, 2]"
+
+
+def test_dump_to_file_also_preserves_elinstance_identity(monkeypatch):
+    env = _run_ffi_backed("""
+import json
+import io
+
+class Money:
+    def __init__(amount):
+        self.amount = amount
+    def to_json():
+        return self.amount
+
+def default_handler(obj):
+    return obj.to_json()
+
+buf = io.StringIO()
+json.dump({"price": Money(50)}, buf, default=default_handler)
+s = buf.getvalue()
+""", monkeypatch)
+    assert env["s"] == '{"price": 50}'
