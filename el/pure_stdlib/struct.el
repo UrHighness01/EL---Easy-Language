@@ -44,12 +44,14 @@ def _get_type_size(type_char):
         return 1  # byte (signed/unsigned/pad/bool)
     if type_char == "h" or type_char == "H":
         return 2  # short
-    if type_char == "i" or type_char == "I":
-        return 4  # int
+    if type_char == "i" or type_char == "I" or type_char == "l" or type_char == "L":
+        return 4  # int/long
     if type_char == "f":
         return 4  # float
     if type_char == "d":
         return 8  # double
+    if type_char == "q" or type_char == "Q":
+        return 8  # long long
     # 's' requires count prefix, handled separately
     return 1
 
@@ -212,6 +214,57 @@ def _unpack_int(data, offset, byte_order, signed):
 
     if signed and value >= 2147483648:
         return value - 4294967296
+    return value
+
+def _pack_longlong(value, byte_order, signed):
+    # Pack a long long (8 bytes) - same byte-splitting idea as
+    # _pack_int, just generalized to an arbitrary number of bytes since
+    # the shift amounts for 8 bytes are awkward to hand-write per-byte
+    # the way the 4-byte version above does.
+    num_bytes = 8
+    modulus = 1 << (num_bytes * 8)
+    if signed:
+        if value < 0:
+            value = value + modulus
+        value = value % modulus
+    else:
+        value = value % modulus
+
+    bytes_list = []
+    i = 0
+    while i < num_bytes:
+        bytes_list = append(bytes_list, (value >> (i * 8)) & 255)
+        i = i + 1
+    # bytes_list is little-endian order (least significant byte first)
+    if byte_order == "<":
+        ordered = bytes_list
+    else:
+        ordered = bytes_list[::-1]
+
+    result = ""
+    i = 0
+    while i < num_bytes:
+        result = result + chr(ordered[i])
+        i = i + 1
+    return result
+
+def _unpack_longlong(data, offset, byte_order, signed):
+    num_bytes = 8
+    modulus = 1 << (num_bytes * 8)
+    value = 0
+    i = 0
+    while i < num_bytes:
+        if byte_order == "<":
+            byte_val = ord(data[offset + i])
+            shift = i * 8
+        else:
+            byte_val = ord(data[offset + i])
+            shift = (num_bytes - 1 - i) * 8
+        value = value | (byte_val << shift)
+        i = i + 1
+
+    if signed and value >= (modulus // 2):
+        return value - modulus
     return value
 
 
@@ -419,6 +472,14 @@ def pack(fmt, *values):
                                 result = result + _pack_int(val, byte_order, true)
                             elif type_char == "I":
                                 result = result + _pack_int(val, byte_order, false)
+                            elif type_char == "l":
+                                result = result + _pack_int(val, byte_order, true)
+                            elif type_char == "L":
+                                result = result + _pack_int(val, byte_order, false)
+                            elif type_char == "q":
+                                result = result + _pack_longlong(val, byte_order, true)
+                            elif type_char == "Q":
+                                result = result + _pack_longlong(val, byte_order, false)
                             elif type_char == "f":
                                 result = result + _pack_float(val, byte_order)
                             elif type_char == "d":
@@ -456,6 +517,22 @@ def pack(fmt, *values):
             elif char == "I":
                 if value_idx < len(values):
                     result = result + _pack_int(values[value_idx], byte_order, false)
+                    value_idx = value_idx + 1
+            elif char == "l":
+                if value_idx < len(values):
+                    result = result + _pack_int(values[value_idx], byte_order, true)
+                    value_idx = value_idx + 1
+            elif char == "L":
+                if value_idx < len(values):
+                    result = result + _pack_int(values[value_idx], byte_order, false)
+                    value_idx = value_idx + 1
+            elif char == "q":
+                if value_idx < len(values):
+                    result = result + _pack_longlong(values[value_idx], byte_order, true)
+                    value_idx = value_idx + 1
+            elif char == "Q":
+                if value_idx < len(values):
+                    result = result + _pack_longlong(values[value_idx], byte_order, false)
                     value_idx = value_idx + 1
             elif char == "f":
                 if value_idx < len(values):
@@ -556,6 +633,18 @@ def unpack(fmt, data):
                         elif type_char == "I":
                             result = result + (_unpack_int(data, offset, byte_order, false),)
                             offset = offset + 4
+                        elif type_char == "l":
+                            result = result + (_unpack_int(data, offset, byte_order, true),)
+                            offset = offset + 4
+                        elif type_char == "L":
+                            result = result + (_unpack_int(data, offset, byte_order, false),)
+                            offset = offset + 4
+                        elif type_char == "q":
+                            result = result + (_unpack_longlong(data, offset, byte_order, true),)
+                            offset = offset + 8
+                        elif type_char == "Q":
+                            result = result + (_unpack_longlong(data, offset, byte_order, false),)
+                            offset = offset + 8
                         elif type_char == "f":
                             result = result + (_unpack_float(data, offset, byte_order),)
                             offset = offset + 4
@@ -595,6 +684,22 @@ def unpack(fmt, data):
                 if offset + 3 < len(data):
                     result = result + (_unpack_int(data, offset, byte_order, false),)
                     offset = offset + 4
+            elif char == "l":
+                if offset + 3 < len(data):
+                    result = result + (_unpack_int(data, offset, byte_order, true),)
+                    offset = offset + 4
+            elif char == "L":
+                if offset + 3 < len(data):
+                    result = result + (_unpack_int(data, offset, byte_order, false),)
+                    offset = offset + 4
+            elif char == "q":
+                if offset + 7 < len(data):
+                    result = result + (_unpack_longlong(data, offset, byte_order, true),)
+                    offset = offset + 8
+            elif char == "Q":
+                if offset + 7 < len(data):
+                    result = result + (_unpack_longlong(data, offset, byte_order, false),)
+                    offset = offset + 8
             elif char == "f":
                 if offset + 3 < len(data):
                     result = result + (_unpack_float(data, offset, byte_order),)
