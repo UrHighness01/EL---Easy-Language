@@ -57,3 +57,36 @@ shutil.rmtree({str(d)!r}, onerror=handler)
         assert len(interp.env.get('calls')) > 0
     finally:
         os.chmod(d, 0o755)
+
+
+def test_shutil_missing_helpers_and_errors(tmp_path):
+    """shutil.Error/SameFileError/SpecialFileError and copymode/
+    copystat/ignore_patterns/get_archive_formats/make_archive/
+    unpack_archive were missing from the EL shutil wrapper."""
+    src = str(tmp_path / "a.txt")
+    dst = str(tmp_path / "b.txt")
+    code = f"""
+import shutil
+import os
+open("{src}", "w").write("hi")
+shutil.copy("{src}", "{dst}")
+shutil.copymode("{src}", "{dst}")
+shutil.copystat("{src}", "{dst}")
+ig = shutil.ignore_patterns("*.pyc")
+fmts = shutil.get_archive_formats()
+ufmts = shutil.get_unpack_formats()
+has_errs = hasattr(shutil, "Error") and hasattr(shutil, "SameFileError") and hasattr(shutil, "SpecialFileError")
+arc = shutil.make_archive("{str(tmp_path / 'arch')}", "zip", root_dir="{str(tmp_path)}")
+ext = "{str(tmp_path / 'ext')}"
+os.mkdir(ext)
+shutil.unpack_archive(arc, ext)
+unpacked = open(os.path.join(ext, "a.txt")).read()
+"""
+    interp = run_code(code)
+    env = interp.env.values
+    assert env["has_errs"] is True
+    assert callable(env["ig"])
+    assert len(env["fmts"]) > 0
+    assert len(env["ufmts"]) > 0
+    assert env["arc"].endswith(".zip")
+    assert env["unpacked"] == "hi"

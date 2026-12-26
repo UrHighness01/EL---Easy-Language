@@ -69,7 +69,52 @@ def get_terminal_size(fallback=(80, 24)):
     return _shutil_module.get_terminal_size(fallback)
 
 
+def copymode(src, dst):
+    _shutil_module.copymode(src, dst)
+
+
+def copystat(src, dst):
+    _shutil_module.copystat(src, dst)
+
+
+def chown(path, user=None, group=None):
+    _shutil_module.chown(path, user, group)
+
+
+def ignore_patterns(*patterns):
+    return _shutil_module.ignore_patterns(*patterns)
+
+
+def get_archive_formats():
+    return _shutil_module.get_archive_formats()
+
+
+def get_unpack_formats():
+    return _shutil_module.get_unpack_formats()
+
+
+def make_archive(base_name, format, root_dir=None, base_dir=None, verbose=0, dry_run=0, owner=None, group=None, logger=None):
+    return _shutil_module.make_archive(
+        base_name, format, root_dir=root_dir, base_dir=base_dir,
+        verbose=verbose, dry_run=dry_run, owner=owner, group=group,
+        logger=logger,
+    )
+
+
+def unpack_archive(filename, extract_dir=None, format=None):
+    return _shutil_module.unpack_archive(filename, extract_dir, format)
+
+
+Error = _shutil_module.Error
+SameFileError = _shutil_module.SameFileError
+SpecialFileError = _shutil_module.SpecialFileError
+ReadError = getattr(_shutil_module, 'ReadError', Error)
+
+
 __all__ = [
     'which', 'copy', 'copy2', 'copyfile', 'copyfileobj', 'copytree', 'move',
     'rmtree', 'disk_usage', 'get_terminal_size',
+    'copymode', 'copystat', 'chown', 'ignore_patterns',
+    'get_archive_formats', 'get_unpack_formats', 'make_archive', 'unpack_archive',
+    'Error', 'SameFileError', 'SpecialFileError', 'ReadError',
 ]
