@@ -1557,6 +1557,30 @@ def install_builtins(env):
                 return bool(result)
             return None
 
+        # Structural dunder requirements for the common collections.abc
+        # ABCs, mirroring each one's real __subclasshook__ closely
+        # enough for the typical case (a class defining the expected
+        # dunder methods) - not a full reimplementation of every ABC's
+        # exact mixin/edge-case rules.
+        _ABC_STRUCTURAL_DUNDERS = {
+            'Hashable': ('__hash__',),
+            'Sized': ('__len__',),
+            'Callable': ('__call__',),
+            'Iterable': ('__iter__',),
+            'Iterator': ('__iter__', '__next__'),
+            'Reversible': ('__reversed__',),
+            'Container': ('__contains__',),
+            'Collection': ('__len__', '__iter__', '__contains__'),
+            'Awaitable': ('__await__',),
+        }
+
+        def _el_isinstance_has_attr(obj, name):
+            try:
+                obj.get_attr(name)
+                return True
+            except _RTE:
+                return False
+
         def _el_isinstance_check(obj, cls, interp=None):
             from .interpreter import _c3_mro as _mro, ExceptionClass as _ExcClass
             cls = _unwrap_type(cls)
@@ -1593,6 +1617,20 @@ def install_builtins(env):
                         return True
                 return False
             if isinstance(cls, type):
+                # collections.abc's ABCs (Sized, Iterable, Hashable,
+                # ...) use structural __subclasshook__ checks (e.g.
+                # "does this type define __len__?") - real Python's
+                # own isinstance(obj, cls) looks for those as genuine
+                # Python attributes on obj, but an ELInstance's EL-
+                # level methods (stored in its class's .attrs, not
+                # real Python attributes) are invisible to that, so an
+                # EL object satisfying the protocol never matched.
+                # Replicate the common ABCs' structural checks by hand
+                # using EL's own hasattr() against the EL class instead.
+                if isinstance(obj, _ELInstance):
+                    required = _ABC_STRUCTURAL_DUNDERS.get(getattr(cls, '__name__', None))
+                    if required is not None:
+                        return all(_el_isinstance_has_attr(obj, name) for name in required)
                 return isinstance(obj, cls)
             raise _RTE(f"isinstance() arg 2 must be a class or tuple of classes")
 
@@ -1624,6 +1662,18 @@ def install_builtins(env):
                 return False
             if isinstance(cls, type) and isinstance(parent, type):
                 return issubclass(cls, parent)
+            # collections.abc's ABCs against an ELClass - same
+            # structural-dunder reasoning as _el_isinstance_check above,
+            # checked across the ELClass's own MRO (its methods live in
+            # each ancestor's .attrs, not real Python attributes, so
+            # real Python's issubclass(cls, parent) can't see them).
+            if isinstance(cls, _ELClass) and isinstance(parent, type):
+                required = _ABC_STRUCTURAL_DUNDERS.get(getattr(parent, '__name__', None))
+                if required is not None:
+                    mro_attrs = set()
+                    for ancestor in _mro(cls):
+                        mro_attrs.update(ancestor.attrs.keys())
+                    return all(name in mro_attrs for name in required)
             raise _RTE(f"issubclass() arg 1 must be a class")
 
         def _callable_impl(interp, args, kwargs):
