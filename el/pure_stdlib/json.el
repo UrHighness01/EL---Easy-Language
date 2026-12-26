@@ -41,13 +41,30 @@ def dumps(obj, indent=null, default=null, sort_keys=false):
         return _dumps_compact(obj, default, sort_keys)
     return pure_json.dumps(obj, indent, sort_keys)
 
-def loads(s):
-    return pure_json.loads(s)
+def _apply_object_hook(value, hook):
+    # Approximates real Python's object_hook (called once per decoded
+    # JSON object, innermost objects first) as a post-order walk over
+    # the already-parsed result, rather than threading a callback
+    # through pure_json.el's recursive-descent parser internals -
+    # observably identical, since decoding naturally builds inner
+    # objects before outer ones either way.
+    if type(value) == "dict":
+        processed = {k: _apply_object_hook(value[k], hook) for k in value}
+        return hook(processed)
+    if type(value) == "list":
+        return [_apply_object_hook(v, hook) for v in value]
+    return value
+
+def loads(s, object_hook=null):
+    result = pure_json.loads(s)
+    if object_hook is not null:
+        return _apply_object_hook(result, object_hook)
+    return result
 
 def dump(obj, fp, indent=null, default=null, sort_keys=false):
     fp.write(dumps(obj, indent, default, sort_keys))
 
-def load(fp):
-    return loads(fp.read())
+def load(fp, object_hook=null):
+    return loads(fp.read(), object_hook)
 
 __all__ = ['dumps', 'loads', 'dump', 'load']

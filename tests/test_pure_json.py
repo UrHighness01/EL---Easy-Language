@@ -265,3 +265,19 @@ encoded = pure_json.dump([1, 2], null)
 decoded = pure_json.load(encoded)
 """, monkeypatch)
     assert env["decoded"] == [1, 2]
+
+
+def test_loads_object_hook(monkeypatch):
+    # Regression test: json.loads(..., object_hook=...) raised
+    # "Unexpected keyword args: object_hook" (not implemented at all).
+    env = run("""
+import json
+simple = json.loads('{"a": 1}', object_hook=lambda d: {**d, "decoded": true})
+calls = []
+def hook(d):
+    calls.append(dict(d))
+    return d
+json.loads('{"a": {"b": 1}, "c": 2}', object_hook=hook)
+""", monkeypatch)
+    assert env["simple"] == {"a": 1, "decoded": True}
+    assert env["calls"] == [{"b": 1}, {"a": {"b": 1}, "c": 2}]
