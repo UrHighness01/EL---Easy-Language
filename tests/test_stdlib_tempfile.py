@@ -88,3 +88,22 @@ except ValueError:
 """)
     assert env["caught"] is True
     assert not os.path.exists(env["path_inside"])
+
+
+def test_temporary_file_and_spooled_temporary_file_exposed():
+    """tempfile.TemporaryFile (and SpooledTemporaryFile) were missing
+    from the EL tempfile wrapper ("Attribute 'TemporaryFile' not
+    found")."""
+    env = run("""
+import tempfile
+with tempfile.TemporaryFile() as f:
+    f.write(b"hi")
+    f.seek(0)
+    data = f.read()
+with tempfile.SpooledTemporaryFile() as sf:
+    sf.write(b"abc")
+    sf.seek(0)
+    sdata = sf.read()
+""")
+    assert env["data"] == b"hi"
+    assert env["sdata"] == b"abc"

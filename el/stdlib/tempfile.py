@@ -40,3 +40,7 @@ def NamedTemporaryFile(suffix=None, prefix=None, dir=None, mode="w+b", delete=Tr
 # A context manager that creates a temporary directory and removes it
 # (and everything in it) on exit - usable directly in an EL `with` block.
 TemporaryDirectory = _tempfile.TemporaryDirectory
+
+# Anonymously-named temporary file object (works as a context manager).
+TemporaryFile = _tempfile.TemporaryFile
+SpooledTemporaryFile = _tempfile.SpooledTemporaryFile
