@@ -47,11 +47,17 @@ def ratio(a, b):
     return _difflib_module.SequenceMatcher(None, a, b).ratio()
 
 
+def Differ(linejunk=None, charjunk=None):
+    """Return a difflib.Differ for human-readable line-by-line diffs."""
+    return _difflib_module.Differ(linejunk, charjunk)
+
+
 __all__ = [
     'get_close_matches',
     'unified_diff',
     'context_diff',
     'ndiff',
     'SequenceMatcher',
+    'Differ',
     'ratio',
 ]
