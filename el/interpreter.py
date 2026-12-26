@@ -1569,6 +1569,23 @@ class ELInstance:
                 return r
         raise TypeError(f"'{self.cls.name}' object is not subscriptable")
 
+    def __iter__(self):
+        # Bridges to EL's own __iter__ (or __getitem__-based fallback
+        # iteration) so real Python machinery that iterates an
+        # ELInstance directly via the native iterator protocol (e.g.
+        # dict.update(obj), which checks for .keys() then falls back to
+        # PySequence/iterator access rather than going through any FFI
+        # stdlib wrapper's own argument conversion) works, instead of
+        # eventually hitting "object is not subscriptable" or "object
+        # is not iterable" even when the EL class defines __iter__.
+        interp = getattr(self, '_interp', None)
+        if interp is not None:
+            try:
+                return iter(interp._to_iterable(self))
+            except RuntimeErrorEL:
+                pass
+        raise TypeError(f"'{self.cls.name}' object is not iterable")
+
     def __deepcopy__(self, memo):
         import copy as _copy
         new = ELInstance.__new__(ELInstance)
