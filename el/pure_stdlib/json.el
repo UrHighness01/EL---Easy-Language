@@ -28,7 +28,7 @@ def _json_key_str(k):
         return "null"
     return str(k)
 
-def _dumps_compact(value, default=null, sort_keys=false, ensure_ascii=true):
+def _dumps_compact(value, default=null, sort_keys=false, ensure_ascii=true, item_sep=", ", key_sep=": "):
     # Python's default dumps() separators are ", " and ": " (space after
     # comma/colon) even with no indent - pure_json.el's own no-indent
     # path omits that space, so reimplement the compact case here to
@@ -43,18 +43,18 @@ def _dumps_compact(value, default=null, sort_keys=false, ensure_ascii=true):
     elif vtype == "NoneType":
         return "null"
     elif vtype == "list":
-        parts = [_dumps_compact(v, default, sort_keys, ensure_ascii) for v in value]
-        return "[" + ", ".join(parts) + "]"
+        parts = [_dumps_compact(v, default, sort_keys, ensure_ascii, item_sep, key_sep) for v in value]
+        return "[" + item_sep.join(parts) + "]"
     elif vtype == "dict":
         ks = sorted(keys(value)) if sort_keys else keys(value)
         # JSON object keys must be strings - real Python's json.dumps
         # coerces int/float/bool/None dict keys to their str() (e.g.
         # {1: "a"} -> {"1": "a"}) instead of raising, which
         # pure_json.escape_string's str-only assumption didn't handle.
-        parts = [pure_json.escape_string(_json_key_str(k), ensure_ascii) + ": " + _dumps_compact(value[k], default, sort_keys, ensure_ascii) for k in ks]
-        return "{" + ", ".join(parts) + "}"
+        parts = [pure_json.escape_string(_json_key_str(k), ensure_ascii) + key_sep + _dumps_compact(value[k], default, sort_keys, ensure_ascii, item_sep, key_sep) for k in ks]
+        return "{" + item_sep.join(parts) + "}"
     elif default is not null:
-        return _dumps_compact(default(value), default, sort_keys, ensure_ascii)
+        return _dumps_compact(default(value), default, sort_keys, ensure_ascii, item_sep, key_sep)
     else:
         # vtype is a string for native types (e.g. "int") but the actual
         # ELClass object for instances of user-defined classes, since
@@ -63,9 +63,15 @@ def _dumps_compact(value, default=null, sort_keys=false, ensure_ascii=true):
         type_name = vtype if type(vtype) == "str" else vtype.__name__
         raise TypeError("Object of type " + type_name + " is not JSON serializable")
 
-def dumps(obj, indent=null, default=null, sort_keys=false, ensure_ascii=true):
+def dumps(obj, indent=null, default=null, sort_keys=false, ensure_ascii=true, separators=null):
+    if separators is not null:
+        item_sep = separators[0]
+        key_sep = separators[1]
+    else:
+        item_sep = ", "
+        key_sep = ": "
     if indent is null or indent == 0:
-        return _dumps_compact(obj, default, sort_keys, ensure_ascii)
+        return _dumps_compact(obj, default, sort_keys, ensure_ascii, item_sep, key_sep)
     return pure_json.dumps(obj, indent, sort_keys, ensure_ascii)
 
 def _apply_object_hook(value, hook):
@@ -88,8 +94,8 @@ def loads(s, object_hook=null):
         return _apply_object_hook(result, object_hook)
     return result
 
-def dump(obj, fp, indent=null, default=null, sort_keys=false, ensure_ascii=true):
-    fp.write(dumps(obj, indent, default, sort_keys, ensure_ascii))
+def dump(obj, fp, indent=null, default=null, sort_keys=false, ensure_ascii=true, separators=null):
+    fp.write(dumps(obj, indent, default, sort_keys, ensure_ascii, separators))
 
 def load(fp, object_hook=null):
     return loads(fp.read(), object_hook)
