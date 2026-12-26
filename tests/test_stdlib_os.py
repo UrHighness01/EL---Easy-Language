@@ -128,3 +128,28 @@ ext = result[1]
 """)
     assert env["base"] == "/tmp/file.tar"
     assert env["ext"] == ".gz"
+
+
+def test_unlink_and_replace(tmp_path):
+    """os.unlink (Python's POSIX-style alias for os.remove) and
+    os.replace (rename-with-overwrite) were missing from the EL os module."""
+    p1 = str(tmp_path / "a.txt")
+    p2 = str(tmp_path / "b.txt")
+    env = run(f"""
+import os
+with open('{p1}', 'w') as f:
+    f.write('one')
+with open('{p2}', 'w') as f:
+    f.write('two')
+os.unlink('{p1}')
+after_unlink_1 = os.exists('{p1}')
+after_unlink_2 = os.exists('{p2}')
+os.replace('{p2}', '{p1}')
+after_replace_1 = os.exists('{p1}')
+after_replace_2 = os.exists('{p2}')
+""")
+    assert env["after_unlink_1"] is False
+    assert env["after_unlink_2"] is True
+    assert env["after_replace_1"] is True
+    assert env["after_replace_2"] is False
+    assert open(p1).read() == "two"

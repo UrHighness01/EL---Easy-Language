@@ -74,6 +74,27 @@ def remove(path: str) -> None:
     _os_module.remove(path)
 
 
+def unlink(path: str) -> None:
+    """
+    Remove (delete) a file - same as remove() (Python's POSIX-style alias).
+
+    Args:
+        path: Path to file to remove
+    """
+    _os_module.unlink(path)
+
+
+def replace(src: str, dst: str) -> None:
+    """
+    Rename src to dst, replacing dst if it exists.
+
+    Args:
+        src: Source path
+        dst: Destination path
+    """
+    _os_module.replace(src, dst)
+
+
 def rmdir(path: str) -> None:
     """
     Remove (delete) an empty directory.
@@ -265,7 +286,7 @@ __all__ = [
     'listdir', 'getcwd', 'chdir', 'makedirs', 'mkdir', 'rmdir',
     'walk', 'scandir', 'stat',
     # File operations
-    'remove', 'rename',
+    'remove', 'unlink', 'rename', 'replace',
     # Path checks
     'exists', 'isfile', 'isdir',
     # Path operations
