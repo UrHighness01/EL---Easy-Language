@@ -69,6 +69,17 @@ from .ast_nodes import (
 )
 
 
+# BaseExceptionGroup/ExceptionGroup are only real Python builtins
+# since 3.11 - EL's CI matrix still supports 3.9/3.10, where the bare
+# name raises NameError. An empty tuple makes isinstance(x, ()) always
+# False on those versions, exactly the "doesn't exist, so it never
+# matches" fallback used elsewhere in this file (e.g. asyncio.Barrier/
+# TaskGroup's own getattr(..., None) gating).
+try:
+    BaseExceptionGroup = BaseExceptionGroup  # noqa: F821 - real builtin on 3.11+
+except NameError:
+    BaseExceptionGroup = ()  # type: ignore[assignment,misc]
+
 _MISSING = object()  # sentinel for dunder dispatch fallback
 
 class RuntimeErrorEL(Exception):
