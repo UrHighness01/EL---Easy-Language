@@ -10,8 +10,26 @@ machinery still populates for real Python exceptions) rather than a
 full Python-style stack trace.
 """
 
+import builtins as _builtins_module
 import sys as _sys_module
 import traceback as _traceback_module
+
+
+def _resolve_exc_type(exc):
+    # EL's type() on a real Python exception instance returns a bare
+    # type-name string (e.g. "ValueError"), not the real class object -
+    # an established, documented EL/FFI divergence elsewhere in this
+    # codebase - so `type(e)` passed into format_exception()/
+    # format_exception_only() needs resolving back to the real builtin
+    # exception class, or Python's own traceback internals (stricter
+    # on some versions, e.g. the exceptiongroup backport used on
+    # Python <3.11) reject it outright ("issubclass() arg 1 must be a
+    # class").
+    if isinstance(exc, str):
+        resolved = getattr(_builtins_module, exc, None)
+        if isinstance(resolved, type) and issubclass(resolved, BaseException):
+            return resolved
+    return exc
 
 
 def format_exc(limit=None, chain=True):
@@ -31,6 +49,7 @@ def print_exc(limit=None, file=None, chain=True):
 
 
 def format_exception(exc, value=None, tb=None, limit=None, chain=True):
+    exc = _resolve_exc_type(exc)
     if value is None and tb is None:
         # Python 3.10+ single-argument form: format_exception(exc)
         return _traceback_module.format_exception(exc, limit=limit, chain=chain)
@@ -46,6 +65,7 @@ def format_exception_only(exc, value=None):
     # message), unlike format_exception() - useful here since EL's own
     # raised values aren't real Python exception objects with a native
     # __traceback__ the way Python's are.
+    exc = _resolve_exc_type(exc)
     if value is None:
         # Python 3.10+ single-argument form: format_exception_only(exc)
         return _traceback_module.format_exception_only(exc)
@@ -53,6 +73,7 @@ def format_exception_only(exc, value=None):
 
 
 def print_exception(exc, value=None, tb=None, limit=None, file=None, chain=True):
+    exc = _resolve_exc_type(exc)
     if value is None and tb is None:
         _traceback_module.print_exception(exc, limit=limit, file=file, chain=chain)
         return
