@@ -1631,6 +1631,20 @@ def install_builtins(env):
                     required = _ABC_STRUCTURAL_DUNDERS.get(getattr(cls, '__name__', None))
                     if required is not None:
                         return all(_el_isinstance_has_attr(obj, name) for name in required)
+                    # StrEnum/IntEnum members are real str/int subclass
+                    # instances in real Python (class StrEnum(str, Enum)),
+                    # but EL has no metaclass to make that a genuine
+                    # subclass relationship - special-case the member's
+                    # own `_is_str_enum`/`_is_int_enum` marker instead.
+                    owner = getattr(obj, '_owner', None)
+                    if owner is not None and isinstance(owner, _ELClass):
+                        mro_attrs = {}
+                        for ancestor in reversed(_mro(owner)):
+                            mro_attrs.update(ancestor.attrs)
+                        if cls is str and mro_attrs.get('_is_str_enum', False):
+                            return True
+                        if cls is int and any(a.name in ('IntEnum', 'IntFlag') for a in _mro(owner)):
+                            return True
                 return isinstance(obj, cls)
             raise _RTE(f"isinstance() arg 2 must be a class or tuple of classes")
 
