@@ -55,9 +55,25 @@ def get_mixed_type_key(obj):
     return _ipaddress_module.get_mixed_type_key(obj)
 
 
+def IPv4Interface(address):
+    return _ipaddress_module.IPv4Interface(address)
+
+
+def IPv6Interface(address):
+    return _ipaddress_module.IPv6Interface(address)
+
+
+AddressValueError = _ipaddress_module.AddressValueError
+NetmaskValueError = _ipaddress_module.NetmaskValueError
+IPV4LENGTH = _ipaddress_module.IPV4LENGTH
+IPV6LENGTH = _ipaddress_module.IPV6LENGTH
+
+
 __all__ = [
     'ip_address', 'ip_network', 'ip_interface',
     'IPv4Address', 'IPv6Address', 'IPv4Network', 'IPv6Network',
+    'IPv4Interface', 'IPv6Interface',
     'summarize_address_range', 'collapse_addresses',
     'v4_int_to_packed', 'v6_int_to_packed', 'get_mixed_type_key',
+    'AddressValueError', 'NetmaskValueError', 'IPV4LENGTH', 'IPV6LENGTH',
 ]

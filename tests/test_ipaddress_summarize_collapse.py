@@ -37,3 +37,29 @@ for net in r:
 """
     interp = run_code(code)
     assert interp.env.get('strs') == ["192.0.2.0/24"]
+
+
+def test_ipv4_interface_and_error_classes_exposed():
+    """IPv4Interface/IPv6Interface, AddressValueError/NetmaskValueError
+    and IPV4LENGTH/IPV6LENGTH were missing from el/stdlib/ipaddress.py."""
+    code = """
+import ipaddress
+i = ipaddress.IPv4Interface("192.168.1.1/24")
+ip_str = str(i.ip)
+net_str = str(i.network)
+i6 = ipaddress.IPv6Interface("2001:db8::1/64")
+v6ip = str(i6.ip)
+lens = (ipaddress.IPV4LENGTH, ipaddress.IPV6LENGTH)
+caught = false
+try:
+    ipaddress.IPv4Address("999.1.1.1")
+except ipaddress.AddressValueError:
+    caught = true
+"""
+    interp = run_code(code)
+    env = interp.env.values
+    assert env["ip_str"] == "192.168.1.1"
+    assert env["net_str"] == "192.168.1.0/24"
+    assert env["v6ip"] == "2001:db8::1"
+    assert env["lens"] == (32, 128)
+    assert env["caught"] is True
