@@ -137,12 +137,37 @@ class _Path:
         return _ext(self._path)
 
     @property
+    def suffixes():
+        b = _basename(self._path)
+        parts = b.split(".")
+        if len(parts) <= 1:
+            return []
+        # A leading dot (e.g. ".bashrc") isn't itself a suffix split
+        # point - matching real Python, which never treats the whole
+        # name as empty-stem-plus-suffix for a dotfile.
+        if parts[0] == "":
+            parts = parts[1:]
+        return ["." + p for p in parts[1:]]
+
+    @property
     def parent():
         return Path(_dirname(self._path))
 
     @property
     def parts():
         return _splitall(self._path)
+
+    @property
+    def parents():
+        result = []
+        current = self.parent
+        while true:
+            result = append(result, current)
+            next_parent = current.parent
+            if str(next_parent) == str(current):
+                break
+            current = next_parent
+        return result
 
     @property
     def anchor():
@@ -326,6 +351,9 @@ class _Path:
         if d == sep:
             return Path(sep + new_name)
         return Path(d + sep + new_name)
+
+    def with_stem(new_stem):
+        return self.with_name(str(new_stem) + self.suffix)
 
     def with_name(new_name):
         d = _dirname(self._path)
