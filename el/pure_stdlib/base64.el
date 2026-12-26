@@ -295,3 +295,193 @@ def b16decode(data):
             result = append(result, high * 16 + low)
         i = i + 2
     return result
+
+# ── base85 / ascii85 ──────────────────────────────────────────────────────
+# Same conventions as the rest of this module: *encode returns a str,
+# *decode returns a list of byte values (and accepts str or bytes input).
+
+_B85_ALPHABET = "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz!#$%&()*+-;<=>?@^_`{|}~"
+
+def _b85_decode_map():
+    m = {}
+    i = 0
+    while i < len(_B85_ALPHABET):
+        m[_B85_ALPHABET[i]] = i
+        i = i + 1
+    return m
+
+def _b85_5chars(b0, b1, b2, b3):
+    value = b0 * 16777216 + b1 * 65536 + b2 * 256 + b3
+    d4 = value % 85
+    value = value // 85
+    d3 = value % 85
+    value = value // 85
+    d2 = value % 85
+    value = value // 85
+    d1 = value % 85
+    d0 = value // 85
+    return _B85_ALPHABET[d0] + _B85_ALPHABET[d1] + _B85_ALPHABET[d2] + _B85_ALPHABET[d3] + _B85_ALPHABET[d4]
+
+def b85encode(data, pad=false):
+    if type(data) == "str":
+        data = list(data.encode("utf-8"))
+    result = ""
+    i = 0
+    while i < len(data):
+        n = len(data) - i
+        if n > 4:
+            n = 4
+        b0 = data[i]
+        b1 = 0
+        b2 = 0
+        b3 = 0
+        if n > 1:
+            b1 = data[i + 1]
+        if n > 2:
+            b2 = data[i + 2]
+        if n > 3:
+            b3 = data[i + 3]
+        chunk = _b85_5chars(b0, b1, b2, b3)
+        if n < 4 and not pad:
+            chunk = chunk[0:n + 1]
+        result = result + chunk
+        i = i + 4
+    return result
+
+def b85decode(data):
+    data = _as_ascii_str(data)
+    m = _b85_decode_map()
+    padding = (5 - (len(data) % 5)) % 5
+    padded = data + ("~" * padding)
+    result = []
+    i = 0
+    while i < len(padded):
+        acc = 0
+        j = 0
+        while j < 5:
+            c = padded[i + j]
+            if c not in m:
+                raise ValueError("bad base85 character at position " + str(i + j))
+            acc = acc * 85 + m[c]
+            j = j + 1
+        if acc > 4294967295:
+            raise ValueError("base85 overflow in hunk starting at byte " + str(i))
+        result = append(result, (acc // 16777216) % 256)
+        result = append(result, (acc // 65536) % 256)
+        result = append(result, (acc // 256) % 256)
+        result = append(result, acc % 256)
+        i = i + 5
+    if padding > 0:
+        result = result[0:len(result) - padding]
+    return result
+
+def _a85_5chars(b0, b1, b2, b3, foldnuls, foldspaces):
+    value = b0 * 16777216 + b1 * 65536 + b2 * 256 + b3
+    if foldnuls and value == 0:
+        return "z"
+    if foldspaces and value == 538976288:  # 0x20202020
+        return "y"
+    d4 = value % 85
+    value = value // 85
+    d3 = value % 85
+    value = value // 85
+    d2 = value % 85
+    value = value // 85
+    d1 = value % 85
+    d0 = value // 85
+    return chr(d0 + 33) + chr(d1 + 33) + chr(d2 + 33) + chr(d3 + 33) + chr(d4 + 33)
+
+def a85encode(data, foldspaces=false, wrapcol=0, pad=false, adobe=false):
+    if type(data) == "str":
+        data = list(data.encode("utf-8"))
+    result = ""
+    i = 0
+    while i < len(data):
+        n = len(data) - i
+        if n > 4:
+            n = 4
+        b0 = data[i]
+        b1 = 0
+        b2 = 0
+        b3 = 0
+        if n > 1:
+            b1 = data[i + 1]
+        if n > 2:
+            b2 = data[i + 2]
+        if n > 3:
+            b3 = data[i + 3]
+        chunk = _a85_5chars(b0, b1, b2, b3, true, foldspaces)
+        if n < 4 and not pad:
+            if chunk == "z":
+                chunk = "!!!!!"
+            chunk = chunk[0:n + 1]
+        result = result + chunk
+        i = i + 4
+    if adobe:
+        result = "<~" + result
+    if wrapcol != 0:
+        if adobe and wrapcol < 2:
+            wrapcol = 2
+        chunks = []
+        i = 0
+        while i < len(result):
+            end = i + wrapcol
+            if end > len(result):
+                end = len(result)
+            chunks = append(chunks, result[i:end])
+            i = end
+        if adobe and len(chunks) > 0 and len(chunks[-1]) + 2 > wrapcol:
+            chunks = append(chunks, "")
+        result = "\n".join(chunks)
+    if adobe:
+        result = result + "~>"
+    return result
+
+def a85decode(data, foldspaces=false, adobe=false, ignorechars=" \t\n\r\v"):
+    data = _as_ascii_str(data)
+    if adobe:
+        if not data.endswith("~>"):
+            raise ValueError("Ascii85 encoded byte sequences must end with ~>")
+        if data.startswith("<~"):
+            data = data[2:len(data) - 2]
+        else:
+            data = data[0:len(data) - 2]
+    result = []
+    curr = []
+    for c in data + "uuuu":
+        o = ord(c)
+        if o >= 33 and o <= 117:
+            curr = append(curr, o - 33)
+            if len(curr) == 5:
+                acc = 0
+                for d in curr:
+                    acc = acc * 85 + d
+                if acc > 4294967295:
+                    raise ValueError("Ascii85 overflow")
+                result = append(result, (acc // 16777216) % 256)
+                result = append(result, (acc // 65536) % 256)
+                result = append(result, (acc // 256) % 256)
+                result = append(result, acc % 256)
+                curr = []
+        elif c == "z":
+            if len(curr) > 0:
+                raise ValueError("z inside Ascii85 5-tuple")
+            result = append(result, 0)
+            result = append(result, 0)
+            result = append(result, 0)
+            result = append(result, 0)
+        elif foldspaces and c == "y":
+            if len(curr) > 0:
+                raise ValueError("y inside Ascii85 5-tuple")
+            result = append(result, 32)
+            result = append(result, 32)
+            result = append(result, 32)
+            result = append(result, 32)
+        elif c in ignorechars:
+            continue
+        else:
+            raise ValueError("Non-Ascii85 digit found: " + c)
+    padding = 4 - len(curr)
+    if padding > 0:
+        result = result[0:len(result) - padding]
+    return result

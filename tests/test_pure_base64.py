@@ -187,3 +187,38 @@ class TestEdgeCases:
         code = 'import base64\nresult = base64.b16encode("caf\u00e9")\n'
         env = run_el(code)
         assert env.get('result') == "636166C3A9"
+
+
+def test_b85encode_decode():
+    """base85 codecs (b85encode/b85decode) were missing entirely from
+    the pure base64 overlay ("Attribute 'b85encode' not found")."""
+    env = run_el("""
+import base64
+enc1 = base64.b85encode(b"hello")
+enc2 = base64.b85encode(b"a")
+enc3 = base64.b85encode(b"abcd", pad=true)
+dec = base64.b85decode("Xk~0{Zv")
+""")
+    assert env.get("enc1") == "Xk~0{Zv"
+    assert env.get("enc2") == "VE"
+    assert env.get("enc3") == "VPa!s"
+    assert env.get("dec") == [104, 101, 108, 108, 111]
+
+
+def test_a85encode_decode():
+    """ascii85 codecs (a85encode/a85decode) - including adobe framing
+    and the 'z' zero-group shorthand - were missing from the pure
+    base64 overlay."""
+    env = run_el("""
+import base64
+enc = base64.a85encode(b"hello")
+adobe = base64.a85encode(b"hello", adobe=true)
+z = base64.a85encode(b"\\x00\\x00\\x00\\x00")
+dec = base64.a85decode("BOu!rDZ")
+dec_adobe = base64.a85decode("<~BOu!rDZ~>", adobe=true)
+""")
+    assert env.get("enc") == "BOu!rDZ"
+    assert env.get("adobe") == "<~BOu!rDZ~>"
+    assert env.get("z") == "z"
+    assert env.get("dec") == [104, 101, 108, 108, 111]
+    assert env.get("dec_adobe") == [104, 101, 108, 108, 111]
