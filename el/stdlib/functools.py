@@ -30,13 +30,19 @@ def _el_call(interp, f, args):
 _interp_ref = None
 
 
-def reduce(function, iterable, initializer=None):
+def reduce(interp, function, iterable, initializer=None):
     """
     Apply a function of two arguments cumulatively to items of an iterable.
 
     Example:
         result = functools.reduce(add, [1, 2, 3, 4])  # 10
     """
+    # Tagged _el_raw_args (see module docstring note on reduce below)
+    # so `iterable`'s elements - and `initializer` - keep their real EL
+    # identity (e.g. an ELInstance with a custom __add__) instead of
+    # being flattened to a plain dict of fields by the generic FFI
+    # argument conversion before this function ever runs, which broke
+    # any accumulator function relying on that identity.
     it = iter(iterable)
     if initializer is None:
         try:
@@ -46,11 +52,14 @@ def reduce(function, iterable, initializer=None):
     else:
         acc = initializer
     for item in it:
-        if _is_el_callable(function) and _interp_ref is not None:
-            acc = _el_call(_interp_ref, function, [acc, item])
+        if _is_el_callable(function) and interp is not None:
+            acc = _el_call(interp, function, [acc, item])
         else:
             acc = function(acc, item)
     return acc
+
+
+reduce._el_raw_args = True
 
 
 class _ELPartial:

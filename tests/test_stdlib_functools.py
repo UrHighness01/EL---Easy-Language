@@ -165,3 +165,26 @@ def cmp(a, b):
 result = sorted([3, 1, 2], key=functools.cmp_to_key(cmp))
 """, monkeypatch)
     assert env["result"] == [3, 2, 1]
+
+
+def test_reduce_preserves_elinstance_identity(monkeypatch):
+    """Regression test: functools.reduce()'s generic FFI argument
+    conversion flattened every ELInstance in `iterable` into a plain
+    dict of its fields before reduce() ever ran, so an accumulator
+    relying on a custom __add__ (or any other method) crashed instead
+    of actually combining the real objects.
+    """
+    env = _run_ffi_backed("""
+import functools
+
+class Vec:
+    def __init__(x):
+        self.x = x
+    def __add__(other):
+        return Vec(self.x + other.x)
+
+vecs = [Vec(1), Vec(2), Vec(3)]
+total = functools.reduce(lambda a, b: a + b, vecs)
+r = total.x
+""", monkeypatch)
+    assert env["r"] == 6
