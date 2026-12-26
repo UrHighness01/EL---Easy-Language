@@ -2994,6 +2994,77 @@ class Interpreter:
                         if unhandled:
                             remaining_group = ELExceptionGroup(group.message, unhandled)
                             raise UserExceptionEL(remaining_group)
+                    except Exception as py_exc:
+                        # Same reasoning as the sync except* path: a raw
+                        # Python BaseExceptionGroup (e.g. from a real
+                        # asyncio.TaskGroup's __aexit__) bypasses
+                        # UserExceptionEL entirely, so except* needs its
+                        # own fallback to match against it here too.
+                        self.env = saved_env
+                        if isinstance(py_exc, (ReturnSignal, BreakSignal, ContinueSignal)):
+                            raise
+                        if isinstance(py_exc, BaseExceptionGroup):
+                            raw_unhandled = list(py_exc.exceptions)
+                            group_message = py_exc.message
+                        else:
+                            raw_unhandled = [py_exc]
+                            group_message = ''
+                        # Each raw sub-exception may itself be a
+                        # UserExceptionEL wrapping an EL-level exception
+                        # value (ELInstance, or a dict {'__type__':...}
+                        # for a builtin like ValueError) rather than a
+                        # real Python exception instance - unwrap to
+                        # that value for matching/binding, the same
+                        # value shape a plain `except ValueError as e:`
+                        # would bind to `e`.
+                        unhandled = [ue.value if isinstance(ue, UserExceptionEL) else ue for ue in raw_unhandled]
+                        for type_name, var_name, block in stmt.except_star_handlers:
+                            matched = []
+                            remaining = []
+                            for ex in unhandled:
+                                ex_matches = False
+                                if not type_name:
+                                    ex_matches = True
+                                else:
+                                    try:
+                                        cls = self.env.get(type_name)
+                                    except RuntimeErrorEL:
+                                        cls = None
+                                    ex_type = _exc_type_of(ex)
+                                    if isinstance(cls, type) and issubclass(cls, BaseException):
+                                        if isinstance(ex, cls):
+                                            ex_matches = True
+                                        elif isinstance(ex_type, type) and issubclass(ex_type, cls):
+                                            ex_matches = True
+                                        else:
+                                            tagged = getattr(ex, 'el_pytype', None)
+                                            if tagged is not None and isinstance(tagged, type) and issubclass(tagged, cls):
+                                                ex_matches = True
+                                    elif isinstance(cls, ExceptionClass):
+                                        if isinstance(ex_type, ExceptionClass) and ex_type.name == cls.name:
+                                            ex_matches = True
+                                        else:
+                                            py_builtin = __builtins__.get(cls.name) if isinstance(__builtins__, dict) else getattr(__builtins__, cls.name, None)
+                                            if isinstance(py_builtin, type) and issubclass(py_builtin, BaseException) and isinstance(ex, py_builtin):
+                                                ex_matches = True
+                                    elif isinstance(cls, ELClass):
+                                        ex_matches = _exc_matches_elclass(ex, cls)
+                                if ex_matches:
+                                    matched.append(ex)
+                                else:
+                                    remaining.append(ex)
+                            if matched:
+                                sub_group = ELExceptionGroup(group_message, matched)
+                                if var_name:
+                                    self.env.define(var_name, sub_group)
+                                await self.exec_block_async(block, self.env)
+                                self.env = saved_env
+                                unhandled = remaining
+                        if unhandled:
+                            if len(unhandled) == len(raw_unhandled):
+                                raise py_exc
+                            remaining_group = ELExceptionGroup(group_message, unhandled)
+                            raise UserExceptionEL(remaining_group)
                     finally:
                         if stmt.finally_block is not None:
                             await self.exec_block_async(stmt.finally_block, self.env)
@@ -5017,6 +5088,75 @@ class Interpreter:
                             unhandled = remaining
                     if unhandled:
                         remaining_group = ELExceptionGroup(group.message, unhandled)
+                        raise UserExceptionEL(remaining_group)
+                except Exception as py_exc:
+                    # A raw Python BaseExceptionGroup/ExceptionGroup (e.g.
+                    # from a real asyncio.TaskGroup's __aexit__, raised
+                    # directly as a Python exception rather than via EL's
+                    # own `raise`/UserExceptionEL) bypassed the
+                    # UserExceptionEL branch above entirely, so except*
+                    # never got a chance to match against its sub-
+                    # exceptions at all. Flatten the same way, falling
+                    # back to treating a lone non-group exception as a
+                    # single-exception group (matching Python's own
+                    # behavior for `except*` against a plain exception).
+                    if isinstance(py_exc, (ReturnSignal, BreakSignal, ContinueSignal)):
+                        raise
+                    if isinstance(py_exc, BaseExceptionGroup):
+                        raw_unhandled = list(py_exc.exceptions)
+                        group_message = py_exc.message
+                    else:
+                        raw_unhandled = [py_exc]
+                        group_message = ''
+                    # Unwrap each sub-exception's UserExceptionEL wrapper
+                    # (if any) to the EL-level value it carries - see the
+                    # matching comment in the async except* path above.
+                    unhandled = [ue.value if isinstance(ue, UserExceptionEL) else ue for ue in raw_unhandled]
+                    for type_name, var_name, block in stmt.except_star_handlers:
+                        matched = []
+                        remaining = []
+                        for ex in unhandled:
+                            ex_matches = False
+                            if not type_name:
+                                ex_matches = True
+                            else:
+                                try:
+                                    cls = self.env.get(type_name)
+                                except RuntimeErrorEL:
+                                    cls = None
+                                ex_type = _exc_type_of(ex)
+                                if isinstance(cls, type) and issubclass(cls, BaseException):
+                                    if isinstance(ex, cls):
+                                        ex_matches = True
+                                    elif isinstance(ex_type, type) and issubclass(ex_type, cls):
+                                        ex_matches = True
+                                    else:
+                                        tagged = getattr(ex, 'el_pytype', None)
+                                        if tagged is not None and isinstance(tagged, type) and issubclass(tagged, cls):
+                                            ex_matches = True
+                                elif isinstance(cls, ExceptionClass):
+                                    if isinstance(ex_type, ExceptionClass) and ex_type.name == cls.name:
+                                        ex_matches = True
+                                    else:
+                                        py_builtin = __builtins__.get(cls.name) if isinstance(__builtins__, dict) else getattr(__builtins__, cls.name, None)
+                                        if isinstance(py_builtin, type) and issubclass(py_builtin, BaseException) and isinstance(ex, py_builtin):
+                                            ex_matches = True
+                                elif isinstance(cls, ELClass):
+                                    ex_matches = _exc_matches_elclass(ex, cls)
+                            if ex_matches:
+                                matched.append(ex)
+                            else:
+                                remaining.append(ex)
+                        if matched:
+                            sub_group = ELExceptionGroup(group_message, matched)
+                            if var_name:
+                                self.env.define(var_name, sub_group)
+                            self.exec_block(block, self.env)
+                            unhandled = remaining
+                    if unhandled:
+                        if len(unhandled) == len(raw_unhandled):
+                            raise py_exc
+                        remaining_group = ELExceptionGroup(group_message, unhandled)
                         raise UserExceptionEL(remaining_group)
                 finally:
                     if stmt.finally_block:
