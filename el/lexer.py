@@ -60,6 +60,12 @@ class Lexer:
                     val.append(self.advance())
                     if self.peek() == quote:
                         val.append(self.advance())
+                    elif self.peek() == "\n":
+                        # Raw strings keep the backslash-newline literally
+                        # (unlike a non-raw string, where it's removed as a
+                        # line continuation), and per Python's tokenizer
+                        # rule the newline doesn't terminate the literal.
+                        val.append(self.advance())
                     continue
                 self.advance()
                 esc = self.advance()
@@ -113,6 +119,15 @@ class Lexer:
         characters as needed) in addition to the simple single-character
         escapes; any other character is passed through literally (e.g.
         \\q -> q), matching the prior behavior."""
+        if esc == "\n":
+            # Backslash-newline line continuation inside a string literal:
+            # Python removes both the backslash and the newline entirely
+            # ("line1\\<newline>line2" == "line1line2"), not keeping the
+            # newline (which is what falling through to the default
+            # `return esc` below did). Raw strings don't reach here - their
+            # scanner keeps the backslash+newline literally, matching
+            # Python's r"..." behavior.
+            return ""
         if esc == "x":
             hex_digits = self.peek() + (self.source[self.pos + 1] if self.pos + 1 < len(self.source) else "")
             try:

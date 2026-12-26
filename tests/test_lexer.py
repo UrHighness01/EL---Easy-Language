@@ -349,3 +349,23 @@ def test_tab_indentation():
         'r = f()\n'
     )
     assert env["r"] == 42
+
+
+def test_string_line_continuation_removed():
+    """Regression test: a backslash-newline line continuation inside a
+    non-raw string literal used to keep the newline (falling through to
+    `return esc`), producing "line1\\nline2" instead of Python's
+    "line1line2" - Python removes both the backslash and the newline.
+    """
+    env = _run('x = "line1\\\nline2"\n')
+    assert env["x"] == "line1line2"
+
+
+def test_triple_quoted_string_line_continuation_removed():
+    env = _run('x = """a\\\nb"""\n')
+    assert env["x"] == "ab"
+
+
+def test_raw_string_backslash_newline_is_kept():
+    env = _run('x = r"a\\\nb"\n')
+    assert env["x"] == "a\\\nb"
