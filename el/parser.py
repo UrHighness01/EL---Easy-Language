@@ -1930,103 +1930,143 @@ class Parser:
                 break
         return expr
 
+    def _istring_parts(self, raw: str) -> list[Expr]:
+        """Parse one ISTRING token's raw content into its literal-text/
+        expression parts (the body of what primary()'s ISTRING branch
+        used to build inline), factored out so adjacent-literal
+        concatenation can combine several STRING/ISTRING tokens (e.g.
+        `f"{x}" f" and {y}"`, or an f-string next to a plain string)
+        into one InterpString instead of only ever consuming a single
+        token - every part after the first literal used to be silently
+        dropped."""
+        parts: list[Expr] = []
+        buf: list[str] = []
+        i = 0
+        while i < len(raw):
+            # Literal brace escapes: {{ -> { and }} -> } (Python f-string
+            # convention), checked before treating { as an expression start.
+            if raw[i] == '{' and i + 1 < len(raw) and raw[i + 1] == '{':
+                buf.append('{')
+                i += 2
+                continue
+            if raw[i] == '}' and i + 1 < len(raw) and raw[i + 1] == '}':
+                buf.append('}')
+                i += 2
+                continue
+            if raw[i] == '{':
+                # flush buffer
+                if buf:
+                    parts.append(Literal(''.join(buf)))
+                    buf = []
+                # find closing '}' (no nested braces inside expressions for simplicity)
+                j = i + 1
+                depth = 1
+                while j < len(raw) and depth > 0:
+                    if raw[j] == '{':
+                        depth += 1
+                    elif raw[j] == '}':
+                        depth -= 1
+                        if depth == 0:
+                            break
+                    j += 1
+                if j >= len(raw) or raw[j] != '}':
+                    raise ParseError("Unclosed { in interpolated string")
+                expr_src = raw[i+1:j]
+                # Detect a top-level ':' that separates expression from format spec.
+                # Top-level means not inside (), [], or {}.
+                fmt_spec: str = ""
+                colon_pos = -1
+                _depth = 0
+                for _k, _ch in enumerate(expr_src):
+                    if _ch in "([{":
+                        _depth += 1
+                    elif _ch in ")]}":
+                        _depth -= 1
+                    elif _ch == ":" and _depth == 0:
+                        colon_pos = _k
+                        break
+                if colon_pos != -1:
+                    fmt_spec = expr_src[colon_pos + 1:]
+                    expr_src = expr_src[:colon_pos]
+                # Detect a top-level '!r'/'!s'/'!a' conversion suffix
+                # (must come after the expression, before any ':' spec,
+                # and not be part of a '!=' comparison).
+                conversion: str | None = None
+                if (len(expr_src) >= 2 and expr_src[-2] == '!'
+                        and expr_src[-1] in ('r', 's', 'a')):
+                    conversion = expr_src[-1]
+                    expr_src = expr_src[:-2]
+                # Detect the self-documenting f"{expr=}" suffix: a
+                # trailing '=' not part of '==', '!=', '<=', '>='.
+                self_doc: str | None = None
+                stripped = expr_src.rstrip()
+                if (stripped.endswith('=')
+                        and not stripped.endswith(('==', '!=', '<=', '>='))):
+                    self_doc = expr_src
+                    expr_src = stripped[:-1]
+                # Parse inner expression. Lexer treats leading
+                # whitespace as significant indentation (it's
+                # designed for whole-program input, line 1 column 1
+                # included) - an f-string field like `f"{ {1, 2} }"`
+                # (deliberate spacing, or just `{1,2,3}`'s leading
+                # space before a set/dict literal) fed its leading
+                # space straight to the lexer and got a spurious
+                # INDENT token, breaking the sub-parse entirely.
+                # Stripping is safe here: Python expression syntax
+                # itself is whitespace-insensitive at this level.
+                from .lexer import Lexer as _L
+                inner_tokens = _L(expr_src.strip()).lex()
+                # Create a tiny parser to parse a single expression
+                inner_p = Parser(inner_tokens)
+                inner_expr = inner_p.expression()
+                if fmt_spec or conversion or self_doc:
+                    parts.append(FormattedValue(inner_expr, fmt_spec, conversion, self_doc))
+                else:
+                    parts.append(inner_expr)
+                i = j + 1
+            else:
+                buf.append(raw[i])
+                i += 1
+        if buf:
+            parts.append(Literal(''.join(buf)))
+        return parts
+
     def primary(self) -> Expr:
         tok = self.peek()
-        if tok.type == TokenType.ISTRING:
-            # Parse interpolated string content of the token into parts
-            raw = tok.lexeme
-            self.pos += 1
-            parts: list[Expr] = []
-            buf: list[str] = []
-            i = 0
-            while i < len(raw):
-                # Literal brace escapes: {{ -> { and }} -> } (Python f-string
-                # convention), checked before treating { as an expression start.
-                if raw[i] == '{' and i + 1 < len(raw) and raw[i + 1] == '{':
-                    buf.append('{')
-                    i += 2
-                    continue
-                if raw[i] == '}' and i + 1 < len(raw) and raw[i + 1] == '}':
-                    buf.append('}')
-                    i += 2
-                    continue
-                if raw[i] == '{':
-                    # flush buffer
-                    if buf:
-                        parts.append(Literal(''.join(buf)))
-                        buf = []
-                    # find closing '}' (no nested braces inside expressions for simplicity)
-                    j = i + 1
-                    depth = 1
-                    while j < len(raw) and depth > 0:
-                        if raw[j] == '{':
-                            depth += 1
-                        elif raw[j] == '}':
-                            depth -= 1
-                            if depth == 0:
-                                break
-                        j += 1
-                    if j >= len(raw) or raw[j] != '}':
-                        raise ParseError("Unclosed { in interpolated string")
-                    expr_src = raw[i+1:j]
-                    # Detect a top-level ':' that separates expression from format spec.
-                    # Top-level means not inside (), [], or {}.
-                    fmt_spec: str = ""
-                    colon_pos = -1
-                    _depth = 0
-                    for _k, _ch in enumerate(expr_src):
-                        if _ch in "([{":
-                            _depth += 1
-                        elif _ch in ")]}":
-                            _depth -= 1
-                        elif _ch == ":" and _depth == 0:
-                            colon_pos = _k
-                            break
-                    if colon_pos != -1:
-                        fmt_spec = expr_src[colon_pos + 1:]
-                        expr_src = expr_src[:colon_pos]
-                    # Detect a top-level '!r'/'!s'/'!a' conversion suffix
-                    # (must come after the expression, before any ':' spec,
-                    # and not be part of a '!=' comparison).
-                    conversion: str | None = None
-                    if (len(expr_src) >= 2 and expr_src[-2] == '!'
-                            and expr_src[-1] in ('r', 's', 'a')):
-                        conversion = expr_src[-1]
-                        expr_src = expr_src[:-2]
-                    # Detect the self-documenting f"{expr=}" suffix: a
-                    # trailing '=' not part of '==', '!=', '<=', '>='.
-                    self_doc: str | None = None
-                    stripped = expr_src.rstrip()
-                    if (stripped.endswith('=')
-                            and not stripped.endswith(('==', '!=', '<=', '>='))):
-                        self_doc = expr_src
-                        expr_src = stripped[:-1]
-                    # Parse inner expression. Lexer treats leading
-                    # whitespace as significant indentation (it's
-                    # designed for whole-program input, line 1 column 1
-                    # included) - an f-string field like `f"{ {1, 2} }"`
-                    # (deliberate spacing, or just `{1,2,3}`'s leading
-                    # space before a set/dict literal) fed its leading
-                    # space straight to the lexer and got a spurious
-                    # INDENT token, breaking the sub-parse entirely.
-                    # Stripping is safe here: Python expression syntax
-                    # itself is whitespace-insensitive at this level.
-                    from .lexer import Lexer as _L
-                    inner_tokens = _L(expr_src.strip()).lex()
-                    # Create a tiny parser to parse a single expression
-                    inner_p = Parser(inner_tokens)
-                    inner_expr = inner_p.expression()
-                    if fmt_spec or conversion or self_doc:
-                        parts.append(FormattedValue(inner_expr, fmt_spec, conversion, self_doc))
-                    else:
-                        parts.append(inner_expr)
-                    i = j + 1
+        if tok.type == TokenType.ISTRING or tok.type == TokenType.STRING:
+            # Adjacent string/f-string literals are concatenated at
+            # parse time (Python's implicit string-literal
+            # concatenation: `"a" "b"` == "ab", `f"{x}" f" and {y}"`
+            # == f"{x} and {y}", including across a line break inside
+            # parens or a backslash continuation) - collect every
+            # consecutive STRING/ISTRING token's parts into one
+            # InterpString (or a plain Literal if none of them were
+            # actually an f-string).
+            all_parts: list[Expr] = []
+            saw_istring = False
+            while True:
+                t = self.peek()
+                if t.type == TokenType.ISTRING:
+                    self.pos += 1
+                    saw_istring = True
+                    all_parts.extend(self._istring_parts(t.lexeme))
+                elif t.type == TokenType.STRING:
+                    self.pos += 1
+                    all_parts.append(Literal(t.lexeme))
                 else:
-                    buf.append(raw[i])
-                    i += 1
-            if buf:
-                parts.append(Literal(''.join(buf)))
-            return InterpString(parts)
+                    break
+            if not saw_istring:
+                return Literal(''.join(p.value for p in all_parts))  # type: ignore[attr-defined]
+            # Merge adjacent plain-Literal parts (e.g. the boundary
+            # between two concatenated literals) into one, matching
+            # what a single token's own buffering already produces.
+            merged: list[Expr] = []
+            for p in all_parts:
+                if isinstance(p, Literal) and merged and isinstance(merged[-1], Literal):
+                    merged[-1] = Literal(merged[-1].value + p.value)
+                else:
+                    merged.append(p)
+            return InterpString(merged)
         if tok.type == TokenType.NUMBER:
             self.pos += 1
             if tok.lexeme[-1:].lower() == "j":
@@ -2035,19 +2075,6 @@ class Parser:
             if not is_non_decimal and ("." in tok.lexeme or "e" in tok.lexeme.lower()):
                 return Literal(float(tok.lexeme))
             return Literal(int(tok.lexeme, 0))
-        if tok.type == TokenType.STRING:
-            self.pos += 1
-            # Adjacent string literals are concatenated at parse time,
-            # matching Python's implicit string-literal concatenation
-            # (e.g. `"a" "b"` == "ab", including across a line break
-            # inside parens, or with a backslash line continuation) -
-            # previously only a single STRING token was consumed here,
-            # silently discarding every literal after the first.
-            value = tok.lexeme
-            while self.peek().type == TokenType.STRING:
-                value += self.peek().lexeme
-                self.pos += 1
-            return Literal(value)
         if tok.type == TokenType.BYTES:
             self.pos += 1
             # Bytes-literal escapes (e.g. \xff) are already resolved to a
