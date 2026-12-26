@@ -132,15 +132,50 @@ def loads(interp, data):
 loads._el_raw_args = True
 
 
+class _ELFileAdapter:
+    """Lets real Python's pickle.dump()/pickle.load() call .write()/
+    .read() on an EL-native file-like object (e.g. io.el's pure-EL
+    BytesIO, what io.BytesIO() actually returns) the same way it would
+    call them on a genuine Python file handle. Needed because such an
+    object is an ELInstance, and passing it straight through would
+    reach pickle only after the generic FFI boundary's el_to_python
+    flattens it to a plain dict of fields, losing its .write()/.read()
+    methods entirely - but this function is tagged _el_raw_args, so it
+    sees the real ELInstance and can call its methods with EL's own
+    (interp, args) calling convention instead."""
+
+    def __init__(self, interp, el_obj):
+        self._interp = interp
+        self._el_obj = el_obj
+
+    def write(self, data):
+        write_fn = self._el_obj.get_attr('write')
+        return write_fn(self._interp, [data])
+
+    def read(self, size=-1):
+        read_fn = self._el_obj.get_attr('read')
+        return read_fn(self._interp, [size])
+
+    def readline(self, size=-1):
+        readline_fn = self._el_obj.get_attr('readline')
+        return readline_fn(self._interp, [])
+
+
+def _as_py_file(interp, file):
+    if type(file).__name__ == 'ELInstance':
+        return _ELFileAdapter(interp, file)
+    return file
+
+
 def dump(interp, obj, file, protocol=None):
-    _pickle.dump(_to_pickleable(obj, interp), file, protocol)
+    _pickle.dump(_to_pickleable(obj, interp), _as_py_file(interp, file), protocol)
 
 
 dump._el_raw_args = True
 
 
 def load(interp, file):
-    return _from_pickled(_pickle.load(file), interp)
+    return _from_pickled(_pickle.load(_as_py_file(interp, file)), interp)
 
 
 load._el_raw_args = True
