@@ -180,4 +180,37 @@ def methodcaller(name, *args, **kwargs):
         return method(*args, **kwargs)
     return caller
 
-__all__ = ['add', 'sub', 'mul', 'truediv', 'floordiv', 'mod', 'pow', 'neg', 'pos', 'abs', 'eq', 'ne', 'lt', 'le', 'gt', 'ge', 'and_', 'or_', 'xor', 'not_', 'truth', 'is_', 'is_not', 'contains', 'countOf', 'indexOf', 'getitem', 'setitem', 'delitem', 'concat', 'itemgetter', 'attrgetter', 'methodcaller', 'index', 'length_hint', 'iadd', 'isub', 'imul', 'itruediv', 'ifloordiv', 'imod', 'ipow', 'iand', 'ior', 'ixor', 'iconcat']
+def lshift(a, b):
+    return a << b
+
+def rshift(a, b):
+    return a >> b
+
+def ilshift(a, b):
+    return a << b
+
+def irshift(a, b):
+    return a >> b
+
+def matmul(a, b):
+    return a @ b
+
+def imatmul(a, b):
+    return a @ b
+
+def invert(a):
+    return ~a
+
+def inv(a):
+    return ~a
+
+def call(obj, *args, **kwargs):
+    return obj(*args, **kwargs)
+
+def is_none(a):
+    return a is null
+
+def is_not_none(a):
+    return a is not null
+
+__all__ = ['add', 'sub', 'mul', 'truediv', 'floordiv', 'mod', 'pow', 'neg', 'pos', 'abs', 'eq', 'ne', 'lt', 'le', 'gt', 'ge', 'and_', 'or_', 'xor', 'not_', 'truth', 'is_', 'is_not', 'contains', 'countOf', 'indexOf', 'getitem', 'setitem', 'delitem', 'concat', 'itemgetter', 'attrgetter', 'methodcaller', 'index', 'length_hint', 'iadd', 'isub', 'imul', 'itruediv', 'ifloordiv', 'imod', 'ipow', 'iand', 'ior', 'ixor', 'iconcat', 'lshift', 'rshift', 'ilshift', 'irshift', 'matmul', 'imatmul', 'invert', 'inv', 'call', 'is_none', 'is_not_none']

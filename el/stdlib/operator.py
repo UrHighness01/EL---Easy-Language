@@ -302,6 +302,67 @@ def methodcaller(name, *args, **kwargs):
     return _ELMethodCaller(name, *args, **kwargs)
 
 
+def lshift(a, b):
+    return _operator_module.lshift(a, b)
+
+
+def rshift(a, b):
+    return _operator_module.rshift(a, b)
+
+
+def ilshift(a, b):
+    return _operator_module.ilshift(a, b)
+
+
+def irshift(a, b):
+    return _operator_module.irshift(a, b)
+
+
+def matmul(a, b):
+    return _operator_module.matmul(a, b)
+
+
+def imatmul(a, b):
+    return _operator_module.imatmul(a, b)
+
+
+def invert(a):
+    return _operator_module.invert(a)
+
+
+def inv(a):
+    return _operator_module.inv(a)
+
+
+def call(interp, obj, *args, **kwargs):
+    # Tagged _el_raw_args (so `obj` keeps its EL identity) since an EL
+    # Function needs EL's (interp, args) calling convention rather than a
+    # plain Python call. operator.call itself was added in Python 3.11 -
+    # the EL-level wrapper is a thin reimplementation so it works on
+    # older runtimes too.
+    type_name = type(obj).__name__
+    if type_name in ('Function', 'AsyncFunction', 'GeneratorFunction',
+                      'BuiltinFunction', 'PythonFunction', 'PythonMethod'):
+        if kwargs:
+            obj._pending_kw_values = dict(kwargs)
+        try:
+            return obj(interp, list(args))
+        except TypeError:
+            return obj(interp, list(args), dict(kwargs))
+    return obj(*args, **kwargs)
+
+
+call._el_raw_args = True
+
+
+def is_none(a):
+    return a is None
+
+
+def is_not_none(a):
+    return a is not None
+
+
 __all__ = [
     'add', 'sub', 'mul', 'truediv', 'floordiv', 'mod', 'pow', 'neg', 'pos', 'abs',
     'eq', 'ne', 'lt', 'le', 'gt', 'ge',
@@ -312,4 +373,6 @@ __all__ = [
     'index', 'length_hint',
     'iadd', 'isub', 'imul', 'itruediv', 'ifloordiv', 'imod', 'ipow',
     'iand', 'ior', 'ixor', 'iconcat',
+    'lshift', 'rshift', 'ilshift', 'irshift', 'matmul', 'imatmul',
+    'invert', 'inv', 'call', 'is_none', 'is_not_none',
 ]
