@@ -126,3 +126,15 @@ def Condition(lock=None):
 
 def Semaphore(value=1):
     return _threading.Semaphore(value)
+
+
+def BoundedSemaphore(value=1):
+    return _threading.BoundedSemaphore(value)
+
+
+def local():
+    return _threading.local()
+
+
+def Barrier(parties, action=None, timeout=None):
+    return _threading.Barrier(parties, action=action, timeout=timeout)
