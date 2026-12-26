@@ -624,7 +624,7 @@ def remainder(x, y):
     closest to x/y (ties to even) - unlike fmod()/the '%' operator,
     the result can be negative even when x is positive."""
     n = round_even(x / y)
-    return x - n * y
+    return float(x - n * y)
 
 
 def prod(iterable, start=1):
@@ -708,7 +708,10 @@ def fabs(x):
 def copysign(x, y):
     """Return x with the sign of y."""
     abs_x = _abs(x)
-    if y < 0:
+    # `-0.0 < 0` is False, so a plain comparison misses negative zero;
+    # check the sign bit via the string repr (which keeps the "-0.0"
+    # sign) the way Python's own copysign does.
+    if y < 0 or (y == 0 and str(y)[0] == "-"):
         return -abs_x
     return abs_x
 
@@ -717,7 +720,7 @@ def fmod(x, y):
     """Floating-point remainder."""
     if y == 0:
         raise ValueError('fmod() division by zero')
-    return x - trunc(x / y) * y
+    return float(x - trunc(x / y) * y)
 
 
 def modf(x):
@@ -838,6 +841,57 @@ def lgamma(x):
         raise ValueError("math domain error")
     return log(gamma(x))
 
+
+def exp2(x):
+    """Return 2 raised to the power x."""
+    return 2.0 ** x
+
+
+def cbrt(x):
+    """Return the cube root of x (preserving sign)."""
+    if x == 0:
+        return x * 1.0
+    return copysign(_abs(x) ** (1.0 / 3.0), x)
+
+
+def erfc(x):
+    """Return the complementary error function at x."""
+    return 1.0 - erf(x)
+
+
+def ulp(x):
+    """Return the value of the least significant bit of the float x."""
+    if isnan(x):
+        return nan
+    if isinf(x):
+        return inf
+    ax = _abs(x)
+    if ax < 2.2250738585072014e-308:  # subnormal or zero
+        return 5e-324
+    m, e = frexp(ax)
+    return ldexp(1.0, e - 53)
+
+
+def nextafter(x, y):
+    """Return the next floating-point value after x towards y."""
+    if x == y:
+        return y
+    if isnan(x) or isnan(y):
+        return nan
+    if x == 0:
+        if y < 0:
+            return -5e-324
+        return 5e-324
+    if isinf(x):
+        # y is finite here (the x == y case is handled above)
+        if x > 0:
+            return 1.7976931348623157e+308
+        return -1.7976931348623157e+308
+    step = ulp(x)
+    if y > x:
+        return x + step
+    return x - step
+
 # Expose names
-__all__ = ['PI', 'E', 'TAU', 'pi', 'e', 'tau', 'inf', 'nan', 'isnan', 'isinf', 'isfinite', 'gcd', 'lcm', 'clamp', 'isclose', 'fsum', 'mean', 'sign', 'clamp01', 'lerp', 'map_range', 'ipow', 'median', 'median_low', 'median_high', 'mode', 'round_even', 'variance', 'stdev', 'factorial', 'perm', 'comb', 'sin', 'cos', 'tan', 'asin', 'acos', 'atan', 'atan2', 'degrees', 'radians', 'exp', 'log', 'log10', 'log2', 'sqrt', 'isqrt', 'hypot', 'dist', 'remainder', 'prod', 'pow', 'sinh', 'cosh', 'tanh', 'ceil', 'floor', 'trunc', 'fabs', 'copysign', 'fmod', 'modf', 'asinh', 'acosh', 'atanh', 'expm1', 'log1p', 'ldexp', 'frexp', 'erf', 'gamma', 'lgamma']
+__all__ = ['PI', 'E', 'TAU', 'pi', 'e', 'tau', 'inf', 'nan', 'isnan', 'isinf', 'isfinite', 'gcd', 'lcm', 'clamp', 'isclose', 'fsum', 'mean', 'sign', 'clamp01', 'lerp', 'map_range', 'ipow', 'median', 'median_low', 'median_high', 'mode', 'round_even', 'variance', 'stdev', 'factorial', 'perm', 'comb', 'sin', 'cos', 'tan', 'asin', 'acos', 'atan', 'atan2', 'degrees', 'radians', 'exp', 'log', 'log10', 'log2', 'sqrt', 'isqrt', 'hypot', 'dist', 'remainder', 'prod', 'pow', 'sinh', 'cosh', 'tanh', 'ceil', 'floor', 'trunc', 'fabs', 'copysign', 'fmod', 'modf', 'asinh', 'acosh', 'atanh', 'expm1', 'log1p', 'ldexp', 'frexp', 'erf', 'erfc', 'gamma', 'lgamma', 'exp2', 'cbrt', 'ulp', 'nextafter']
 

@@ -109,3 +109,11 @@ def test_special_functions():
     assert math.erfc(0.0) == 1.0
     assert math.gamma(5.0) == _math.gamma(5.0)
     assert math.lgamma(5.0) == _math.lgamma(5.0)
+
+
+def test_fsum_and_exp2():
+    """fsum() was missing from the FFI math wrapper entirely (the pure
+    math overlay has it), and exp2() only exists natively in Python
+    3.11+ - the wrapper now exposes both with a fallback."""
+    assert math.fsum([0.1, 0.2, 0.3]) == _math.fsum([0.1, 0.2, 0.3])
+    assert math.exp2(3) == 8.0

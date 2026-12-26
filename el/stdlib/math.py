@@ -296,6 +296,20 @@ def lgamma(x: float) -> float:
     return _math_module.lgamma(x)
 
 
+def fsum(iterable):
+    """Return an accurate floating point sum of values in the iterable."""
+    return _math_module.fsum(iterable)
+
+
+def exp2(x: float) -> float:
+    """Return 2 raised to the power x."""
+    # math.exp2 is available in Python 3.11+
+    try:
+        return _math_module.exp2(x)  # type: ignore[attr-defined]
+    except AttributeError:
+        return 2.0 ** x
+
+
 # Module exports
 __all__ = [
     # Constants
@@ -307,7 +321,7 @@ __all__ = [
     # Exponential/Logarithmic
     'exp', 'log', 'log10', 'log2', 'expm1', 'log1p',
     # Power/Root
-    'sqrt', 'pow', 'cbrt',
+    'sqrt', 'pow', 'cbrt', 'exp2',
     # Rounding
     'ceil', 'floor', 'trunc', 'fabs', 'fmod', 'remainder',
     # Special
@@ -315,5 +329,5 @@ __all__ = [
     # Conversion
     'degrees', 'radians',
     # Utility
-    'isnan', 'isinf', 'isfinite', 'copysign', 'hypot', 'dist', 'frexp', 'ldexp', 'modf', 'nextafter', 'ulp', 'erf', 'erfc', 'gamma', 'lgamma',
+    'isnan', 'isinf', 'isfinite', 'copysign', 'hypot', 'dist', 'frexp', 'ldexp', 'modf', 'nextafter', 'ulp', 'erf', 'erfc', 'gamma', 'lgamma', 'fsum',
 ]

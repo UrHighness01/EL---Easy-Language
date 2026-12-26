@@ -312,3 +312,37 @@ c = math.gamma(0.5)
     assert abs(env["a"] - 24.0) < 1e-3
     assert abs(env["b"] - 3.178053830347945) < 1e-4
     assert abs(env["c"] - 1.7724538509055159) < 1e-5
+
+
+def test_missing_math_functions_now_present(monkeypatch):
+    """nextafter/ulp/exp2/cbrt/erfc were missing entirely from the pure
+    math overlay even though el/stdlib/math.py (the FFI version) exposes
+    them, so code that worked under the FFI math module raised
+    AttributeError when EL_PURE_STDLIB=1 selected the pure overlay."""
+    env = run("""
+import math
+a = math.nextafter(1.0, 2.0)
+b = math.ulp(1.0)
+c = math.exp2(3)
+d = math.cbrt(27)
+e = math.erfc(0.0)
+""", monkeypatch)
+    assert env["a"] == 1.0000000000000002
+    assert env["b"] == 2.220446049250313e-16
+    assert env["c"] == 8.0
+    assert abs(env["d"] - 3.0) < 1e-6
+    assert abs(env["e"] - 1.0) < 1e-6
+
+
+def test_copysign_negative_zero_keeps_sign(monkeypatch):
+    """copysign() checked the sign with `y < 0`, but `-0.0 < 0` is False
+    in Python/EL, so math.copysign(1.5, -0.0) wrongly returned +1.5
+    instead of -1.5 - unlike Python's math.copysign, which inspects the
+    sign bit."""
+    env = run("""
+import math
+a = math.copysign(1.5, -0.0)
+b = math.copysign(1.5, 0.0)
+""", monkeypatch)
+    assert str(env["a"]) == "-1.5"
+    assert str(env["b"]) == "1.5"
