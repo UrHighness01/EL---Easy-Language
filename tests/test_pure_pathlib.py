@@ -384,3 +384,25 @@ with p.open("rb") as fh:
     assert env["renamed_p_exists"] is False
     assert env["replaced_p_exists"] is True
     assert env["opened"] == b"hello"
+
+
+def test_module_level_helper_functions(monkeypatch):
+    """The FFI pathlib wrapper exposes module-level helpers
+    (create_path/exists/get_parent/get_name/get_stem/get_suffix/
+    joinpath/resolve/glob); the pure overlay had none of them."""
+    env = run("""
+import pathlib
+p = pathlib.Path("/tmp/foo/bar.txt")
+created = str(pathlib.create_path("a", "b"))
+name = pathlib.get_name(str(p))
+stem = pathlib.get_stem(str(p))
+suffix = pathlib.get_suffix(str(p))
+parent = str(pathlib.get_parent(str(p)))
+joined = str(pathlib.joinpath("/tmp", "x"))
+""", monkeypatch)
+    assert env["created"] == "a/b"
+    assert env["name"] == "bar.txt"
+    assert env["stem"] == "bar"
+    assert env["suffix"] == ".txt"
+    assert env["parent"] == "/tmp/foo"
+    assert env["joined"] == "/tmp/x"

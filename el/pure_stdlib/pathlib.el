@@ -454,6 +454,36 @@ def cwd():
 def home():
     return Path("/home/jmax")
 
+# Module-level helper functions matching the FFI pathlib wrapper's
+# (and Python pathlib's module-level) API - these were missing from
+# the pure overlay ("Attribute ... not found").
+def create_path(*args):
+    return Path(*args)
+
+def exists(path):
+    return Path(str(path)).exists()
+
+def get_parent(path):
+    return Path(str(path)).parent
+
+def get_name(path):
+    return Path(str(path)).name
+
+def get_stem(path):
+    return Path(str(path)).stem
+
+def get_suffix(path):
+    return Path(str(path)).suffix
+
+def joinpath(path, *other):
+    return Path(str(path)).joinpath(*other)
+
+def resolve(path):
+    return Path(str(path)).resolve()
+
+def glob(path, pattern):
+    return Path(str(path)).glob(pattern)
+
 # Real Python exposes Path.cwd()/Path.home() as classmethods - since this
 # overlay models Path as a factory function rather than a real class,
 # attach the module-level cwd()/home() onto it as attributes so the
