@@ -377,9 +377,22 @@ class _Path:
             i = i + 1
         return Path(result)
 
-def Path(path_str):
+def Path(*parts):
+    # Like real Python's Path(*pathsegments): accepts any number of path
+    # components (joined the same way as `/` / os.path.join) or a single
+    # string; Path() with no args is Path("."). Previously only exactly
+    # one positional argument was accepted, so Path(d, "a.txt") raised
+    # "Path() takes 1 positional argument(s) but 2 were given".
+    if len(parts) == 0:
+        result = "."
+    else:
+        result = str(parts[0])
+        i = 1
+        while i < len(parts):
+            result = _join_paths(result, str(parts[i]))
+            i = i + 1
     p = _Path()
-    p._path = str(path_str)
+    p._path = result
     return p
 
 def cwd():
@@ -387,3 +400,11 @@ def cwd():
 
 def home():
     return Path("/home/jmax")
+
+# Real Python exposes Path.cwd()/Path.home() as classmethods - since this
+# overlay models Path as a factory function rather than a real class,
+# attach the module-level cwd()/home() onto it as attributes so the
+# standard `Path.cwd()`/`Path.home()` spelling works too (previously it
+# failed with "Left side of '.' must be a module, class, or instance").
+Path.cwd = cwd
+Path.home = home

@@ -318,3 +318,32 @@ m4 = p.match("b/c.txt")
     assert env["m2"] is False
     assert env["m3"] is True
     assert env["m4"] is True
+
+
+def test_path_classmethods_cwd_home(monkeypatch):
+    """The pure overlay modeled Path as a factory function, so the
+    standard Python spellings Path.cwd()/Path.home() failed with
+    "Left side of '.' must be a module, class, or instance" - only the
+    module-level pathlib.cwd()/pathlib.home() worked."""
+    env = run("""
+from pathlib import Path
+c = str(Path.cwd())
+h = str(Path.home())
+""", monkeypatch)
+    assert env["c"] != ""
+    assert env["h"] != ""
+
+
+def test_path_accepts_multiple_parts(monkeypatch):
+    """Path() only accepted exactly one positional argument, so the
+    standard Path(d, "file.txt") (Python's multiple path-segment form)
+    raised "Path() takes 1 positional argument(s) but 2 were given"."""
+    env = run("""
+from pathlib import Path
+p = str(Path("a", "b", "c"))
+empty = str(Path())
+absolute_reset = str(Path("/a", "/b"))
+""", monkeypatch)
+    assert env["p"] == "a/b/c"
+    assert env["empty"] == "."
+    assert env["absolute_reset"] == "/b"
