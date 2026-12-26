@@ -11,6 +11,7 @@ _builtin_mkdir = mkdir
 _builtin_remove_file = remove_file
 _builtin_list_dir = list_dir
 _builtin_os_sep = os_sep
+_builtin_os_getcwd = os_getcwd
 
 def _basename(path_str):
     sep = _builtin_os_sep()
@@ -183,6 +184,35 @@ class _Path:
         if len(self._path) >= 2 and self._path[1] == ":":
             return true
         return false
+
+    def absolute():
+        if self.is_absolute():
+            return self
+        return Path(_join_paths(_builtin_os_getcwd(), self._path))
+
+    def resolve(strict=false):
+        # Joins against the cwd if relative (like absolute()), then
+        # collapses "." and ".." segments - unlike absolute(), which
+        # leaves ".."/"." in place, matching real Python's own
+        # distinction between the two.
+        base = self if self.is_absolute() else self.absolute()
+        sep = _builtin_os_sep()
+        all_parts = _splitall(base._path)
+        anchor = ""
+        segments = all_parts
+        if len(all_parts) > 0 and all_parts[0] == sep:
+            anchor = sep
+            segments = all_parts[1:]
+        resolved = []
+        for seg in segments:
+            if seg == "." or seg == "":
+                continue
+            elif seg == "..":
+                if resolved:
+                    resolved.pop()
+            else:
+                resolved.append(seg)
+        return Path(anchor + sep.join(resolved))
 
     def relative_to(other):
         own_parts = self.parts

@@ -82,10 +82,20 @@ def getmtime(path: str) -> float:
 def samefile(path1: str, path2: str) -> bool:
     return _path_module.samefile(path1, path2)
 
+def commonpath(paths) -> str:
+    return _path_module.commonpath(list(paths))
+
+def commonprefix(paths) -> str:
+    return _path_module.commonprefix(list(paths))
+
+def splitdrive(path: str):
+    return _path_module.splitdrive(path)
+
 
 __all__ = [
     'sep', 'pardir', 'curdir', 'extsep',
     'join', 'dirname', 'basename', 'exists', 'isfile', 'isdir', 'isabs',
     'abspath', 'realpath', 'normpath', 'relpath', 'split', 'splitext',
     'expanduser', 'getsize', 'getmtime', 'samefile',
+    'commonpath', 'commonprefix', 'splitdrive',
 ]

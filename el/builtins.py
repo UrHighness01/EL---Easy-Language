@@ -1104,6 +1104,12 @@ def install_builtins(env):
         r"""Return the OS path separator (\ on Windows, / on Unix)."""
         return os.sep
 
+    def os_getcwd() -> str:
+        """Return the current working directory, for pathlib.el's
+        resolve()/absolute() to join a relative path against without
+        needing to import the (FFI) os module itself."""
+        return os.getcwd()
+
     # File system helpers
     def file_exists(path: Any) -> bool:
         """Check if a file or directory exists."""
@@ -2188,6 +2194,7 @@ def install_builtins(env):
     env.define("time_now", time_now)
     env.define("getenv", getenv)
     env.define("os_sep", os_sep)
+    env.define("os_getcwd", os_getcwd)
     env.define("file_exists", file_exists)
     env.define("file_size", file_size)
     env.define("is_file", is_file)
