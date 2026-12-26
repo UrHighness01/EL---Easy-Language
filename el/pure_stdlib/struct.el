@@ -712,3 +712,28 @@ def unpack(fmt, data):
         i = i + 1
 
     return result
+
+
+def pack_into(fmt, buffer, offset, *values):
+    # Pack values into an existing writable buffer at the given offset,
+    # matching Python's struct.pack_into (which returns None).
+    data = pack(fmt, *values)
+    i = 0
+    while i < len(data):
+        buffer[offset + i] = data[i]
+        i = i + 1
+
+
+def unpack_from(fmt, buffer, offset=0):
+    # Unpack starting at `offset` in buffer (bytes/bytearray/list of
+    # byte values).
+    chunk = buffer[offset:]
+    if type(chunk) != "bytes":
+        chunk = bytes(chunk)
+    return unpack(fmt, chunk)
+
+
+class error:
+    # Mirrors Python's struct.error exception type name (an EL class,
+    # since EL can't subclass native exception types).
+    pass

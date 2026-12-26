@@ -449,3 +449,20 @@ result = struct.unpack("bBhHiIfd", packed)
     assert r[5] == 1000
     assert abs(r[6] - 3.14) < 0.01
     assert abs(r[7] - 6.28) < 0.01
+
+
+def test_pack_into_unpack_from_and_error(monkeypatch):
+    """pack_into/unpack_from (and struct.error) were missing from the
+    pure struct overlay even though the FFI struct wrapper exposes
+    them."""
+    env = run("""
+import struct
+buf = bytearray(4)
+res = struct.pack_into("!H", buf, 1, 258)
+vals = struct.unpack_from("!H", bytes(buf), 1)
+has_error = hasattr(struct, "error")
+""", monkeypatch)
+    assert env["res"] is None
+    assert list(env["buf"]) == [0, 1, 2, 0]
+    assert env["vals"] == (258,)
+    assert env["has_error"] is True
