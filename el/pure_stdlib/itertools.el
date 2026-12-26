@@ -259,11 +259,16 @@ def groupby(iterable, key=null):
         yield pair
 
 def tee(iterable, n=2):
+    # Each of the n returned handles must be its own independent
+    # *iterator* (supporting next()/StopIteration), not a plain list -
+    # real Python's itertools.tee() returns n separate tee objects
+    # that advance independently even though they share the same
+    # underlying data.
     items = list(iterable)
     result = []
     i = 0
     while i < n:
-        result.append(list(items))
+        result.append(iter(list(items)))
         i = i + 1
     return tuple(result)
 
