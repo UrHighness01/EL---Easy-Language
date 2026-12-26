@@ -10,6 +10,12 @@ import shutil as _shutil_module
 _interp_ref = None
 
 
+def _is_el_callable(f):
+    type_name = type(f).__name__
+    return type_name in ('Function', 'AsyncFunction', 'GeneratorFunction',
+                          'BuiltinFunction', 'PythonFunction', 'PythonMethod')
+
+
 def which(cmd, mode=None, path=None):
     if mode is None:
         return _shutil_module.which(cmd, path=path)
@@ -35,18 +41,16 @@ def copyfileobj(fsrc, fdst, length=0):
         _shutil_module.copyfileobj(fsrc, fdst)
 
 
-def copytree(src, dst):
-    return _shutil_module.copytree(src, dst)
+def copytree(src, dst, ignore=None, dirs_exist_ok=False):
+    _ignore = None
+    if ignore is not None and _is_el_callable(ignore) and _interp_ref is not None:
+        def _ignore(dirpath, names):
+            return list(ignore(_interp_ref, [dirpath, names]))
+    return _shutil_module.copytree(src, dst, ignore=_ignore, dirs_exist_ok=dirs_exist_ok)
 
 
 def move(src, dst):
     return _shutil_module.move(src, dst)
-
-
-def _is_el_callable(f):
-    type_name = type(f).__name__
-    return type_name in ('Function', 'AsyncFunction', 'GeneratorFunction',
-                          'BuiltinFunction', 'PythonFunction', 'PythonMethod')
 
 
 def rmtree(path, ignore_errors=False, onerror=None):
