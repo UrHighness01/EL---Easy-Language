@@ -187,3 +187,35 @@ class _Stack:
 
     def empty():
         return len(self._items) == 0
+
+
+def SimpleQueue():
+    # Python's queue.SimpleQueue: unbounded FIFO with put/put_nowait/
+    # get/get_nowait/empty/qsize (no maxsize/full) - missing from this
+    # module entirely before.
+    q = _SimpleQueueClass()
+    q._items = []
+    return q
+
+class _SimpleQueueClass:
+    def put(item):
+        self._items = append(self._items, item)
+
+    def put_nowait(item):
+        self._items = append(self._items, item)
+
+    def get():
+        if len(self._items) == 0:
+            raise Empty()
+        item = self._items[0]
+        self._items = self._items[1:]
+        return item
+
+    def get_nowait():
+        return self.get()
+
+    def empty():
+        return len(self._items) == 0
+
+    def qsize():
+        return len(self._items)

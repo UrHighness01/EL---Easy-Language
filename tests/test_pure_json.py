@@ -281,3 +281,20 @@ json.loads('{"a": {"b": 1}, "c": 2}', object_hook=hook)
 """, monkeypatch)
     assert env["simple"] == {"a": 1, "decoded": True}
     assert env["calls"] == [{"b": 1}, {"a": {"b": 1}, "c": 2}]
+
+
+def test_json_decode_error_exposed(monkeypatch):
+    """json.JSONDecodeError was missing from the pure json overlay; a
+    dangling `except json.JSONDecodeError:` silently matched everything
+    via the unknown-name catch-all instead of the real error class."""
+    env = run("""
+import json
+has_attr = hasattr(json, "JSONDecodeError")
+caught = false
+try:
+    json.loads("{bad")
+except json.JSONDecodeError:
+    caught = true
+""", monkeypatch)
+    assert env["has_attr"] is True
+    assert env["caught"] is True

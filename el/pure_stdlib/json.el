@@ -116,4 +116,11 @@ def dump(obj, fp, indent=null, default=null, sort_keys=false, ensure_ascii=true,
 def load(fp, object_hook=null, object_pairs_hook=null):
     return loads(fp.read(), object_hook, object_pairs_hook)
 
-__all__ = ['dumps', 'loads', 'dump', 'load']
+# Real Python's json.JSONDecodeError subclasses ValueError, and this
+# overlay raises ValueError for malformed JSON (via pure_json.loads) -
+# expose the standard name bound to ValueError so `except
+# json.JSONDecodeError:` works (EL can't subclass the native
+# ValueError type; same approach as dataclasses.FrozenInstanceError).
+JSONDecodeError = ValueError
+
+__all__ = ['dumps', 'loads', 'dump', 'load', 'JSONDecodeError']

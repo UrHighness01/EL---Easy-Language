@@ -107,3 +107,29 @@ second = lq.get()
 """, monkeypatch)
     assert env["first"] == 2
     assert env["second"] == 1
+
+
+def test_simple_queue(monkeypatch):
+    """queue.SimpleQueue was missing from the pure queue overlay
+    ("Attribute 'SimpleQueue' not found")."""
+    env = run("""
+import queue
+q = queue.SimpleQueue()
+q.put(1)
+q.put_nowait(2)
+size = q.qsize()
+empty1 = q.empty()
+a = q.get()
+b = q.get_nowait()
+empty2 = q.empty()
+caught = false
+try:
+    q.get()
+except queue.Empty:
+    caught = true
+""", monkeypatch)
+    assert env["size"] == 2
+    assert env["empty1"] is False
+    assert env["a"] == 1 and env["b"] == 2
+    assert env["empty2"] is True
+    assert env["caught"] is True
