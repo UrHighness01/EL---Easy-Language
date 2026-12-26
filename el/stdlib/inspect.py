@@ -123,7 +123,51 @@ def isclass(obj):
     return _inspect_module.isclass(obj)
 
 
+def _is_el_class(obj):
+    return hasattr(obj, 'attrs') and hasattr(obj, 'name') and hasattr(obj, 'base')
+
+
+# _interp_ref is injected by the EL module loader when available (see
+# functools.py for the same pattern) - needed to call a predicate using
+# EL's (interp, args) calling convention, since e.g. the inspect module's
+# own isfunction/isclass are exposed to EL code as BuiltinFunction/
+# PythonFunction wrappers, not plain Python callables.
+_interp_ref = None
+
+
+def _is_el_callable(f):
+    return type(f).__name__ in ('Function', 'AsyncFunction', 'GeneratorFunction',
+                                 'BuiltinFunction', 'PythonFunction', 'PythonMethod')
+
+
+def _call_predicate(predicate, value):
+    if _is_el_callable(predicate) and _interp_ref is not None:
+        return predicate(_interp_ref, [value])
+    return predicate(value)
+
+
+def getmembers(obj, predicate=None):
+    if _is_el_class(obj):
+        # An ELClass isn't a real Python object - it's own members are
+        # a plain dict (walked via the MRO, matching how Python's own
+        # getmembers() also only shows each name once, from its most-
+        # derived definition), not inspectable via Python's real
+        # getattr()-based inspect.getmembers().
+        from el.interpreter import _c3_mro
+        names = {}
+        for cls in reversed(_c3_mro(obj)):
+            for name, value in cls.attrs.items():
+                names[name] = value
+        items = sorted(names.items())
+        if predicate is None:
+            return items
+        return [(name, value) for name, value in items if _call_predicate(predicate, value)]
+    if predicate is None:
+        return _inspect_module.getmembers(obj)
+    return _inspect_module.getmembers(obj, lambda v: _call_predicate(predicate, v))
+
+
 __all__ = [
     'Parameter', 'Signature', 'signature', 'getfullargspec',
-    'isfunction', 'ismethod', 'isclass',
+    'isfunction', 'ismethod', 'isclass', 'getmembers',
 ]

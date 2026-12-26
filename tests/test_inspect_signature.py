@@ -67,3 +67,25 @@ r_len = len(p)
     assert interp.env.get('r_idx0') == 1
     assert interp.env.get('r_list') == [1, 2]
     assert interp.env.get('r_len') == 2
+
+
+def test_getmembers_on_el_class():
+    # Regression test: inspect.getmembers() wasn't implemented at all
+    # ("Attribute 'getmembers' not found") - an ELClass isn't a real
+    # Python object, so it needed its own MRO-walking implementation
+    # rather than delegating to the real inspect.getmembers().
+    interp = run("""
+import inspect
+
+class A:
+    def method():
+        pass
+    x = 1
+
+names = [m[0] for m in inspect.getmembers(A, inspect.isfunction)]
+all_names = [m[0] for m in inspect.getmembers(A)]
+""")
+    assert interp.env.get('names') == ['method']
+    all_names = interp.env.get('all_names')
+    assert 'method' in all_names
+    assert 'x' in all_names
