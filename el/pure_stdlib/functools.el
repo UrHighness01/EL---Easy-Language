@@ -131,7 +131,12 @@ def lru_cache(maxsize=128, typed=false):
             misses[0] = 0
 
         def cache_info():
-            return {"hits": hits[0], "misses": misses[0], "maxsize": maxsize, "currsize": len(cache)}
+            # Real Python's lru_cache.cache_info() returns a namedtuple
+            # (reprs as "CacheInfo(hits=.., misses=.., ...)"), not a
+            # plain dict - matters for anything printing/logging it.
+            import collections
+            CacheInfo = collections.namedtuple("CacheInfo", ["hits", "misses", "maxsize", "currsize"])
+            return CacheInfo(hits[0], misses[0], maxsize, len(cache))
 
         wrapper.cache_clear = cache_clear
         wrapper.cache_info = cache_info

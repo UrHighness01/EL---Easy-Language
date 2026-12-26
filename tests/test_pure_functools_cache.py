@@ -48,13 +48,17 @@ def square(n):
 
 r1 = square(5)
 info1 = square.cache_info()
+hits1 = info1.hits
+misses1 = info1.misses
 r2 = square(5)
 info2 = square.cache_info()
+hits2 = info2.hits
+misses2 = info2.misses
 """, monkeypatch)
     assert env["r1"] == 25
     assert env["r2"] == 25
-    assert env["info1"]["hits"] == 0 and env["info1"]["misses"] == 1
-    assert env["info2"]["hits"] == 1 and env["info2"]["misses"] == 1
+    assert env["hits1"] == 0 and env["misses1"] == 1
+    assert env["hits2"] == 1 and env["misses2"] == 1
 
 
 def test_cache_is_unbounded_alias(monkeypatch):
@@ -83,5 +87,26 @@ def f(n):
 f(1)
 f.cache_clear()
 info = f.cache_info()
+currsize = info.currsize
 """, monkeypatch)
-    assert env["info"]["currsize"] == 0
+    assert env["currsize"] == 0
+
+
+def test_cache_info_reprs_as_namedtuple(monkeypatch):
+    # Regression test: cache_info() returned a plain dict - real
+    # Python's lru_cache.cache_info() returns a namedtuple, which reprs
+    # as "CacheInfo(hits=.., misses=.., maxsize=.., currsize=..)" rather
+    # than a dict's "{...}".
+    env = run("""
+import functools
+
+@functools.lru_cache(maxsize=2)
+def f(n):
+    return n
+
+f(1)
+f(1)
+f(2)
+r = repr(f.cache_info())
+""", monkeypatch)
+    assert env["r"] == "CacheInfo(hits=1, misses=2, maxsize=2, currsize=2)"
