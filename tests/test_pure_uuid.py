@@ -127,3 +127,19 @@ except ValueError as e:
     caught = str(e)
 """, monkeypatch)
     assert env["caught"] == "badly formed hexadecimal UUID string"
+
+
+def test_uuid_class_version_and_bytes(monkeypatch):
+    """Regression test: UUID.version/.bytes were entirely missing from
+    the UUID class, even though real Python's uuid.UUID exposes both
+    (version is the RFC 4122 version nibble, bytes is the 16-byte raw
+    form) alongside the already-supported .hex/.int.
+    """
+    env = run("""
+import uuid
+u = uuid.UUID("12345678-1234-5678-1234-567812345678")
+v = u.version
+b = u.bytes
+""", monkeypatch)
+    assert env["v"] == 5
+    assert env["b"] == bytes.fromhex("12345678123456781234567812345678")

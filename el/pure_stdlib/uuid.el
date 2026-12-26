@@ -44,6 +44,8 @@ def is_uuid(s):
         return false
     return true
 
+_builtin_bytes = bytes
+
 class UUID:
     # Minimal wrapper for an already-formed UUID string (e.g.
     # uuid.UUID("12345678-...")), exposing .hex/.int the way real
@@ -73,6 +75,24 @@ class UUID:
         for ch in self.hex:
             result = result * 16 + digits.index(ch)
         return result
+
+    @property
+    def bytes():
+        # Can't call the builtin int(...) here either, for the same
+        # class-body name-shadowing reason as the `int` property above.
+        digits = "0123456789abcdef"
+        h = self.hex
+        out = bytearray()
+        i = 0
+        while i < len(h):
+            out.append(digits.index(h[i]) * 16 + digits.index(h[i + 1]))
+            i = i + 2
+        return _builtin_bytes(out)
+
+    @property
+    def version():
+        digits = "0123456789abcdef"
+        return digits.index(self._str[14])
 
     def __str__():
         return self._str
