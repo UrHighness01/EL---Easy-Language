@@ -5583,6 +5583,24 @@ class Interpreter:
                         else:
                             raise RuntimeErrorEL("__aexit__ is not callable")
                         raise
+                    except (Exception, asyncio.CancelledError) as py_exc:
+                        # Raw Python exceptions (e.g. int("x"), a real
+                        # asyncio.CancelledError from a timeout) are not
+                        # UserExceptionEL, so without this branch
+                        # __aexit__ was never called at all. CancelledError
+                        # is a BaseException (not an Exception) since
+                        # Python 3.8, so it needs its own branch here too.
+                        exc_info = [type(py_exc), py_exc, None]
+                        if isinstance(aexit_fn, AsyncFunction):
+                            res = await aexit_fn(self, exc_info)
+                        elif callable(aexit_fn):
+                            res = await cast(Any, aexit_fn)(*exc_info)
+                        else:
+                            raise RuntimeErrorEL("__aexit__ is not callable")
+
+                        if self.truthy(res):
+                            return
+                        raise
                     else:
                         # Normal path
                         if isinstance(aexit_fn, AsyncFunction):
