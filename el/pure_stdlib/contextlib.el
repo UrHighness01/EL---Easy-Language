@@ -97,7 +97,29 @@ class _ExitStack:
         return false
 
     def push(cb):
-        self._callbacks = append(self._callbacks, cb)
+        # Like real Python's ExitStack.push(): if `cb` is a context
+        # manager (has __exit__), register that __exit__ as the
+        # callback (invoked with the standard (exc_type, exc, tb)
+        # signature, or EL's single-exception form when it declares
+        # only one param); otherwise register `cb` itself as a plain
+        # callable taking those 3 args. Previously this appended `cb`
+        # straight to _callbacks, so close() called `cm()` - which
+        # failed (not callable) and was silently swallowed by the
+        # `except e: pass`, meaning a pushed context manager's __exit__
+        # never ran at all.
+        if hasattr(cb, "__exit__"):
+            def wrapper():
+                exit_fn = cb.__exit__
+                if hasattr(exit_fn, "params") and len(exit_fn.params) >= 3:
+                    exit_fn(null, null, null)
+                else:
+                    exit_fn(null)
+            self._callbacks = append(self._callbacks, wrapper)
+        else:
+            def wrapper():
+                cb(null, null, null)
+            self._callbacks = append(self._callbacks, wrapper)
+        return cb
 
     def callback(cb, *args, **kwargs):
         # Like push(), but for a plain callback (not itself a context

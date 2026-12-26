@@ -292,3 +292,37 @@ result = buf.getvalue()
 """, monkeypatch)
     assert env["caught"] is True
     assert env["result"] == "inner\n"
+
+
+def test_exitstack_push_calls_context_manager_exit(monkeypatch):
+    """ExitStack.push(cm) appended the context manager itself to the
+    callback list and later called it as a plain function - failing
+    silently (the error was swallowed), so the pushed context manager's
+    __exit__ never ran. Real Python's push() registers a context
+    manager's __exit__ (with the standard (exc_type, exc, tb)
+    signature), or a plain callable invoked with those 3 args."""
+    env = run("""
+import contextlib
+
+events = []
+class CM:
+    def __init__(name):
+        self.name = name
+    def __enter__():
+        events.append("enter " + self.name)
+        return self.name
+    def __exit__(etype, exc, tb):
+        events.append("exit " + self.name)
+        return false
+
+with contextlib.ExitStack() as stack:
+    stack.push(CM("c"))
+    stack.callback(lambda: events.append("cb"))
+
+log = []
+with contextlib.ExitStack() as stack:
+    r = stack.push(lambda etype, exc, tb: log.append("pushed fn"))
+after = events
+""", monkeypatch)
+    assert env["after"] == ["cb", "exit c"]
+    assert env["log"] == ["pushed fn"]
