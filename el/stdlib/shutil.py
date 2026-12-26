@@ -7,6 +7,8 @@ file operations.
 
 import shutil as _shutil_module
 
+_interp_ref = None
+
 
 def which(cmd, mode=None, path=None):
     if mode is None:
@@ -41,8 +43,18 @@ def move(src, dst):
     return _shutil_module.move(src, dst)
 
 
-def rmtree(path):
-    return _shutil_module.rmtree(path)
+def _is_el_callable(f):
+    type_name = type(f).__name__
+    return type_name in ('Function', 'AsyncFunction', 'GeneratorFunction',
+                          'BuiltinFunction', 'PythonFunction', 'PythonMethod')
+
+
+def rmtree(path, ignore_errors=False, onerror=None):
+    if onerror is not None and _is_el_callable(onerror) and _interp_ref is not None:
+        def _onerror(func, p, exc_info):
+            onerror(_interp_ref, [func, p, exc_info])
+        return _shutil_module.rmtree(path, ignore_errors=ignore_errors, onerror=_onerror)
+    return _shutil_module.rmtree(path, ignore_errors=ignore_errors)
 
 
 def disk_usage(path):
