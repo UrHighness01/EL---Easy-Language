@@ -468,3 +468,30 @@ member_names = list(Status.__members__.keys())
     assert env["described"] == "active"
     assert len(env["members"]) == 2
     assert env["member_names"] == ["ACTIVE", "INACTIVE"]
+
+
+def test_property_on_enum_members(monkeypatch):
+    # Regression test: a @property defined in an Enum subclass body
+    # wasn't handled by _EnumMember.__getattr__'s method-binding fix
+    # above - class-level access of a property gives the descriptor
+    # object itself (same as real Python), which isn't a plain
+    # Function, so `member.sides` returned the raw PropertyDescriptor
+    # instead of invoking its getter.
+    env = run("""
+from enum import Enum, auto
+
+class Shape(Enum):
+    CIRCLE = auto()
+    SQUARE = auto()
+
+    @property
+    def sides():
+        if self == Shape.CIRCLE:
+            return 0
+        return 4
+
+circle_sides = Shape.CIRCLE.sides
+square_sides = Shape.SQUARE.sides
+""", monkeypatch)
+    assert env["circle_sides"] == 0
+    assert env["square_sides"] == 4

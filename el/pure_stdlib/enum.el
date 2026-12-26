@@ -48,6 +48,14 @@ class _EnumMember:
             candidate = getattr(self._owner, name)
             if type(candidate).__name__ == "Function":
                 return _bind_method_to_instance(candidate, self)
+            # @property (class-level access of a property attribute
+            # gives the descriptor object itself, same as real Python -
+            # the getter is only invoked for *instance* access, which
+            # is exactly this case) - bind fget to this member and
+            # call it immediately, unlike a plain method above.
+            if hasattr(candidate, "fget") and candidate.fget is not null:
+                bound_getter = _bind_method_to_instance(candidate.fget, self)
+                return bound_getter()
         # StrEnum members behave like real strings in most contexts
         # (.upper(), .split(), str concatenation via `in` on a dict of
         # str keys, ...) - delegate any attribute _EnumMember itself
