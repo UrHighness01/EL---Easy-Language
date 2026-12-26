@@ -30,6 +30,15 @@ class _EnumMember:
         if getattr(self._owner, '_is_str_enum', false) and isinstance(self.value, str):
             return self.value
         return self._owner.__name__ + "." + self.name
+    def __format__(spec):
+        # Real Python's Enum.__format__ falls back to str() only for an
+        # empty format spec; for a mixed-in type (IntEnum/StrEnum/
+        # IntFlag - which are also real int/str instances), a non-empty
+        # spec (e.g. f"{Priority.LOW:d}") formats the underlying value
+        # using that type's own __format__ instead.
+        if spec == "":
+            return self.__str__()
+        return format(self.value, spec)
     def __eq__(other):
         if "__eq__" in self._owner.__dict__:
             return _bind_method_to_instance(self._owner.__dict__["__eq__"], self)(other)
