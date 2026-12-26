@@ -495,3 +495,26 @@ square_sides = Shape.SQUARE.sides
 """, monkeypatch)
     assert env["circle_sides"] == 0
     assert env["square_sides"] == 4
+
+
+def test_custom_str_and_repr_override_on_enum(monkeypatch):
+    # Regression test: a user-defined __str__/__repr__ in an Enum
+    # subclass body was completely ignored - _EnumMember's own
+    # hardcoded __str__/__repr__ always won, since dunder dispatch
+    # resolves on _EnumMember itself, never checking the owning
+    # class's own override.
+    env = run("""
+from enum import Enum
+
+class Color(Enum):
+    RED = 1
+    GREEN = 2
+
+    def __str__():
+        return "Color:" + self.name
+
+s = str(Color.RED)
+f = f"{Color.RED}"
+""", monkeypatch)
+    assert env["s"] == "Color:RED"
+    assert env["f"] == "Color:RED"

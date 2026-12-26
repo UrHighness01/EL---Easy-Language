@@ -13,8 +13,18 @@ class _EnumMember:
         self.name = name
         self.value = value
     def __repr__():
+        # A user-defined __repr__/__str__ override in the Enum
+        # subclass body is kept as a plain Function on self._owner
+        # (_build_enum_members skips it when building members) - check
+        # for one directly on the class's own __dict__ (not inherited
+        # from Enum/object) before falling back to the default
+        # "<Owner.NAME: value>" formatting.
+        if "__repr__" in self._owner.__dict__:
+            return _bind_method_to_instance(self._owner.__dict__["__repr__"], self)()
         return "<" + self._owner.__name__ + "." + self.name + ": " + repr(self.value) + ">"
     def __str__():
+        if "__str__" in self._owner.__dict__:
+            return _bind_method_to_instance(self._owner.__dict__["__str__"], self)()
         # StrEnum's str() is the raw value itself (it's a real str
         # subclass), unlike plain Enum's "Owner.NAME".
         if getattr(self._owner, '_is_str_enum', false) and isinstance(self.value, str):
