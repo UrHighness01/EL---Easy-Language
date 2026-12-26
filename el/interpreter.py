@@ -6676,6 +6676,22 @@ class Interpreter:
                         raise self._augment_error(e)
                     except Exception as e:
                         raise self._augment_error(_wrap_native_exc(e))
+                # property()/staticmethod()/classmethod() are real
+                # Python callables (so they fall into the generic
+                # `callable(cal)` branch below), but their __call__ uses
+                # EL's (interp, args) convention, not a plain Python
+                # call signature, the same as Function/PythonFunction/
+                # etc. above - needed so e.g. `property(fget)` works as
+                # a direct call, not just applied via `@property`.
+                from .builtins import PropertyDescriptor as _PropDesc, StaticMethodDescriptor as _StaticDesc, ClassMethodDescriptor as _ClsDesc
+                if isinstance(cal, (_PropDesc, _StaticDesc, _ClsDesc)):
+                    try:
+                        return cal(self, positional)
+                    except UserExceptionEL: raise
+                    except RuntimeErrorEL as e:
+                        raise self._augment_error(e)
+                    except Exception as e:
+                        raise self._augment_error(_wrap_native_exc(e))
                 if callable(cal):
                     if kw_evaluated:
                         try:

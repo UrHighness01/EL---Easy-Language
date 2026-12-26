@@ -94,6 +94,17 @@ class PropertyDescriptor:
     def __repr__(self):
         return f"<property object at {hex(id(self))}>"
 
+    @property
+    def __isabstractmethod__(self):
+        # Lets `@property @abstractmethod def x(): ...` (or
+        # `abstractproperty(f)`) actually be detected as abstract by
+        # abc.el's ABC.__new__, which checks hasattr(attr,
+        # "__isabstractmethod__") on each class attribute - without
+        # this, a PropertyDescriptor never exposed it at all, even
+        # though its wrapped fget does, so an abstract property was
+        # silently never enforced.
+        return bool(getattr(self.fget, '__isabstractmethod__', False))
+
     def __init__(self, fget=None, fset=None, fdel=None, doc=None):
         self.fget = fget
         self.fset = fset

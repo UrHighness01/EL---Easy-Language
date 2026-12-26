@@ -6,6 +6,12 @@ def abstractmethod(f):
     f.__isabstractmethod__ = true
     return f
 
+def abstractproperty(f):
+    # Deprecated since Python 3.3 (favor `@property @abstractmethod`
+    # instead), but still a real, importable name in real Python's abc
+    # module - equivalent to combining the two.
+    return property(abstractmethod(f))
+
 class ABC:
     def __new__(*args, **kwargs):
         abstract_names = set()
@@ -33,4 +39,4 @@ class ABC:
 class ABCMeta:
     pass
 
-__all__ = ['ABC', 'ABCMeta', 'abstractmethod']
+__all__ = ['ABC', 'ABCMeta', 'abstractmethod', 'abstractproperty']
