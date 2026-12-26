@@ -71,6 +71,22 @@ def expanduser(path: str) -> str:
     return _path_module.expanduser(path)
 
 
+def expandvars(path: str) -> str:
+    return _path_module.expandvars(path)
+
+
+def normcase(path: str) -> str:
+    return _path_module.normcase(path)
+
+
+def islink(path: str) -> bool:
+    return _path_module.islink(path)
+
+
+def ismount(path: str) -> bool:
+    return _path_module.ismount(path)
+
+
 def getsize(path: str) -> int:
     return _path_module.getsize(path)
 
@@ -96,6 +112,7 @@ __all__ = [
     'sep', 'pardir', 'curdir', 'extsep',
     'join', 'dirname', 'basename', 'exists', 'isfile', 'isdir', 'isabs',
     'abspath', 'realpath', 'normpath', 'relpath', 'split', 'splitext',
-    'expanduser', 'getsize', 'getmtime', 'samefile',
+    'expanduser', 'expandvars', 'normcase', 'islink', 'ismount',
+    'getsize', 'getmtime', 'samefile',
     'commonpath', 'commonprefix', 'splitdrive',
 ]
