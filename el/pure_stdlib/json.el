@@ -88,8 +88,24 @@ def _apply_object_hook(value, hook):
         return [_apply_object_hook(v, hook) for v in value]
     return value
 
-def loads(s, object_hook=null):
+def _apply_object_pairs_hook(value, hook):
+    # Like _apply_object_hook, but the hook receives the list of
+    # [key, value] pairs decoded for each object (innermost objects
+    # first) - matching real json's object_pairs_hook, which takes
+    # priority over object_hook when both are given.
+    if type(value) == "dict":
+        pairs = []
+        for k in value:
+            pairs = append(pairs, [k, _apply_object_pairs_hook(value[k], hook)])
+        return hook(pairs)
+    if type(value) == "list":
+        return [_apply_object_pairs_hook(v, hook) for v in value]
+    return value
+
+def loads(s, object_hook=null, object_pairs_hook=null):
     result = pure_json.loads(s)
+    if object_pairs_hook is not null:
+        return _apply_object_pairs_hook(result, object_pairs_hook)
     if object_hook is not null:
         return _apply_object_hook(result, object_hook)
     return result
@@ -97,7 +113,7 @@ def loads(s, object_hook=null):
 def dump(obj, fp, indent=null, default=null, sort_keys=false, ensure_ascii=true, separators=null):
     fp.write(dumps(obj, indent, default, sort_keys, ensure_ascii, separators))
 
-def load(fp, object_hook=null):
-    return loads(fp.read(), object_hook)
+def load(fp, object_hook=null, object_pairs_hook=null):
+    return loads(fp.read(), object_hook, object_pairs_hook)
 
 __all__ = ['dumps', 'loads', 'dump', 'load']

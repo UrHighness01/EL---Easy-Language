@@ -74,7 +74,8 @@ def dumps(interp, obj: Any, indent: int | None = None, sort_keys: bool = False,
 dumps._el_raw_args = True
 
 
-def loads(s: str, object_hook=None, object_pairs_hook=None) -> Any:
+def loads(s: str, object_hook=None, object_pairs_hook=None,
+          parse_float=None, parse_int=None, parse_constant=None) -> Any:
     """
     Deserialize JSON string to Python object.
 
@@ -85,6 +86,11 @@ def loads(s: str, object_hook=None, object_pairs_hook=None) -> Any:
         object_pairs_hook: Called with the list of (key, value) pairs
             decoded for each object, its return value used in its place
             (takes priority over object_hook, matching real json.loads())
+        parse_float: Called with the string of every JSON float to be
+            decoded (e.g. Decimal)
+        parse_int: Called with the string of every JSON int to be decoded
+            (e.g. float)
+        parse_constant: Called with 'NaN'/'Infinity'/'-Infinity'
 
     Returns:
         Python object (dict, list, str, int, float, bool, None)
@@ -102,6 +108,12 @@ def loads(s: str, object_hook=None, object_pairs_hook=None) -> Any:
         kwargs['object_hook'] = _wrap_default(object_hook)
     if object_pairs_hook is not None:
         kwargs['object_pairs_hook'] = _wrap_default(object_pairs_hook)
+    if parse_float is not None:
+        kwargs['parse_float'] = _wrap_default(parse_float)
+    if parse_int is not None:
+        kwargs['parse_int'] = _wrap_default(parse_int)
+    if parse_constant is not None:
+        kwargs['parse_constant'] = _wrap_default(parse_constant)
     return _json_module.loads(s, **kwargs)
 
 
@@ -155,12 +167,14 @@ def dump(interp, obj, file, indent: int | None = None, sort_keys: bool = False,
 dump._el_raw_args = True
 
 
-def load(interp, file) -> Any:
+def load(interp, file, object_hook=None, object_pairs_hook=None,
+         parse_float=None, parse_int=None, parse_constant=None) -> Any:
     """
     Deserialize JSON from file to Python object.
 
     Args:
         file: File object (must have .read() method)
+        (other args as in loads())
 
     Returns:
         Python object
@@ -171,7 +185,9 @@ def load(interp, file) -> Any:
     """
     text = _call_el_method(file, 'read', [])
     from el.ffi import el_to_python
-    return loads(el_to_python(text))
+    return loads(el_to_python(text), object_hook=object_hook,
+                 object_pairs_hook=object_pairs_hook, parse_float=parse_float,
+                 parse_int=parse_int, parse_constant=parse_constant)
 
 
 load._el_raw_args = True

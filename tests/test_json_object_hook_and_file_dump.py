@@ -54,3 +54,52 @@ print(json.load(buf2))
     run_code(code)
     out = capsys.readouterr().out.splitlines()
     assert out == ['{"x": 1}', "{'y': 2}"]
+
+
+def test_loads_object_pairs_hook_pure_overlay(capsys, monkeypatch):
+    """The pure json overlay's loads() only accepted object_hook, so
+    json.loads(..., object_pairs_hook=...) raised "Unexpected keyword
+    args: object_pairs_hook" - Python's object_pairs_hook takes the list
+    of decoded (key, value) pairs per object and takes priority over
+    object_hook."""
+    monkeypatch.setenv("EL_PURE_STDLIB", "1")
+    code = """
+import json
+
+def hook(pairs):
+    d = {}
+    for p in pairs:
+        d[p[0]] = p[1]
+    d["_n"] = len(pairs)
+    return d
+
+print(json.loads('{"x": 1, "y": {"z": 2}}', object_pairs_hook=hook))
+print(json.loads('{"a": 1}', object_hook=lambda d: {"hooked": d["a"]}, object_pairs_hook=lambda p: "pairs"))
+"""
+    run_code(code)
+    out = capsys.readouterr().out.splitlines()
+    assert out == [
+        "{'x': 1, 'y': {'z': 2, '_n': 1}, '_n': 2}",
+        "pairs",
+    ]
+
+
+def test_loads_parse_float_parse_int_parse_constant_ffi(monkeypatch, capsys):
+    """The FFI json.loads() wrapper only forwarded object_hook/
+    object_pairs_hook, so the standard parse_float/parse_int/
+    parse_constant hooks raised "loads() got an unexpected keyword
+    argument"."""
+    monkeypatch.setenv("EL_PURE_STDLIB", "0")
+    code = """
+import json
+
+d = json.loads('{"a": 1.5, "b": 2}', parse_float=lambda s: "F:" + s, parse_int=lambda s: "I:" + s)
+print(d["a"], d["b"])
+print(json.loads('[NaN, Infinity]', parse_constant=lambda s: "C:" + s))
+"""
+    run_code(code)
+    out = capsys.readouterr().out.splitlines()
+    assert out == [
+        "F:1.5 I:2",
+        "['C:NaN', 'C:Infinity']",
+    ]
