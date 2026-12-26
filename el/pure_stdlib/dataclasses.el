@@ -148,6 +148,20 @@ def is_dataclass(obj):
         return false
     return getattr(obj, "_is_dataclass") == true
 
+class Field:
+    # Matches the shape real dataclasses.fields() entries expose - EL
+    # doesn't enforce types, so `.type` is whatever annotation
+    # expression was written (or null if there wasn't one), not a
+    # real resolved type object.
+    def __init__(name, type_, default, default_factory):
+        self.name = name
+        self.type = type_
+        self.default = default
+        self.default_factory = default_factory
+
+    def __repr__():
+        return "Field(name=" + repr(self.name) + ")"
+
 def fields(obj):
     # Matching real dataclasses.fields(), `obj` may be either a
     # dataclass instance OR the dataclass itself - a class has no
@@ -156,9 +170,35 @@ def fields(obj):
     # '__class__' not found on class 'X'" for the common
     # `fields(SomeDataclass)` form (passing the class, not an
     # instance).
-    if hasattr(obj, "__class__"):
-        return obj.__class__._fields
-    return obj._fields
+    #
+    # Regression: this used to just return the bare list of field-name
+    # strings `_fields` is internally stored as, instead of real
+    # dataclasses.fields()'s tuple of Field objects (each exposing
+    # .name/.type/.default/.default_factory) - `f.name for f in
+    # fields(x)`, the common idiom, crashed with "'str' object has no
+    # attribute 'name'".
+    cls = obj.__class__ if hasattr(obj, "__class__") else obj
+    names = cls._fields
+    annotations = getattr(cls, "__annotations__", {})
+    defaults = getattr(cls, "_defaults", {})
+    factories = getattr(cls, "_factories", {})
+    result = []
+    for name in names:
+        type_ = annotations[name] if name in annotations else null
+        factory = factories[name] if name in factories else null
+        if name in defaults:
+            default = defaults[name]
+        elif factory is null and hasattr(cls, name):
+            # The @dataclass decorator path (as opposed to
+            # make_dataclass()) leaves a plain `y: int = 5` default as
+            # a bare class attribute `cls.y`, not in a `_defaults`
+            # dict - this is also exactly what __init__ itself falls
+            # back to.
+            default = getattr(cls, name)
+        else:
+            default = null
+        result.append(Field(name, type_, default, factory))
+    return tuple(result)
 
 class _FieldSpec:
     # Sentinel returned by field(), recognized by @dataclass to build a

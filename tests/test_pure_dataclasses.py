@@ -106,11 +106,39 @@ no_dict = dataclasses.is_dataclass({"x": 1})
 
 
 def test_fields(monkeypatch):
+    # fields() returns a tuple of Field objects (each with a .name),
+    # matching real Python, not a bare tuple/list of name strings.
     env = run(MAKE_POINT + """
 p = Point(1, 2)
-f = dataclasses.fields(p)
+f = [field.name for field in dataclasses.fields(p)]
 """, monkeypatch)
     assert env["f"] == ["x", "y"]
+
+
+def test_fields_exposes_type_and_default(monkeypatch):
+    # Regression test: fields() used to just return the bare list of
+    # field-name strings _fields is internally stored as, instead of
+    # real dataclasses.fields()'s tuple of Field objects - `f.name for
+    # f in fields(x)`, the common idiom, crashed with "'str' object
+    # has no attribute 'name'".
+    env = run("""
+import dataclasses
+
+@dataclasses.dataclass
+class Point:
+    x: int
+    y: int = 5
+
+all_fields = dataclasses.fields(Point)
+first = all_fields[0]
+second = all_fields[1]
+first_name = first.name
+first_type_name = str(first.type)
+second_default = second.default
+""", monkeypatch)
+    assert env["first_name"] == "x"
+    assert "int" in env["first_type_name"]
+    assert env["second_default"] == 5
 
 
 def test_two_dataclasses_are_independent(monkeypatch):
@@ -119,8 +147,8 @@ Point = dataclasses.make_dataclass("Point", ["x", "y"])
 Color = dataclasses.make_dataclass("Color", ["r", "g", "b"])
 p = Point(1, 2)
 c = Color(255, 0, 0)
-p_fields = dataclasses.fields(p)
-c_fields = dataclasses.fields(c)
+p_fields = [f.name for f in dataclasses.fields(p)]
+c_fields = [f.name for f in dataclasses.fields(c)]
 p_str = str(p)
 c_str = str(c)
 """, monkeypatch)
@@ -346,7 +374,7 @@ def test_fields_accepts_the_class_itself(monkeypatch):
     env = run("""
 import dataclasses
 Point = dataclasses.make_dataclass("Point", [("x", int), ("y", int)])
-r = list(dataclasses.fields(Point))
+r = [f.name for f in dataclasses.fields(Point)]
 """, monkeypatch)
     assert env["r"] == ["x", "y"]
 
