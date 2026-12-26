@@ -127,6 +127,15 @@ class Lexer:
             for _ in range(8):
                 self.advance()
             return chr(code)
+        if esc in "01234567":
+            # Octal escape \ooo (1-3 octal digits, the first already
+            # consumed as `esc`) - matching real Python's str literals,
+            # which support this alongside \xHH/\uHHHH/\UHHHHHHHH.
+            digits = esc
+            while len(digits) < 3 and self.peek() in "01234567":
+                digits += self.peek()
+                self.advance()
+            return chr(int(digits, 8))
         if esc == "N" and self.peek() == "{":
             self.advance()  # consume '{'
             name_start = self.pos

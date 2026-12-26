@@ -175,6 +175,27 @@ def test_unterminated_triple_quoted_string_raises():
         Lexer('x = """never closed\n').lex()
 
 
+def test_octal_escape_in_string():
+    """Regression test: \\ooo octal escapes (1-3 octal digits) were
+    entirely unhandled - a string like "\\101\\102" passed through
+    completely literally as "101102" instead of resolving to "AB"
+    (octal 101 = 65 = 'A', octal 102 = 66 = 'B'), matching real
+    Python's str literal support for this escape alongside \\xHH.
+    """
+    env = _run('x = "\\101\\102"\n')
+    assert env["x"] == "AB"
+
+
+def test_octal_escape_short_forms():
+    env = _run('x = "\\0" + "\\7" + "\\12"\n')
+    assert env["x"] == "\x00\x07\n"
+
+
+def test_octal_escape_stops_after_three_digits():
+    env = _run('x = "\\1019"\n')
+    assert env["x"] == "A9"
+
+
 def test_hex_escape_in_string():
     env = _run('x = "\\x41\\x42\\x0b"\n')
     assert env["x"] == "AB\x0b"
