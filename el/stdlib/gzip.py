@@ -19,4 +19,8 @@ def open(filename, mode="rb", compresslevel=9):
     return _gzip_module.open(filename, mode, compresslevel)
 
 
-__all__ = ['compress', 'decompress', 'open']
+GzipFile = _gzip_module.GzipFile
+BadGzipFile = _gzip_module.BadGzipFile
+
+
+__all__ = ['compress', 'decompress', 'open', 'GzipFile', 'BadGzipFile']

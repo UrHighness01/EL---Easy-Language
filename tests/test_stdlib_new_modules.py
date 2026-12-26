@@ -88,3 +88,23 @@ except Exception as e:
     msg = traceback.format_exc()
 """, monkeypatch)
     assert "ZeroDivisionError" in env["msg"]
+
+
+def test_gzip_gzipfile_class_exposed(monkeypatch):
+    """gzip.GzipFile (and BadGzipFile) weren't exposed by the wrapper -
+    only compress/decompress/open - so gzip.GzipFile(fileobj=...)
+    raised "Attribute 'GzipFile' not found"."""
+    env = run("""
+import gzip
+import io
+data = b"hello world " * 20
+buf = io.BytesIO()
+with gzip.GzipFile(fileobj=buf, mode="wb") as f:
+    f.write(data)
+compressed = buf.getvalue()
+smaller = len(compressed) < len(data)
+r = gzip.GzipFile(fileobj=io.BytesIO(compressed), mode="rb")
+roundtrip = r.read() == data
+""", monkeypatch)
+    assert env["smaller"] is True
+    assert env["roundtrip"] is True
