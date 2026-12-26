@@ -78,3 +78,34 @@ r_default = process(5.5)
     assert env["r_int"] == "int: 5"
     assert env["r_str"] == "str: hi"
     assert env["r_default"] == "default"
+
+
+def test_singledispatch_register_infers_type_from_annotation(monkeypatch):
+    # Regression test: `@process.register` with no explicit type
+    # argument (dispatch type inferred from the decorated function's
+    # first-parameter annotation, e.g. `def _(x: int): ...`) silently
+    # fell through to the default implementation instead of
+    # registering - only the explicit `@process.register(int)` form
+    # worked.
+    env = run("""
+import functools
+
+@functools.singledispatch
+def process(x):
+    return "default: " + str(x)
+
+@process.register
+def _(x: int):
+    return "int: " + str(x)
+
+@process.register(str)
+def _(x):
+    return "str: " + x
+
+r_int = process(5)
+r_str = process("hi")
+r_default = process(5.5)
+""", monkeypatch)
+    assert env["r_int"] == "int: 5"
+    assert env["r_str"] == "str: hi"
+    assert env["r_default"] == "default: 5.5"

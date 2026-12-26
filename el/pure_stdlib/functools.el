@@ -195,6 +195,18 @@ def singledispatch(func):
         return func(*args, **kwargs)
 
     def register(cls, impl=null):
+        # `@process.register` with no explicit type argument - `cls`
+        # here is actually the decorated function itself, and the
+        # dispatch type must be inferred from its first parameter's
+        # own type annotation (e.g. `def _(arg: int): ...`), matching
+        # real Python's own singledispatch.register().
+        if impl is null and type(cls).__name__ == "Function":
+            annotations = getattr(cls, "__annotations__", {})
+            first_param = cls.params[0] if len(cls.params) > 0 else null
+            if first_param is not null and first_param in annotations:
+                registry.append((annotations[first_param], cls))
+                return cls
+            raise TypeError("Invalid first argument to `register()`: " + repr(cls) + ". Use either `@register(some_class)` or plain `@register` on an annotated function.")
         if impl is null:
             def decorator(f):
                 registry.append((cls, f))
