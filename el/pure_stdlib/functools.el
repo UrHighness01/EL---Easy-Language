@@ -218,6 +218,15 @@ def singledispatch(func):
     wrapper.register = register
     return wrapper
 
+def singledispatchmethod(func):
+    # In real Python, @singledispatchmethod dispatches on the type of
+    # the first argument *after* self, since a method's implicit self
+    # isn't itself a dispatch candidate. EL methods already auto-bind
+    # their receiver as an implicit local rather than an explicit
+    # leading parameter, so singledispatch's own "dispatch on args[0]"
+    # already does the right thing here with no changes needed.
+    return singledispatch(func)
+
 def total_ordering(cls):
     # Class decorator that fills in missing comparison dunders from
     # whichever ordering method (__lt__/__le__/__gt__/__ge__) the class
