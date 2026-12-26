@@ -23,7 +23,7 @@ def test_fold_enumerate_zip_type_on_literals():
     t3 = type({"a":1})
     """
     interp = run_opt(src)
-    assert interp.env.get('e') == list(enumerate(["a","b","c"]))
+    assert list(interp.env.get('e')) == list(enumerate(["a","b","c"]))
     assert list(interp.env.get('z')) == list(zip([1,2,3], ["x","y"]))
     assert interp.env.get('t1') == 'int'
     assert interp.env.get('t2') == 'list'

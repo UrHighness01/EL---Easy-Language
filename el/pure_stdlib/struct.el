@@ -227,7 +227,10 @@ def _float_bits_to_bytes(bits, num_bytes, byte_order):
         out = append(out, chr((bits >> shift) & 255))
         i = i + 1
     if byte_order == "<":
-        out = reversed(out)
+        # reversed() returns a lazy iterator (no len()/indexing) in
+        # real Python too - this code needs an actual reversed list,
+        # so slice-reverse it instead of calling the builtin.
+        out = out[::-1]
     result = ""
     i = 0
     while i < len(out):

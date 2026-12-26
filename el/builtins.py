@@ -541,7 +541,13 @@ def install_builtins(env):
         return abs(x)
 
     def builtin_enumerate(seq: Any, start: Any = 0) -> Any:
-        return list(enumerate(_el_iter_for_builtin(seq), int(start)))
+        # Real Python's enumerate() is a lazy iterator advancing its
+        # source one step at a time - wrapping it in list() here
+        # (same bug as map/filter/zip had) broke next(enumerated) and
+        # over-consumed any iterator shared with the caller. Python's
+        # own enumerate() is already a proper lazy iterator, so just
+        # return it directly instead of materializing it.
+        return enumerate(_el_iter_for_builtin(seq), int(start))
 
     def builtin_zip(*iterables: Any, strict: bool = False) -> Any:
         # Implemented by hand rather than passing strict= through to
@@ -737,14 +743,18 @@ def install_builtins(env):
         return bool(x)
 
     def builtin_reversed(x: Any) -> Any:
+        # Real Python's reversed() is a lazy iterator - return the
+        # real reversed() object (or, when that type doesn't support
+        # it directly, a plain Python list.__reversed__-style
+        # iterator over a materialized copy) rather than a plain list,
+        # the same next()-breaking bug map/filter/zip/enumerate had.
         try:
-            return list(reversed(list(x)))
+            return reversed(list(x))
         except Exception:
-            # Fallback: try to coerce to list directly then reverse
             try:
                 lst = list(x)
                 lst.reverse()
-                return lst
+                return iter(lst)
             except Exception:
                 raise RuntimeError("Object is not reversible")
 
@@ -757,7 +767,7 @@ def install_builtins(env):
                 return r
             iterable = interp._to_iterable(x)
             if iterable is not None:
-                return list(reversed(list(iterable)))
+                return reversed(list(iterable))
         return builtin_reversed(x)
 
     def builtin_ord(char: Any) -> int:

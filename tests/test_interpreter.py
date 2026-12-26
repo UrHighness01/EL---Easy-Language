@@ -89,7 +89,7 @@ def test_pass_stmt():
 def test_new_builtins_abs_enumerate_zip():
     src = (
         "print(abs(-5))\n"
-        "print(enumerate(['x','y']))\n"
+        "print(list(enumerate(['x','y'])))\n"
         "print(list(zip([1,2],[3,4])))\n"
     )
     out = run(src).strip().splitlines()
