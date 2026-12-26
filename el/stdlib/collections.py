@@ -175,6 +175,11 @@ def ChainMap(*maps):
     return _collections_module.ChainMap(*maps)
 
 
+UserDict = _collections_module.UserDict
+UserList = _collections_module.UserList
+UserString = _collections_module.UserString
+
+
 # Module exports
 __all__ = [
     'Counter',
@@ -183,4 +188,7 @@ __all__ = [
     'deque',
     'namedtuple',
     'ChainMap',
+    'UserDict',
+    'UserList',
+    'UserString',
 ]

@@ -66,3 +66,25 @@ print(us + " world")
         "HELLO",
         "hello world",
     ]
+
+
+def test_user_classes_ffi_mode_and_item_assignment(monkeypatch, capsys):
+    """The FFI collections wrapper (el/stdlib/collections.py) didn't
+    expose UserDict/UserList/UserString at all, and item assignment on a
+    raw Python object with __setitem__ (like a UserDict instance) was
+    rejected by _assign_index's hard-coded type allowlist."""
+    monkeypatch.setenv("EL_PURE_STDLIB", "0")
+    code = """
+import collections
+d = collections.UserDict({"a": 1})
+d["b"] = 2
+l = collections.UserList([1, 2])
+l.append(3)
+s = collections.UserString("hi")
+print(d["a"], d["b"], len(d))
+print(list(l))
+print(s.upper(), len(s))
+"""
+    run_code(code)
+    out = capsys.readouterr().out.splitlines()
+    assert out == ["1 2 2", "[1, 2, 3]", "HI 2"]

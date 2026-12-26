@@ -8013,7 +8013,14 @@ class Interpreter:
         from .ffi import PythonObject as _PO
         if isinstance(target, (tuple, str, frozenset, bytes)):
             raise _type_error(f"'{type(target).__name__}' object does not support item assignment")
-        if not isinstance(target, (list, dict, bytearray, memoryview, _PO)):
+        if not isinstance(target, (list, dict, bytearray, memoryview, _PO)) and not hasattr(type(target), '__setitem__'):
+            # Arbitrary Python objects returned raw from FFI calls (e.g.
+            # a collections.UserDict instance, since calling a bare
+            # Python class in the generic callable branch returns the
+            # instance unwrapped) are valid item-assignment targets as
+            # long as their type defines __setitem__ - matching Python's
+            # own rule, instead of rejecting everything outside the
+            # hard-coded list/dict/bytearray/memoryview/PythonObject set.
             raise RuntimeErrorEL(f"Cannot assign to index on type {type(target).__name__}")
         try:
             target[index] = value  # type: ignore[index]
