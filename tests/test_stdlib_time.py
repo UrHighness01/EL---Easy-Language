@@ -66,3 +66,26 @@ t2 = time.monotonic()
 increasing = t2 > t1
 """)
     assert env["increasing"] is True
+
+
+def test_ns_and_cpu_time_and_string_time_fns():
+    """time_ns/monotonic_ns/perf_counter_ns/process_time[_ns]/
+    thread_time[_ns]/asctime/ctime were missing from the EL time module."""
+    env = run("""
+import time
+tns = time.time_ns()
+mns = time.monotonic_ns()
+pns = time.perf_counter_ns()
+pt = time.process_time()
+ptns = time.process_time_ns()
+tt = time.thread_time()
+ttns = time.thread_time_ns()
+asc = time.asctime(time.gmtime(0))
+ct = time.ctime(0)
+""")
+    assert isinstance(env["tns"], int) and env["tns"] > 0
+    assert isinstance(env["mns"], int) and isinstance(env["pns"], int)
+    assert env["pt"] >= 0 and env["ptns"] >= 0
+    assert env["tt"] >= 0 and env["ttns"] >= 0
+    assert env["asc"] == _time.asctime(_time.gmtime(0))
+    assert env["ct"] == _time.ctime(0)

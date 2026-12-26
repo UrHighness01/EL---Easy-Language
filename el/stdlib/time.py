@@ -103,6 +103,55 @@ def strptime(string: str, format: str = "%a %b %d %H:%M:%S %Y"):
     return _time_module.strptime(string, format)
 
 
+def time_ns() -> int:
+    """Return the current time in nanoseconds since the epoch as an int."""
+    return _time_module.time_ns()
+
+
+def monotonic_ns() -> int:
+    """Return the monotonic clock value in nanoseconds as an int."""
+    return _time_module.monotonic_ns()
+
+
+def perf_counter_ns() -> int:
+    """Return the performance counter value in nanoseconds as an int."""
+    return _time_module.perf_counter_ns()
+
+
+def process_time() -> float:
+    """Return the CPU time used by this process in seconds."""
+    return _time_module.process_time()
+
+
+def process_time_ns() -> int:
+    """Return the CPU time used by this process in nanoseconds."""
+    return _time_module.process_time_ns()
+
+
+def thread_time() -> float:
+    """Return the CPU time used by this thread in seconds."""
+    return _time_module.thread_time()
+
+
+def thread_time_ns() -> int:
+    """Return the CPU time used by this thread in nanoseconds."""
+    return _time_module.thread_time_ns()
+
+
+def asctime(t=None) -> str:
+    """Convert a struct_time (or now, if omitted) to an asctime() string."""
+    if t is None:
+        return _time_module.asctime()
+    return _time_module.asctime(t)
+
+
+def ctime(secs=None) -> str:
+    """Convert a timestamp (or now, if omitted) to a ctime() string."""
+    if secs is None:
+        return _time_module.ctime()
+    return _time_module.ctime(secs)
+
+
 # Module exports
 __all__ = [
     'time',
@@ -115,4 +164,13 @@ __all__ = [
     'mktime',
     'strftime',
     'strptime',
+    'time_ns',
+    'monotonic_ns',
+    'perf_counter_ns',
+    'process_time',
+    'process_time_ns',
+    'thread_time',
+    'thread_time_ns',
+    'asctime',
+    'ctime',
 ]
