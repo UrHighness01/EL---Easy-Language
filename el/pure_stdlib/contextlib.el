@@ -180,13 +180,18 @@ class _GeneratorContextManager:
             raise RuntimeError("generator didn't stop")
         else:
             # Let the generator see the exception (so its try/finally can
-            # clean up); any other failure to swallow it is left to the
-            # with-statement's own machinery to re-raise the *original*
-            # exception, rather than re-raising from in here.
+            # clean up). If it swallows it (StopIteration) the with-
+            # block's exception is suppressed; if it lets the same
+            # exception propagate unchanged, falling through to `return
+            # false` leaves it for the with-statement's own machinery to
+            # re-raise. But if the generator's except clause raises a
+            # *different* exception (e.g. converting ValueError to
+            # RuntimeError), that new exception must actually replace
+            # the original - letting it propagate out of this function
+            # (rather than being caught and swallowed here) does exactly
+            # that, matching real Python's GeneratorContextManager.
             try:
                 self._gen.throw(exc)
                 return false
             except StopIteration:
                 return true
-            except Exception:
-                return false
