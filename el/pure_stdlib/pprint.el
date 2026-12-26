@@ -58,4 +58,42 @@ def pformat(value, indent=1, width=80):
 def pprint(value, indent=1, width=80):
     print(pformat(value, indent, width))
 
-__all__ = ['pformat', 'pprint']
+def isreadable(value):
+    vtype = type(value)
+    if vtype == "dict":
+        for k in value.keys():
+            if not isreadable(k) or not isreadable(value[k]):
+                return false
+        return true
+    if vtype == "list" or vtype == "tuple" or vtype == "set" or vtype == "frozenset":
+        for v in value:
+            if not isreadable(v):
+                return false
+        return true
+    return vtype == "int" or vtype == "float" or vtype == "str" or vtype == "bool" or vtype == "null" or vtype == "complex" or vtype == "bytes"
+
+def isrecursive(value):
+    return false
+
+_module_pformat = pformat
+_module_isreadable = isreadable
+_module_isrecursive = isrecursive
+
+class PrettyPrinter:
+    def __init__(indent=1, width=80):
+        self.indent = indent
+        self.width = width
+
+    def pformat(value):
+        return _module_pformat(value, self.indent, self.width)
+
+    def pprint(value):
+        print(self.pformat(value))
+
+    def isreadable(value):
+        return _module_isreadable(value)
+
+    def isrecursive(value):
+        return _module_isrecursive(value)
+
+__all__ = ['pformat', 'pprint', 'isreadable', 'isrecursive', 'PrettyPrinter']
