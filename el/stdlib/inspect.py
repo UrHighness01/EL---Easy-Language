@@ -117,6 +117,24 @@ def ismethod(obj):
     return _inspect_module.ismethod(obj)
 
 
+def iscoroutinefunction(obj):
+    if _is_el_function(obj):
+        return type(obj).__name__ == 'AsyncFunction'
+    return _inspect_module.iscoroutinefunction(obj)
+
+
+def isgeneratorfunction(obj):
+    if _is_el_function(obj):
+        return type(obj).__name__ == 'GeneratorFunction'
+    return _inspect_module.isgeneratorfunction(obj)
+
+
+def isasyncgenfunction(obj):
+    if _is_el_function(obj):
+        return type(obj).__name__ == 'AsyncGeneratorFunction'
+    return _inspect_module.isasyncgenfunction(obj)
+
+
 def isclass(obj):
     if hasattr(obj, 'attrs') and hasattr(obj, 'name') and hasattr(obj, 'base'):
         return True
@@ -170,4 +188,5 @@ def getmembers(obj, predicate=None):
 __all__ = [
     'Parameter', 'Signature', 'signature', 'getfullargspec',
     'isfunction', 'ismethod', 'isclass', 'getmembers',
+    'iscoroutinefunction', 'isgeneratorfunction', 'isasyncgenfunction',
 ]
