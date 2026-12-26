@@ -82,3 +82,28 @@ t.join()
 r = t.is_alive()
 """, monkeypatch)
     assert env['r'] is False
+
+
+def test_threading_ident_timer_and_misc_fns(monkeypatch):
+    """threading.get_ident/get_native_id/main_thread/enumerate/ThreadError
+    and threading.Timer were missing from the EL threading wrapper."""
+    env = run("""
+import threading
+ident_ok = threading.get_ident() > 0
+native_ok = threading.get_native_id() > 0
+mt = threading.main_thread() is not null
+threads = threading.enumerate()
+has_err = threading.ThreadError is not null
+res = []
+t = threading.Timer(0.01, lambda: res.append("fired"))
+t.start()
+t.join()
+alive = t.is_alive()
+""", monkeypatch)
+    assert env["ident_ok"] is True
+    assert env["native_ok"] is True
+    assert env["mt"] is True
+    assert isinstance(env["threads"], list)
+    assert env["has_err"] is True
+    assert env["res"] == ["fired"]
+    assert env["alive"] is False

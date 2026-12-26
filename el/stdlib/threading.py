@@ -138,3 +138,76 @@ def local():
 
 def Barrier(parties, action=None, timeout=None):
     return _threading.Barrier(parties, action=action, timeout=timeout)
+
+
+def get_ident():
+    return _threading.get_ident()
+
+
+def get_native_id():
+    return _threading.get_native_id()
+
+
+def main_thread():
+    return _threading.main_thread()
+
+
+def enumerate():
+    return _threading.enumerate()
+
+
+ThreadError = _threading.ThreadError
+
+
+class Timer:
+    """Wraps threading.Timer with the same EL-target handling as Thread:
+    an EL callable target is slept for `interval` then invoked
+    synchronously on start() (see Thread's docstring for why EL callables
+    can't run on real concurrent OS threads); a plain Python target gets
+    a genuine threading.Timer."""
+
+    def __init__(self, interval, function, args=None, kwargs=None):
+        self.interval = interval
+        self.function = function
+        self.args = tuple(args or ())
+        self.kwargs = dict(kwargs or {})
+        self._is_el_target = _is_el_callable(function) and _interp_ref is not None
+        self._result = None
+        if self._is_el_target:
+            self._thread = None
+        else:
+            self._thread = _threading.Timer(interval, function, args=self.args, kwargs=self.kwargs)
+
+    def start(self):
+        if self._is_el_target:
+            import time as _time
+            _time.sleep(self.interval)
+            if self.kwargs:
+                self.function._pending_kw_values = dict(self.kwargs)
+            try:
+                self._result = self.function(_interp_ref, list(self.args))
+            except TypeError:
+                self._result = self.function(_interp_ref, list(self.args), dict(self.kwargs))
+            return
+        self._thread.start()
+
+    def join(self, timeout=None):
+        if self._is_el_target:
+            return
+        self._thread.join(timeout)
+
+    def cancel(self):
+        if self._is_el_target:
+            return
+        self._thread.cancel()
+
+    def is_alive(self):
+        if self._is_el_target:
+            return False
+        return self._thread.is_alive()
+
+    @property
+    def name(self):
+        if self._is_el_target:
+            return "Timer"
+        return self._thread.name
