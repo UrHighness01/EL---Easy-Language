@@ -50,7 +50,7 @@ class NamedTuple:
     # attribute access by field name, positional indexing,
     # iteration/unpacking, length, equality, and repr.
     def __init_subclass__():
-        cls._fields = list(getattr(cls, "__annotations__", []))
+        cls._fields = tuple(getattr(cls, "__annotations__", []))
 
     def __init__(*args, **kwargs):
         field_names = self.__class__._fields

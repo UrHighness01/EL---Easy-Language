@@ -543,5 +543,5 @@ def namedtuple(typename, field_names):
     if type(field_names) == "str":
         field_names = field_names.replace(",", " ").split()
     cls = type(typename, (_NamedTupleBase,), {})
-    cls._fields = list(field_names)
+    cls._fields = tuple(field_names)
     return cls
