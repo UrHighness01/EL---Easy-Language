@@ -36,7 +36,11 @@ def compare_digest(a, b):
     return _secrets_module.compare_digest(a, b)
 
 
+def SystemRandom():
+    return _secrets_module.SystemRandom()
+
+
 __all__ = [
     'token_bytes', 'token_hex', 'token_urlsafe',
-    'choice', 'randbelow', 'randbits', 'compare_digest',
+    'choice', 'randbelow', 'randbits', 'compare_digest', 'SystemRandom',
 ]
