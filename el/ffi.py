@@ -137,6 +137,26 @@ class PythonObject:
     def __str__(self) -> str:
         return str(self.py_obj)
 
+    def __int__(self) -> int:
+        # Lets EL's int() builtin work on a wrapped Python object that
+        # defines __int__/__index__ (e.g. ipaddress.IPv4Address) instead
+        # of raising "int() argument must be a string, a bytes-like
+        # object or a real number, not 'PythonObject'" - real Python's
+        # own int()/index() protocol falls back the same way.
+        if hasattr(self.py_obj, '__int__'):
+            return int(self.py_obj)
+        if hasattr(self.py_obj, '__index__'):
+            return self.py_obj.__index__()
+        raise TypeError(f"int() argument must be a string, a bytes-like object or a real number, not '{self.class_name}'")
+
+    def __index__(self) -> int:
+        if hasattr(self.py_obj, '__index__'):
+            return self.py_obj.__index__()
+        return self.__int__()
+
+    def __float__(self) -> float:
+        return float(self.py_obj)
+
     def __eq__(self, other: Any) -> bool:
         if isinstance(other, PythonObject):
             return self.py_obj == other.py_obj
