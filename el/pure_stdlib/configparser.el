@@ -60,6 +60,99 @@ def sections(config):
         r = append(r, k)
     return r
 
+_BOOLEAN_STATES = {"1": true, "yes": true, "true": true, "on": true,
+                    "0": false, "no": false, "false": false, "off": false}
+
+class ConfigParser:
+    # Minimal OOP wrapper matching real Python's configparser.ConfigParser
+    # API, keeping values as plain strings (like real Python) rather
+    # than this module's own parse()/_coerce() functional API, which
+    # auto-converts to bool/int - get()/getint()/getboolean()/getfloat()
+    # do that conversion on demand instead.
+    def __init__():
+        self._data = {}
+
+    def read_string(text):
+        current = null
+        lines = text.splitlines()
+        i = 0
+        while i < len(lines):
+            s = lines[i].strip()
+            i = i + 1
+            if s == "" or s[0] == "#" or s[0] == ";":
+                continue
+            if s[0] == "[":
+                end = s.find("]")
+                if end > 0:
+                    current = s[1:end]
+                    if current not in self._data:
+                        self._data[current] = {}
+                continue
+            eq = s.find("=")
+            if eq < 0:
+                eq = s.find(":")
+            if eq > 0 and current is not null:
+                key = s[0:eq].strip()
+                val = s[eq + 1:].strip()
+                self._data[current][key] = val
+
+    def read(filename):
+        f = open(filename)
+        try:
+            self.read_string(f.read())
+        finally:
+            f.close()
+
+    def sections():
+        return list(self._data.keys())
+
+    def has_section(section):
+        return section in self._data
+
+    def add_section(section):
+        self._data[section] = {}
+
+    def has_option(section, option):
+        return section in self._data and option in self._data[section]
+
+    def options(section):
+        return list(self._data[section].keys())
+
+    def get(section, option, fallback=null):
+        if section in self._data and option in self._data[section]:
+            return self._data[section][option]
+        if fallback is not null:
+            return fallback
+        raise KeyError(option)
+
+    def getint(section, option, fallback=null):
+        v = self.get(section, option, fallback)
+        return int(v) if type(v) == "str" else v
+
+    def getfloat(section, option, fallback=null):
+        v = self.get(section, option, fallback)
+        return float(v) if type(v) == "str" else v
+
+    def getboolean(section, option, fallback=null):
+        v = self.get(section, option, fallback)
+        if type(v) != "str":
+            return v
+        key = v.lower()
+        if key not in _BOOLEAN_STATES:
+            raise ValueError("Not a boolean: " + v)
+        return _BOOLEAN_STATES[key]
+
+    def set(section, option, value):
+        if section not in self._data:
+            self._data[section] = {}
+        self._data[section][option] = value
+
+    def __getitem__(section):
+        return self._data[section]
+
+    def __contains__(section):
+        return section in self._data
+
 def stringify(config):
     lines = []
     for s_name in config:
