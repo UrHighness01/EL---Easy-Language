@@ -1692,6 +1692,22 @@ def install_builtins(env):
                     if tagged is not None and isinstance(tagged, type) and issubclass(tagged, py_builtin):
                         return True
                 return False
+            if isinstance(cls, type) and issubclass(cls, BaseException) and not isinstance(obj, cls):
+                # A handful of builtin exception names (KeyError, ...)
+                # are bound directly to the real Python exception type
+                # rather than wrapped in an ExceptionClass - a value
+                # EL itself raised for that condition (e.g. a dict
+                # subscript miss) is actually a RuntimeErrorEL carrying
+                # the real type on `.el_pytype`, not a genuine instance
+                # of `cls`, so plain Python isinstance(obj, cls) below
+                # would wrongly say False - e.g.
+                # `isinstance(e, KeyError)` (or `contextlib.suppress
+                # (KeyError)`, which calls isinstance under the hood)
+                # returned False for `{}["missing"]`'s KeyError even
+                # though `except KeyError:` itself matches it fine.
+                tagged = getattr(obj, 'el_pytype', None)
+                if tagged is not None and isinstance(tagged, type) and issubclass(tagged, cls):
+                    return True
             if isinstance(cls, type):
                 # collections.abc's ABCs (Sized, Iterable, Hashable,
                 # ...) use structural __subclasshook__ checks (e.g.

@@ -90,3 +90,40 @@ e = ValueError("v")
 print(e)
 """)
     assert capsys.readouterr().out.strip() == "v"
+
+
+def test_isinstance_matches_dict_subscript_keyerror_bound_to_raw_type():
+    """KeyError (unlike ValueError/RuntimeError/...) is bound directly
+    to the real Python KeyError type rather than wrapped in an
+    ExceptionClass - so the dict-style el_pytype tagging done for a
+    RuntimeErrorEL raised by a dict subscript miss (`{}["missing"]`)
+    previously only mattered for the ExceptionClass isinstance branch,
+    not the generic `isinstance(cls, type)` branch KeyError actually
+    goes through, so `isinstance(e, KeyError)` on it returned False -
+    breaking contextlib.suppress(KeyError) for a real subscript miss.
+    """
+    interp = run_code("""
+r = null
+try:
+    {}["missing"]
+except Exception as e:
+    r = isinstance(e, KeyError)
+""")
+    assert interp.env.get("r") is True
+
+
+def test_contextlib_suppress_catches_dict_subscript_keyerror(monkeypatch):
+    monkeypatch.delenv("EL_PURE_STDLIB", raising=False)
+    interp = run_code("""
+import contextlib
+reached = false
+with contextlib.suppress(KeyError):
+    {}["missing"]
+    reached = true
+after = false
+with contextlib.suppress(KeyError):
+    pass
+after = true
+""")
+    assert interp.env.get("reached") is False
+    assert interp.env.get("after") is True
