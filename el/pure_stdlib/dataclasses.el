@@ -200,6 +200,15 @@ def fields(obj):
         result.append(Field(name, type_, default, factory))
     return tuple(result)
 
+class InitVar:
+    # `InitVar[int]` as a field annotation marks a pseudo-field that's
+    # accepted as an __init__ parameter (in declaration order among the
+    # other fields) and forwarded to __post_init__, but never stored as
+    # an instance attribute and never included in repr/eq/fields()/
+    # asdict() - matching real Python's dataclasses.InitVar.
+    def __class_getitem__(item):
+        return cls
+
 class _FieldSpec:
     # Sentinel returned by field(), recognized by @dataclass to build a
     # field whose default comes from calling default_factory() per
@@ -263,6 +272,15 @@ def dataclass(cls=null, frozen=false, order=false, eq=true, **ignored_kwargs):
             return dataclass(real_cls, frozen=frozen, order=order, eq=eq)
         return decorator
     own_field_names = getattr(cls, "__annotations__", [])
+    annotations = getattr(cls, "__annotations__", {})
+    # InitVar[...] (or bare InitVar) fields participate in __init__'s
+    # parameter list and are forwarded to __post_init__, but are never
+    # stored as instance attributes and never appear in _fields (so
+    # repr/eq/asdict/fields() don't see them) - matching real Python's
+    # dataclasses.InitVar.
+    own_init_var_names = [f for f in own_field_names if annotations.get(f) is InitVar]
+    inherited_init_var_names = list(getattr(cls, "_init_var_fields")) if hasattr(cls, "_init_var_fields") else []
+    init_var_names = inherited_init_var_names + own_init_var_names
     # A dataclass subclassing another dataclass must keep the parent's
     # fields too (in parent-then-child declaration order, matching
     # Python), and the parent's per-field default_factory callables -
@@ -271,10 +289,12 @@ def dataclass(cls=null, frozen=false, order=false, eq=true, **ignored_kwargs):
     # default_factory, since the base class's field() marker attribute
     # is deleted off the base class once consumed, leaving nothing for
     # a subclass to rediscover on its own).
-    inherited_fields = list(getattr(cls, "_fields")) if hasattr(cls, "_fields") else []
+    inherited_fields = list(getattr(cls, "_all_fields")) if hasattr(cls, "_all_fields") else (list(getattr(cls, "_fields")) if hasattr(cls, "_fields") else [])
     field_names = inherited_fields + [f for f in own_field_names if f not in inherited_fields]
     cls._is_dataclass = true
-    cls._fields = field_names
+    cls._all_fields = field_names
+    cls._init_var_fields = init_var_names
+    cls._fields = [f for f in field_names if f not in init_var_names]
     factories = dict(getattr(cls, "_factories")) if hasattr(cls, "_factories") else {}
     for fname in own_field_names:
         if hasattr(cls, fname):
@@ -287,23 +307,30 @@ def dataclass(cls=null, frozen=false, order=false, eq=true, **ignored_kwargs):
                     setattr(cls, fname, default_val.default)
     cls._factories = factories
 
+    init_var_set = set(init_var_names)
+
     def __init__(*args, **kwargs):
+        init_var_values = []
         i = 0
         while i < len(field_names):
             fname = field_names[i]
             if i < len(args):
-                setattr(self, fname, args[i])
+                value = args[i]
             elif fname in kwargs:
-                setattr(self, fname, kwargs[fname])
+                value = kwargs[fname]
             elif fname in factories:
-                setattr(self, fname, factories[fname]())
+                value = factories[fname]()
             elif hasattr(self.__class__, fname):
-                setattr(self, fname, getattr(self.__class__, fname))
+                value = getattr(self.__class__, fname)
             else:
-                setattr(self, fname, null)
+                value = null
+            if fname in init_var_set:
+                init_var_values.append(value)
+            else:
+                setattr(self, fname, value)
             i = i + 1
         if hasattr(self, "__post_init__"):
-            self.__post_init__()
+            self.__post_init__(*init_var_values)
 
     cls.__init__ = __init__
     cls.__repr__ = _dataclass_repr
