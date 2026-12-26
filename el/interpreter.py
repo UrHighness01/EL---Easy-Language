@@ -2207,8 +2207,35 @@ class Interpreter:
         _install(self.globals)
         # Add language-aware builtins implemented here to avoid import cycles
         def _super_impl(interp: "Interpreter", args: List[Any], kwargs: Dict[str, Any]):
-            if args or kwargs:
-                raise RuntimeErrorEL("super() takes no arguments in EL")
+            if kwargs:
+                raise RuntimeErrorEL("super() takes no keyword arguments")
+            if len(args) == 2:
+                # Explicit two-arg form super(type, obj_or_type): obj_or_type
+                # is either an instance of type (bound form) or itself a
+                # subclass of type (unbound/classmethod form) - the MRO
+                # search resumes just past `type` either way.
+                owner_cls, second = args[0], args[1]
+                if not isinstance(owner_cls, ELClass):
+                    raise RuntimeErrorEL("super() argument 1 must be a class")
+                if isinstance(second, ELInstance):
+                    if not any(c is owner_cls for c in _c3_mro(second.cls)):
+                        raise _type_error(
+                            f"super(type, obj): obj (instance of {second.cls.name}) "
+                            f"is not an instance or subtype of type ({owner_cls.name})."
+                        )
+                    return ELSuper(owner_cls, second, False)
+                if isinstance(second, ELClass):
+                    if not any(c is owner_cls for c in _c3_mro(second)):
+                        raise _type_error(
+                            f"super(type, obj): obj ({second.name}) "
+                            f"is not an instance or subtype of type ({owner_cls.name})."
+                        )
+                    return ELSuper(owner_cls, second, True)
+                raise _type_error("super() argument 2 must be an instance or subtype of argument 1")
+            if len(args) == 1:
+                raise RuntimeErrorEL("super() with a single argument is not supported in EL")
+            if args:
+                raise RuntimeErrorEL("super() takes 0 or 2 arguments")
             # Expect to be called within a method: env should contain either
             # 'self' (instance methods) or 'cls' (classmethods), plus
             # '__bound_class__' identifying which class defines this method.
