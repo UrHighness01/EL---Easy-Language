@@ -2001,9 +2001,18 @@ class Parser:
                             and not stripped.endswith(('==', '!=', '<=', '>='))):
                         self_doc = expr_src
                         expr_src = stripped[:-1]
-                    # Parse inner expression
+                    # Parse inner expression. Lexer treats leading
+                    # whitespace as significant indentation (it's
+                    # designed for whole-program input, line 1 column 1
+                    # included) - an f-string field like `f"{ {1, 2} }"`
+                    # (deliberate spacing, or just `{1,2,3}`'s leading
+                    # space before a set/dict literal) fed its leading
+                    # space straight to the lexer and got a spurious
+                    # INDENT token, breaking the sub-parse entirely.
+                    # Stripping is safe here: Python expression syntax
+                    # itself is whitespace-insensitive at this level.
                     from .lexer import Lexer as _L
-                    inner_tokens = _L(expr_src).lex()
+                    inner_tokens = _L(expr_src.strip()).lex()
                     # Create a tiny parser to parse a single expression
                     inner_p = Parser(inner_tokens)
                     inner_expr = inner_p.expression()
