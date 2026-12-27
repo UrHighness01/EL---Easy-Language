@@ -56,3 +56,14 @@ def test_lex_tokenize(monkeypatch):
 def test_lex_is_identifier(monkeypatch):
     env = run("import lex_utils\nr1 = lex_utils.is_identifier(\"hello\")\nr2 = lex_utils.is_identifier(\"123\")", monkeypatch)
     assert env["r1"] is True and env["r2"] is False
+
+def test_lex_is_number(monkeypatch):
+    env = run("""import lex_utils
+r1 = lex_utils.is_number(\"123\")
+r2 = lex_utils.is_number(\"-12.5\")
+r3 = lex_utils.is_number(\"-\")
+r4 = lex_utils.is_number(\".\")
+r5 = lex_utils.is_number(\"\")
+""", monkeypatch)
+    assert env["r1"] is True and env["r2"] is True
+    assert env["r3"] is False and env["r4"] is False and env["r5"] is False

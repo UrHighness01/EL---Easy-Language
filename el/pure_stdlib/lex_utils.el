@@ -38,13 +38,16 @@ def is_number(s):
     if s[i] == "-":
         i = i + 1
     has_dot = false
+    has_digit = false
     while i < len(s):
         if s[i] == "." and not has_dot:
             has_dot = true
         elif s[i] < "0" or s[i] > "9":
             return false
+        else:
+            has_digit = true
         i = i + 1
-    return true
+    return has_digit
 
 def split_lines(text):
     return splitlines(text)
