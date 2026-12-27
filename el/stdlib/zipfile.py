@@ -16,6 +16,11 @@ ZIP_STORED = _zipfile_module.ZIP_STORED
 ZIP_DEFLATED = _zipfile_module.ZIP_DEFLATED
 ZIP_BZIP2 = _zipfile_module.ZIP_BZIP2
 ZIP_LZMA = _zipfile_module.ZIP_LZMA
+ZipInfo = _zipfile_module.ZipInfo
+Path = _zipfile_module.Path
+LargeZipFile = _zipfile_module.LargeZipFile
+BadZipfile = _zipfile_module.BadZipfile
+error = _zipfile_module.error
 
 
 __all__ = [
@@ -26,4 +31,9 @@ __all__ = [
     'ZIP_DEFLATED',
     'ZIP_BZIP2',
     'ZIP_LZMA',
+    'ZipInfo',
+    'Path',
+    'LargeZipFile',
+    'BadZipfile',
+    'error',
 ]
