@@ -4,11 +4,15 @@ not found", even though the parent `unittest` module (its own
 different, pure-EL implementation) "existed". Mirrors the dynamic
 re-export pattern already used for ast.py/token.py/urllib/request.py.
 
-Note: calling a Mock/MagicMock instance through EL's FFI calling
-convention does not register .called/.call_count (a deeper FFI
-calling-convention gap, out of scope here) - these tests only cover
-what genuinely works: construction, configured return_value, and
-attribute/class presence.
+Calling a Mock/MagicMock instance and then reading .called/.call_count
+previously returned stale/wrong values - traced to a separate bug in
+el/interpreter.py's attribute-access dispatch (the `_python_type`
+builtin-type-wrapper shortcut did `getattr(left_val, '_python_type',
+None)`, and Mock's permissive __getattr__ never raises AttributeError,
+so it returned a bogus auto-created child Mock instead of None,
+hijacking the lookup through that child's own same-named attribute).
+Fixed by requiring `isinstance(python_type, type)`, not just
+`is not None`; see test_called_and_call_count_tracked below.
 """
 from __future__ import annotations
 from el.interpreter import Interpreter
@@ -51,3 +55,20 @@ r3 = hasattr(unittest.mock, "MagicMock")
     assert env["r1"] is True
     assert env["r2"] is True
     assert env["r3"] is True
+
+
+def test_called_and_call_count_tracked(monkeypatch):
+    env = run("""
+import unittest.mock
+m = unittest.mock.Mock()
+before = m.called
+m()
+after_one = m.called
+count_one = m.call_count
+m(1, 2, key="val")
+count_two = m.call_count
+""", monkeypatch)
+    assert env["before"] is False
+    assert env["after_one"] is True
+    assert env["count_one"] == 1
+    assert env["count_two"] == 2

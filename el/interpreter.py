@@ -6589,7 +6589,29 @@ class Interpreter:
                 # `str.maketrans(...)` or `bytes.fromhex(...)`.
                 if callable(left_val) and not isinstance(left_val, type):
                     python_type = getattr(left_val, '_python_type', None)
-                    if python_type is not None and hasattr(python_type, attr_name):
+                    # When left_val is itself a PythonFunction wrapper
+                    # (e.g. el/stdlib/datetime.py's `date`/`datetime`
+                    # bare functions tagged with _python_type, accessed
+                    # as date.fromisoformat), that attribute lookup goes
+                    # through PythonFunction.__getattr__, which re-wraps
+                    # the real type as another PythonFunction instead of
+                    # returning it raw - unwrap one level so the
+                    # isinstance check below still recognizes it.
+                    from .ffi import PythonFunction as _PyFuncForType
+                    if isinstance(python_type, _PyFuncForType):
+                        python_type = python_type.py_func
+                    # _python_type is always a real Python type when
+                    # legitimately tagged (list/dict/str/.../bytearray
+                    # in builtins.py) - checking isinstance(..., type)
+                    # here (not just `is not None`) matters for a
+                    # permissive object like unittest.mock.Mock, whose
+                    # __getattr__ never raises AttributeError and would
+                    # otherwise make getattr(..., '_python_type', None)
+                    # return a bogus auto-created child Mock instead of
+                    # None, hijacking every subsequent attribute lookup
+                    # (e.g. `mock_obj.called`) through that child mock's
+                    # own same-named attribute instead of the real one.
+                    if isinstance(python_type, type) and hasattr(python_type, attr_name):
                         return getattr(python_type, attr_name)
                 # type(x) on a non-ELInstance value (a plain list, a real
                 # Python exception like KeyError, etc.) returns a bare
