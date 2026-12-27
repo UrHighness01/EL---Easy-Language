@@ -47,6 +47,20 @@ def test_ranking_rank(monkeypatch):
     env = run("import ranking\nr = ranking.rank([3, 1, 2])\ns = r[\"sorted\"]\nc = len(s)", monkeypatch)
     assert env["c"] == 3
 
+def test_ranking_rank_assigns_rank_field(monkeypatch):
+    env = run("import ranking\nr = ranking.rank([3, 1, 2])\ns = r[\"sorted\"]\nranks = [s[0][\"rank\"], s[1][\"rank\"], s[2][\"rank\"]]", monkeypatch)
+    assert env["ranks"] == [1, 2, 3]
+
+def test_ranking_rank_ties_share_rank(monkeypatch):
+    env = run(
+        "import ranking\n"
+        "r = ranking.rank([5, 5, 2], descending=true)\n"
+        "s = r[\"sorted\"]\n"
+        "ranks = [s[0][\"rank\"], s[1][\"rank\"], s[2][\"rank\"]]",
+        monkeypatch,
+    )
+    assert env["ranks"] == [1, 1, 3]
+
 def test_math_map_range(monkeypatch):
     env = run("import math_extra\nr = math_extra.map_range(5, 0, 10, 0, 100)", monkeypatch)
     assert abs(env["r"] - 50) < 0.001

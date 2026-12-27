@@ -30,6 +30,13 @@ def rank(items, key_fn=null, descending=false):
                     indexed[j + 1] = a
             j = j + 1
         i = i + 1
+    i = 0
+    while i < n:
+        if i > 0 and indexed[i]["value"] == indexed[i - 1]["value"]:
+            indexed[i]["rank"] = indexed[i - 1]["rank"]
+        else:
+            indexed[i]["rank"] = i + 1
+        i = i + 1
     result = {}
     result["sorted"] = indexed
     return result
