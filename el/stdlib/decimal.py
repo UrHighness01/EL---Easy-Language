@@ -44,8 +44,10 @@ MIN_ETINY = _decimal_module.MIN_ETINY
 HAVE_THREADS = _decimal_module.HAVE_THREADS
 HAVE_CONTEXTVAR = _decimal_module.HAVE_CONTEXTVAR
 DecimalTuple = _decimal_module.DecimalTuple
-IEEEContext = _decimal_module.IEEEContext
-IEEE_CONTEXT_MAX_BITS = _decimal_module.IEEE_CONTEXT_MAX_BITS
+if hasattr(_decimal_module, 'IEEEContext'):
+    IEEEContext = _decimal_module.IEEEContext
+if hasattr(_decimal_module, 'IEEE_CONTEXT_MAX_BITS'):
+    IEEE_CONTEXT_MAX_BITS = _decimal_module.IEEE_CONTEXT_MAX_BITS
 
 
 def getcontext():
