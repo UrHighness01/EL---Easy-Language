@@ -32,6 +32,38 @@ r = fs.dirname("/home/user/file.txt")
     assert env["r"] == "/home/user"
 
 
+def test_basename_trailing_separator(monkeypatch):
+    # Matches Python's os.path.basename: a path ending in a separator
+    # has an EMPTY basename since everything after the final separator
+    # is ''. Previously EL stripped trailing separators first, so this
+    # wrongly returned "bar".
+    env = run("""
+import fs
+a = fs.basename("foo/bar/")
+b = fs.basename("foo/bar///")
+c = fs.basename("/")
+""", monkeypatch)
+    assert env["a"] == ""
+    assert env["b"] == ""
+    assert env["c"] == ""
+
+
+def test_dirname_trailing_separator(monkeypatch):
+    # Matches Python's os.path.dirname: dirname("foo/bar/") == "foo/bar"
+    # (the trailing separator belongs to an empty basename). Previously
+    # EL stripped trailing separators before searching for the last
+    # separator, so this wrongly returned "foo".
+    env = run("""
+import fs
+a = fs.dirname("foo/bar/")
+b = fs.dirname("foo/bar///")
+c = fs.dirname("/")
+""", monkeypatch)
+    assert env["a"] == "foo/bar"
+    assert env["b"] == "foo/bar"
+    assert env["c"] == "/"
+
+
 def test_ext(monkeypatch):
     env = run("""
 import fs

@@ -46,30 +46,35 @@ def join(a, b=null, c=null, d=null):
 
 
 def basename(path):
+    # Matches Python's os.path.basename: found by splitting at the LAST
+    # separator without first stripping trailing separators. A path
+    # ending in a separator (e.g. "foo/bar/") therefore has an EMPTY
+    # basename, since everything after the final separator is ''.
+    # Previously this stripped trailing separators first, so
+    # basename("foo/bar/") wrongly returned "bar" (real Python: '').
     sep = _os_sep()
-    # Remove trailing separators
     p = path
-    while len(p) > 1 and p.endswith(sep):
-        p = p[:-1]
-    # Find last sep
     idx = -1
     i = 0
     while i < len(p):
         if p[i] == sep:
             idx = i
         i = i + 1
-    if idx == -1:
-        return p
     return p[idx+1:]
 
 
 def dirname(path):
+    # Matches Python's os.path.dirname for the head portion: split at the
+    # LAST separator (without pre-stripping trailing separators), then
+    # strip trailing separators from the head UNLESS the head consists
+    # entirely of separators (e.g. dirname("/") == "/"). A path with no
+    # separator keeps EL's own convention of returning '.' (current dir)
+    # rather than Python's ''.
+    # Previously this stripped trailing separators from the whole path
+    # BEFORE searching for the last separator, so dirname("foo/bar/")
+    # wrongly returned "foo" (real Python: "foo/bar").
     sep = _os_sep()
-    # Remove trailing separators
     p = path
-    while len(p) > 1 and p.endswith(sep):
-        p = p[:-1]
-    # Find last sep
     idx = -1
     i = 0
     while i < len(p):
@@ -78,9 +83,19 @@ def dirname(path):
         i = i + 1
     if idx == -1:
         return '.'
-    if idx == 0:
+    head = p[:idx+1]
+    all_sep = true
+    j = 0
+    while j < len(head):
+        if head[j] != sep:
+            all_sep = false
+            break
+        j = j + 1
+    if not all_sep:
+        head = head.rstrip(sep)
+    if head == '':
         return sep
-    return p[:idx]
+    return head
 
 
 def ext(path):      # Return final suffix including the dot, if any
