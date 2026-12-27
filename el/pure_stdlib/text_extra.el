@@ -250,8 +250,8 @@ def swap_case(s):
         i = i + 1
     return result
 
-def truncate(s, maxlen, suffix):
-    if not suffix:
+def truncate(s, maxlen, suffix="..."):
+    if suffix == null:
         suffix = "..."
 
     if len(s) <= maxlen:

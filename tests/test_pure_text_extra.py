@@ -51,6 +51,22 @@ r = text_extra.truncate("Hello World", 8, "...")
     assert len(env["r"]) <= 8
 
 
+def test_truncate_empty_suffix(monkeypatch):
+    env = run("""
+import text_extra
+r = text_extra.truncate("Hello World", 8, "")
+""", monkeypatch)
+    assert env["r"] == "Hello Wo"
+
+
+def test_truncate_default_suffix(monkeypatch):
+    env = run("""
+import text_extra
+r = text_extra.truncate("Hello World", 8)
+""", monkeypatch)
+    assert env["r"] == "Hello..."
+
+
 def test_count_substr(monkeypatch):
     env = run("""
 import text_extra
