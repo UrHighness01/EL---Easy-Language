@@ -39,22 +39,24 @@ def union(a, b):
 def intersection(a, b):
     result = []
     for x in a:
-        for y in b:
-            if x == y:
-                result = append(result, x)
-                break
+        if not (x in result):
+            for y in b:
+                if x == y:
+                    result = append(result, x)
+                    break
     return result
 
 def difference(a, b):
     result = []
     for x in a:
-        found = false
-        for y in b:
-            if x == y:
-                found = true
-                break
-        if not found:
-            result = append(result, x)
+        if not (x in result):
+            found = false
+            for y in b:
+                if x == y:
+                    found = true
+                    break
+            if not found:
+                result = append(result, x)
     return result
 
 def subset(a, b):

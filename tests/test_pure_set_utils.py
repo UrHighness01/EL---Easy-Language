@@ -35,6 +35,14 @@ def test_subset(monkeypatch):
     env = run("import set_utils\nr1 = set_utils.subset([1, 2], [1, 2, 3])\nr2 = set_utils.subset([1, 5], [1, 2, 3])", monkeypatch)
     assert env["r1"] is True and env["r2"] is False
 
+def test_intersection_dedupes_duplicate_input(monkeypatch):
+    env = run("import set_utils\ni = set_utils.intersection([1, 1, 2, 3], [1, 2])", monkeypatch)
+    assert env["i"] == [1, 2]
+
+def test_difference_dedupes_duplicate_input(monkeypatch):
+    env = run("import set_utils\nd = set_utils.difference([1, 1, 2, 3], [2])", monkeypatch)
+    assert env["d"] == [1, 3]
+
 def test_remove(monkeypatch):
     env = run("import set_utils\ns = set_utils.make([1, 2, 3])\ns2 = set_utils.remove(s, 2)\nc = len(s2)", monkeypatch)
     assert env["c"] == 2
