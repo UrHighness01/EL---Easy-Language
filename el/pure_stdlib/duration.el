@@ -27,10 +27,13 @@ def format(seconds):
 def parse(s):
     result = 0
     current = ""
+    negative = false
     i = 0
     while i < len(s):
         ch = s[i]
-        if ch >= "0" and ch <= "9":
+        if ch == "-" and current == "":
+            negative = true
+        elif ch >= "0" and ch <= "9":
             current = current + ch
         else:
             val = int(current) if current != "" else 0
@@ -44,6 +47,8 @@ def parse(s):
                 result = result + val * 86400
             current = ""
         i = i + 1
+    if negative:
+        return -result
     return result
 
 def short(seconds):

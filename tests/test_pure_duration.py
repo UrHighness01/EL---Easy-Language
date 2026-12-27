@@ -38,3 +38,16 @@ def test_parse(monkeypatch):
 def test_short(monkeypatch):
     env = run("import duration\nr = duration.short(7200)", monkeypatch)
     assert env["r"] == "2h"
+
+def test_parse_negative(monkeypatch):
+    env = run("import duration\nr = duration.parse(\"-1h 30m\")", monkeypatch)
+    assert env["r"] == -5400
+
+def test_parse_between_roundtrip(monkeypatch):
+    env = run(
+        "import duration\n"
+        "formatted = duration.between(100, 50)\n"
+        "r = duration.parse(formatted)",
+        monkeypatch,
+    )
+    assert env["r"] == -50
