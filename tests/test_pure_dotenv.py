@@ -80,3 +80,41 @@ v = dotenv.get("NEWKEY")
 def test_parse_empty(monkeypatch):
     env = run("import dotenv\ne = dotenv.parse(\"\")\nks = keys(e)\nc = len(ks)", monkeypatch)
     assert env["c"] == 0
+
+
+def test_parse_single_quoted_hash_not_stripped(monkeypatch):
+    # A "#" inside a single-quoted value is part of the value, not the
+    # start of an inline comment (matches python-dotenv / double-quoted
+    # handling). Regression: the comment-scanner only recognized double
+    # quotes, so it wrongly truncated single-quoted values at the "#".
+    env = run("""import dotenv
+e = dotenv.parse("KEY='value#withhash'")
+v = e["KEY"]
+""", monkeypatch)
+    assert env["v"] == "value#withhash"
+
+
+def test_parse_double_quoted_hash_not_stripped(monkeypatch):
+    env = run("""import dotenv
+e = dotenv.parse("KEY=\\"value#withhash\\"")
+v = e["KEY"]
+""", monkeypatch)
+    assert env["v"] == "value#withhash"
+
+
+def test_parse_single_quoted_with_trailing_comment(monkeypatch):
+    # A quoted value followed by a real trailing comment still has that
+    # comment stripped - only the "#" inside the quotes is protected.
+    env = run("""import dotenv
+e = dotenv.parse("KEY='value#withhash' # trailing comment")
+v = e["KEY"]
+""", monkeypatch)
+    assert env["v"] == "value#withhash"
+
+
+def test_parse_double_quoted_with_trailing_comment(monkeypatch):
+    env = run("""import dotenv
+e = dotenv.parse("KEY=\\"value#withhash\\" # trailing comment")
+v = e["KEY"]
+""", monkeypatch)
+    assert env["v"] == "value#withhash"

@@ -35,8 +35,25 @@ def parse(text):
             # Handle export prefix
             if key[0:7] == "export ":
                 key = strip(key[7:])
-            # Handle inline comments (only in unquoted values)
-            if not (len(val) >= 2 and val[0] == "\"" and val[-1] == "\""):
+            # Handle inline comments (only outside quoted values; a value
+            # wrapped in single or double quotes is taken literally,
+            # matching python-dotenv, with anything after the closing
+            # quote - including a trailing "# comment" - discarded)
+            val_lead = strip(val)
+            if len(val_lead) >= 1 and (val_lead[0] == "\"" or val_lead[0] == "'"):
+                quote_char = val_lead[0]
+                close_pos = -1
+                j = 1
+                while j < len(val_lead):
+                    if val_lead[j] == quote_char:
+                        close_pos = j
+                        break
+                    j = j + 1
+                if close_pos >= 0:
+                    val = val_lead[0:close_pos + 1]
+                else:
+                    val = val_lead
+            else:
                 comment_pos = -1
                 in_q = false
                 j = 0
