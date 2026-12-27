@@ -23,6 +23,7 @@ encoded = encoding.hex_encode("hello")
 decoded = encoding.hex_decode(encoded)
 """, monkeypatch)
     assert env["encoded"] == "68656c6c6f"
+    assert env["decoded"] == "hello"
 
 
 def test_hex_decode_odd_length_raises(monkeypatch):
