@@ -3,6 +3,14 @@
 # built on EL's own native bytes.hex()/bytes.fromhex() rather than a
 # reimplementation.
 
+# EL can't subclass builtin exception types, so these are aliases
+# rather than real Error/Incomplete subclasses - still catchable via
+# the matching builtin (`except ValueError:`), which covers the
+# common "except binascii.Error:" case since ValueError is what
+# bytes.fromhex() itself already raises on malformed input.
+Error = ValueError
+Incomplete = ValueError
+
 def hexlify(data, sep=null):
     raw = bytes(data).hex()
     if sep is not null:
@@ -39,4 +47,19 @@ def crc32(data, value=0):
         i = i + 1
     return (crc ^ 0xFFFFFFFF) & 0xFFFFFFFF
 
-__all__ = ['hexlify', 'unhexlify', 'b2a_hex', 'a2b_hex', 'crc32']
+def a2b_base64(data, strict_mode=false):
+    import base64
+    if type(data) == "bytes":
+        data = data.decode("ascii")
+    data = data.replace("\n", "").replace("\r", "")
+    return bytes(base64.b64decode(data))
+
+def b2a_base64(data, newline=true):
+    import base64
+    encoded = base64.b64encode(data)
+    if type(encoded) == "bytes":
+        encoded = encoded.decode("ascii")
+    return (encoded + "\n").encode("ascii") if newline else encoded.encode("ascii")
+
+__all__ = ['hexlify', 'unhexlify', 'b2a_hex', 'a2b_hex', 'crc32',
+           'Error', 'Incomplete', 'a2b_base64', 'b2a_base64']
