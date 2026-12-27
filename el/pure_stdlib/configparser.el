@@ -1,5 +1,24 @@
 # Pure EL INI Parser Module - INI config in pure EL
 
+DEFAULTSECT = "DEFAULT"
+MAX_INTERPOLATION_DEPTH = 10
+
+# EL can't subclass builtin exception types, so these are aliases
+# rather than real Error/NoSectionError/... subclasses - still
+# catchable via the matching builtin (`except KeyError:`/
+# `except ValueError:`), which covers the common case.
+Error = Exception
+NoSectionError = KeyError
+NoOptionError = KeyError
+DuplicateSectionError = ValueError
+DuplicateOptionError = ValueError
+ParsingError = ValueError
+MissingSectionHeaderError = ValueError
+InterpolationError = ValueError
+InterpolationMissingOptionError = ValueError
+InterpolationSyntaxError = ValueError
+InterpolationDepthError = ValueError
+
 def parse(text):
     config = {}
     current = null
@@ -110,6 +129,8 @@ class ConfigParser:
         return section in self._data
 
     def add_section(section):
+        if section in self._data:
+            raise DuplicateSectionError(section)
         self._data[section] = {}
 
     def has_option(section, option):
@@ -119,11 +140,15 @@ class ConfigParser:
         return list(self._data[section].keys())
 
     def get(section, option, fallback=null):
-        if section in self._data and option in self._data[section]:
+        if section not in self._data:
+            if fallback is not null:
+                return fallback
+            raise NoSectionError(section)
+        if option in self._data[section]:
             return self._data[section][option]
         if fallback is not null:
             return fallback
-        raise KeyError(option)
+        raise NoOptionError(option, section)
 
     def getint(section, option, fallback=null):
         v = self.get(section, option, fallback)
