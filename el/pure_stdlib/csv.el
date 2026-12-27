@@ -32,7 +32,7 @@ def parse_line(line, delimiter):
     while i < len(line):
         char = line[i]
 
-        if char == "\"":
+        if char == "\"" and (in_quotes or current == ""):
             if in_quotes and i + 1 < len(line) and line[i + 1] == "\"":
                 current = current + "\""
                 i = i + 1
@@ -68,7 +68,7 @@ def reader(text, delimiter=","):
     while i < n:
         char = text[i]
 
-        if char == "\"":
+        if char == "\"" and (in_quotes or current == ""):
             if in_quotes and i + 1 < n and text[i + 1] == "\"":
                 current = current + "\""
                 i = i + 1

@@ -7,7 +7,7 @@ def parse_line(line, delim=","):
     i = 0
     while i < len(line):
         c = line[i]
-        if c == "\"":
+        if c == "\"" and (q or cur == ""):
             if q and i + 1 < len(line) and line[i + 1] == "\"":
                 cur = cur + "\""
                 i = i + 1
