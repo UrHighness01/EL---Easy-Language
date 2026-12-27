@@ -217,6 +217,39 @@ r_first = od.popitem(last=false)
     assert env["r_first"] == ("a", 1)
 
 
+def test_ordered_dict_clear_copy_update_setdefault(monkeypatch):
+    """OrderedDict was missing clear/copy/update/setdefault entirely
+    (AttributeError), unlike real Python's OrderedDict which has the
+    full dict API."""
+    env = run("""
+import collections
+od = collections.OrderedDict()
+od["a"] = 1
+od["b"] = 2
+
+od2 = od.copy()
+od2["c"] = 3
+r_copy_independent = [list(od.keys()), list(od2.keys())]
+
+r_setdefault_existing = od.setdefault("a", 99)
+r_setdefault_new = od.setdefault("z", 5)
+r_after_setdefault = [od["a"], od["z"]]
+
+od.update({"a": 10, "w": 20})
+od.update([("x", 30)], y=40)
+r_after_update = [od["a"], od["w"], od["x"], od["y"]]
+
+od.clear()
+r_after_clear = [len(od), list(od.keys())]
+""", monkeypatch)
+    assert env["r_copy_independent"] == [["a", "b"], ["a", "b", "c"]]
+    assert env["r_setdefault_existing"] == 1
+    assert env["r_setdefault_new"] == 5
+    assert env["r_after_setdefault"] == [1, 5]
+    assert env["r_after_update"] == [10, 20, 30, 40]
+    assert env["r_after_clear"] == [0, []]
+
+
 def test_deque_append_appendleft_pop_popleft(monkeypatch):
     env = run("""
 import collections

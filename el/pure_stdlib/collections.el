@@ -360,6 +360,31 @@ class OrderedDict:
         del self.data[k]
         return (k, value)
 
+    def clear():
+        self.data = {}
+
+    def copy():
+        new = self.__class__()
+        new.data = dict(self.data)
+        return new
+
+    def setdefault(key, default=null):
+        if key not in self.data:
+            self.data[key] = default
+        return self.data[key]
+
+    def update(*args, **kwargs):
+        if args:
+            other = args[0]
+            if hasattr(other, "items"):
+                for k in other:
+                    self.data[k] = other[k]
+            else:
+                for k, v in other:
+                    self.data[k] = v
+        for k in kwargs:
+            self.data[k] = kwargs[k]
+
     def __repr__():
         return "OrderedDict(" + str(self.data) + ")"
 
