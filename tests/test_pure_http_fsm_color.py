@@ -23,6 +23,30 @@ def test_fsm_cycle(monkeypatch):
     env = run("import fsm\nc = fsm.cycle([\"a\", \"b\"])\nv1 = c()\nv2 = c()", monkeypatch)
     assert env["v1"] == "a" and env["v2"] == "b"
 
+def test_fsm_range_gen_advances_and_stops(monkeypatch):
+    env = run(
+        "import fsm\n"
+        "g = fsm.range_gen(0, 3)\n"
+        "v1 = g()\n"
+        "v2 = g()\n"
+        "v3 = g()\n"
+        "v4 = g()\n",
+        monkeypatch,
+    )
+    assert [env["v1"], env["v2"], env["v3"], env["v4"]] == [0, 1, 2, None]
+
+def test_fsm_range_gen_negative_step(monkeypatch):
+    env = run(
+        "import fsm\n"
+        "g = fsm.range_gen(3, 0, -1)\n"
+        "v1 = g()\n"
+        "v2 = g()\n"
+        "v3 = g()\n"
+        "v4 = g()\n",
+        monkeypatch,
+    )
+    assert [env["v1"], env["v2"], env["v3"], env["v4"]] == [3, 2, 1, None]
+
 def test_color_rgb_to_hex(monkeypatch):
     env = run("import color\nh = color.rgb_to_hex(255, 0, 0)", monkeypatch)
     assert env["h"] == "#ff0000"

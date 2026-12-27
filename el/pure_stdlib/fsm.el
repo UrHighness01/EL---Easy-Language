@@ -1,12 +1,17 @@
 # Pure EL FSM Module - function state machine / generators
 
 def range_gen(start, end, step=1):
-    i = int(start)
     e = int(end)
     s = int(step)
+    _i = [int(start)]
     def _next():
-        if i < e:
-            return i
+        val = _i[0]
+        if s > 0 and val < e:
+            _i[0] = val + s
+            return val
+        if s < 0 and val > e:
+            _i[0] = val + s
+            return val
         return null
     return _next
 
