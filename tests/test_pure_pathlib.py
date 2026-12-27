@@ -406,3 +406,29 @@ joined = str(pathlib.joinpath("/tmp", "x"))
     assert env["suffix"] == ".txt"
     assert env["parent"] == "/tmp/foo"
     assert env["joined"] == "/tmp/x"
+
+
+def test_path_ordering_and_hash(monkeypatch):
+    """Real pathlib.Path supports ordering comparisons and is hashable
+    (usable in sets/sorted()); the pure overlay only had __eq__."""
+    env = run("""
+import pathlib
+a = pathlib.Path("a.txt")
+b = pathlib.Path("b.txt")
+lt = a < b
+gt = a > b
+le = a <= pathlib.Path("a.txt")
+ge = a >= pathlib.Path("a.txt")
+not_gt = b > a
+s = {a, pathlib.Path("a.txt"), b}
+set_len = len(s)
+ordered = sorted([b, a])
+ordered_strs = [str(p) for p in ordered]
+""", monkeypatch)
+    assert env["lt"] is True
+    assert env["gt"] is False
+    assert env["le"] is True
+    assert env["ge"] is True
+    assert env["not_gt"] is True
+    assert env["set_len"] == 2
+    assert env["ordered_strs"] == ["a.txt", "b.txt"]

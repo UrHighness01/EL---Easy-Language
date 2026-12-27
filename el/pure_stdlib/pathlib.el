@@ -190,6 +190,29 @@ class _Path:
         except e:
             return false
 
+    def __hash__():
+        return hash(self._path)
+
+    def __lt__(other):
+        if isinstance(other, _Path):
+            return self._path < other._path
+        return NotImplemented
+
+    def __le__(other):
+        if isinstance(other, _Path):
+            return self._path <= other._path
+        return NotImplemented
+
+    def __gt__(other):
+        if isinstance(other, _Path):
+            return self._path > other._path
+        return NotImplemented
+
+    def __ge__(other):
+        if isinstance(other, _Path):
+            return self._path >= other._path
+        return NotImplemented
+
     def __truediv__(other):
         return Path(_join_paths(self._path, str(other)))
 
