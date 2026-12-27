@@ -59,9 +59,21 @@ def triangular(low: float = 0.0, high: float = 1.0, mode: float | None = None) -
 # so there's no return value to flatten), but choice()/sample() return
 # elements straight out of the input, which otherwise always came back
 # as a lossy dict copy rather than the real object.
+def _as_sequence(interp, seq):
+    """Real Python's random.choice/choices/sample call len()/indexing
+    directly on `seq`, which crashes on an ELInstance implementing a
+    custom __len__/__getitem__ (a user-defined sequence type) since it
+    has no native Python len()/indexing of its own - converts such a
+    value to a real Python list first (via EL's own iteration
+    protocol), preserving each element's identity."""
+    if type(seq).__name__ == 'ELInstance':
+        return list(interp._to_iterable(seq))
+    return seq
+
+
 def choice(interp, seq: list | tuple | str):
     """Return a random element from the non-empty sequence seq."""
-    return _random_module.choice(seq)
+    return _random_module.choice(_as_sequence(interp, seq))
 
 
 choice._el_raw_args = True
@@ -72,6 +84,7 @@ def choices(interp, population: list | tuple | str, weights: list | None = None,
     Return a k-length list of elements chosen from population with replacement.
     If weights is given, selections are made according to relative weights.
     """
+    population = _as_sequence(interp, population)
     if weights is None:
         return _random_module.choices(population, k=k)
     return _random_module.choices(population, weights=weights, k=k)
@@ -90,7 +103,7 @@ def sample(interp, population: list | tuple | str, k: int) -> list:
     Return a k-length list of unique elements from population.
     Used for random sampling without replacement.
     """
-    return _random_module.sample(population, k)
+    return _random_module.sample(_as_sequence(interp, population), k)
 
 
 sample._el_raw_args = True
