@@ -185,39 +185,86 @@ def remainder(x: float, y: float) -> float:
 
 
 # Special functions
-def factorial(x: int) -> int:
+#
+# factorial/gcd/lcm/isqrt/perm/comb are tagged _el_raw_args so an EL
+# class instance implementing __index__ is dispatched correctly,
+# instead of the generic FFI boundary first flattening the instance
+# into a dict (which then fails with "'dict' object cannot be
+# interpreted as an integer") - same rationale as ceil/floor/trunc
+# above.
+def _split_interp(args):
+    """Like _make_dunder_aware's own detection: the EL FFI calling
+    convention passes the live Interpreter as args[0], while this
+    module's functions are also called directly as plain Python (e.g.
+    from tests) with no interp at all - distinguish by duck-typing
+    (only a real Interpreter has _try_dunder)."""
+    if args and hasattr(args[0], '_try_dunder'):
+        return args[0], args[1:]
+    return None, args
+
+
+def _resolve_index(interp, x):
+    from el.interpreter import ELInstance, _MISSING
+    if interp is not None and isinstance(x, ELInstance):
+        r = interp._try_dunder(x, '__index__', [])
+        if r is not _MISSING:
+            return r
+    return x
+
+
+def factorial(*args) -> int:
     """Return x factorial (x!)."""
-    return _math_module.factorial(x)
+    interp, (x,) = _split_interp(args)
+    return _math_module.factorial(_resolve_index(interp, x))
+
+factorial._el_raw_args = True
 
 
-def gcd(*args: int) -> int:
+def gcd(*args) -> int:
     """Return the greatest common divisor of the given integers."""
-    return _math_module.gcd(*args)
+    interp, rest = _split_interp(args)
+    return _math_module.gcd(*[_resolve_index(interp, a) for a in rest])
+
+gcd._el_raw_args = True
 
 
-def lcm(*args: int) -> int:
+def lcm(*args) -> int:
     """Return the least common multiple of the given integers."""
-    return _math_module.lcm(*args)
+    interp, rest = _split_interp(args)
+    return _math_module.lcm(*[_resolve_index(interp, a) for a in rest])
+
+lcm._el_raw_args = True
 
 def isclose(a: float, b: float, *, rel_tol: float = 1e-09, abs_tol: float = 0.0) -> bool:
     """Return True if a is close in value to b."""
     return _math_module.isclose(a, b, rel_tol=rel_tol, abs_tol=abs_tol)
 
-def isqrt(n: int) -> int:
+def isqrt(*args) -> int:
     """Return the integer square root of the non-negative integer n."""
-    return _math_module.isqrt(n)
+    interp, (n,) = _split_interp(args)
+    return _math_module.isqrt(_resolve_index(interp, n))
+
+isqrt._el_raw_args = True
 
 def prod(iterable, start: int | float = 1):
     """Return the product of a 'start' value (default: 1) and an iterable of numbers."""
     return _math_module.prod(iterable, start=start)
 
-def perm(n: int, k: int | None = None) -> int:
+def perm(*args) -> int:
     """Return the number of ways to choose an ordered sequence of k elements from n items without repetition."""
+    interp, rest = _split_interp(args)
+    n = _resolve_index(interp, rest[0])
+    k = _resolve_index(interp, rest[1]) if len(rest) > 1 and rest[1] is not None else None
     return _math_module.perm(n, k) if k is not None else _math_module.perm(n)
 
-def comb(n: int, k: int) -> int:
+perm._el_raw_args = True
+
+def comb(*args) -> int:
     """Return the number of ways to choose k items from n items without repetition and without order."""
-    return _math_module.comb(n, k)
+    interp, (n, k) = _split_interp(args)
+    return _math_module.comb(_resolve_index(interp, n), _resolve_index(interp, k))
+
+comb._el_raw_args = True
 
 
 # Degree/radian conversion
