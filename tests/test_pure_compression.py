@@ -207,6 +207,29 @@ dec = compression.rle_decode(enc)
     assert env["dec"] == "x"
 
 
+def test_rle_roundtrip_data_contains_comma(monkeypatch):
+    # Regression: rle_encode used to emit the literal character before
+    # the separator (e.g. "," + "," + "3" -> ",,3"), so data containing
+    # "," itself corrupted the round-trip (split(",") produced empty
+    # fields and int("") blew up in rle_decode). Characters are now
+    # stored as codepoints, which are always purely numeric fields.
+    env = run("""import compression
+data = ",,,aaa,,bb"
+enc = compression.rle_encode(data)
+dec = compression.rle_decode(enc)
+""", monkeypatch)
+    assert env["dec"] == ",,,aaa,,bb"
+
+
+def test_rle_roundtrip_only_commas(monkeypatch):
+    env = run("""import compression
+data = ",,,,,"
+enc = compression.rle_encode(data)
+dec = compression.rle_decode(enc)
+""", monkeypatch)
+    assert env["dec"] == ",,,,,"
+
+
 # ==============================================================================
 # compression_ratio
 # ==============================================================================

@@ -240,7 +240,7 @@ encoded = compression.rle_encode(data)
 decoded = compression.rle_decode(encoded)
 """
     env = run_code(code)
-    assert env["encoded"] == "a,3,b,3,c,3"
+    assert env["encoded"] == "97,3,98,3,99,3"
     assert env["decoded"] == "aaabbbccc"
 
 
@@ -254,7 +254,7 @@ encoded = compression.rle_encode(data)
 decoded = compression.rle_decode(encoded)
 """
     env = run_code(code)
-    assert env["encoded"] == "a,1,b,1,c,1"
+    assert env["encoded"] == "97,1,98,1,99,1"
     assert env["decoded"] == "abc"
 
 
@@ -268,7 +268,7 @@ encoded = compression.rle_encode(data)
 decoded = compression.rle_decode(encoded)
 """
     env = run_code(code)
-    assert env["encoded"] == "a,11,b,4"
+    assert env["encoded"] == "97,11,98,4"
     assert env["decoded"] == "aaaaaaaaaaabbbb"
 
 
@@ -312,7 +312,7 @@ encoded = compression.rle_encode(data)
 decoded = compression.rle_decode(encoded)
 """
     env = run_code(code)
-    assert env["encoded"] == "a,3,b,3,c,3,a,3"
+    assert env["encoded"] == "97,3,98,3,99,3,97,3"
     assert env["decoded"] == "aaabbbcccaaa"
 
 

@@ -321,11 +321,14 @@ def rle_encode(data):
     #   data: String to encode
     #
     # Returns:
-    #   Encoded string in format "char,count,char,count,..."
+    #   Encoded string in format "codepoint,count,codepoint,count,..."
+    #   (the character is stored as its Unicode codepoint, not as a
+    #   literal character, so a "," in the input data can never be
+    #   confused with the field separator - see rle_decode)
     #
     # Example:
     #   encoded = rle_encode("aaabbbcccaaa")
-    #   # Returns "a,3,b,3,c,3,a,3"
+    #   # Returns "97,3,98,3,99,3,97,3"
     #
     # Note:
     #   Works best for data with long runs of repeated characters.
@@ -346,7 +349,7 @@ def rle_encode(data):
             # Output current run
             if result != "":
                 result = result + ","
-            result = result + current_char + "," + str(count)
+            result = result + str(ord(current_char)) + "," + str(count)
 
             # Start new run
             current_char = data[i]
@@ -357,7 +360,7 @@ def rle_encode(data):
     # Output last run
     if result != "":
         result = result + ","
-    result = result + current_char + "," + str(count)
+    result = result + str(ord(current_char)) + "," + str(count)
 
     return result
 
@@ -374,6 +377,12 @@ def rle_decode(encoded):
     #   encoded = rle_encode("aaabbbcccaaa")
     #   decoded = rle_decode(encoded)
     #   # Returns "aaabbbcccaaa"
+    #
+    # Note:
+    #   Characters are stored as Unicode codepoints (not literal
+    #   characters), so this correctly round-trips data that itself
+    #   contains "," characters - rle_encode never emits an ambiguous
+    #   separator because every field is purely numeric.
 
     if encoded == "":
         return ""
@@ -386,7 +395,7 @@ def rle_decode(encoded):
 
     while i < len(parts):
         if i + 1 < len(parts):
-            char = parts[i]
+            char = chr(int(parts[i]))
             count = int(parts[i + 1])
 
             # Repeat character count times
