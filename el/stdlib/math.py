@@ -91,43 +91,65 @@ def exp(x: float) -> float:
     return _math_module.exp(x)
 
 
-def log(x: float, base: float | None = None) -> float:
+def log(*args):
     """
     Return the logarithm of x to the given base.
     If base is not specified, return the natural logarithm (base e).
     """
-    if base is None:
+    interp, rest = _split_interp(args)
+    x = _resolve_float(interp, rest[0])
+    if len(rest) < 2 or rest[1] is None:
         return _math_module.log(x)
-    return _math_module.log(x, base)
+    return _math_module.log(x, _resolve_float(interp, rest[1]))
+
+log._el_raw_args = True
 
 
-def log10(x: float) -> float:
+def log10(*args) -> float:
     """Return the base-10 logarithm of x."""
-    return _math_module.log10(x)
+    interp, (x,) = _split_interp(args)
+    return _math_module.log10(_resolve_float(interp, x))
+
+log10._el_raw_args = True
 
 
-def log2(x: float) -> float:
+def log2(*args) -> float:
     """Return the base-2 logarithm of x."""
-    return _math_module.log2(x)
+    interp, (x,) = _split_interp(args)
+    return _math_module.log2(_resolve_float(interp, x))
 
-def expm1(x: float) -> float:
+log2._el_raw_args = True
+
+def expm1(*args) -> float:
     """Return e**x - 1, accurate for small x."""
-    return _math_module.expm1(x)
+    interp, (x,) = _split_interp(args)
+    return _math_module.expm1(_resolve_float(interp, x))
 
-def log1p(x: float) -> float:
+expm1._el_raw_args = True
+
+def log1p(*args) -> float:
     """Return log(1 + x), accurate for small x."""
-    return _math_module.log1p(x)
+    interp, (x,) = _split_interp(args)
+    return _math_module.log1p(_resolve_float(interp, x))
+
+log1p._el_raw_args = True
 
 
 # Power and root functions
-def sqrt(x: float) -> float:
+def sqrt(*args) -> float:
     """Return the square root of x."""
-    return _math_module.sqrt(x)
+    interp, (x,) = _split_interp(args)
+    return _math_module.sqrt(_resolve_float(interp, x))
+
+sqrt._el_raw_args = True
 
 
-def pow(x: float, y: float) -> float:
+def pow(*args) -> float:
     """Return x raised to the power y."""
-    return _math_module.pow(x, y)
+    interp, (x, y) = _split_interp(args)
+    return _math_module.pow(_resolve_float(interp, x), _resolve_float(interp, y))
+
+pow._el_raw_args = True
 
 def cbrt(x: float) -> float:
     """Return the cube root of x."""
@@ -212,6 +234,18 @@ def _resolve_index(interp, x):
     return x
 
 
+def _resolve_float(interp, x):
+    """Like _resolve_index, but for the float-consuming functions below
+    (log/sqrt/isnan/hypot/...), which should accept an EL instance
+    implementing __float__ the same way real Python's math module does."""
+    from el.interpreter import ELInstance, _MISSING
+    if interp is not None and isinstance(x, ELInstance):
+        r = interp._try_dunder(x, '__float__', [])
+        if r is not _MISSING:
+            return r
+    return x
+
+
 def factorial(*args) -> int:
     """Return x factorial (x!)."""
     interp, (x,) = _split_interp(args)
@@ -279,28 +313,40 @@ def radians(x: float) -> float:
 
 
 # Utility functions
-def isnan(x: float) -> bool:
+def isnan(*args) -> bool:
     """Return True if x is NaN (not a number)."""
-    return _math_module.isnan(x)
+    interp, (x,) = _split_interp(args)
+    return _math_module.isnan(_resolve_float(interp, x))
+
+isnan._el_raw_args = True
 
 
-def isinf(x: float) -> bool:
+def isinf(*args) -> bool:
     """Return True if x is positive or negative infinity."""
-    return _math_module.isinf(x)
+    interp, (x,) = _split_interp(args)
+    return _math_module.isinf(_resolve_float(interp, x))
+
+isinf._el_raw_args = True
 
 
-def isfinite(x: float) -> bool:
+def isfinite(*args) -> bool:
     """Return True if x is neither infinity nor NaN."""
-    return _math_module.isfinite(x)
+    interp, (x,) = _split_interp(args)
+    return _math_module.isfinite(_resolve_float(interp, x))
+
+isfinite._el_raw_args = True
 
 
 def copysign(x: float, y: float) -> float:
     """Return x with the sign of y."""
     return _math_module.copysign(x, y)
 
-def hypot(*coordinates: float) -> float:
+def hypot(*args) -> float:
     """Return the Euclidean norm, sqrt(sum(xi**2 for xi in coordinates))."""
-    return _math_module.hypot(*coordinates)
+    interp, coordinates = _split_interp(args)
+    return _math_module.hypot(*[_resolve_float(interp, c) for c in coordinates])
+
+hypot._el_raw_args = True
 
 def dist(p: tuple | list, q: tuple | list) -> float:
     """Return the Euclidean distance between two points p and q given as iterable coordinates."""
