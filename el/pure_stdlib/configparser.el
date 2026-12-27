@@ -123,7 +123,14 @@ class ConfigParser:
             f.close()
 
     def sections():
-        return list(self._data.keys())
+        # Like real Python's ConfigParser.sections(): [DEFAULT] is a
+        # special fallback section, not a regular one, so it's excluded
+        # here even though it lives in self._data like any other section.
+        result = []
+        for k in self._data.keys():
+            if k != DEFAULTSECT:
+                result = append(result, k)
+        return result
 
     def has_section(section):
         return section in self._data
@@ -134,21 +141,74 @@ class ConfigParser:
         self._data[section] = {}
 
     def has_option(section, option):
-        return section in self._data and option in self._data[section]
+        if section == DEFAULTSECT:
+            return option in self._data.get(DEFAULTSECT, {})
+        if section not in self._data:
+            return false
+        if option in self._data[section]:
+            return true
+        return option in self._data.get(DEFAULTSECT, {})
 
     def options(section):
-        return list(self._data[section].keys())
+        # Like real Python's ConfigParser.options(): a section's own
+        # keys plus any [DEFAULT] keys it doesn't already override.
+        if section not in self._data:
+            raise NoSectionError(section)
+        result = list(self._data[section].keys())
+        defaults = self._data.get(DEFAULTSECT, {})
+        for k in defaults:
+            if k not in self._data[section]:
+                result = append(result, k)
+        return result
+
+    def defaults():
+        return self._data.get(DEFAULTSECT, {})
 
     def get(section, option, fallback=null):
-        if section not in self._data:
+        if section != DEFAULTSECT and section not in self._data:
             if fallback is not null:
                 return fallback
             raise NoSectionError(section)
-        if option in self._data[section]:
-            return self._data[section][option]
+        sect = self._data.get(section, {})
+        if option in sect:
+            return sect[option]
+        # Real Python's ConfigParser falls back to [DEFAULT] for any
+        # option missing from the requested section before giving up -
+        # this was missing entirely, so a [DEFAULT] value was invisible
+        # to every other section's get()/has_option()/options().
+        defaults = self._data.get(DEFAULTSECT, {})
+        if option in defaults:
+            return defaults[option]
         if fallback is not null:
             return fallback
         raise NoOptionError(option, section)
+
+    def items(section=null):
+        if section is null:
+            return list(self._data.get(DEFAULTSECT, {}).items())
+        if section not in self._data:
+            raise NoSectionError(section)
+        result = {}
+        defaults = self._data.get(DEFAULTSECT, {})
+        for k in defaults:
+            result[k] = defaults[k]
+        for k in self._data[section]:
+            result[k] = self._data[section][k]
+        return list(result.items())
+
+    def remove_section(section):
+        if section in self._data:
+            del self._data[section]
+            return true
+        return false
+
+    def remove_option(section, option):
+        if section not in self._data:
+            raise NoSectionError(section)
+        if option in self._data[section]:
+            del self._data[section][option]
+            return true
+        return false
 
     def getint(section, option, fallback=null):
         v = self.get(section, option, fallback)
