@@ -163,6 +163,72 @@ class Fraction:
             return Fraction(self.denominator ** (-other), self.numerator ** (-other))
         return float(self) ** other
 
+    def __floordiv__(other):
+        other = _coerce(other)
+        if other is null:
+            return NotImplemented
+        return (self.numerator * other.denominator) // (self.denominator * other.numerator)
+
+    def __rfloordiv__(other):
+        other = _coerce(other)
+        if other is null:
+            return NotImplemented
+        return other.__floordiv__(self)
+
+    def __mod__(other):
+        other = _coerce(other)
+        if other is null:
+            return NotImplemented
+        q = self.__floordiv__(other)
+        return self - other * Fraction(q)
+
+    def __rmod__(other):
+        other = _coerce(other)
+        if other is null:
+            return NotImplemented
+        return other.__mod__(self)
+
+    def __divmod__(other):
+        other = _coerce(other)
+        if other is null:
+            return NotImplemented
+        q = self.__floordiv__(other)
+        return (q, self - other * Fraction(q))
+
+    def __rdivmod__(other):
+        other = _coerce(other)
+        if other is null:
+            return NotImplemented
+        return other.__divmod__(self)
+
+    def __floor__():
+        return self.numerator // self.denominator
+
+    def __ceil__():
+        return -((-self.numerator) // self.denominator)
+
+    def __trunc__():
+        if self.numerator >= 0:
+            return self.numerator // self.denominator
+        return -((-self.numerator) // self.denominator)
+
+    def __round__(ndigits=null):
+        if ndigits is null:
+            floor_val = self.numerator // self.denominator
+            remainder = self - Fraction(floor_val)
+            half = Fraction(1, 2)
+            if remainder < half:
+                return floor_val
+            if remainder > half:
+                return floor_val + 1
+            if floor_val % 2 == 0:
+                return floor_val
+            return floor_val + 1
+        shift = Fraction(10) ** ndigits
+        shifted = self * shift
+        rounded = shifted.__round__()
+        return Fraction(rounded) / shift
+
     def __eq__(other):
         other = _coerce(other)
         if other is null:

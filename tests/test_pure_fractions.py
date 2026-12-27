@@ -130,3 +130,43 @@ e = fractions.Fraction("42")
     assert frac(interp.env.get("c")) == (1, 2)
     assert frac(interp.env.get("d")) == (1000, 1)
     assert frac(interp.env.get("e")) == (42, 1)
+
+
+def test_floordiv_mod_divmod(monkeypatch):
+    # Regression test: Fraction had no __floordiv__/__mod__/__divmod__,
+    # so `//`, `%` and divmod() on Fractions raised TypeError, unlike
+    # real Python's fractions.Fraction.
+    env = run("""
+from fractions import Fraction
+q = Fraction(7, 2) // Fraction(1, 2)
+qn = Fraction(-7, 2) // Fraction(1, 2)
+m = Fraction(7, 2) % Fraction(1, 3)
+dm = divmod(Fraction(7, 2), Fraction(1, 3))
+""", monkeypatch)
+    assert env['q'] == 7
+    assert env['qn'] == -7
+    m = env['m']
+    assert (m.get_attr('numerator'), m.get_attr('denominator')) == (1, 6)
+    dq, dm_rem = env['dm']
+    assert dq == 10
+    assert (dm_rem.get_attr('numerator'), dm_rem.get_attr('denominator')) == (1, 6)
+
+
+def test_floor_ceil_round(monkeypatch):
+    # Regression test: Fraction had no __floor__/__ceil__/__round__, so
+    # math.floor()/math.ceil()/round() on a Fraction fell back to the
+    # generic (wrong or erroring) path instead of exact Fraction behavior.
+    env = run("""
+import math
+from fractions import Fraction
+fl = math.floor(Fraction(-7, 2))
+ce = math.ceil(Fraction(-7, 2))
+r1 = round(Fraction(5, 2))
+r2 = round(Fraction(7, 2))
+r3 = round(Fraction(-5, 2))
+""", monkeypatch)
+    assert env['fl'] == -4
+    assert env['ce'] == -3
+    assert env['r1'] == 2
+    assert env['r2'] == 4
+    assert env['r3'] == -2
