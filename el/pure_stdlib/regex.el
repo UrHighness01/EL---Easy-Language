@@ -121,12 +121,30 @@ def _match_at(pattern, string, pat_pos, str_pos, flags):
                 return [true, str_pos, groups]
             return [false, str_pos, groups]
 
+        # A backslash followed by any char is a literal escape (e.g. "\."
+        # matches a literal dot instead of the wildcard) - without this,
+        # regex.escape()'s output (which backslash-escapes special chars)
+        # can never actually match the text it was escaped from, since
+        # the matcher would require a literal backslash in the input.
+        is_literal = false
+        lit_ch = pat_ch
+        escape_width = 1
+        if pat_ch == '\\' and pat_pos + 1 < len(pattern):
+            is_literal = true
+            lit_ch = pattern[pat_pos + 1]
+            escape_width = 2
+
         next_ch = null
-        next_pos_offset = 2
+        next_pos_offset = escape_width + 1
         class_chars = []
         class_negated = false
 
-        if pat_ch == '[':
+        if is_literal:
+            if pat_pos + escape_width < len(pattern):
+                next_ch = pattern[pat_pos + escape_width]
+            else:
+                next_ch = null
+        elif pat_ch == '[':
             class_result = _parse_char_class(pattern, pat_pos + 1)
             class_chars = class_result[0]
             class_negated = class_result[1]
@@ -142,15 +160,15 @@ def _match_at(pattern, string, pat_pos, str_pos, flags):
         if next_ch == '*':
             max_match_pos = str_pos
             while max_match_pos < len(string):
-                if pat_ch == '.':
+                if not is_literal and pat_ch == '.':
                     if not _has_flag(flags, DOTALL) and string[max_match_pos] == '\n':
                         break
                     max_match_pos = max_match_pos + 1
-                elif pat_ch == '[':
+                elif not is_literal and pat_ch == '[':
                     if not _in_char_class(string[max_match_pos], class_chars, class_negated, flags):
                         break
                     max_match_pos = max_match_pos + 1
-                elif _char_matches(pat_ch, string[max_match_pos], flags):
+                elif _char_matches(lit_ch, string[max_match_pos], flags):
                     max_match_pos = max_match_pos + 1
                 else:
                     break
@@ -168,17 +186,17 @@ def _match_at(pattern, string, pat_pos, str_pos, flags):
             max_match_pos = str_pos
             while max_match_pos < len(string):
                 matched_here = false
-                if pat_ch == '.':
+                if not is_literal and pat_ch == '.':
                     if not _has_flag(flags, DOTALL) and string[max_match_pos] == '\n':
                         break
                     max_match_pos = max_match_pos + 1
                     matched_here = true
-                elif pat_ch == '[':
+                elif not is_literal and pat_ch == '[':
                     if not _in_char_class(string[max_match_pos], class_chars, class_negated, flags):
                         break
                     max_match_pos = max_match_pos + 1
                     matched_here = true
-                elif _char_matches(pat_ch, string[max_match_pos], flags):
+                elif _char_matches(lit_ch, string[max_match_pos], flags):
                     max_match_pos = max_match_pos + 1
                     matched_here = true
                 else:
@@ -205,17 +223,17 @@ def _match_at(pattern, string, pat_pos, str_pos, flags):
             # `fullmatch("a?", "a")` wrongly report a zero-length match
             # instead of consuming the "a").
             if str_pos < len(string):
-                if pat_ch == '.':
+                if not is_literal and pat_ch == '.':
                     if _has_flag(flags, DOTALL) or string[str_pos] != '\n':
                         result = _match_at(pattern, string, pat_pos + next_pos_offset, str_pos + 1, flags)
                         if result[0]:
                             return result
-                elif pat_ch == '[':
+                elif not is_literal and pat_ch == '[':
                     if _in_char_class(string[str_pos], class_chars, class_negated, flags):
                         result = _match_at(pattern, string, pat_pos + next_pos_offset, str_pos + 1, flags)
                         if result[0]:
                             return result
-                elif _char_matches(pat_ch, string[str_pos], flags):
+                elif _char_matches(lit_ch, string[str_pos], flags):
                     result = _match_at(pattern, string, pat_pos + next_pos_offset, str_pos + 1, flags)
                     if result[0]:
                         return result
@@ -249,9 +267,9 @@ def _match_at(pattern, string, pat_pos, str_pos, flags):
         if str_pos >= len(string):
             return [false, str_pos, groups]
 
-        if _char_matches(pat_ch, string[str_pos], flags):
+        if _char_matches(lit_ch, string[str_pos], flags):
             str_pos = str_pos + 1
-            pat_pos = pat_pos + 1
+            pat_pos = pat_pos + escape_width
         else:
             return [false, str_pos, groups]
 

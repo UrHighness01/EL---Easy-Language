@@ -79,6 +79,30 @@ r = regex.escape("a.b+c")
     assert "\\." in env["r"] or r"\." in env["r"]
 
 
+def test_escape_output_matches_literal_text(monkeypatch):
+    # Regression: escape() backslash-escapes special chars (e.g. "." ->
+    # "\."), but _match_at previously had no escape handling at all, so
+    # the escaped pattern required a literal backslash in the input and
+    # could never match the very text it was escaped from. "\." must
+    # match a literal "." (not act as the "any char" wildcard), and the
+    # escaped "+" must not be treated as the one-or-more quantifier.
+    env = run("""
+import regex
+escaped_dot = regex.escape("a.b")
+m1 = regex.fullmatch(escaped_dot, "a.b")
+m2 = regex.fullmatch(escaped_dot, "axb")
+escaped_plus = regex.escape("1+1")
+m3 = regex.fullmatch(escaped_plus, "1+1")
+m4 = regex.search("a\\\\*b", "xa*by")
+""", monkeypatch)
+    assert env["m1"] is not None
+    assert env["m1"]["matched_text"] == "a.b"
+    assert env["m2"] is None
+    assert env["m3"] is not None
+    assert env["m4"] is not None
+    assert env["m4"]["matched_text"] == "a*b"
+
+
 def test_fullmatch(monkeypatch):
     env = run("""
 import regex
