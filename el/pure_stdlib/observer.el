@@ -43,7 +43,7 @@ def observe(obj, key, callback):
     obj["_observers"][key] = append(obj["_observers"][key], callback)
 
 def unobserve(obj, key, callback):
-    if "_observers" in obj and key in obj["_observers"][key]:
+    if "_observers" in obj and key in obj["_observers"]:
         new_list = []
         i = 0
         while i < len(obj["_observers"][key]):

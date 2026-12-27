@@ -62,6 +62,32 @@ c = o.count()
 """, monkeypatch)
     assert env["c"] == 0
 
+def test_observer_observe_unobserve(monkeypatch):
+    env = run("""import observer
+obj = {}
+def cb1(v):
+    return v
+def cb2(v):
+    return v
+observer.observe(obj, "x", cb1)
+observer.observe(obj, "x", cb2)
+n_before = len(obj["_observers"]["x"])
+observer.unobserve(obj, "x", cb1)
+n_after = len(obj["_observers"]["x"])
+""", monkeypatch)
+    assert env["n_before"] == 2 and env["n_after"] == 1
+
+def test_observer_unobserve_unknown_key_noop(monkeypatch):
+    env = run("""import observer
+obj = {}
+def cb1(v):
+    return v
+observer.observe(obj, "x", cb1)
+observer.unobserve(obj, "y", cb1)
+n = len(obj["_observers"]["x"])
+""", monkeypatch)
+    assert env["n"] == 1
+
 def test_fn_identity(monkeypatch):
     env = run("import fn\nr = fn.identity(42)", monkeypatch)
     assert env["r"] == 42
