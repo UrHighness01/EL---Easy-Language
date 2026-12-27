@@ -166,6 +166,22 @@ c2 = f.closed
     assert env["c2"] is True
 
 
+def test_stringio_iteration(monkeypatch):
+    # Regression test: io.StringIO had no __iter__/__next__, so real
+    # Python's file-object iteration protocol ("for line in buf") raised
+    # "'_StringIO' object is not iterable" instead of yielding lines.
+    env = run("""
+import io
+buf = io.StringIO("a\\nb\\nc")
+lines = []
+for line in buf:
+    lines = lines + [line]
+count = len(lines)
+""", monkeypatch)
+    assert env["count"] == 3
+    assert env["lines"] == ["a\n", "b\n", "c"]
+
+
 def test_flush(monkeypatch):
     env = run("""
 import io
@@ -218,3 +234,17 @@ c2 = bio.closed
     assert env["l2"] == b"line2\n"
     assert env["c1"] is False
     assert env["c2"] is True
+
+
+def test_bytesio_iteration(monkeypatch):
+    # Same __iter__/__next__ gap as StringIO, on the BytesIO side.
+    env = run("""
+import io
+bio = io.BytesIO(b"x\\ny\\nz")
+lines = []
+for line in bio:
+    lines = lines + [line]
+count = len(lines)
+""", monkeypatch)
+    assert env["count"] == 3
+    assert env["lines"] == [b"x\n", b"y\n", b"z"]

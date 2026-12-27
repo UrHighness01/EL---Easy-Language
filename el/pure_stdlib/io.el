@@ -127,6 +127,15 @@ class _StringIO:
     def writable():
         return true
 
+    def __iter__():
+        return self
+
+    def __next__():
+        line = self.readline()
+        if line == "":
+            raise StopIteration()
+        return line
+
     def __enter__():
         return self
 
@@ -250,6 +259,15 @@ class _BytesIO:
 
     def writable():
         return true
+
+    def __iter__():
+        return self
+
+    def __next__():
+        line = self.readline()
+        if line == b"":
+            raise StopIteration()
+        return line
 
     def __enter__():
         return self
