@@ -185,7 +185,21 @@ class ConfigParser:
 
     def items(section=null):
         if section is null:
-            return list(self._data.get(DEFAULTSECT, {}).items())
+            # Like real Python's ConfigParser.items() with no section:
+            # returns (name, merged-dict) pairs for every section,
+            # including DEFAULT itself, each merged with [DEFAULT]'s
+            # own options - previously this returned only [DEFAULT]'s
+            # own items, dropping every regular section entirely.
+            result = []
+            defaults = self._data.get(DEFAULTSECT, {})
+            for s_name in self._data:
+                merged = {}
+                for k in defaults:
+                    merged[k] = defaults[k]
+                for k in self._data[s_name]:
+                    merged[k] = self._data[s_name][k]
+                result = append(result, (s_name, merged))
+            return result
         if section not in self._data:
             raise NoSectionError(section)
         result = {}

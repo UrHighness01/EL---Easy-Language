@@ -64,6 +64,20 @@ items = cfg.items("server")
     assert ("port", "8080") in env["items"]
 
 
+def test_items_with_no_section_returns_all_sections(monkeypatch):
+    env = run("""
+import configparser
+cfg = configparser.ConfigParser()
+cfg.read_string("[DEFAULT]\\nhost = localhost\\n[server]\\nport = 8080\\n[other]\\nhost = remote\\n")
+all_items = cfg.items()
+""", monkeypatch)
+    result = dict(env["all_items"])
+    assert set(result.keys()) == {"DEFAULT", "server", "other"}
+    assert result["DEFAULT"] == {"host": "localhost"}
+    assert result["server"] == {"host": "localhost", "port": "8080"}
+    assert result["other"] == {"host": "remote"}
+
+
 def test_remove_section_and_remove_option(monkeypatch):
     env = run("""
 import configparser
