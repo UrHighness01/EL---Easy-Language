@@ -82,3 +82,28 @@ def test_is_valid_false(monkeypatch):
 def test_is_valid_empty(monkeypatch):
     env = run("import roman\nr = roman.is_valid(\"\")", monkeypatch)
     assert env["r"] is False
+
+
+def test_is_valid_rejects_repeated_symbol(monkeypatch):
+    # "IIII" decomposes cleanly but is not the canonical spelling of 4
+    # ("IV" is) - real Roman numerals never repeat I/X/C/M four times
+    # or repeat V/L/D at all.
+    env = run("import roman\nr = roman.is_valid(\"IIII\")", monkeypatch)
+    assert env["r"] is False
+
+
+def test_is_valid_rejects_repeated_five(monkeypatch):
+    env = run("import roman\nr = roman.is_valid(\"VV\")", monkeypatch)
+    assert env["r"] is False
+
+
+def test_is_valid_rejects_bad_subtraction_order(monkeypatch):
+    # "IM" greedily decomposes to I + M but is not a valid subtractive
+    # pair; 999 is canonically "CMXCIX".
+    env = run("import roman\nr = roman.is_valid(\"IM\")", monkeypatch)
+    assert env["r"] is False
+
+
+def test_from_roman_rejects_non_canonical(monkeypatch):
+    env = run("import roman\nr = roman.from_roman(\"IIII\")", monkeypatch)
+    assert env["r"] == 0
