@@ -464,6 +464,23 @@ def el_to_python(value: Any) -> Any:
         file_adapter = _el_file_adapter(value)
         if file_adapter is not None:
             return file_adapter
+        # os.PathLike support: an EL class implementing __fspath__ (the
+        # common "custom path-like object" protocol consumed natively
+        # by os.path.*/shutil.*/open()/etc.) should convert to that
+        # string/bytes result, not get flattened to its field dict -
+        # otherwise every such stdlib call crashes with "path should be
+        # string, bytes, os.PathLike or integer, not dict".
+        interp = getattr(value, '_interp', None)
+        if interp is not None:
+            try:
+                fspath_method = value.get_attr('__fspath__')
+            except Exception:
+                fspath_method = None
+            if callable(fspath_method):
+                from .interpreter import _MISSING as _FSPATH_MISSING
+                result = interp._try_dunder(value, '__fspath__', [])
+                if result is not _FSPATH_MISSING:
+                    return result
         if value.fields:
             return {k: el_to_python(v) for k, v in value.fields.items()}
         return {}
