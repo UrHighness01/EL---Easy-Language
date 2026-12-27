@@ -38,3 +38,30 @@ def test_kvstore_copy(monkeypatch):
 def test_kvstore_default(monkeypatch):
     env = run("import kvstore\ns = kvstore.create()\nv = kvstore.get(s, \"missing\", \"def\")", monkeypatch)
     assert env["v"] == "def"
+
+def test_kvstore_put_overwrite_size_matches_key_count(monkeypatch):
+    # size() previously incremented on every put(), even when overwriting
+    # an existing key, so it drifted away from the real number of keys.
+    env = run(
+        "import kvstore\ns = kvstore.create()\n"
+        "kvstore.put(s, \"a\", 1)\nkvstore.put(s, \"a\", 2)\nkvstore.put(s, \"b\", 3)\n"
+        "sz = kvstore.size(s)\nkc = len(kvstore.keys(s))\nv = kvstore.get(s, \"a\")",
+        monkeypatch,
+    )
+    assert env["sz"] == 2
+    assert env["kc"] == 2
+    assert env["v"] == 2
+
+def test_kvstore_update_overwrite_size_matches_key_count(monkeypatch):
+    # update() had the same bug: it bumped _count for every key merged in,
+    # even ones that already existed in the target store.
+    env = run(
+        "import kvstore\n"
+        "s = kvstore.create()\nkvstore.put(s, \"a\", 1)\n"
+        "o = kvstore.create()\nkvstore.put(o, \"a\", 2)\nkvstore.put(o, \"b\", 3)\n"
+        "kvstore.update(s, o)\n"
+        "sz = kvstore.size(s)\nkc = len(kvstore.keys(s))",
+        monkeypatch,
+    )
+    assert env["sz"] == 2
+    assert env["kc"] == 2

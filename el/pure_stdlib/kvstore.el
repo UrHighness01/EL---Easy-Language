@@ -4,8 +4,10 @@ def create():
     return {"__type__": "kvstore", "_data": {}, "_count": 0}
 
 def put(store, key, value):
-    store["_data"][str(key)] = value
-    store["_count"] = store["_count"] + 1
+    k = str(key)
+    if k not in store["_data"]:
+        store["_count"] = store["_count"] + 1
+    store["_data"][k] = value
 
 def get(store, key, default=null):
     k = str(key)
@@ -53,8 +55,9 @@ def items(store):
 
 def update(store, other):
     for k in other["_data"]:
+        if k not in store["_data"]:
+            store["_count"] = store["_count"] + 1
         store["_data"][k] = other["_data"][k]
-        store["_count"] = store["_count"] + 1
 
 def copy(store):
     new_s = create()
