@@ -339,3 +339,37 @@ rest1 = bio.readline()
 """, monkeypatch)
     assert env["part1"] == b"hel"
     assert env["rest1"] == b"lo\n"
+
+
+def test_stringio_getvalue_on_closed_raises(monkeypatch):
+    # Regression test: real Python raises ValueError from getvalue() once
+    # the buffer is closed, just like read()/write()/seek()/etc. EL's
+    # getvalue() had no _closed check and happily returned the old buffer.
+    env = run("""
+import io
+buf = io.StringIO("data")
+buf.close()
+caught = false
+message = ""
+try:
+    buf.getvalue()
+except ValueError as e:
+    caught = true
+    message = str(e)
+""", monkeypatch)
+    assert env["caught"] is True
+    assert "closed" in env["message"]
+
+
+def test_bytesio_getvalue_on_closed_raises(monkeypatch):
+    env = run("""
+import io
+bio = io.BytesIO(b"data")
+bio.close()
+caught = false
+try:
+    bio.getvalue()
+except ValueError as e:
+    caught = true
+""", monkeypatch)
+    assert env["caught"] is True

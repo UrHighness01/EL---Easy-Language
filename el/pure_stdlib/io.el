@@ -125,6 +125,8 @@ class _StringIO:
         return new_size
 
     def getvalue():
+        if self._closed:
+            raise ValueError("I/O operation on closed file")
         return self._buf
 
     def flush():
@@ -272,6 +274,8 @@ class _BytesIO:
         return new_size
 
     def getvalue():
+        if self._closed:
+            raise ValueError("I/O operation on closed file")
         return self._buf
 
     def flush():
