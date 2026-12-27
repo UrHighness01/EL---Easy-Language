@@ -736,9 +736,9 @@ def matrix_to_str(m):
                 s = " " + s
             parts = parts + [s]
             j = j + 1
-        lines = lines + ["[ " + parts.join("  ") + " ]"]
+        lines = lines + ["[ " + "  ".join(parts) + " ]"]
         i = i + 1
-    return lines.join("\n")
+    return "\n".join(lines)
 
 # ---------------------------------------------------------------------------
 # Linspace

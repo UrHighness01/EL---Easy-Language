@@ -223,3 +223,14 @@ sb = matrix.matrix_is_symmetric(b)
 """, monkeypatch)
     assert env["sa"] is True
     assert env["sb"] is False
+
+
+def test_to_str(monkeypatch):
+    # matrix_to_str previously crashed: it called list.join(sep) instead of
+    # sep.join(list), and EL's .join is only a string method.
+    env = run("""
+import matrix
+m = [[1, -2], [3, 4]]
+s = matrix.matrix_to_str(m)
+""", monkeypatch)
+    assert env["s"] == "[ 1  -2 ]\n[ 3   4 ]"
