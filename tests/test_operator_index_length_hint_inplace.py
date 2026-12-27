@@ -38,3 +38,32 @@ print(operator.iconcat([1], [2]))
     run_code(code)
     out = capsys.readouterr().out.splitlines()
     assert out == ["3", "12", "3", "[1, 2]"]
+
+
+def test_length_hint_dispatches_to_el_dunder(capsys):
+    """operator.length_hint(obj) on an EL class instance must call its
+    own __length_hint__/__len__ dunder, matching real Python - the FFI
+    wrapper previously delegated straight to Python's operator module,
+    which has no way to see an ELInstance's method, always returning
+    the default instead."""
+    code = """
+import operator
+
+class LH:
+    def __length_hint__():
+        return 42
+
+class WithLen:
+    def __len__():
+        return 7
+
+class Neither:
+    pass
+
+print(operator.length_hint(LH()))
+print(operator.length_hint(WithLen()))
+print(operator.length_hint(Neither(), 99))
+"""
+    run_code(code)
+    out = capsys.readouterr().out.splitlines()
+    assert out == ["42", "7", "99"]

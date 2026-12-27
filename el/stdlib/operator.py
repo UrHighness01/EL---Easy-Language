@@ -250,8 +250,27 @@ def index(a):
     return _operator_module.index(a)
 
 
-def length_hint(obj, default=0):
+def length_hint(interp, obj, default=0):
+    # obj may be an EL class instance defining __length_hint__ - real
+    # Python's operator.length_hint() only ever sees len()/
+    # __length_hint__ on a genuine Python object, so an ELInstance
+    # (which crosses the FFI boundary as itself, not auto-converted)
+    # needs its own dunder dispatch here rather than delegating
+    # straight to the real operator module, which has no idea how to
+    # call an EL method.
+    from el.interpreter import ELInstance as _ELInst, _MISSING as _DUNDER_MISSING
+    if isinstance(obj, _ELInst):
+        r = interp._try_dunder(obj, '__length_hint__', [])
+        if r is not _DUNDER_MISSING:
+            return r
+        r = interp._try_dunder(obj, '__len__', [])
+        if r is not _DUNDER_MISSING:
+            return r
+        return default
     return _operator_module.length_hint(obj, default)
+
+
+length_hint._el_raw_args = True
 
 
 def iadd(a, b):
