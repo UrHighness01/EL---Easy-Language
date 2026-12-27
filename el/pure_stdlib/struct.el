@@ -542,6 +542,16 @@ def pack(fmt, *values):
                 if value_idx < len(values):
                     result = result + _pack_double(values[value_idx], byte_order)
                     value_idx = value_idx + 1
+            elif char == "s":
+                # A bare "s" (no count prefix) means a 1-byte string,
+                # same as Python's struct.pack("s", b"ab") == b"a".
+                if value_idx < len(values):
+                    string_val = values[value_idx]
+                    if len(string_val) > 0:
+                        result = result + string_val[0]
+                    else:
+                        result = result + chr(0)
+                    value_idx = value_idx + 1
 
         i = i + 1
 
@@ -708,6 +718,11 @@ def unpack(fmt, data):
                 if offset + 7 < len(data):
                     result = result + (_unpack_double(data, offset, byte_order),)
                     offset = offset + 8
+            elif char == "s":
+                # A bare "s" (no count prefix) means a 1-byte string.
+                if offset < len(data):
+                    result = result + (data[offset],)
+                    offset = offset + 1
 
         i = i + 1
 

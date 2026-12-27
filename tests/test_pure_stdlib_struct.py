@@ -319,6 +319,32 @@ def test_pack_unpack_mixed_bytes(monkeypatch):
         assert el_u == py, f"unpack(!bhi, ...): EL={el_u} Python={py}"
 
 
+def test_pack_unpack_bare_s(monkeypatch):
+    """A bare "s" (no count prefix) means a 1-byte string, same as
+    Python's struct.pack("s", b"ab") == b"a" — previously the EL
+    implementation silently dropped the value for pack() and produced
+    an empty tuple for unpack() because the single-char dispatch in
+    both functions had no "s" case (every other type char did)."""
+    py = py_struct.pack("s", b"ab")
+    el = run_expr('struct.pack("s", "ab")', monkeypatch)
+    assert el_bytes(el) == py, f"pack(s, ab): EL={el!r} Python={py!r}"
+
+    data = py_struct.pack("s", b"Z")
+    py_u = py_struct.unpack("s", data)
+    el_u = run_expr(f'struct.unpack("s", {el_chr_expr(data)})', monkeypatch)
+    assert el_u[0] == "Z" or el_u[0] == b"Z", f"unpack(s, ...): EL={el_u!r}"
+
+    # mixed with other single-char types in one format string
+    fmt = "!bsB"
+    data2 = py_struct.pack(fmt, 5, b"x", 200)
+    py2 = py_struct.unpack(fmt, data2)
+    el2 = run_expr(f'struct.pack("!bsB", 5, "x", 200)', monkeypatch)
+    assert el_bytes(el2) == data2, f"pack(!bsB, ...): EL={el2!r} Python={data2!r}"
+    el_u2 = run_expr(f'struct.unpack("!bsB", {el_chr_expr(data2)})', monkeypatch)
+    assert el_u2[0] == py2[0] and el_u2[2] == py2[2]
+    assert el_u2[1] == "x" or el_u2[1] == b"x"
+
+
 def test_pack_unpack_unsigned_mix(monkeypatch):
     """Pack/unpack unsigned byte/short/int combos."""
     for B_val, H_val, I_val in [(0, 0, 0), (255, 65535, 4294967295), (128, 32768, 2147483648)]:
