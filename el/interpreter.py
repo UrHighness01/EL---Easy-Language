@@ -7211,6 +7211,8 @@ class Interpreter:
                 from .builtins import PropertyDescriptor as _PropDesc, StaticMethodDescriptor as _StaticDesc, ClassMethodDescriptor as _ClsDesc
                 if isinstance(cal, (_PropDesc, _StaticDesc, _ClsDesc)):
                     try:
+                        if isinstance(cal, _PropDesc):
+                            return cal(self, positional, kw_evaluated)
                         return cal(self, positional)
                     except UserExceptionEL: raise
                     except RuntimeErrorEL as e:

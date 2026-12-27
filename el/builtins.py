@@ -154,11 +154,24 @@ class PropertyDescriptor:
 
         return _FieldDecorator(parent_prop, field_name)
 
-    def __call__(self, interp, args):
-        """EL calling convention - used when @property decorates a function."""
-        if len(args) != 1:
+    def __call__(self, interp, args, kwargs=None):
+        """EL calling convention - used when @property decorates a function,
+        or when called directly as property(fget, fset, fdel, doc) or with
+        any of those as keywords, matching real Python's property()
+        constructor signature."""
+        kwargs = kwargs or {}
+        if not args and not kwargs:
             raise RuntimeError("property() takes exactly one argument")
-        return PropertyDescriptor(fget=args[0], fset=self.fset, fdel=self.fdel, doc=self.__doc__)
+        names = ['fget', 'fset', 'fdel', 'doc']
+        if len(args) > len(names):
+            raise RuntimeError("property() takes at most 4 arguments")
+        values = {'fget': self.fget, 'fset': self.fset, 'fdel': self.fdel, 'doc': self.__doc__}
+        for name, val in zip(names, args):
+            values[name] = val
+        for name in names:
+            if name in kwargs:
+                values[name] = kwargs[name]
+        return PropertyDescriptor(**values)
 
 
 class CachedPropertyDescriptor(PropertyDescriptor):
