@@ -31,6 +31,20 @@ def test_is_url_invalid(monkeypatch):
     env = run("import validate\nv = validate.is_url(\"not-a-url\")", monkeypatch)
     assert env["v"] is False
 
+def test_is_url_http_minimal_host(monkeypatch):
+    # "http://x" is 8 chars: a 1-char host after the 7-char "http://" scheme
+    # should still count as a valid (minimal) URL.
+    env = run("import validate\nv = validate.is_url(\"http://x\")", monkeypatch)
+    assert env["v"] is True
+
+def test_is_url_http_scheme_only(monkeypatch):
+    env = run("import validate\nv = validate.is_url(\"http://\")", monkeypatch)
+    assert env["v"] is False
+
+def test_is_url_https_scheme_only(monkeypatch):
+    env = run("import validate\nv = validate.is_url(\"https://\")", monkeypatch)
+    assert env["v"] is False
+
 def test_is_ipv4_valid(monkeypatch):
     env = run("import validate\nv = validate.is_ipv4(\"192.168.1.1\")", monkeypatch)
     assert env["v"] is True
