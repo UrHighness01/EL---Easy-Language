@@ -56,7 +56,14 @@ class _EnumMember:
         # Enum subclass, so this only applies when the value is
         # actually an int and the class opted into int-mixin behavior).
         if isinstance(other, int) and not isinstance(other, bool) and isinstance(self.value, int):
-            if getattr(self._owner, '_is_int_enum', false) or getattr(self._owner, '_is_flag_enum', false):
+            # Only IntEnum/IntFlag are real int subclasses in Python (both
+            # set _is_int_enum - see IntFlag below); a plain Flag member
+            # (int-valued but NOT int-mixed-in) must NOT compare equal to
+            # a bare int, e.g. `class F(Flag): A = 1` then `F.A == 1` is
+            # False in real Python, unlike `class IF(IntFlag): A = 1`
+            # where `IF.A == 1` is True. Previously this also matched on
+            # bare _is_flag_enum, wrongly making plain Flag int-equal too.
+            if getattr(self._owner, '_is_int_enum', false):
                 return self.value == other
         return NotImplemented
     def __hash__():
@@ -123,25 +130,23 @@ class _EnumMember:
         return (self.value & other.value) == other.value
     def __bool__():
         return self.value != 0
-    # IntEnum/IntFlag members behave like plain ints in most contexts
-    # (int(), hex(), arithmetic, ...) - _EnumMember is shared across
-    # every Enum subclass (no per-class metaclass to give IntEnum its
-    # own member type), so this is gated on the value actually being an
-    # int rather than on the owning class, pragmatically covering the
-    # common IntEnum/IntFlag case.
+    # Only IntEnum/IntFlag members behave like plain ints (int(), hex(),
+    # ordering, arithmetic, ...) - they're real int subclasses in real
+    # Python, both marked via _is_int_enum (set directly on IntEnum, and
+    # on IntFlag below since IntFlag is also a genuine int subclass,
+    # unlike plain Flag). Previously these all gated on "self.value
+    # happens to be an int" instead, which wrongly gave a *plain*
+    # Enum/Flag member (e.g. `class Color(Enum): RED = 1`) int()
+    # conversion, ordering and arithmetic too - real Python raises
+    # TypeError for `int(Color.RED)`, `Color.RED < Color.GREEN`, etc.
     def __int__():
-        if isinstance(self.value, int):
+        if getattr(self._owner, '_is_int_enum', false) and isinstance(self.value, int):
             return self.value
         raise TypeError("int() argument must be a string, a bytes-like object or a real number, not '" + self._owner.__name__ + "'")
     def __index__():
         return self.__int__()
-    # IntEnum/IntFlag members also support ordering and arithmetic like
-    # real ints (e.g. `Priority.HIGH > Priority.LOW`, `Priority.HIGH +
-    # 1`) - same int-value gating as __int__ above, and the other side
-    # is unwrapped to its own int value first when it's an _EnumMember
-    # too, so comparing/combining two members works the same way.
     def __lt__(other):
-        if not isinstance(self.value, int):
+        if not (getattr(self._owner, '_is_int_enum', false) and isinstance(self.value, int)):
             return NotImplemented
         if isinstance(other, _EnumMember):
             other = other.value
@@ -149,7 +154,7 @@ class _EnumMember:
             return NotImplemented
         return self.value < other
     def __le__(other):
-        if not isinstance(self.value, int):
+        if not (getattr(self._owner, '_is_int_enum', false) and isinstance(self.value, int)):
             return NotImplemented
         if isinstance(other, _EnumMember):
             other = other.value
@@ -157,7 +162,7 @@ class _EnumMember:
             return NotImplemented
         return self.value <= other
     def __gt__(other):
-        if not isinstance(self.value, int):
+        if not (getattr(self._owner, '_is_int_enum', false) and isinstance(self.value, int)):
             return NotImplemented
         if isinstance(other, _EnumMember):
             other = other.value
@@ -165,7 +170,7 @@ class _EnumMember:
             return NotImplemented
         return self.value > other
     def __ge__(other):
-        if not isinstance(self.value, int):
+        if not (getattr(self._owner, '_is_int_enum', false) and isinstance(self.value, int)):
             return NotImplemented
         if isinstance(other, _EnumMember):
             other = other.value
@@ -173,7 +178,7 @@ class _EnumMember:
             return NotImplemented
         return self.value >= other
     def __add__(other):
-        if not isinstance(self.value, int):
+        if not (getattr(self._owner, '_is_int_enum', false) and isinstance(self.value, int)):
             return NotImplemented
         if isinstance(other, _EnumMember):
             other = other.value
@@ -183,7 +188,7 @@ class _EnumMember:
     def __radd__(other):
         return self.__add__(other)
     def __sub__(other):
-        if not isinstance(self.value, int):
+        if not (getattr(self._owner, '_is_int_enum', false) and isinstance(self.value, int)):
             return NotImplemented
         if isinstance(other, _EnumMember):
             other = other.value
@@ -191,7 +196,7 @@ class _EnumMember:
             return NotImplemented
         return self.value - other
     def __rsub__(other):
-        if not isinstance(self.value, int):
+        if not (getattr(self._owner, '_is_int_enum', false) and isinstance(self.value, int)):
             return NotImplemented
         if not isinstance(other, (int, float)):
             return NotImplemented
@@ -340,7 +345,11 @@ class Flag(Enum):
         _build_enum_members(cls, _next)
 
 class IntFlag(Flag):
-    pass
+    # IntFlag is a genuine int subclass in real Python (unlike plain
+    # Flag), so it needs both markers: _is_flag_enum for the bitwise
+    # ops (__or__/__and__/__xor__/__invert__/__contains__) and
+    # _is_int_enum for int()/ordering/arithmetic/int-equality.
+    _is_int_enum = true
 
 class StrEnum(Enum):
     _is_str_enum = true
