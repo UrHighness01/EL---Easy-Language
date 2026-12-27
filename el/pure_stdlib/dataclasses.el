@@ -201,7 +201,15 @@ def fields(obj):
     names = cls._fields
     annotations = getattr(cls, "__annotations__", {})
     defaults = getattr(cls, "_defaults", {})
+    # make_dataclass() stores per-field default_factory callables under
+    # `_default_factories`; the @dataclass decorator path stores them
+    # under `_factories` instead. Checking only `_factories` here meant
+    # fields() always reported default_factory=null for any field built
+    # via make_dataclass(..., field(default_factory=...)), even though
+    # the factory was in fact registered and used by __init__.
     factories = getattr(cls, "_factories", {})
+    if len(factories) == 0:
+        factories = getattr(cls, "_default_factories", {})
     result = []
     for name in names:
         type_ = annotations[name] if name in annotations else null

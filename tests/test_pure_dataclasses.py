@@ -348,6 +348,25 @@ r2 = h2.items
     assert env["r2"] == []
 
 
+def test_fields_exposes_default_factory_for_make_dataclass(monkeypatch):
+    # Regression test: fields() looked up a field's default_factory
+    # under the `_factories` attribute, which is only where the
+    # @dataclass decorator path stores it. make_dataclass() stores its
+    # per-field default_factory callables under `_default_factories`
+    # instead, so fields() always reported default_factory=null for a
+    # make_dataclass field built with field(default_factory=...), even
+    # though __init__ itself correctly used that factory.
+    env = run("""
+import dataclasses
+Holder = dataclasses.make_dataclass("Holder", [("items", list, dataclasses.field(default_factory=list))])
+all_fields = dataclasses.fields(Holder)
+factory = all_fields[0].default_factory
+factory_result = factory()
+""", monkeypatch)
+    assert callable(env["factory"])
+    assert env["factory_result"] == []
+
+
 def test_field_accepts_and_ignores_extra_kwargs(monkeypatch):
     # Regression test: field(repr=False) (a common real dataclasses
     # idiom) crashed with "Unexpected keyword args: repr" since
