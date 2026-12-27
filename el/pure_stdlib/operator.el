@@ -117,41 +117,40 @@ def length_hint(obj, default=0):
         return obj.__length_hint__()
     return default
 
-# In-place operators: EL's augmented-assignment dispatch (x += y) is
-# what actually implements __iadd__/etc. on class instances, so these
-# simply apply the plain operator and return the result - the common
-# fallback real Python's own operator.iadd/etc. use when a type has no
-# __iadd__ of its own (e.g. a plain int), and adequate here since EL
-# calls these as plain functions rather than through `+=` itself.
+# In-place operators: real Python's operator.iadd/etc. call __iadd__
+# directly when present (distinct from plain __add__, since x += y on
+# a mutable object - like list.__iadd__ - mutates in place rather than
+# constructing a new value), falling back to the plain operator
+# otherwise (e.g. a plain int, which has no __iadd__ of its own).
 def iadd(a, b):
-    return a + b
+    return a.__iadd__(b) if hasattr(a, "__iadd__") else a + b
 
 def isub(a, b):
-    return a - b
+    return a.__isub__(b) if hasattr(a, "__isub__") else a - b
 
 def imul(a, b):
-    return a * b
+    return a.__imul__(b) if hasattr(a, "__imul__") else a * b
 
 def itruediv(a, b):
-    return a / b
+    return a.__itruediv__(b) if hasattr(a, "__itruediv__") else a / b
 
 def ifloordiv(a, b):
-    return a // b
+    return a.__ifloordiv__(b) if hasattr(a, "__ifloordiv__") else a // b
 
 def imod(a, b):
-    return a % b
+    return a.__imod__(b) if hasattr(a, "__imod__") else a % b
 
 def ipow(a, b):
-    return a ** b
+    return a.__ipow__(b) if hasattr(a, "__ipow__") else a ** b
 
 def iand(a, b):
-    return a & b
+    return a.__iand__(b) if hasattr(a, "__iand__") else a & b
 
 def ior(a, b):
-    return a | b
+    return a.__ior__(b) if hasattr(a, "__ior__") else a | b
 
 def ixor(a, b):
-    return a ^ b
+    return a.__ixor__(b) if hasattr(a, "__ixor__") else a ^ b
 
 def iconcat(a, b):
     return a + b
@@ -187,16 +186,16 @@ def rshift(a, b):
     return a >> b
 
 def ilshift(a, b):
-    return a << b
+    return a.__ilshift__(b) if hasattr(a, "__ilshift__") else a << b
 
 def irshift(a, b):
-    return a >> b
+    return a.__irshift__(b) if hasattr(a, "__irshift__") else a >> b
 
 def matmul(a, b):
     return a @ b
 
 def imatmul(a, b):
-    return a @ b
+    return a.__imatmul__(b) if hasattr(a, "__imatmul__") else a @ b
 
 def invert(a):
     return ~a

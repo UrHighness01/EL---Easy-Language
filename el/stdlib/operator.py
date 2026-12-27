@@ -27,32 +27,79 @@ def _raw_to_python(value):
     return el_to_python(value)
 
 
-def add(a, b):
-    return _operator_module.add(a, b)
+def _el_binary_dunder(interp, a, b, dunder, rdunder, real_func, idunder=None):
+    # Like _el_unary_dunder below, but for binary operators: an
+    # ELInstance crosses the FFI boundary as itself (not auto-
+    # converted), so operator.add/sub/mul/etc previously either saw a
+    # flattened dict (crashing on the real operator module) or the
+    # bare ELInstance (same crash) instead of calling its __add__/
+    # __radd__/__iadd__. Tries idunder (for an in-place op like
+    # operator.iadd) first, then dunder on `a`, then rdunder on `b` if
+    # `a` doesn't handle it - matching Python's own binary-operator
+    # dispatch protocol.
+    from el.interpreter import ELInstance as _ELInst, _MISSING as _DUNDER_MISSING
+    if isinstance(a, _ELInst):
+        if idunder is not None:
+            r = interp._try_dunder(a, idunder, [b])
+            if r is not _DUNDER_MISSING and r is not NotImplemented:
+                return r
+        r = interp._try_dunder(a, dunder, [b])
+        if r is not _DUNDER_MISSING and r is not NotImplemented:
+            return r
+    if isinstance(b, _ELInst):
+        r = interp._try_dunder(b, rdunder, [a])
+        if r is not _DUNDER_MISSING and r is not NotImplemented:
+            return r
+    return real_func(_raw_to_python(a), _raw_to_python(b))
 
 
-def sub(a, b):
-    return _operator_module.sub(a, b)
+def add(interp, a, b):
+    return _el_binary_dunder(interp, a, b, '__add__', '__radd__', _operator_module.add)
 
 
-def mul(a, b):
-    return _operator_module.mul(a, b)
+add._el_raw_args = True
 
 
-def truediv(a, b):
-    return _operator_module.truediv(a, b)
+def sub(interp, a, b):
+    return _el_binary_dunder(interp, a, b, '__sub__', '__rsub__', _operator_module.sub)
 
 
-def floordiv(a, b):
-    return _operator_module.floordiv(a, b)
+sub._el_raw_args = True
 
 
-def mod(a, b):
-    return _operator_module.mod(a, b)
+def mul(interp, a, b):
+    return _el_binary_dunder(interp, a, b, '__mul__', '__rmul__', _operator_module.mul)
 
 
-def pow(a, b):
-    return _operator_module.pow(a, b)
+mul._el_raw_args = True
+
+
+def truediv(interp, a, b):
+    return _el_binary_dunder(interp, a, b, '__truediv__', '__rtruediv__', _operator_module.truediv)
+
+
+truediv._el_raw_args = True
+
+
+def floordiv(interp, a, b):
+    return _el_binary_dunder(interp, a, b, '__floordiv__', '__rfloordiv__', _operator_module.floordiv)
+
+
+floordiv._el_raw_args = True
+
+
+def mod(interp, a, b):
+    return _el_binary_dunder(interp, a, b, '__mod__', '__rmod__', _operator_module.mod)
+
+
+mod._el_raw_args = True
+
+
+def pow(interp, a, b):
+    return _el_binary_dunder(interp, a, b, '__pow__', '__rpow__', _operator_module.pow)
+
+
+pow._el_raw_args = True
 
 
 def _el_unary_dunder(interp, a, dunder, real_func):
@@ -90,40 +137,67 @@ def abs(a):
     return _operator_module.abs(a)
 
 
-def eq(a, b):
-    return _operator_module.eq(a, b)
+def eq(interp, a, b):
+    return _el_binary_dunder(interp, a, b, '__eq__', '__eq__', _operator_module.eq)
 
 
-def ne(a, b):
-    return _operator_module.ne(a, b)
+eq._el_raw_args = True
 
 
-def lt(a, b):
-    return _operator_module.lt(a, b)
+def ne(interp, a, b):
+    return _el_binary_dunder(interp, a, b, '__ne__', '__ne__', _operator_module.ne)
 
 
-def le(a, b):
-    return _operator_module.le(a, b)
+ne._el_raw_args = True
 
 
-def gt(a, b):
-    return _operator_module.gt(a, b)
+def lt(interp, a, b):
+    return _el_binary_dunder(interp, a, b, '__lt__', '__gt__', _operator_module.lt)
 
 
-def ge(a, b):
-    return _operator_module.ge(a, b)
+lt._el_raw_args = True
 
 
-def and_(a, b):
-    return _operator_module.and_(a, b)
+def le(interp, a, b):
+    return _el_binary_dunder(interp, a, b, '__le__', '__ge__', _operator_module.le)
 
 
-def or_(a, b):
-    return _operator_module.or_(a, b)
+le._el_raw_args = True
 
 
-def xor(a, b):
-    return _operator_module.xor(a, b)
+def gt(interp, a, b):
+    return _el_binary_dunder(interp, a, b, '__gt__', '__lt__', _operator_module.gt)
+
+
+gt._el_raw_args = True
+
+
+def ge(interp, a, b):
+    return _el_binary_dunder(interp, a, b, '__ge__', '__le__', _operator_module.ge)
+
+
+ge._el_raw_args = True
+
+
+def and_(interp, a, b):
+    return _el_binary_dunder(interp, a, b, '__and__', '__rand__', _operator_module.and_)
+
+
+and_._el_raw_args = True
+
+
+def or_(interp, a, b):
+    return _el_binary_dunder(interp, a, b, '__or__', '__ror__', _operator_module.or_)
+
+
+or_._el_raw_args = True
+
+
+def xor(interp, a, b):
+    return _el_binary_dunder(interp, a, b, '__xor__', '__rxor__', _operator_module.xor)
+
+
+xor._el_raw_args = True
 
 
 def not_(a):
@@ -299,44 +373,74 @@ def length_hint(interp, obj, default=0):
 length_hint._el_raw_args = True
 
 
-def iadd(a, b):
-    return _operator_module.iadd(a, b)
+def iadd(interp, a, b):
+    return _el_binary_dunder(interp, a, b, '__add__', '__radd__', _operator_module.iadd, idunder='__iadd__')
 
 
-def isub(a, b):
-    return _operator_module.isub(a, b)
+iadd._el_raw_args = True
 
 
-def imul(a, b):
-    return _operator_module.imul(a, b)
+def isub(interp, a, b):
+    return _el_binary_dunder(interp, a, b, '__sub__', '__rsub__', _operator_module.isub, idunder='__isub__')
 
 
-def itruediv(a, b):
-    return _operator_module.itruediv(a, b)
+isub._el_raw_args = True
 
 
-def ifloordiv(a, b):
-    return _operator_module.ifloordiv(a, b)
+def imul(interp, a, b):
+    return _el_binary_dunder(interp, a, b, '__mul__', '__rmul__', _operator_module.imul, idunder='__imul__')
 
 
-def imod(a, b):
-    return _operator_module.imod(a, b)
+imul._el_raw_args = True
 
 
-def ipow(a, b):
-    return _operator_module.ipow(a, b)
+def itruediv(interp, a, b):
+    return _el_binary_dunder(interp, a, b, '__truediv__', '__rtruediv__', _operator_module.itruediv, idunder='__itruediv__')
 
 
-def iand(a, b):
-    return _operator_module.iand(a, b)
+itruediv._el_raw_args = True
 
 
-def ior(a, b):
-    return _operator_module.ior(a, b)
+def ifloordiv(interp, a, b):
+    return _el_binary_dunder(interp, a, b, '__floordiv__', '__rfloordiv__', _operator_module.ifloordiv, idunder='__ifloordiv__')
 
 
-def ixor(a, b):
-    return _operator_module.ixor(a, b)
+ifloordiv._el_raw_args = True
+
+
+def imod(interp, a, b):
+    return _el_binary_dunder(interp, a, b, '__mod__', '__rmod__', _operator_module.imod, idunder='__imod__')
+
+
+imod._el_raw_args = True
+
+
+def ipow(interp, a, b):
+    return _el_binary_dunder(interp, a, b, '__pow__', '__rpow__', _operator_module.ipow, idunder='__ipow__')
+
+
+ipow._el_raw_args = True
+
+
+def iand(interp, a, b):
+    return _el_binary_dunder(interp, a, b, '__and__', '__rand__', _operator_module.iand, idunder='__iand__')
+
+
+iand._el_raw_args = True
+
+
+def ior(interp, a, b):
+    return _el_binary_dunder(interp, a, b, '__or__', '__ror__', _operator_module.ior, idunder='__ior__')
+
+
+ior._el_raw_args = True
+
+
+def ixor(interp, a, b):
+    return _el_binary_dunder(interp, a, b, '__xor__', '__rxor__', _operator_module.ixor, idunder='__ixor__')
+
+
+ixor._el_raw_args = True
 
 
 def iconcat(a, b):
@@ -347,28 +451,46 @@ def methodcaller(name, *args, **kwargs):
     return _ELMethodCaller(name, *args, **kwargs)
 
 
-def lshift(a, b):
-    return _operator_module.lshift(a, b)
+def lshift(interp, a, b):
+    return _el_binary_dunder(interp, a, b, '__lshift__', '__rlshift__', _operator_module.lshift)
 
 
-def rshift(a, b):
-    return _operator_module.rshift(a, b)
+lshift._el_raw_args = True
 
 
-def ilshift(a, b):
-    return _operator_module.ilshift(a, b)
+def rshift(interp, a, b):
+    return _el_binary_dunder(interp, a, b, '__rshift__', '__rrshift__', _operator_module.rshift)
 
 
-def irshift(a, b):
-    return _operator_module.irshift(a, b)
+rshift._el_raw_args = True
 
 
-def matmul(a, b):
-    return _operator_module.matmul(a, b)
+def ilshift(interp, a, b):
+    return _el_binary_dunder(interp, a, b, '__lshift__', '__rlshift__', _operator_module.ilshift, idunder='__ilshift__')
 
 
-def imatmul(a, b):
-    return _operator_module.imatmul(a, b)
+ilshift._el_raw_args = True
+
+
+def irshift(interp, a, b):
+    return _el_binary_dunder(interp, a, b, '__rshift__', '__rrshift__', _operator_module.irshift, idunder='__irshift__')
+
+
+irshift._el_raw_args = True
+
+
+def matmul(interp, a, b):
+    return _el_binary_dunder(interp, a, b, '__matmul__', '__rmatmul__', _operator_module.matmul)
+
+
+matmul._el_raw_args = True
+
+
+def imatmul(interp, a, b):
+    return _el_binary_dunder(interp, a, b, '__matmul__', '__rmatmul__', _operator_module.imatmul, idunder='__imatmul__')
+
+
+imatmul._el_raw_args = True
 
 
 def invert(interp, a):
