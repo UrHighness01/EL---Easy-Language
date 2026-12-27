@@ -66,11 +66,15 @@ def is_normalized(form, unistr):
     return _unicodedata.is_normalized(form, unistr)
 
 
+def decomposition(chr):
+    return _unicodedata.decomposition(chr)
+
+
 unidata_version = _unicodedata.unidata_version
 
 
 __all__ = [
     'name', 'category', 'normalize', 'numeric', 'decimal', 'digit',
     'combining', 'mirrored', 'bidirectional', 'east_asian_width',
-    'lookup', 'is_normalized', 'unidata_version',
+    'lookup', 'is_normalized', 'decomposition', 'unidata_version',
 ]
