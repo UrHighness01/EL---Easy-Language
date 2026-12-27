@@ -110,6 +110,26 @@ class UUID:
     def __hash__():
         return hash(self._str)
 
+    def __lt__(other):
+        if isinstance(other, UUID):
+            return self.int < other.int
+        return NotImplemented
+
+    def __le__(other):
+        if isinstance(other, UUID):
+            return self.int <= other.int
+        return NotImplemented
+
+    def __gt__(other):
+        if isinstance(other, UUID):
+            return self.int > other.int
+        return NotImplemented
+
+    def __ge__(other):
+        if isinstance(other, UUID):
+            return self.int >= other.int
+        return NotImplemented
+
 import hashlib
 
 NIL = UUID("00000000-0000-0000-0000-000000000000")

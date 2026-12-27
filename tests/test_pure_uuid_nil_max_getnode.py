@@ -30,3 +30,30 @@ n2 = uuid.getnode()
 r = n1 > 0 and n1 == n2
 """, monkeypatch)
     assert env["r"] is True
+
+
+def test_uuid_ordering_comparisons(monkeypatch):
+    # Real Python's uuid.UUID supports <, <=, >, >= (ordered by .int).
+    # The EL pure UUID class only defined __eq__/__hash__, so any
+    # ordering comparison between two UUID instances raised a
+    # TypeError ("'<' not supported between instances of 'UUID' and
+    # 'UUID'") instead of comparing.
+    env = run("""
+import uuid
+lo = uuid.UUID(uuid.NIL)
+hi = uuid.UUID(uuid.MAX)
+r_lt = lo < hi
+r_gt = hi > lo
+r_le1 = lo <= lo
+r_le2 = lo <= hi
+r_ge1 = hi >= hi
+r_ge2 = hi >= lo
+r_not_lt = hi < lo
+""", monkeypatch)
+    assert env["r_lt"] is True
+    assert env["r_gt"] is True
+    assert env["r_le1"] is True
+    assert env["r_le2"] is True
+    assert env["r_ge1"] is True
+    assert env["r_ge2"] is True
+    assert env["r_not_lt"] is False
