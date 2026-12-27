@@ -68,34 +68,18 @@ def heapify(items):
         i = i - 1
 
 def nsmallest(n, items):
+    # Sort-based rather than the heap-negation trick: negating items only
+    # works for plain numbers, not strings or other comparables.
     if n < 0:
         return []
-    h = []
-    i = 0
-    while i < len(items):
-        heappush(h, items[i])
-        i = i + 1
-    result = []
-    count = 0
-    while count < n and len(h) > 0:
-        append(result, heappop(h))
-        count = count + 1
-    return result
+    items_sorted = sorted(items)
+    return items_sorted[:n]
 
 def nlargest(n, items):
     if n < 0:
         return []
-    h = []
-    i = 0
-    while i < len(items):
-        heappush(h, -items[i])
-        i = i + 1
-    result = []
-    count = 0
-    while count < n and len(h) > 0:
-        append(result, -heappop(h))
-        count = count + 1
-    return result
+    items_sorted = sorted(items, reverse=true)
+    return items_sorted[:n]
 
 def peek(heap):
     if len(heap) == 0:

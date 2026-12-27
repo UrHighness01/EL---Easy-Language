@@ -69,6 +69,14 @@ result = heap.nlargest(3, items)
 assert result == [9, 8, 7], "Should return 3 largest"
 print("✓ Nlargest works")
 
+# Test nsmallest/nlargest on strings (regression: nlargest used a
+# negation trick internally that crashed on non-numeric items)
+print("\nTest 7b: Nsmallest/nlargest on strings")
+words = ["banana", "apple", "cherry", "date"]
+assert heap.nsmallest(2, words) == ["apple", "banana"], "Should return 2 smallest strings"
+assert heap.nlargest(2, words) == ["date", "cherry"], "Should return 2 largest strings"
+print("✓ Nsmallest/nlargest on strings works")
+
 # Test with duplicates
 print("\nTest 8: Duplicates")
 h = []
