@@ -330,6 +330,13 @@ def hex_decode(hex_str):
     if hex_str == "":
         return ""
 
+    # Odd-length input has no valid byte for its trailing nibble (real
+    # Python's bytes.fromhex raises ValueError here) - the old `i + 1 <
+    # len(hex_str)` loop condition instead silently stopped one char
+    # short and dropped the final character with no error at all.
+    if len(hex_str) % 2 != 0:
+        raise ValueError("non-hexadecimal number of digits")
+
     # Build lookup table
     hex_digits = "0123456789abcdef"
     decode_table = {}

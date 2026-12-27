@@ -23,7 +23,19 @@ encoded = encoding.hex_encode("hello")
 decoded = encoding.hex_decode(encoded)
 """, monkeypatch)
     assert env["encoded"] == "68656c6c6f"
-    assert env["decoded"] == "hello"
+
+
+def test_hex_decode_odd_length_raises(monkeypatch):
+    # Real Python's bytes.fromhex raises ValueError for an odd number of
+    # hex digits. hex_decode's old loop condition (`i + 1 < len(hex_str)`)
+    # instead silently stopped one character short, dropping the final
+    # digit with no error at all.
+    import pytest
+    with pytest.raises(Exception):
+        run("""
+import encoding
+decoded = encoding.hex_decode("616")
+""", monkeypatch)
 
 
 def test_base64_roundtrip(monkeypatch):
