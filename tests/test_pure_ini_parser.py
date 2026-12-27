@@ -64,6 +64,29 @@ v = c["x"]["count"]
     assert env["v"] == 42
 
 
+def test_parse_negative_int(monkeypatch):
+    env = run_ini("""
+import ini_parser
+nl = chr(10)
+text = "[x]" + nl + "delta=-7"
+c = ini_parser.parse(text)
+v = c["x"]["delta"]
+""", monkeypatch)
+    assert env["v"] == -7
+    assert type(env["v"]) is int
+
+
+def test_parse_negative_float(monkeypatch):
+    env = run_ini("""
+import ini_parser
+nl = chr(10)
+text = "[x]" + nl + "delta=-3.5"
+c = ini_parser.parse(text)
+v = c["x"]["delta"]
+""", monkeypatch)
+    assert env["v"] == -3.5
+
+
 def test_parse_bool_true(monkeypatch):
     env = run_ini("""
 import ini_parser

@@ -57,6 +57,8 @@ def _coerce(val):
         return null
     if isdigit(s):
         return int(s)
+    if len(s) > 1 and s[0] == "-" and isdigit(s[1:]):
+        return int(s)
     if "." in s:
         try:
             return float(s)
