@@ -39,11 +39,11 @@ def camel_to_slug(text):
         i = i + 1
     return result
 
-def truncate_slug(text, max_len=50):
-    slug = slugify(text)
+def truncate_slug(text, max_len=50, separator="-"):
+    slug = slugify(text, separator)
     if len(slug) <= max_len:
         return slug
-    return slug[0:max_len].rstrip("-")
+    return slug[0:max_len].rstrip(separator)
 
 # Module-level LCG state, seeded once from the clock - see base62.el's
 # random() for why re-sampling time_now() per character is wrong.

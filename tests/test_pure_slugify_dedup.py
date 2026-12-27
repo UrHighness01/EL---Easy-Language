@@ -43,6 +43,15 @@ r = results
     results = env["r"]
     assert len(set(results)) == len(results)
 
+def test_truncate_slug_custom_separator(monkeypatch):
+    # truncate_slug() used to ignore any custom separator argument: it
+    # called slugify(text) with no separator, then rstripped "-" even
+    # when a different separator was requested. The result kept hyphens
+    # instead of the requested separator.
+    env = run("import slugify\nr = slugify.truncate_slug(\"Hello World Foo Bar\", 10, \"_\")", monkeypatch)
+    assert env["r"] == "hello_worl"
+    assert "-" not in env["r"]
+
 def test_dedup_unique(monkeypatch):
     env = run("import dedup\nr = dedup.unique([1, 2, 2, 3, 1, 4])\nc = len(r)", monkeypatch)
     assert env["c"] == 4
