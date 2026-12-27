@@ -79,7 +79,7 @@ def indent(text, prefix="  ", predicate=null):
     while i < len(lines):
         if predicate == null:
             result = append(result, prefix + lines[i])
-        elif predicate(i, lines[i]):
+        elif predicate(lines[i]):
             result = append(result, prefix + lines[i])
         else:
             result = append(result, lines[i])

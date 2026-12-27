@@ -75,6 +75,20 @@ r = textwrap.indent("a" + nl + "b", "  ")
 """, monkeypatch)
     assert "  a" in env["r"]
 
+def test_indent_predicate_single_arg(monkeypatch):
+    # predicate must be called with a single argument (the line text),
+    # matching real Python's textwrap.indent(text, prefix, predicate)
+    # signature - not (index, line).
+    env = run("""import textwrap
+nl = chr(10)
+def only_b(line):
+    return line == "b"
+r = textwrap.indent("a" + nl + "b", ">>", only_b)
+""", monkeypatch)
+    lines = env["r"].split(chr(10))
+    assert lines[0] == "a"
+    assert lines[1] == ">>b"
+
 def test_dedent(monkeypatch):
     env = run("""import textwrap
 nl = chr(10)
