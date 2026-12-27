@@ -32,6 +32,18 @@ trailing = p["trailing"]
 """, monkeypatch)
     assert env["cmd"] == "PRIVMSG" and env["trailing"] == "Hello there!"
 
+def test_irc_parse_leading_trailing(monkeypatch):
+    # Trailing param immediately after the command, with no params in between.
+    env = run("""import irc
+p = irc.parse_message("PRIVMSG :hello world")
+cmd = p["command"]
+trailing = p["trailing"]
+params = p["params"]
+""", monkeypatch)
+    assert env["cmd"] == "PRIVMSG"
+    assert env["trailing"] == "hello world"
+    assert env["params"] == []
+
 def test_perm_create(monkeypatch):
     env = run("""import perm
 p = perm.create("read", "write", "delete")

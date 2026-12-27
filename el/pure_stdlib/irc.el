@@ -17,6 +17,9 @@ def parse_message(line):
     else:
         result["command"] = rest
         return result
+    if len(rest) > 0 and rest[0] == ":":
+        result["trailing"] = rest[1:]
+        return result
     colon = find(rest, " :")
     if colon >= 0:
         before = rest[0:colon]
