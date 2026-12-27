@@ -127,3 +127,22 @@ def check_call(args, shell=False, cwd=None, timeout=None):
 PIPE = _subprocess.PIPE
 DEVNULL = _subprocess.DEVNULL
 STDOUT = _subprocess.STDOUT
+
+Popen = _subprocess.Popen
+
+
+def call(args, shell=False, cwd=None, timeout=None):
+    """Run command, return its exit code (no exception on non-zero)."""
+    if isinstance(args, list):
+        args = [str(a) for a in args]
+    return _subprocess.call(args, shell=bool(shell), cwd=cwd, timeout=timeout)
+
+
+def getoutput(cmd):
+    """Run a shell command and return its combined stdout+stderr, stripped."""
+    return _subprocess.getoutput(cmd)
+
+
+def getstatusoutput(cmd):
+    """Run a shell command, return (exit_code, combined_output_stripped)."""
+    return _subprocess.getstatusoutput(cmd)
