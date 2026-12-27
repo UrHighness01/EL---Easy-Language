@@ -62,4 +62,6 @@ class _Context:
                 known[i]._value = snapshot[i]
                 i = i + 1
 
-__all__ = ['ContextVar', 'Token', 'copy_context']
+Context = _Context
+
+__all__ = ['ContextVar', 'Token', 'copy_context', 'Context']
