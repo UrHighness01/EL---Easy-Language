@@ -14,6 +14,8 @@ Incomplete = ValueError
 def hexlify(data, sep=null):
     raw = bytes(data).hex()
     if sep is not null:
+        if type(sep) == "bytes":
+            sep = sep.decode("ascii")
         parts = []
         i = 0
         while i < len(raw):

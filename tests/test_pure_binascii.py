@@ -28,6 +28,18 @@ r = binascii.hexlify(b"hello", sep=" ")
     assert env["r"] == b"68 65 6c 6c 6f"
 
 
+def test_hexlify_with_bytes_sep(monkeypatch):
+    # Real Python's binascii.hexlify accepts a bytes separator too, not
+    # just str - the EL version crashed on sep.join(parts) when sep was
+    # bytes (join() of a list of str elements), since parts are always
+    # plain str. It must decode a bytes sep to str before joining.
+    env = run("""
+import binascii
+r = binascii.hexlify(b"hello", sep=b"-")
+""", monkeypatch)
+    assert env["r"] == b"68-65-6c-6c-6f"
+
+
 def test_unhexlify(monkeypatch):
     env = run("""
 import binascii
