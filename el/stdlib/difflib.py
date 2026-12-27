@@ -52,6 +52,36 @@ def Differ(linejunk=None, charjunk=None):
     return _difflib_module.Differ(linejunk, charjunk)
 
 
+def IS_LINE_JUNK(line, pat=None):
+    """True for a line that's "junk" for diffing purposes (blank or comment-only)."""
+    if pat is None:
+        return _difflib_module.IS_LINE_JUNK(line)
+    return _difflib_module.IS_LINE_JUNK(line, pat)
+
+
+def IS_CHARACTER_JUNK(ch, ws=' \t'):
+    """True for a character that's "junk" for diffing purposes (whitespace)."""
+    return _difflib_module.IS_CHARACTER_JUNK(ch, ws)
+
+
+def restore(sequence, which):
+    """Return one of the two sequences that generated a delta."""
+    return list(_difflib_module.restore(sequence, which))
+
+
+def diff_bytes(dfunc, a, b, fromfile=b'', tofile=b'',
+                fromfiledate=b'', tofiledate=b'', n=3, lineterm=b'\n'):
+    """Compare byte sequences, decoding/re-encoding around a text-based diff function."""
+    return list(_difflib_module.diff_bytes(
+        dfunc, a, b, fromfile=fromfile, tofile=tofile,
+        fromfiledate=fromfiledate, tofiledate=tofiledate,
+        n=n, lineterm=lineterm))
+
+
+Match = _difflib_module.Match
+HtmlDiff = _difflib_module.HtmlDiff
+
+
 __all__ = [
     'get_close_matches',
     'unified_diff',
@@ -60,4 +90,10 @@ __all__ = [
     'SequenceMatcher',
     'Differ',
     'ratio',
+    'IS_LINE_JUNK',
+    'IS_CHARACTER_JUNK',
+    'restore',
+    'diff_bytes',
+    'Match',
+    'HtmlDiff',
 ]

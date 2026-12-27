@@ -80,4 +80,63 @@ def print_exception(exc, value=None, tb=None, limit=None, file=None, chain=True)
     _traceback_module.print_exception(exc, value, tb, limit=limit, file=file, chain=chain)
 
 
-__all__ = ['format_exc', 'print_exc', 'format_exception', 'format_exception_only', 'print_exception', 'extract_stack']
+def extract_tb(tb, limit=None):
+    return _traceback_module.extract_tb(tb, limit=limit)
+
+
+def format_tb(tb, limit=None):
+    return _traceback_module.format_tb(tb, limit=limit)
+
+
+def print_tb(tb, limit=None, file=None):
+    _traceback_module.print_tb(tb, limit=limit, file=file)
+
+
+def format_list(extracted_list):
+    return _traceback_module.format_list(extracted_list)
+
+
+def print_list(extracted_list, file=None):
+    _traceback_module.print_list(extracted_list, file=file)
+
+
+def format_stack(f=None, limit=None):
+    return _traceback_module.format_stack(f, limit=limit)
+
+
+def print_stack(f=None, limit=None, file=None):
+    _traceback_module.print_stack(f, limit=limit, file=file)
+
+
+def walk_tb(tb):
+    return list(_traceback_module.walk_tb(tb))
+
+
+def walk_stack(f):
+    return list(_traceback_module.walk_stack(f))
+
+
+def clear_frames(tb):
+    _traceback_module.clear_frames(tb)
+
+
+def print_last(limit=None, file=None, chain=True):
+    _traceback_module.print_last(limit=limit, file=file, chain=chain)
+
+
+FrameSummary = _traceback_module.FrameSummary
+StackSummary = _traceback_module.StackSummary
+TracebackException = _traceback_module.TracebackException
+
+
+__all__ = [
+    'format_exc', 'print_exc', 'format_exception', 'format_exception_only',
+    'print_exception', 'extract_stack', 'extract_tb', 'format_tb', 'print_tb',
+    'format_list', 'print_list', 'format_stack', 'print_stack', 'walk_tb',
+    'walk_stack', 'clear_frames', 'print_last', 'FrameSummary', 'StackSummary',
+    'TracebackException',
+]
+
+if hasattr(_traceback_module, 'BUILTIN_EXCEPTION_LIMIT'):
+    BUILTIN_EXCEPTION_LIMIT = _traceback_module.BUILTIN_EXCEPTION_LIMIT
+    __all__.append('BUILTIN_EXCEPTION_LIMIT')
