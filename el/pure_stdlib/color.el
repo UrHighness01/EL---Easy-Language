@@ -8,6 +8,8 @@ def hex_to_rgb(hex_color):
     s = str(hex_color)
     if s[0] == "#":
         s = s[1:]
+    if len(s) == 3:
+        s = s[0] + s[0] + s[1] + s[1] + s[2] + s[2]
     if len(s) != 6:
         return [0, 0, 0]
     r = int(s[0:2], 16)

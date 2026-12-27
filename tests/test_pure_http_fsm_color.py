@@ -55,6 +55,10 @@ def test_color_hex_to_rgb(monkeypatch):
     env = run("import color\nr = color.hex_to_rgb(\"#ff8800\")", monkeypatch)
     assert env["r"] == [255, 136, 0]
 
+def test_color_hex_to_rgb_shorthand(monkeypatch):
+    env = run("import color\nr = color.hex_to_rgb(\"#f80\")", monkeypatch)
+    assert env["r"] == [255, 136, 0]
+
 def test_color_named(monkeypatch):
     env = run("import color\nr = color.named_color(\"red\")", monkeypatch)
     assert env["r"] == [255, 0, 0]
