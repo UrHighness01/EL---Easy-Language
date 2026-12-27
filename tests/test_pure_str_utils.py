@@ -23,6 +23,19 @@ def test_truncate(monkeypatch):
     env = run("import str_utils\nr = str_utils.truncate(\"hello world\", 8)", monkeypatch)
     assert "..." in env["r"]
 
+def test_truncate_max_len_smaller_than_suffix(monkeypatch):
+    env = run("import str_utils\nr = str_utils.truncate(\"hello world\", 1)", monkeypatch)
+    assert len(env["r"]) <= 1
+
+def test_truncate_max_len_equal_suffix_len(monkeypatch):
+    env = run("import str_utils\nr = str_utils.truncate(\"hello world\", 3)", monkeypatch)
+    assert len(env["r"]) <= 3
+
+def test_truncate_result_never_exceeds_max_len(monkeypatch):
+    for n in range(0, 10):
+        env = run(f"import str_utils\nr = str_utils.truncate(\"hello world\", {n})", monkeypatch)
+        assert len(env["r"]) <= max(n, 0)
+
 def test_swap_case(monkeypatch):
     env = run("import str_utils\nr = str_utils.swap_case(\"Hello World\")", monkeypatch)
     assert env["r"] == "hELLO wORLD"

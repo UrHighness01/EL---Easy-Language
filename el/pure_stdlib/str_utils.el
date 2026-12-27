@@ -22,9 +22,14 @@ def count_words(s):
     return count
 
 def truncate(s, max_len, suffix="..."):
-    if len(s) <= int(max_len):
+    max_len = int(max_len)
+    if len(s) <= max_len:
         return s
-    return s[0:int(max_len) - len(suffix)] + suffix
+    if max_len <= 0:
+        return ""
+    if len(suffix) >= max_len:
+        return suffix[0:max_len]
+    return s[0:max_len - len(suffix)] + suffix
 
 def swap_case(s):
     result = ""
