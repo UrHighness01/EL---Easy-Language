@@ -124,11 +124,15 @@ def iglob(pattern, recursive=false):
     return _iglob(base, segments, recursive)
 
 def escape(pathname):
-    # Backslash-escape every glob-magic character so the string is
-    # matched literally, matching real Python's glob.escape().
+    # Bracket-escape every glob-magic character so the string is
+    # matched literally, matching real Python's glob.escape(). Only
+    # "*", "?" and "[" are magic - "]" on its own has no special
+    # meaning to fnmatch outside of a "[...]" set, so real Python
+    # leaves it untouched; escaping it here would needlessly turn it
+    # into a one-character "[...]" set.
     result = ""
     for ch in pathname:
-        if ch == "*" or ch == "?" or ch == "[" or ch == "]":
+        if ch == "*" or ch == "?" or ch == "[":
             result = result + "[" + ch + "]"
         else:
             result = result + ch

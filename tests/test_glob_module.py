@@ -43,3 +43,16 @@ print(glob.escape("a*b?c"))
         f"['{base}/sub/b.txt']",
         "a[*]b[?]c",
     ]
+
+
+def test_glob_escape_leaves_close_bracket_alone(capsys):
+    # Real Python's glob.escape() only brackets "*", "?" and "[" - "]"
+    # has no special meaning to fnmatch on its own (only inside a
+    # "[...]" set), so it must pass through unescaped.
+    code = """
+import glob
+print(glob.escape("a]b[c*d?e"))
+"""
+    run_code(code)
+    out = capsys.readouterr().out.splitlines()
+    assert out == ["a]b[[]c[*]d[?]e"]
