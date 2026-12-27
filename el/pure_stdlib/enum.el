@@ -396,6 +396,20 @@ def _build_enum_members(cls, next_auto_value):
             cls.__members__[name] = existing
             continue
         new_member = _EnumMember(cls, name, val)
+        # A user-defined __init__ in the Enum subclass body (e.g.
+        # `def __init__(value, extra): self.extra = extra`) runs with
+        # the new member bound as self, matching real Python's Enum -
+        # it's a common pattern for attaching extra per-member data.
+        # When the member's value is a tuple, it's unpacked as that
+        # __init__'s positional args (Python's own convention for
+        # multi-arg members, e.g. `RED = 1, "warm"`); otherwise the
+        # bare value is passed as the single argument.
+        if "__init__" in cls.__dict__:
+            bound_init = _bind_method_to_instance(cls.__dict__["__init__"], new_member)
+            if isinstance(val, tuple):
+                bound_init(*val)
+            else:
+                bound_init(val)
         setattr(cls, name, new_member)
         members = members + [new_member]
         cls.__members__[name] = new_member
