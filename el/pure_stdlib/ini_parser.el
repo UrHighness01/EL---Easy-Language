@@ -105,6 +105,20 @@ def options(config, section):
         return result
     return []
 
+def _format_value(val):
+    if isinstance(val, str):
+        needs_quote = false
+        if "#" in val or ";" in val:
+            needs_quote = true
+        if len(val) > 0 and (val[0] == " " or val[-1] == " "):
+            needs_quote = true
+        if val == "true" or val == "false" or val == "null":
+            needs_quote = true
+        if needs_quote:
+            return "\"" + val + "\""
+        return val
+    return str(val)
+
 def stringify(config):
     lines = []
     for section_name in config:
@@ -112,7 +126,7 @@ def stringify(config):
         append(lines, "[" + section_name + "]")
         for key in sec:
             val = sec[key]
-            append(lines, key + "=" + str(val))
+            append(lines, key + "=" + _format_value(val))
         append(lines, "")
     return join("\n", lines)
 

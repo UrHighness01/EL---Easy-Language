@@ -242,6 +242,30 @@ num = c2["other"]["x"]
     assert env["num"] == 42
 
 
+def test_stringify_roundtrip_value_with_hash(monkeypatch):
+    env = run_ini("""
+import ini_parser
+c = {}
+ini_parser.set(c, "sec", "note", "hello # world")
+s = ini_parser.stringify(c)
+c2 = ini_parser.parse(s)
+v = c2["sec"]["note"]
+""", monkeypatch)
+    assert env["v"] == "hello # world"
+
+
+def test_stringify_roundtrip_value_with_semicolon(monkeypatch):
+    env = run_ini("""
+import ini_parser
+c = {}
+ini_parser.set(c, "sec", "note", "a;b;c")
+s = ini_parser.stringify(c)
+c2 = ini_parser.parse(s)
+v = c2["sec"]["note"]
+""", monkeypatch)
+    assert env["v"] == "a;b;c"
+
+
 # ── remove_section / remove_option ────────────────────────────────────────────
 
 def test_remove_section(monkeypatch):
