@@ -28,9 +28,13 @@ def filesize(bytes):
         return str(b) + " B"
     if b < 1048576:
         val = b / 1024
+        if round(val * 100) / 100 >= 1024:
+            return _format_float(b / 1048576) + " MB"
         return _format_float(val) + " KB"
     if b < 1073741824:
         val = b / 1048576
+        if round(val * 100) / 100 >= 1024:
+            return _format_float(b / 1073741824) + " GB"
         return _format_float(val) + " MB"
     val = b / 1073741824
     return _format_float(val) + " GB"

@@ -44,6 +44,18 @@ def test_filesize_mb(monkeypatch):
     assert "MB" in env["v"]
 
 
+def test_filesize_rounds_up_to_next_unit_kb_to_mb(monkeypatch):
+    # 1048575 bytes is just under 1 MB; naive rounding of the KB value
+    # (1023.999...) rounds to 1024.00 KB instead of bumping to the next unit.
+    env = run("import humanize\nv = humanize.filesize(1048575)", monkeypatch)
+    assert env["v"] == "1.00 MB"
+
+
+def test_filesize_rounds_up_to_next_unit_mb_to_gb(monkeypatch):
+    env = run("import humanize\nv = humanize.filesize(1073741823)", monkeypatch)
+    assert env["v"] == "1.00 GB"
+
+
 def test_ordinal_1st(monkeypatch):
     env = run("import humanize\nv = humanize.ordinal(1)", monkeypatch)
     assert env["v"] == "1st"
