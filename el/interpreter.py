@@ -1618,6 +1618,19 @@ class ELInstance:
                 pass
         raise TypeError(f"'{self.cls.name}' object is not iterable")
 
+    def __len__(self):
+        # Bridges to EL's own __len__ dunder, mirroring __getitem__/
+        # __iter__ above, for real Python machinery that calls len()
+        # on an ELInstance directly (e.g. bisect.bisect_right's own
+        # `hi = len(a)`) rather than going through EL's own len()
+        # builtin (which already does this via _try_dunder).
+        interp = getattr(self, '_interp', None)
+        if interp is not None:
+            r = interp._try_dunder(self, '__len__', [])
+            if r is not _MISSING:
+                return r
+        raise TypeError(f"object of type '{self.cls.name}' has no len()")
+
     def __contains__(self, item):
         # Bridges to EL's own __contains__ so real Python machinery
         # that performs a native `in` check on an ELInstance directly
