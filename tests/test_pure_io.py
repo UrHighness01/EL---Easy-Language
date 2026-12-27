@@ -248,3 +248,33 @@ count = len(lines)
 """, monkeypatch)
     assert env["count"] == 3
     assert env["lines"] == [b"x\n", b"y\n", b"z"]
+
+
+def test_stringio_write_past_end_pads_with_nul(monkeypatch):
+    # Real Python: seeking past the end of the buffer then writing pads
+    # the gap with NUL characters instead of silently dropping it.
+    env = run("""
+import io
+buf = io.StringIO()
+buf.seek(5)
+buf.write("x")
+val1 = buf.getvalue()
+
+buf2 = io.StringIO("hello")
+buf2.seek(3)
+buf2.write("Z")
+val2 = buf2.getvalue()
+""", monkeypatch)
+    assert env["val1"] == "\x00\x00\x00\x00\x00x"
+    assert env["val2"] == "helZo"
+
+
+def test_bytesio_write_past_end_pads_with_nul(monkeypatch):
+    env = run("""
+import io
+bio = io.BytesIO()
+bio.seek(5)
+bio.write(b"x")
+val = bio.getvalue()
+""", monkeypatch)
+    assert env["val"] == b"\x00\x00\x00\x00\x00x"

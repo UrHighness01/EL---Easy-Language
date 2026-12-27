@@ -71,7 +71,17 @@ class _StringIO:
         if self._closed:
             raise ValueError("I/O operation on closed file")
         s = str(text)
-        if self._pos >= len(self._buf):
+        if self._pos > len(self._buf):
+            # Matches real Python: seeking past the end then writing
+            # pads the gap with NUL characters instead of silently
+            # dropping it.
+            pad = ""
+            i = len(self._buf)
+            while i < self._pos:
+                pad = pad + "\x00"
+                i = i + 1
+            self._buf = self._buf + pad + s
+        elif self._pos == len(self._buf):
             self._buf = self._buf + s
         else:
             before = self._buf[0:self._pos]
@@ -204,7 +214,16 @@ class _BytesIO:
         if self._closed:
             raise ValueError("I/O operation on closed file")
         b = bytes(data)
-        if self._pos >= len(self._buf):
+        if self._pos > len(self._buf):
+            # Matches real Python: seeking past the end then writing
+            # pads the gap with NUL bytes instead of silently dropping it.
+            pad = b""
+            i = len(self._buf)
+            while i < self._pos:
+                pad = pad + b"\x00"
+                i = i + 1
+            self._buf = self._buf + pad + b
+        elif self._pos == len(self._buf):
             self._buf = self._buf + b
         else:
             before = self._buf[0:self._pos]
