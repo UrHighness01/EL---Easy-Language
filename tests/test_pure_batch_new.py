@@ -35,6 +35,31 @@ def test_math_lcm(monkeypatch):
     env = run("import math_extra\nr = math_extra.lcm(6, 8)", monkeypatch)
     assert env["r"] == 24
 
+def test_math_gcd_negative_args(monkeypatch):
+    # gcd must always return a non-negative result, matching Python's math.gcd,
+    # regardless of the sign of either input.
+    env = run("""
+import math_extra
+a = math_extra.gcd(-12, 8)
+b = math_extra.gcd(12, -8)
+c = math_extra.gcd(-12, -8)
+""", monkeypatch)
+    assert env["a"] == 4
+    assert env["b"] == 4
+    assert env["c"] == 4
+
+def test_math_lcm_negative_args(monkeypatch):
+    # lcm must always return a non-negative result, matching Python's math.lcm.
+    env = run("""
+import math_extra
+a = math_extra.lcm(-4, 6)
+b = math_extra.lcm(0, 0)
+c = math_extra.lcm(0, 5)
+""", monkeypatch)
+    assert env["a"] == 12
+    assert env["b"] == 0
+    assert env["c"] == 0
+
 def test_math_sign_pos(monkeypatch):
     env = run("import math_extra\nr = math_extra.sign(42)", monkeypatch)
     assert env["r"] == 1

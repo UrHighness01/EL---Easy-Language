@@ -38,8 +38,8 @@ def factorial(n):
     return f
 
 def gcd(a, b):
-    x = int(a)
-    y = int(b)
+    x = abs(int(a))
+    y = abs(int(b))
     while y != 0:
         t = x % y
         x = y
@@ -47,4 +47,7 @@ def gcd(a, b):
     return x
 
 def lcm(a, b):
-    return int(a) * int(b) // gcd(a, b)
+    g = gcd(a, b)
+    if g == 0:
+        return 0
+    return abs(int(a) * int(b)) // g
