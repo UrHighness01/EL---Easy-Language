@@ -23,6 +23,7 @@ def capwords(s, sep=None):
 
 
 Template = _string_module.Template
+Formatter = _string_module.Formatter
 
 
 __all__ = [
@@ -37,4 +38,5 @@ __all__ = [
     'whitespace',
     'capwords',
     'Template',
+    'Formatter',
 ]

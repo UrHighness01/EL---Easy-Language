@@ -16,9 +16,11 @@ def array(typecode, initializer=None):
 
 
 ArrayType = _array_module.array
+typecodes = _array_module.typecodes
 
 
 __all__ = [
     'array',
     'ArrayType',
+    'typecodes',
 ]

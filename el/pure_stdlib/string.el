@@ -129,4 +129,35 @@ class Template:
                 out.append("$" + text)
         return "".join(out)
 
-__all__ = ['ascii_letters', 'ascii_lowercase', 'ascii_uppercase', 'digits', 'hexdigits', 'octdigits', 'punctuation', 'printable', 'whitespace', 'capwords', 'Template']
+class Formatter:
+    def format(*args, **kwargs):
+        fmt_string = args[0]
+        rest = args[1:]
+        return self.vformat(fmt_string, rest, kwargs)
+
+    def vformat(format_string, args, kwargs):
+        return format_string.format(*args, **kwargs)
+
+    def get_value(key, args, kwargs):
+        if isinstance(key, int):
+            return args[key]
+        return kwargs[key]
+
+    def check_unused_args(used_args, args, kwargs):
+        pass
+
+    def format_field(value, format_spec):
+        return format(value, format_spec)
+
+    def convert_field(value, conversion):
+        if conversion is null:
+            return value
+        if conversion == "s":
+            return str(value)
+        if conversion == "r":
+            return repr(value)
+        if conversion == "a":
+            return ascii(value)
+        raise ValueError("Unknown conversion specifier " + str(conversion))
+
+__all__ = ['ascii_letters', 'ascii_lowercase', 'ascii_uppercase', 'digits', 'hexdigits', 'octdigits', 'punctuation', 'printable', 'whitespace', 'capwords', 'Template', 'Formatter']

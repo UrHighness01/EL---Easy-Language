@@ -40,7 +40,11 @@ def SystemRandom():
     return _secrets_module.SystemRandom()
 
 
+DEFAULT_ENTROPY = _secrets_module.DEFAULT_ENTROPY
+
+
 __all__ = [
     'token_bytes', 'token_hex', 'token_urlsafe',
     'choice', 'randbelow', 'randbits', 'compare_digest', 'SystemRandom',
+    'DEFAULT_ENTROPY',
 ]
