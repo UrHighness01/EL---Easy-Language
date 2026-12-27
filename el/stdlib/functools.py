@@ -425,6 +425,22 @@ def total_ordering(cls):
     return _functools_module.total_ordering(cls)
 
 
+import operator as _operator_module
+itemgetter = _operator_module.itemgetter
+attrgetter = _operator_module.attrgetter
+methodcaller = _operator_module.methodcaller
+
+import collections as _collections_module
+namedtuple = _collections_module.namedtuple
+
+partialmethod = _functools_module.partialmethod
+singledispatchmethod = _functools_module.singledispatchmethod
+recursive_repr = _functools_module.recursive_repr
+get_cache_token = _functools_module.get_cache_token
+WRAPPER_ASSIGNMENTS = _functools_module.WRAPPER_ASSIGNMENTS
+WRAPPER_UPDATES = _functools_module.WRAPPER_UPDATES
+
+
 # Module exports
 __all__ = [
     'reduce',
@@ -436,4 +452,14 @@ __all__ = [
     'total_ordering',
     'cached_property',
     'singledispatch',
+    'itemgetter',
+    'attrgetter',
+    'methodcaller',
+    'namedtuple',
+    'partialmethod',
+    'singledispatchmethod',
+    'recursive_repr',
+    'get_cache_token',
+    'WRAPPER_ASSIGNMENTS',
+    'WRAPPER_UPDATES',
 ]

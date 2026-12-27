@@ -6,6 +6,8 @@
 # the global under this module's own namespace so that works.
 cached_property = cached_property
 
+_REDUCE_MISSING = {}
+
 def partial(func, *fixed_args, **fixed_kwargs):
     def wrapper(*args, **kwargs):
         all_args = list(fixed_args) + list(args)
@@ -254,6 +256,53 @@ def singledispatchmethod(func):
     # leading parameter, so singledispatch's own "dispatch on args[0]"
     # already does the right thing here with no changes needed.
     return singledispatch(func)
+
+def reduce(func, iterable, initializer=_REDUCE_MISSING):
+    it = iter(iterable)
+    if initializer is _REDUCE_MISSING:
+        try:
+            accum = next(it)
+        except StopIteration:
+            raise TypeError("reduce() of empty iterable with no initial value")
+    else:
+        accum = initializer
+    for item in it:
+        accum = func(accum, item)
+    return accum
+
+def itemgetter(*items):
+    if len(items) == 1:
+        item = items[0]
+        def getter(obj):
+            return obj[item]
+        return getter
+    def getter(obj):
+        return tuple([obj[item] for item in items])
+    return getter
+
+def namedtuple(typename, field_names, **kwargs):
+    import collections
+    return collections.namedtuple(typename, field_names, **kwargs)
+
+def recursive_repr(fillvalue="..."):
+    def decorator(user_function):
+        in_progress = [false]
+        def wrapper(*args, **kwargs):
+            if in_progress[0]:
+                return fillvalue
+            in_progress[0] = true
+            try:
+                return user_function(*args, **kwargs)
+            finally:
+                in_progress[0] = false
+        return update_wrapper(wrapper, user_function)
+    return decorator
+
+WRAPPER_ASSIGNMENTS = ("__module__", "__name__", "__qualname__", "__annotations__", "__doc__")
+WRAPPER_UPDATES = ("__dict__",)
+
+def get_cache_token():
+    return 0
 
 def total_ordering(cls):
     # Class decorator that fills in missing comparison dunders from
