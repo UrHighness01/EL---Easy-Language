@@ -5,7 +5,7 @@
 #   io.StringIO(initial="") -> writable/readable string buffer
 #   buf.write(text) -> null
 #   buf.read(size=null) -> string
-#   buf.readline() -> string
+#   buf.readline(size=null) -> string
 #   buf.readlines() -> list
 #   buf.seek(pos) -> null
 #   buf.tell() -> int
@@ -42,20 +42,23 @@ class _StringIO:
         self._pos = self._pos + int(size)
         return result
 
-    def readline():
+    def readline(size=null):
         if self._closed:
             raise ValueError("I/O operation on closed file")
         if self._pos >= len(self._buf):
             return ""
+        limit = len(self._buf)
+        if size != null and size >= 0 and self._pos + int(size) < limit:
+            limit = self._pos + int(size)
         i = self._pos
-        while i < len(self._buf):
+        while i < limit:
             if self._buf[i] == "\n":
                 result = self._buf[self._pos:i + 1]
                 self._pos = i + 1
                 return result
             i = i + 1
-        result = self._buf[self._pos:]
-        self._pos = len(self._buf)
+        result = self._buf[self._pos:limit]
+        self._pos = limit
         return result
 
     def readlines():
@@ -185,20 +188,23 @@ class _BytesIO:
         self._pos = self._pos + int(size)
         return result
 
-    def readline():
+    def readline(size=null):
         if self._closed:
             raise ValueError("I/O operation on closed file")
         if self._pos >= len(self._buf):
             return b""
+        limit = len(self._buf)
+        if size != null and size >= 0 and self._pos + int(size) < limit:
+            limit = self._pos + int(size)
         i = self._pos
-        while i < len(self._buf):
+        while i < limit:
             if self._buf[i:i+1] == b"\n":
                 result = self._buf[self._pos:i + 1]
                 self._pos = i + 1
                 return result
             i = i + 1
-        result = self._buf[self._pos:]
-        self._pos = len(self._buf)
+        result = self._buf[self._pos:limit]
+        self._pos = limit
         return result
 
     def readlines():

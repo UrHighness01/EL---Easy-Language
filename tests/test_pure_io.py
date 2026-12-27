@@ -278,3 +278,31 @@ bio.write(b"x")
 val = bio.getvalue()
 """, monkeypatch)
     assert env["val"] == b"\x00\x00\x00\x00\x00x"
+
+
+def test_stringio_readline_with_size_limit(monkeypatch):
+    # Real Python: readline(size) stops after `size` chars even without
+    # hitting a newline, but still stops early at a newline if one comes
+    # first.
+    env = run("""
+import io
+buf = io.StringIO("hello\\nworld\\n")
+part1 = buf.readline(3)
+rest1 = buf.readline()
+buf2 = io.StringIO("ab\\ncd\\n")
+part2 = buf2.readline(10)
+""", monkeypatch)
+    assert env["part1"] == "hel"
+    assert env["rest1"] == "lo\n"
+    assert env["part2"] == "ab\n"
+
+
+def test_bytesio_readline_with_size_limit(monkeypatch):
+    env = run("""
+import io
+bio = io.BytesIO(b"hello\\nworld\\n")
+part1 = bio.readline(3)
+rest1 = bio.readline()
+""", monkeypatch)
+    assert env["part1"] == b"hel"
+    assert env["rest1"] == b"lo\n"
