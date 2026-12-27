@@ -67,6 +67,47 @@ print(isinstance(Color.RED, int))
     assert out.strip().splitlines() == ["False", "False"]
 
 
+def test_strenum_supports_string_concatenation(tmp_path):
+    # StrEnum members are real str subclasses in Python, so they support
+    # string concatenation on both sides, like any other str.
+    out = _run_el(
+        """
+from enum import StrEnum
+
+class Color(StrEnum):
+    RED = "red"
+    GREEN = "green"
+
+print(Color.RED + "dish")
+print("very " + Color.RED)
+print(Color.RED + Color.GREEN)
+""",
+        tmp_path,
+    )
+    assert out.strip().splitlines() == ["reddish", "very red", "redgreen"]
+
+
+def test_plain_enum_add_still_rejected(tmp_path):
+    # A plain (non-int, non-str) Enum member must still reject `+`, like
+    # real Python raises TypeError for unsupported operand types.
+    out = _run_el(
+        """
+from enum import Enum
+
+class Color(Enum):
+    RED = 1
+
+try:
+    Color.RED + 1
+    print("no error")
+except TypeError:
+    print("TypeError")
+""",
+        tmp_path,
+    )
+    assert out.strip() == "TypeError"
+
+
 def test_intflag_isinstance_int(tmp_path):
     out = _run_el(
         """

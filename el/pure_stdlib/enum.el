@@ -185,6 +185,15 @@ class _EnumMember:
             return NotImplemented
         return self.value >= other
     def __add__(other):
+        # StrEnum members are real str subclasses in Python, so they
+        # support string concatenation (e.g. `Color.RED + "x"`) the same
+        # way IntEnum members support int arithmetic below.
+        if getattr(self._owner, '_is_str_enum', false) and isinstance(self.value, str):
+            if isinstance(other, _EnumMember):
+                other = other.value
+            if not isinstance(other, str):
+                return NotImplemented
+            return self.value + other
         if not (getattr(self._owner, '_is_int_enum', false) and isinstance(self.value, int)):
             return NotImplemented
         if isinstance(other, _EnumMember):
@@ -193,6 +202,10 @@ class _EnumMember:
             return NotImplemented
         return self.value + other
     def __radd__(other):
+        if getattr(self._owner, '_is_str_enum', false) and isinstance(self.value, str):
+            if not isinstance(other, str):
+                return NotImplemented
+            return other + self.value
         return self.__add__(other)
     def __sub__(other):
         if not (getattr(self._owner, '_is_int_enum', false) and isinstance(self.value, int)):
