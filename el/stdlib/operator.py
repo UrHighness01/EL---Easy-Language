@@ -55,12 +55,35 @@ def pow(a, b):
     return _operator_module.pow(a, b)
 
 
-def neg(a):
-    return _operator_module.neg(a)
+def _el_unary_dunder(interp, a, dunder, real_func):
+    # Unlike __contains__/__bool__/__iter__, ELInstance has no native
+    # Python-level bridge for __pos__/__neg__/__invert__/__index__ -
+    # real Python's operator.pos/neg/invert/index only ever see a
+    # genuine Python object's own dunder, so an ELInstance needs its
+    # own dispatch here rather than delegating straight to the real
+    # operator module (which previously saw either a flattened dict,
+    # crashing with "bad operand type for unary -: 'dict'", or the
+    # bare ELInstance, crashing the same way with 'ELInstance').
+    from el.interpreter import ELInstance as _ELInst, _MISSING as _DUNDER_MISSING
+    if isinstance(a, _ELInst):
+        r = interp._try_dunder(a, dunder, [])
+        if r is not _DUNDER_MISSING:
+            return r
+    return real_func(_raw_to_python(a))
 
 
-def pos(a):
-    return _operator_module.pos(a)
+def neg(interp, a):
+    return _el_unary_dunder(interp, a, '__neg__', _operator_module.neg)
+
+
+neg._el_raw_args = True
+
+
+def pos(interp, a):
+    return _el_unary_dunder(interp, a, '__pos__', _operator_module.pos)
+
+
+pos._el_raw_args = True
 
 
 def abs(a):
@@ -246,8 +269,11 @@ class _ELMethodCaller:
         return f"operator.methodcaller({self.name!r})"
 
 
-def index(a):
-    return _operator_module.index(a)
+def index(interp, a):
+    return _el_unary_dunder(interp, a, '__index__', _operator_module.index)
+
+
+index._el_raw_args = True
 
 
 def length_hint(interp, obj, default=0):
@@ -345,12 +371,18 @@ def imatmul(a, b):
     return _operator_module.imatmul(a, b)
 
 
-def invert(a):
-    return _operator_module.invert(a)
+def invert(interp, a):
+    return _el_unary_dunder(interp, a, '__invert__', _operator_module.invert)
 
 
-def inv(a):
-    return _operator_module.inv(a)
+invert._el_raw_args = True
+
+
+def inv(interp, a):
+    return _el_unary_dunder(interp, a, '__invert__', _operator_module.inv)
+
+
+inv._el_raw_args = True
 
 
 def call(interp, obj, *args, **kwargs):
