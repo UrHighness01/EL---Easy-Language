@@ -71,3 +71,39 @@ size = len(ws)
 """, monkeypatch)
     assert env["has_two"] is True
     assert env["size"] == 3
+
+
+def test_weak_set_remove_pop_copy_update_clear(monkeypatch):
+    """Regression: WeakSet only had add()/discard()/__contains__ etc,
+    missing remove() (which must raise KeyError, unlike discard()),
+    pop(), copy() and update() that real weakref.WeakSet supports.
+    """
+    env = run("""
+import weakref
+ws = weakref.WeakSet([1, 2, 3])
+size_before = len(ws)
+
+caught = false
+try:
+    ws.remove(99)
+except KeyError:
+    caught = true
+
+ws.remove(1)
+size_after_remove = len(ws)
+
+ws2 = ws.copy()
+size_copy = len(ws2)
+
+ws.update([10, 11])
+size_after_update = len(ws)
+
+ws.clear()
+size_after_clear = len(ws)
+""", monkeypatch)
+    assert env["size_before"] == 3
+    assert env["caught"] is True
+    assert env["size_after_remove"] == 2
+    assert env["size_copy"] == 2
+    assert env["size_after_update"] == 4
+    assert env["size_after_clear"] == 0

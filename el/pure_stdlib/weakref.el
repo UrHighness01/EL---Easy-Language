@@ -76,6 +76,17 @@ class WeakSet:
         self._data.add(item)
     def discard(item):
         self._data.discard(item)
+    def remove(item):
+        self._data.remove(item)
+    def pop():
+        return self._data.pop()
+    def clear():
+        self._data.clear()
+    def copy():
+        return WeakSet(self._data)
+    def update(items):
+        for item in items:
+            self._data.add(item)
     def __contains__(item):
         return item in self._data
     def __len__():
