@@ -85,6 +85,7 @@ def eta(elapsed, current, total):
         return str(m) + ":" + _zp(s)
     h = int(remaining) // 3600
     m = (int(remaining) % 3600) // 60
+    s = int(remaining) % 60
     return str(h) + ":" + _zp(m) + ":" + _zp(s)
 
 def _zp(n):

@@ -55,3 +55,10 @@ def test_counter(monkeypatch):
 def test_eta(monkeypatch):
     env = run("import progress\nr = progress.eta(30, 50, 100)", monkeypatch)
     assert ":" in env["r"] or "--" in env["r"]
+
+def test_eta_hours_scale(monkeypatch):
+    # eta() for remaining >= 3600s (hour-scale) used an undefined 's' in the
+    # h:m:s branch instead of computing seconds from remaining, raising an
+    # undefined-variable error instead of returning a value.
+    env = run("import progress\nr = progress.eta(7200, 1, 2)", monkeypatch)
+    assert env["r"] == "2:00:00"
