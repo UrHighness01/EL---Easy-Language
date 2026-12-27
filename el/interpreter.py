@@ -5197,7 +5197,12 @@ class Interpreter:
                     if r is not _MISSING:
                         return
                     raise _type_error(f"'{obj.cls.name}' object doesn't support item deletion")
-                if isinstance(idx, ELInstance):
+                if isinstance(idx, ELInstance) and isinstance(obj, (list, tuple, str, bytes, bytearray, memoryview)):
+                    # __index__ coercion is a *sequence*-indexing protocol -
+                    # it must NOT apply to dict/set-like targets, where the
+                    # ELInstance is the lookup key itself (hashed/compared
+                    # via __hash__/__eq__, not converted to an int). See the
+                    # matching guard in the Index-read path above.
                     r = self._try_dunder(idx, '__index__', [])
                     if r is not _MISSING:
                         idx = r
