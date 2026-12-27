@@ -38,3 +38,19 @@ dot_graph.edge(g, "A", "B")
 r = dot_graph.render(g)
 """, monkeypatch)
     assert "->" in env["r"]
+
+def test_graph_node_attrs_formatted_correctly(monkeypatch):
+    env = run("""import dot_graph
+g = dot_graph.graph("G")
+dot_graph.node(g, "A", color="red", shape="box")
+r = dot_graph.render(g)
+""", monkeypatch)
+    assert 'A [color="red", shape="box"];' in env["r"]
+
+def test_graph_edge_attrs_formatted_correctly(monkeypatch):
+    env = run("""import dot_graph
+g = dot_graph.graph("G")
+dot_graph.edge(g, "A", "B", label="x")
+r = dot_graph.render(g)
+""", monkeypatch)
+    assert 'A -- B [label="x"];' in env["r"]

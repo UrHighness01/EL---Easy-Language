@@ -22,7 +22,7 @@ def _fmt_attrs(attrs):
     parts = []
     for k in attrs:
         parts = append(parts, str(k) + "=\"" + str(attrs[k]) + "\"")
-    return " [" + join(parts, ", ") + "]"
+    return " [" + join(", ", parts) + "]"
 
 def render(g):
     lines = []
