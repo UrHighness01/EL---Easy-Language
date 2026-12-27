@@ -280,6 +280,31 @@ linesep = _os_module.linesep
 name = _os_module.name
 
 
+def cpu_count() -> int | None:
+    """Return the number of CPUs, or None if undetermined."""
+    return _os_module.cpu_count()
+
+
+def urandom(size: int) -> bytes:
+    """Return a bytes object of size random bytes, suitable for cryptographic use."""
+    return _os_module.urandom(size)
+
+
+def getpid() -> int:
+    """Return the current process id."""
+    return _os_module.getpid()
+
+
+def kill(pid: int, sig: int) -> None:
+    """Send signal sig to process pid."""
+    _os_module.kill(pid, sig)
+
+
+def pipe():
+    """Create a pipe, returning (read_fd, write_fd)."""
+    return _os_module.pipe()
+
+
 # Module exports
 __all__ = [
     # Directory operations
@@ -295,4 +320,6 @@ __all__ = [
     'getenv', 'environ',
     # Constants
     'sep', 'pathsep', 'linesep', 'name',
+    # Process/system
+    'cpu_count', 'urandom', 'getpid', 'kill', 'pipe',
 ]
