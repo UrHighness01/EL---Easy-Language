@@ -19,6 +19,10 @@ def test_is_email_no_domain(monkeypatch):
     env = run("import validate\nv = validate.is_email(\"a@\")", monkeypatch)
     assert env["v"] is False
 
+def test_is_email_domain_trailing_dot(monkeypatch):
+    env = run("import validate\nv = validate.is_email(\"a@b.\")", monkeypatch)
+    assert env["v"] is False
+
 def test_is_url_http(monkeypatch):
     env = run("import validate\nv = validate.is_url(\"http://ex.com\")", monkeypatch)
     assert env["v"] is True

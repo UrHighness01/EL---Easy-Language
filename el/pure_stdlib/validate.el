@@ -107,6 +107,8 @@ def is_email(s):
     dot = find(domain, ".")
     if dot <= 0:
         return false
+    if dot == len(domain) - 1:
+        return false
     return true
 
 def is_url(s):
