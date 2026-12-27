@@ -89,6 +89,28 @@ m2 = regex.fullmatch("[a-z]+", "hello world")
     assert env["m2"] is None
 
 
+def test_optional_quantifier_is_greedy(monkeypatch):
+    """The `?` quantifier tried the zero-width branch before the
+    one-character branch, i.e. it behaved lazily instead of greedily
+    like Python's re. That made fullmatch("a?", "a") wrongly report no
+    match (it only found the trivial zero-length match and then
+    rejected it for not consuming the whole string), and made
+    rematch/search return a zero-length match instead of consuming the
+    optional character."""
+    env = run("""
+import regex
+full_single = regex.fullmatch("a?", "a")
+re_match = regex.rematch("a?", "a")
+matched_text = re_match["matched_text"]
+word = regex.fullmatch("colou?r", "color")
+""", monkeypatch)
+    assert env["full_single"] is not None
+    assert env["full_single"]["matched_text"] == "a"
+    assert env["matched_text"] == "a"
+    assert env["word"] is not None
+    assert env["word"]["matched_text"] == "color"
+
+
 def test_match_alias_and_finditer(monkeypatch):
     """The pure regex module exposed only `rematch` (not re's standard
     `match` spelling) and had no `finditer` at all."""

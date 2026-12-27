@@ -199,9 +199,11 @@ def _match_at(pattern, string, pat_pos, str_pos, flags):
             return [false, str_pos, groups]
 
         if next_ch == '?':
-            result = _match_at(pattern, string, pat_pos + next_pos_offset, str_pos, flags)
-            if result[0]:
-                return result
+            # Greedy: like Python's re, try consuming one character first
+            # and only fall back to the zero-width match if that fails
+            # (the reverse order silently turns `?` lazy, which makes
+            # `fullmatch("a?", "a")` wrongly report a zero-length match
+            # instead of consuming the "a").
             if str_pos < len(string):
                 if pat_ch == '.':
                     if _has_flag(flags, DOTALL) or string[str_pos] != '\n':
@@ -217,6 +219,9 @@ def _match_at(pattern, string, pat_pos, str_pos, flags):
                     result = _match_at(pattern, string, pat_pos + next_pos_offset, str_pos + 1, flags)
                     if result[0]:
                         return result
+            result = _match_at(pattern, string, pat_pos + next_pos_offset, str_pos, flags)
+            if result[0]:
+                return result
             return [false, str_pos, groups]
 
         if pat_ch == '[':
