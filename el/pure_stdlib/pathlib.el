@@ -475,7 +475,14 @@ def cwd():
     return Path(".")
 
 def home():
-    return Path("/home/jmax")
+    # Real Python's Path.home() resolves the current user's home
+    # directory (via os.path.expanduser("~")) - this previously
+    # returned a hardcoded "/home/jmax", which is wrong for any other
+    # user/machine/CI environment.
+    h = getenv("HOME")
+    if h != null and h != "":
+        return Path(h)
+    return Path(str(py_import("pathlib").Path.home()))
 
 # Module-level helper functions matching the FFI pathlib wrapper's
 # (and Python pathlib's module-level) API - these were missing from

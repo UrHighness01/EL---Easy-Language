@@ -334,6 +334,19 @@ h = str(Path.home())
     assert env["h"] != ""
 
 
+def test_home_uses_env_var_not_hardcoded(monkeypatch):
+    """Regression test: pathlib.home() previously returned a hardcoded
+    "/home/jmax" path regardless of the actual environment, so it was
+    wrong for any other user/machine/CI. It should honor $HOME like
+    real Python's Path.home() (os.path.expanduser("~"))."""
+    monkeypatch.setenv("HOME", "/custom/home/dir")
+    env = run("""
+import pathlib
+h = str(pathlib.home())
+""", monkeypatch)
+    assert env["h"] == "/custom/home/dir"
+
+
 def test_path_accepts_multiple_parts(monkeypatch):
     """Path() only accepted exactly one positional argument, so the
     standard Path(d, "file.txt") (Python's multiple path-segment form)
