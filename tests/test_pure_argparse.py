@@ -279,3 +279,19 @@ args = argparse.parse_args(parser, ["--name", "alice"])
 name = argparse.get(args, "name")
 """, monkeypatch)
     assert env["name"] == "alice"
+
+
+def test_required_optional_missing_raises(monkeypatch):
+    env = run("""
+import argparse
+parser = argparse.ArgumentParser("test", "A test")
+argparse.add_argument(parser, "--name", required=true)
+error = null
+try:
+    args = argparse.parse_args(parser, [])
+except e:
+    error = e
+""", monkeypatch)
+    assert env["error"] is not None
+    assert "--name" in str(env["error"])
+    assert "required" in str(env["error"])

@@ -97,6 +97,7 @@ def _parse_optionals(parser, args, start, end):
             result[opt["dest"]] = opt["default"]
         else:
             result[opt["dest"]] = null
+        dest_seen[opt["dest"]] = false
         j = j + 1
 
     while i < end:
