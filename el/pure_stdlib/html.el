@@ -197,31 +197,44 @@ _UNESCAPE_ENTITIES = {
 
 def unescape(s):
     s = str(s)
-    # Named entities first (order matters: &amp; must not itself be
-    # re-interpreted after replacing a shorter entity that happens to
-    # be a substring of it, so longer/overlapping cases are handled by
-    # doing &amp; last).
-    for entity in ["&lt;", "&gt;", "&quot;", "&#39;", "&#x27;", "&apos;", "&nbsp;"]:
-        s = replace(s, entity, _UNESCAPE_ENTITIES[entity])
-    # Numeric character references: &#NNN; and &#xHHHH;
+    # Single left-to-right pass handling named entities (including
+    # &amp;) and numeric character references together. Doing this in
+    # separate passes - named entities first, then numeric refs, then
+    # a final &amp; replace - is wrong: decoding a numeric reference
+    # like "&#38;amp;" produces the literal text "&amp;" mid-string,
+    # and a later pass would wrongly re-interpret that newly-created
+    # text as an entity too, double-unescaping it (CPython's
+    # html.unescape only unescapes entities present in the original
+    # text, never ones formed by decoding another entity).
     result = ""
     i = 0
-    while i < len(s):
-        if s[i] == "&" and i + 1 < len(s) and s[i + 1] == "#":
-            end = s.find(";", i)
-            if end > i:
-                code_str = s[i + 2:end]
-                try:
-                    if len(code_str) > 0 and (code_str[0] == "x" or code_str[0] == "X"):
-                        code = int(code_str[1:], 16)
-                    else:
-                        code = int(code_str)
-                    result = result + chr(code)
-                    i = end + 1
-                    continue
-                except ValueError:
-                    pass
+    n = len(s)
+    while i < n:
+        if s[i] == "&":
+            matched = false
+            for entity in ["&amp;", "&lt;", "&gt;", "&quot;", "&#39;", "&#x27;", "&apos;", "&nbsp;"]:
+                elen = len(entity)
+                if s[i:i + elen] == entity:
+                    result = result + _UNESCAPE_ENTITIES[entity]
+                    i = i + elen
+                    matched = true
+                    break
+            if matched:
+                continue
+            if i + 1 < n and s[i + 1] == "#":
+                end = s.find(";", i)
+                if end > i:
+                    code_str = s[i + 2:end]
+                    try:
+                        if len(code_str) > 0 and (code_str[0] == "x" or code_str[0] == "X"):
+                            code = int(code_str[1:], 16)
+                        else:
+                            code = int(code_str)
+                        result = result + chr(code)
+                        i = end + 1
+                        continue
+                    except ValueError:
+                        pass
         result = result + s[i]
         i = i + 1
-    s = replace(result, "&amp;", "&")
-    return s
+    return result

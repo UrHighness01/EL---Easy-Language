@@ -32,3 +32,21 @@ print(html.unescape("&#65;&#x42;&nbsp;"))
         "<b>bold & 'quoted'</b>",
         "AB\u00a0",
     ]
+
+
+def test_unescape_does_not_double_unescape_decoded_numeric_refs(capsys):
+    # A numeric reference like "&#38;amp;" decodes to the literal text
+    # "&amp;". A naive multi-pass unescape (named entities, then
+    # numeric refs, then a final "&amp;" -> "&" cleanup pass) would
+    # wrongly re-interpret that newly-produced "&amp;" text as if it
+    # had been in the original string, over-unescaping it to "&".
+    # CPython's html.unescape only unescapes entities present in the
+    # original text, never ones formed by decoding another entity.
+    code = """
+import html
+print(html.unescape("&#38;amp;"))
+print(html.unescape("&amp;lt;"))
+"""
+    run_code(code)
+    out = capsys.readouterr().out.splitlines()
+    assert out == ["&amp;", "&lt;"]
