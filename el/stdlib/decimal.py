@@ -72,6 +72,11 @@ __all__ = [
     'DivisionUndefined', 'Inexact', 'InvalidContext', 'Rounded', 'Subnormal',
     'FloatOperation', 'BasicContext', 'DefaultContext', 'ExtendedContext',
     'MAX_PREC', 'MAX_EMAX', 'MIN_EMIN', 'MIN_ETINY', 'HAVE_THREADS',
-    'HAVE_CONTEXTVAR', 'DecimalTuple', 'IEEEContext', 'IEEE_CONTEXT_MAX_BITS',
+    'HAVE_CONTEXTVAR', 'DecimalTuple',
     'getcontext', 'setcontext', 'localcontext',
 ]
+
+if hasattr(_decimal_module, 'IEEEContext'):
+    __all__.append('IEEEContext')
+if hasattr(_decimal_module, 'IEEE_CONTEXT_MAX_BITS'):
+    __all__.append('IEEE_CONTEXT_MAX_BITS')
