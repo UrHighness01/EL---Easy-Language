@@ -81,7 +81,32 @@ class catch_warnings:
         _recording = null
         return false
 
+def deprecated(message, category=DeprecationWarning, stacklevel=1):
+    # Python 3.13's warnings.deprecated class decorator - this
+    # simplified version only supports the decorator-factory form
+    # (`@warnings.deprecated("msg")`, always called with a message
+    # argument) since that's by far the common usage; it wraps the
+    # decorated function/class so every call warns once per call.
+    def decorator(obj):
+        if type(obj).__name__ == "ELClass":
+            orig_init = obj.__init__
+            def wrapped_init(*args, **kwargs):
+                warn(message, category, stacklevel)
+                return orig_init(*args, **kwargs)
+            obj.__init__ = wrapped_init
+            obj.__deprecated__ = message
+            return obj
+
+        def wrapper(*args, **kwargs):
+            warn(message, category, stacklevel)
+            return obj(*args, **kwargs)
+        wrapper.__deprecated__ = message
+        wrapper.__name__ = getattr(obj, "__name__", "wrapper")
+        return wrapper
+    return decorator
+
 __all__ = [
     'warn', 'simplefilter', 'filterwarnings', 'resetwarnings', 'catch_warnings',
     'UserWarning', 'DeprecationWarning', 'RuntimeWarning', 'FutureWarning', 'SyntaxWarning',
+    'deprecated',
 ]
