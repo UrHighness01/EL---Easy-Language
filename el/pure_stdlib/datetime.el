@@ -285,6 +285,27 @@ class _Timedelta:
     def __sub__(other):
         return timedelta(self._days - other._days)
 
+    def __eq__(other):
+        try:
+            return self._days == other._days
+        except e:
+            return false
+
+    def __lt__(other):
+        return self._days < other._days
+
+    def __le__(other):
+        return self._days <= other._days
+
+    def __gt__(other):
+        return self._days > other._days
+
+    def __ge__(other):
+        return self._days >= other._days
+
+    def __hash__():
+        return hash(self._days)
+
 
 # ── Date class ──────────────────────────────────────────────────────────
 
@@ -315,6 +336,21 @@ class _Date:
             return self._y == other._y and self._m == other._m and self._d == other._d
         except e:
             return false
+
+    def __lt__(other):
+        return self.ordinal() < other.ordinal()
+
+    def __le__(other):
+        return self.ordinal() <= other.ordinal()
+
+    def __gt__(other):
+        return self.ordinal() > other.ordinal()
+
+    def __ge__(other):
+        return self.ordinal() >= other.ordinal()
+
+    def __hash__():
+        return hash((self._y, self._m, self._d))
 
     def isoformat():
         return str(self)
@@ -393,6 +429,24 @@ class _Time:
             return self._h == other._h and self._m == other._m and self._s == other._s
         except e:
             return false
+
+    def _tuple():
+        return (self._h, self._m, self._s)
+
+    def __lt__(other):
+        return self._tuple() < other._tuple()
+
+    def __le__(other):
+        return self._tuple() <= other._tuple()
+
+    def __gt__(other):
+        return self._tuple() > other._tuple()
+
+    def __ge__(other):
+        return self._tuple() >= other._tuple()
+
+    def __hash__():
+        return hash(self._tuple())
 
     def isoformat():
         return str(self)

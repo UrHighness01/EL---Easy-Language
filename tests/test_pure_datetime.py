@@ -223,6 +223,31 @@ neq = d1 == d3
     assert env["neq"] is False
 
 
+def test_date_ordering_and_hash(monkeypatch):
+    env = run("""
+import datetime
+d1 = datetime.Date(2024, 1, 1)
+d2 = datetime.Date(2024, 1, 2)
+d3 = datetime.Date(2024, 1, 1)
+lt = d1 < d2
+le = d1 <= d3
+gt = d2 > d1
+ge = d2 >= d3
+sorted_dates = sorted([d2, d1])
+sorted_iso = [d.isoformat() for d in sorted_dates]
+same_hash = hash(d1) == hash(d3)
+s = {d1, d2, d3}
+set_len = len(s)
+""", monkeypatch)
+    assert env["lt"] is True
+    assert env["le"] is True
+    assert env["gt"] is True
+    assert env["ge"] is True
+    assert env["sorted_iso"] == ["2024-01-01", "2024-01-02"]
+    assert env["same_hash"] is True
+    assert env["set_len"] == 2
+
+
 def test_date_isoformat(monkeypatch):
     env = run("""
 import datetime
@@ -285,6 +310,52 @@ neq = t1 == t3
 """, monkeypatch)
     assert env["eq"] is True
     assert env["neq"] is False
+
+
+def test_time_ordering_and_hash(monkeypatch):
+    env = run("""
+import datetime
+t1 = datetime.Time(9, 0, 0)
+t2 = datetime.Time(10, 30, 0)
+t3 = datetime.Time(9, 0, 0)
+lt = t1 < t2
+le = t1 <= t3
+gt = t2 > t1
+ge = t2 >= t3
+same_hash = hash(t1) == hash(t3)
+s = {t1, t2, t3}
+set_len = len(s)
+""", monkeypatch)
+    assert env["lt"] is True
+    assert env["le"] is True
+    assert env["gt"] is True
+    assert env["ge"] is True
+    assert env["same_hash"] is True
+    assert env["set_len"] == 2
+
+
+def test_timedelta_ordering_and_hash(monkeypatch):
+    env = run("""
+import datetime
+td1 = datetime.timedelta(2)
+td2 = datetime.timedelta(5)
+td3 = datetime.timedelta(2)
+lt = td1 < td2
+le = td1 <= td3
+gt = td2 > td1
+ge = td2 >= td3
+eq = td1 == td3
+same_hash = hash(td1) == hash(td3)
+s = {td1, td2, td3}
+set_len = len(s)
+""", monkeypatch)
+    assert env["lt"] is True
+    assert env["le"] is True
+    assert env["gt"] is True
+    assert env["ge"] is True
+    assert env["eq"] is True
+    assert env["same_hash"] is True
+    assert env["set_len"] == 2
 
 
 # ── datetime combine ──────────────────────────────────────────────────────────
