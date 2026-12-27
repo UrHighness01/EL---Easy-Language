@@ -15,4 +15,7 @@ def deepcopy(x, memo=null):
     # dict across the whole recursive copy.
     return __copy_dispatch(x, true, memo)
 
-__all__ = ['copy', 'deepcopy']
+Error = RuntimeError
+error = Error
+
+__all__ = ['copy', 'deepcopy', 'Error', 'error']

@@ -85,4 +85,80 @@ def nlargest(n, iterable, key=null):
         items_sorted = sorted(items, key=key, reverse=true)
     return items_sorted[:n]
 
-__all__ = ['heappush', 'heappop', 'heappushpop', 'heapreplace', 'heapify', 'nsmallest', 'nlargest']
+def _siftdown_max(heap, startpos, pos):
+    newitem = heap[pos]
+    while pos > startpos:
+        parentpos = (pos - 1) // 2
+        parent = heap[parentpos]
+        if parent < newitem:
+            heap[pos] = parent
+            pos = parentpos
+            continue
+        break
+    heap[pos] = newitem
+
+def _siftup_max(heap, pos):
+    endpos = len(heap)
+    startpos = pos
+    newitem = heap[pos]
+    childpos = 2 * pos + 1
+    while childpos < endpos:
+        rightpos = childpos + 1
+        if rightpos < endpos and not (heap[rightpos] < heap[childpos]):
+            childpos = rightpos
+        heap[pos] = heap[childpos]
+        pos = childpos
+        childpos = 2 * pos + 1
+    heap[pos] = newitem
+    _siftdown_max(heap, startpos, pos)
+
+def heapify_max(x):
+    n = len(x)
+    i = n // 2 - 1
+    while i >= 0:
+        _siftup_max(x, i)
+        i = i - 1
+
+def heappush_max(heap, item):
+    append(heap, item)
+    _siftdown_max(heap, 0, len(heap) - 1)
+
+def heappop_max(heap):
+    lastelt = pop(heap)
+    if len(heap) > 0:
+        returnitem = heap[0]
+        heap[0] = lastelt
+        _siftup_max(heap, 0)
+        return returnitem
+    return lastelt
+
+def heapreplace_max(heap, item):
+    returnitem = heap[0]
+    heap[0] = item
+    _siftup_max(heap, 0)
+    return returnitem
+
+def heappushpop_max(heap, item):
+    if len(heap) > 0 and item < heap[0]:
+        result = heap[0]
+        heap[0] = item
+        _siftup_max(heap, 0)
+        return result
+    return item
+
+def merge(*iterables, key=null, reverse=false):
+    # Simplified k-way merge: not a true lazy generator like CPython's
+    # (which streams one element at a time via a heap of iterator
+    # heads), but produces the same sorted output by collecting every
+    # iterable fully and delegating to sorted() - acceptable since EL
+    # has no generator-based use case that depends on merge() being lazy.
+    items = []
+    for it in iterables:
+        for x in it:
+            items = items + [x]
+    if key is null:
+        return sorted(items, reverse=reverse)
+    return sorted(items, key=key, reverse=reverse)
+
+__all__ = ['heappush', 'heappop', 'heappushpop', 'heapreplace', 'heapify', 'nsmallest', 'nlargest',
+           'heapify_max', 'heappush_max', 'heappop_max', 'heapreplace_max', 'heappushpop_max', 'merge']

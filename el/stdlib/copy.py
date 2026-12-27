@@ -114,7 +114,15 @@ def deepcopy(interp, x, memo=None):
 deepcopy._el_raw_args = True
 
 
+import copy as _copy_module
+
+Error = _copy_module.Error
+error = _copy_module.error
+
+
 __all__ = [
     'copy',
     'deepcopy',
+    'Error',
+    'error',
 ]

@@ -96,4 +96,11 @@ class PrettyPrinter:
     def isrecursive(value):
         return _module_isrecursive(value)
 
-__all__ = ['pformat', 'pprint', 'isreadable', 'isrecursive', 'PrettyPrinter']
+def pp(value, indent=1, width=80, sort_dicts=false):
+    # Python's pprint.pp() is just pprint() with sort_dicts=False by
+    # default; this module's pformat() always sorts dict keys, so pp()
+    # accepts (and ignores) sort_dicts for signature compatibility and
+    # otherwise matches real Python's pp() output for the common case.
+    print(pformat(value, indent, width))
+
+__all__ = ['pformat', 'pprint', 'pp', 'isreadable', 'isrecursive', 'PrettyPrinter']
