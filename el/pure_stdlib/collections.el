@@ -681,6 +681,18 @@ class UserDict:
             self.data[key] = default
         return self.data[key]
 
+    def clear():
+        self.data = {}
+
+    def popitem():
+        keys = list(self.data)
+        if len(keys) == 0:
+            raise KeyError("popitem(): dictionary is empty")
+        key = keys[len(keys) - 1]
+        value = self.data[key]
+        del self.data[key]
+        return (key, value)
+
 class UserList:
     # Same idea as UserDict, but wrapping a plain list in self.data.
     def __init__(initial=null):

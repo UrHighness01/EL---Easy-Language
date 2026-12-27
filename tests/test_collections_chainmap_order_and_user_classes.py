@@ -68,6 +68,23 @@ print(us + " world")
     ]
 
 
+def test_user_dict_clear_and_popitem(capsys):
+    """Pure-EL UserDict only implemented get/keys/values/items/copy/
+    update/pop/setdefault - missing clear() and popitem(), both present
+    on real Python's collections.UserDict (via its MutableMapping mixin)."""
+    code = """
+from collections import UserDict
+d = UserDict({"a": 1, "b": 2})
+print(d.popitem())
+print(dict(d))
+d.clear()
+print(dict(d), len(d))
+"""
+    run_code(code)
+    out = capsys.readouterr().out.splitlines()
+    assert out == ["('b', 2)", "{'a': 1}", "{} 0"]
+
+
 def test_user_classes_ffi_mode_and_item_assignment(monkeypatch, capsys):
     """The FFI collections wrapper (el/stdlib/collections.py) didn't
     expose UserDict/UserList/UserString at all, and item assignment on a
