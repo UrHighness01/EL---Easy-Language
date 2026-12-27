@@ -16,6 +16,13 @@ def parse(args, spec):
         else:
             positional = append(positional, a)
         i = i + 1
+    for key in spec:
+        if not (key in result):
+            info = spec[key]
+            if info["type"] == "flag":
+                result[key] = false
+            elif info["type"] == "value":
+                result[key] = info["default"]
     result["_"] = positional
     return result
 
