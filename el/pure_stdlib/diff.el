@@ -189,23 +189,25 @@ def ndiff(a, b):
     return result
 
 def patch(original, diff_text):
-    lines_orig = splitlines(str(original))
+    lines_diff = splitlines(str(diff_text))
     result = []
     i = 0
-    while i < len(lines_orig):
-        line = lines_orig[i]
+    while i < len(lines_diff):
+        line = lines_diff[i]
         # Skip --- and +++ lines
-        if len(line) > 3 and (line[0:3] == "---" or line[0:3] == "+++"):
+        if len(line) >= 3 and (line[0:3] == "---" or line[0:3] == "+++"):
             i = i + 1
             continue
         # Skip @@ lines
-        if len(line) > 2 and line[0:2] == "@@":
+        if len(line) >= 2 and line[0:2] == "@@":
             i = i + 1
             continue
         if len(line) > 0 and line[0] == "-":
             i = i + 1
             continue
         if len(line) > 0 and line[0] == "+":
+            result = append(result, line[1:])
+        elif len(line) > 0 and line[0] == " ":
             result = append(result, line[1:])
         else:
             result = append(result, line)

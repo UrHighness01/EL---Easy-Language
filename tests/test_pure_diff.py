@@ -74,6 +74,18 @@ r = diff.patch(orig, patch_text)
     assert "world" in env["r"]
 
 
+def test_patch_applies_diff_not_original(monkeypatch):
+    # Regression: patch() used to loop over the ORIGINAL text's lines
+    # instead of the diff_text's lines, so it silently returned the
+    # original text unchanged regardless of what the diff said.
+    env = run("""import diff
+orig = "line1\\nline2\\nline3"
+d = diff.unified_diff(orig, "line1\\nlineX\\nline3")
+r = diff.patch(orig, d)
+""", monkeypatch)
+    assert env["r"] == "line1\nlineX\nline3"
+
+
 def test_lcs_length(monkeypatch):
     env = run("import diff\nl = diff.lcs_length(\"abcdef\", \"acdf\")", monkeypatch)
     assert env["l"] == 4
