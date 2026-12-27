@@ -49,5 +49,9 @@ def pprint(obj, indent=2):
 def short(obj, max_len=80):
     s = format(obj, 0, 0)
     if len(s) > max_len:
-        s = s[0:max_len] + "..."
+        if max_len <= 0:
+            return ""
+        if max_len <= 3:
+            return s[0:max_len]
+        s = s[0:max_len - 3] + "..."
     return s

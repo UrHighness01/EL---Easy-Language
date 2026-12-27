@@ -59,7 +59,21 @@ def test_format_empty_dict(monkeypatch):
 
 def test_short_truncates(monkeypatch):
     env = run("import pretty\nr = pretty.short([1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20], 10)", monkeypatch)
-    assert "..." in env["r"] or len(env["r"]) <= 13
+    assert len(env["r"]) <= 10
+    assert env["r"].endswith("...")
+
+
+def test_short_respects_max_len(monkeypatch):
+    # Regression: short() used to append "..." on top of a full
+    # max_len-sized slice, so the result was max_len + 3 chars long.
+    env = run("import pretty\nr = pretty.short(\"abcdefghij\", 5)", monkeypatch)
+    assert len(env["r"]) == 5
+    assert env["r"] == "\"a..."
+
+
+def test_short_max_len_too_small_for_suffix(monkeypatch):
+    env = run("import pretty\nr = pretty.short(\"abcdefgh\", 2)", monkeypatch)
+    assert len(env["r"]) == 2
 
 
 def test_short_short(monkeypatch):
