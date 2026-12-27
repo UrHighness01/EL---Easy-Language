@@ -11,7 +11,18 @@ def create(size):
 class _CircularBuffer:
     def push(item):
         if self._count < self._size:
-            self._buffer = append(self._buffer, item)
+            # The physical array can be longer than _count after a pop()
+            # (pop only shrinks the logical count, it never truncates the
+            # backing array). Reuse that still-existing slot instead of
+            # always appending - appending here would grow the array past
+            # _size while _count stays small, and every other method's
+            # (start + i) % size indexing would then read stale values and
+            # never see the freshly pushed item.
+            idx = (self._start + self._count) % self._size
+            if idx < len(self._buffer):
+                self._buffer[idx] = item
+            else:
+                self._buffer = append(self._buffer, item)
             self._count = self._count + 1
         else:
             self._buffer[self._start] = item
