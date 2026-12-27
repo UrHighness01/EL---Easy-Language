@@ -201,6 +201,9 @@ def huffman_decode(encoded, tree):
 
         i = i + 1
 
+    if current != tree:
+        raise ValueError("encoded data ended mid-sequence (truncated or corrupt input)")
+
     return result
 
 

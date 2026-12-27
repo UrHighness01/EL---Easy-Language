@@ -468,6 +468,23 @@ all_match = huffman_ok and lzw_ok and rle_ok
     assert env["all_match"] is True
 
 
+def test_huffman_decode_truncated_input_raises():
+    """huffman_decode() must raise on truncated/corrupt encoded data instead
+    of silently returning a partial, corrupted result."""
+    code = """
+import compression
+
+freq = {"a": 10, "b": 3, "c": 1}
+tree = compression.huffman_build_tree(freq)
+data = "aaaaaaaaaabbbc"
+encoded = compression.huffman_encode(data, tree)
+truncated = encoded[0:len(encoded) - 1]
+decoded = compression.huffman_decode(truncated, tree)
+"""
+    with pytest.raises(Exception):
+        run_code(code)
+
+
 def test_compress_decompress_workflow():
     """Test complete compression workflow."""
     code = """
