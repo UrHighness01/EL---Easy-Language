@@ -832,6 +832,107 @@ class UserString:
     def endswith(suffix):
         return self.data.endswith(suffix)
 
+    def lstrip(chars=null):
+        return self.__class__(self.data.lstrip(chars) if chars is not null else self.data.lstrip())
+
+    def rstrip(chars=null):
+        return self.__class__(self.data.rstrip(chars) if chars is not null else self.data.rstrip())
+
+    def find(sub, *args):
+        return self.data.find(str(sub) if isinstance(sub, UserString) else sub, *args)
+
+    def rfind(sub, *args):
+        return self.data.rfind(str(sub) if isinstance(sub, UserString) else sub, *args)
+
+    def index(sub, *args):
+        return self.data.index(str(sub) if isinstance(sub, UserString) else sub, *args)
+
+    def rindex(sub, *args):
+        return self.data.rindex(str(sub) if isinstance(sub, UserString) else sub, *args)
+
+    def count(sub, *args):
+        return self.data.count(str(sub) if isinstance(sub, UserString) else sub, *args)
+
+    def title():
+        return self.__class__(self.data.title())
+
+    def capitalize():
+        return self.__class__(self.data.capitalize())
+
+    def center(width, fillchar=" "):
+        return self.__class__(self.data.center(width, fillchar))
+
+    def ljust(width, fillchar=" "):
+        return self.__class__(self.data.ljust(width, fillchar))
+
+    def rjust(width, fillchar=" "):
+        return self.__class__(self.data.rjust(width, fillchar))
+
+    def zfill(width):
+        return self.__class__(self.data.zfill(width))
+
+    def partition(sep):
+        parts = self.data.partition(str(sep) if isinstance(sep, UserString) else sep)
+        return (self.__class__(parts[0]), self.__class__(parts[1]), self.__class__(parts[2]))
+
+    def rpartition(sep):
+        parts = self.data.rpartition(str(sep) if isinstance(sep, UserString) else sep)
+        return (self.__class__(parts[0]), self.__class__(parts[1]), self.__class__(parts[2]))
+
+    def join(iterable):
+        return self.__class__(self.data.join([str(x) for x in iterable]))
+
+    def splitlines(*args, **kwargs):
+        return self.data.splitlines(*args, **kwargs)
+
+    def isalpha():
+        return self.data.isalpha()
+
+    def isdigit():
+        return self.data.isdigit()
+
+    def isalnum():
+        return self.data.isalnum()
+
+    def isspace():
+        return self.data.isspace()
+
+    def isupper():
+        return self.data.isupper()
+
+    def islower():
+        return self.data.islower()
+
+    def istitle():
+        return self.data.istitle()
+
+    def isnumeric():
+        return self.data.isnumeric()
+
+    def isdecimal():
+        return self.data.isdecimal()
+
+    def isidentifier():
+        return self.data.isidentifier()
+
+    def isprintable():
+        return self.data.isprintable()
+
+    def translate(table):
+        return self.__class__(self.data.translate(table))
+
+    def swapcase():
+        return self.__class__(self.data.swapcase())
+
+    def expandtabs(tabsize=8):
+        return self.__class__(self.data.expandtabs(tabsize))
+
+    def format(*args, **kwargs):
+        return self.__class__(self.data.format(*args, **kwargs))
+
+    def encode(*args, **kwargs):
+        return self.data.encode(*args, **kwargs)
+
 
 __all__ = ['Counter', 'defaultdict', 'deque', 'OrderedDict', 'ChainMap', 'UserDict', 'UserList', 'UserString']
 

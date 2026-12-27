@@ -85,6 +85,70 @@ print(dict(d), len(d))
     assert out == ["('b', 2)", "{'a': 1}", "{} 0"]
 
 
+def test_user_string_str_method_surface(capsys):
+    """Pure-EL UserString only implemented upper/lower/strip/split/replace/
+    startswith/endswith - missing most of str's method surface (lstrip/
+    rstrip, find/rfind/index/rindex, count, title/capitalize/center/ljust/
+    rjust/zfill, partition/rpartition, join, splitlines, the is* predicates,
+    translate/swapcase/expandtabs/format/encode)."""
+    code = """
+from collections import UserString
+s = UserString("  Hello World  ")
+print(repr(s.lstrip()))
+print(repr(s.rstrip()))
+print(s.strip().find("World"))
+print(s.strip().rfind("o"))
+print(s.strip().index("W"))
+print(s.strip().rindex("o"))
+print(s.strip().count("o"))
+print(s.strip().title())
+print(s.strip().capitalize())
+print(s.strip().center(20, "*"))
+print(s.strip().ljust(10, "."))
+print(s.strip().rjust(10, "."))
+print(UserString("42").zfill(5))
+p = s.strip().partition(" ")
+print(p[0], p[1], p[2])
+rp = s.strip().rpartition(" ")
+print(rp[0], rp[1], rp[2])
+print(UserString("-").join(["a", "b", "c"]))
+print(UserString("a\\nb\\nc").splitlines())
+print(UserString("abc").isalpha(), UserString("123").isdigit())
+print(UserString("ABC").isupper(), UserString("abc").islower())
+print(UserString("Hello").swapcase())
+print(UserString("a\\tb").expandtabs(4))
+print(UserString("{}-{}").format(1, 2))
+print(UserString("hi").encode())
+"""
+    run_code(code)
+    out = capsys.readouterr().out.splitlines()
+    assert out == [
+        "'Hello World  '",
+        "'  Hello World'",
+        "6",
+        "7",
+        "6",
+        "7",
+        "2",
+        "Hello World",
+        "Hello world",
+        "****Hello World*****",
+        "Hello World",
+        "Hello World",
+        "00042",
+        "Hello   World",
+        "Hello   World",
+        "a-b-c",
+        "['a', 'b', 'c']",
+        "True True",
+        "True True",
+        "hELLO",
+        "a   b",
+        "1-2",
+        "b'hi'",
+    ]
+
+
 def test_user_classes_ffi_mode_and_item_assignment(monkeypatch, capsys):
     """The FFI collections wrapper (el/stdlib/collections.py) didn't
     expose UserDict/UserList/UserString at all, and item assignment on a
