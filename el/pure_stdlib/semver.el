@@ -144,9 +144,17 @@ def satisfies(version, constraint):
     if c[0] == "^":
         p = parse(c[1:])
         v = parse(version)
-        if v["major"] == p["major"]:
-            return compare(version, c[1:]) >= 0
-        return false
+        if compare(version, c[1:]) < 0:
+            return false
+        # Caret ranges treat a leading zero as narrowing the "stable" part:
+        # ^1.2.3 allows any 1.x.y >= 1.2.3, but ^0.2.3 only allows 0.2.x
+        # (minor acts as the stable digit), and ^0.0.3 only allows 0.0.3
+        # itself (patch is the stable digit). This matches node-semver.
+        if p["major"] > 0:
+            return v["major"] == p["major"]
+        if p["minor"] > 0:
+            return v["major"] == 0 and v["minor"] == p["minor"]
+        return v["major"] == 0 and v["minor"] == 0 and v["patch"] == p["patch"]
     if c[0] == "~":
         p = parse(c[1:])
         v = parse(version)

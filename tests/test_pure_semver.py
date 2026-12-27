@@ -141,6 +141,26 @@ def test_satisfies_caret_rejects_next_major(monkeypatch):
     assert env["v"] is False
 
 
+def test_satisfies_caret_zero_major_restricts_to_same_minor(monkeypatch):
+    # ^0.2.3 means >=0.2.3 <0.3.0 (minor is the "stable" digit when major
+    # is 0) - 0.5.0 has a higher minor and must NOT satisfy the constraint,
+    # even though its major is still 0.
+    env = run("import semver\nv = semver.satisfies(\"0.5.0\", \"^0.2.3\")", monkeypatch)
+    assert env["v"] is False
+
+
+def test_satisfies_caret_zero_major_allows_same_minor_higher_patch(monkeypatch):
+    env = run("import semver\nv = semver.satisfies(\"0.2.9\", \"^0.2.3\")", monkeypatch)
+    assert env["v"] is True
+
+
+def test_satisfies_caret_zero_major_zero_minor_restricts_to_exact_patch(monkeypatch):
+    # ^0.0.3 means exactly 0.0.3 (patch is the "stable" digit when both
+    # major and minor are 0).
+    env = run("import semver\nv = semver.satisfies(\"0.0.4\", \"^0.0.3\")", monkeypatch)
+    assert env["v"] is False
+
+
 def test_satisfies_tilde(monkeypatch):
     env = run("import semver\nv = semver.satisfies(\"1.2.5\", \"~1.2.0\")", monkeypatch)
     assert env["v"] is True
