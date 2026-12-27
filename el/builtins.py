@@ -1183,9 +1183,33 @@ def install_builtins(env):
         if stack:
             stack.pop()
 
+    def _push_stderr_redirect(interp, args, kwargs):
+        """Internal helper backing contextlib.redirect_stderr: push a
+        new default stderr-write target for the duration of the `with`
+        block (consulted by warnings.warn(), which is pure-EL code's
+        own common path for writing to stderr)."""
+        target = args[0]
+        stack = getattr(interp, '_stderr_redirect_stack', None)
+        if stack is None:
+            stack = []
+            interp._stderr_redirect_stack = stack
+        stack.append(target)
+
+    def _pop_stderr_redirect(interp, args, kwargs):
+        stack = getattr(interp, '_stderr_redirect_stack', None)
+        if stack:
+            stack.pop()
+
+    def _current_stderr_redirect(interp, args, kwargs):
+        stack = getattr(interp, '_stderr_redirect_stack', None)
+        return stack[-1] if stack else None
+
     if _BuiltinFunction is not None:
         env.define("__push_stdout_redirect__", _BuiltinFunction('__push_stdout_redirect__', _push_stdout_redirect))
         env.define("__pop_stdout_redirect__", _BuiltinFunction('__pop_stdout_redirect__', _pop_stdout_redirect))
+        env.define("__push_stderr_redirect__", _BuiltinFunction('__push_stderr_redirect__', _push_stderr_redirect))
+        env.define("__pop_stderr_redirect__", _BuiltinFunction('__pop_stderr_redirect__', _pop_stderr_redirect))
+        env.define("__current_stderr_redirect__", _BuiltinFunction('__current_stderr_redirect__', _current_stderr_redirect))
     env.define("len", builtin_len)
     env.define("NotImplemented", NotImplemented)
     env.define("Ellipsis", Ellipsis)

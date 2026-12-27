@@ -82,6 +82,26 @@ class _RedirectStdout:
         __pop_stdout_redirect__()
         return false
 
+def redirect_stderr(buf):
+    cm = _RedirectStderr()
+    cm._buf = buf
+    return cm
+
+class _RedirectStderr:
+    # Like real Python's contextlib.redirect_stderr, but narrower in
+    # scope: only pure-EL code that writes to stderr via
+    # warnings.warn() (which consults __current_stderr_redirect__())
+    # is actually redirected, not every possible write to the real
+    # sys.stderr file object - there's no equivalent of print()'s own
+    # redirect-stack hook for arbitrary stderr writes.
+    def __enter__():
+        __push_stderr_redirect__(self._buf)
+        return self._buf
+
+    def __exit__(exc):
+        __pop_stderr_redirect__()
+        return false
+
 def ExitStack():
     es = _ExitStack()
     es._callbacks = []

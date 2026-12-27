@@ -46,7 +46,12 @@ def warn(message, category=null, stacklevel=1):
     if _recording is not null:
         _recording.append(_WarningMessage(message, cat))
     else:
-        sys.stderr.write(_category_name(cat) + ": " + str(message) + "\n")
+        text = _category_name(cat) + ": " + str(message) + "\n"
+        target = __current_stderr_redirect__()
+        if target is not null:
+            target.write(text)
+        else:
+            sys.stderr.write(text)
 
 def simplefilter(action, category=null, lineno=0, append=false):
     global _filter_action
