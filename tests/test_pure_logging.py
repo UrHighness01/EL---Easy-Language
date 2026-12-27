@@ -248,6 +248,25 @@ first_level = msgs[0]["levelname"]
     assert "ERROR" in str(env["first_level"])
 
 
+def test_logger_level_overrides_higher_root_level(monkeypatch):
+    # A logger set to a level *below* the root level should still emit:
+    # the per-logger level takes precedence for that logger's own calls,
+    # it must not be re-filtered against the (higher) root level.
+    env = run("""
+import logging
+logging.clearLogRecords()
+logging.basicConfig("WARNING", null, null)
+logger = logging.getLogger("verbose_logger")
+logging.logger_setLevel(logger, "DEBUG")
+logging.logger_debug(logger, "should appear despite root WARNING")
+msgs = logging.getLogRecords()
+count = len(msgs)
+first_level = msgs[0]["levelname"]
+""", monkeypatch)
+    assert env["count"] >= 1
+    assert "DEBUG" in str(env["first_level"])
+
+
 # ── Multiple messages ─────────────────────────────────────────────────────────
 
 def test_multiple_messages(monkeypatch):

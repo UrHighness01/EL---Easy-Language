@@ -76,9 +76,7 @@ def getLogger(name):
 def _emit_record(record):
     append(_log_records, record)
 
-def _log(level, name, msg):
-    if level < _root_level:
-        return
+def _emit_level(level, name, msg):
     record = {}
     record["levelname"] = _level_name(level)
     record["levelno"] = level
@@ -87,10 +85,15 @@ def _log(level, name, msg):
     record["msg"] = str(msg)
     _emit_record(record)
 
+def _log(level, name, msg):
+    if level < _root_level:
+        return
+    _emit_level(level, name, msg)
+
 def _log_via_logger(logger, level, msg):
     logger_level = logger["level"]
     if level >= logger_level:
-        _log(level, logger["name_str"], msg)
+        _emit_level(level, logger["name_str"], msg)
 
 def debug(msg):
     _log(DEBUG, "root", msg)
