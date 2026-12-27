@@ -482,3 +482,50 @@ q = Q(1, b=3)
     assert env["p"].x == 1 and env["p"].y == 2
     assert env["p2"].x == 3 and env["p2"].y == 4
     assert env["q"].a == 1 and env["q"].b == 3
+
+
+def test_default_eq_frozen_false_is_unhashable(monkeypatch):
+    """Real Python: a dataclass with eq=True (the default) and
+    frozen=False (the default) is unhashable -- __hash__ is set to
+    None because value-based __eq__ would be inconsistent with the
+    inherited identity-based __hash__. Previously dataclasses.el left
+    __hash__ untouched in this case, so hash(instance) silently
+    succeeded using identity hash instead of raising TypeError, for
+    both make_dataclass() and the @dataclass decorator."""
+    env = run("""
+from dataclasses import make_dataclass, dataclass
+
+Point = make_dataclass("Point", ["x", "y"])
+p = Point(1, 2)
+raised_make_dataclass = false
+try:
+    hash(p)
+except TypeError:
+    raised_make_dataclass = true
+
+@dataclass
+class Q:
+    x: int = 1
+
+q = Q(1)
+raised_decorator = false
+try:
+    hash(q)
+except TypeError:
+    raised_decorator = true
+
+FrozenPoint = make_dataclass("FrozenPoint", ["x", "y"], frozen=true)
+fp = FrozenPoint(1, 2)
+frozen_hash_ok = hash(fp) == hash(fp)
+
+@dataclass(eq=false)
+class R:
+    x: int = 1
+
+r = R(1)
+eq_false_hash_ok = hash(r) == hash(r)
+""", monkeypatch)
+    assert env["raised_make_dataclass"] is True
+    assert env["raised_decorator"] is True
+    assert env["frozen_hash_ok"] is True
+    assert env["eq_false_hash_ok"] is True

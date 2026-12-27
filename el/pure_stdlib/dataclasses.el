@@ -131,6 +131,17 @@ def make_dataclass(name, field_names, frozen=false, order=false, eq=true, **igno
         cls.__setattr__ = _dataclass_setattr_frozen
         if eq:
             cls.__hash__ = _dataclass_hash
+    elif eq:
+        # Real Python: eq=True (the default) with frozen=False (the
+        # default) makes the dataclass UNHASHABLE - the generated
+        # __eq__ implies instances compare by value, so the inherited
+        # identity-based __hash__ would be inconsistent with __eq__,
+        # and Python sets __hash__ = None rather than leave a broken
+        # one in place. Previously this module left __hash__ untouched
+        # whenever frozen was false, so e.g.
+        # hash(make_dataclass("P", ["x"])(1)) silently succeeded using
+        # identity hash instead of raising TypeError like real Python.
+        cls.__hash__ = null
     return cls
 
 def asdict(obj):
@@ -418,4 +429,9 @@ def dataclass(cls=null, frozen=false, order=false, eq=true, **ignored_kwargs):
         cls.__setattr__ = _dataclass_setattr_frozen
         if eq:
             cls.__hash__ = _dataclass_hash
+    elif eq:
+        # See make_dataclass's matching comment: eq=True + frozen=False
+        # (dataclass()'s defaults) must make instances unhashable in
+        # real Python, not silently fall back to identity hash.
+        cls.__hash__ = null
     return cls
