@@ -215,6 +215,8 @@ def dump_value(value, indent_level):
         i = i + 1
 
     if vtype == "str":
+        if len(value) == 0:
+            return "\"\""
         if ":" in value or "#" in value or value[0] == "-":
             return "\"" + value + "\""
         return value

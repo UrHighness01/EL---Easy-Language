@@ -78,6 +78,17 @@ def test_dumps_list():
     assert "- b" in result
     print("✓ test_dumps_list")
 
+def test_dumps_empty_string_value():
+    obj = {}
+    obj["a"] = ""
+    obj["b"] = "normal"
+    result = yaml.dumps(obj)
+    assert "a: \"\"" in result
+    back = yaml.loads(result)
+    assert back["a"] == ""
+    assert back["b"] == "normal"
+    print("✓ test_dumps_empty_string_value")
+
 def test_comments():
     yaml_str = "# comment\nname: Alice\n# another comment\nage: 30"
     result = yaml.loads(yaml_str)
@@ -99,6 +110,7 @@ def run_all():
     test_dumps_bool()
     test_dumps_dict()
     test_dumps_list()
+    test_dumps_empty_string_value()
     test_comments()
     print("\n✅ All yaml tests passed!")
 

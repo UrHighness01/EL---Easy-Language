@@ -61,6 +61,21 @@ pname = person["name"]
     assert env["pname"] == "Bob"
 
 
+def test_dumps_empty_string_value(monkeypatch):
+    env = run("""
+import yaml
+data = {}
+data["a"] = ""
+data["b"] = "normal"
+dumped = yaml.dumps(data)
+back = yaml.loads(dumped)
+va = back["a"]
+vb = back["b"]
+""", monkeypatch)
+    assert env["va"] == ""
+    assert env["vb"] == "normal"
+
+
 def test_loads_list(monkeypatch):
     env = run(f"""
 import yaml
