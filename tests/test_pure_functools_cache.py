@@ -92,6 +92,41 @@ currsize = info.currsize
     assert env["currsize"] == 0
 
 
+def test_lru_cache_eviction_is_least_recently_used(monkeypatch):
+    # Regression test: a cache hit didn't move the key to the
+    # most-recently-used end of the internal `order` list, so eviction
+    # was actually least-recently-*inserted* (FIFO), not
+    # least-recently-*used* - a key accessed repeatedly right up until
+    # the cache filled up still got evicted first, same as a key never
+    # touched again. Real functools.lru_cache evicts whichever key
+    # hasn't been accessed in the longest time.
+    env = run("""
+import functools
+calls = []
+
+@functools.lru_cache(maxsize=2)
+def f(x):
+    calls.append(x)
+    return x * x
+
+f(1)
+f(2)
+f(1)
+f(3)
+f(1)
+calls_seen = calls
+info = f.cache_info()
+hits = info.hits
+misses = info.misses
+""", monkeypatch)
+    # f(1) is re-accessed before f(3) is inserted, so it should survive
+    # the eviction that happens when the 3rd distinct key is cached;
+    # f(2) (not touched again) should be the one evicted instead.
+    assert env["calls_seen"] == [1, 2, 3]
+    assert env["hits"] == 2
+    assert env["misses"] == 3
+
+
 def test_cache_info_reprs_as_namedtuple(monkeypatch):
     # Regression test: cache_info() returned a plain dict - real
     # Python's lru_cache.cache_info() returns a namedtuple, which reprs

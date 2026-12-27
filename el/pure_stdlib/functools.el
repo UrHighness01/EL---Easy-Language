@@ -151,6 +151,13 @@ def lru_cache(maxsize=128, typed=false):
             key = _make_cache_key(args, kwargs)
             if key in cache:
                 hits[0] += 1
+                # Real lru_cache evicts the *least-recently-used* entry,
+                # not the least-recently-inserted one - a cache hit must
+                # move this key to the most-recently-used end of `order`
+                # too, or else a key that's accessed repeatedly still
+                # gets evicted first just because it was inserted first.
+                order.remove(key)
+                order.append(key)
                 return cache[key]
             misses[0] += 1
             result = func(*args, **kwargs)
