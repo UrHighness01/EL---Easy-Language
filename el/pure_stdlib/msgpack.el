@@ -79,14 +79,36 @@ def msgpack_encode(obj):
             byte3 = (val // 256) % 256
             byte4 = val % 256
             return chr(0xd2) + chr(byte1) + chr(byte2) + chr(byte3) + chr(byte4)
-        else:
+        elif obj >= 0 and obj <= 4294967295:
             # uint32 (0xce)
-            val = obj % 4294967296
-            byte1 = val // 16777216
-            byte2 = (val // 65536) % 256
-            byte3 = (val // 256) % 256
-            byte4 = val % 256
+            byte1 = obj // 16777216
+            byte2 = (obj // 65536) % 256
+            byte3 = (obj // 256) % 256
+            byte4 = obj % 256
             return chr(0xce) + chr(byte1) + chr(byte2) + chr(byte3) + chr(byte4)
+        elif obj >= -9223372036854775808 and obj < 0:
+            # int64 (0xd3) - values below int32 min used to silently wrap
+            # through the uint32 branch's "% 4294967296", producing a
+            # byte-corrupt, wrongly-typed encoding instead of a real int64.
+            val = 18446744073709551616 + obj
+            result = chr(0xd3)
+            shift = 56
+            while shift >= 0:
+                result = result + chr((val // (2 ** shift)) % 256)
+                shift = shift - 8
+            return result
+        else:
+            # uint64 (0xcf) - values above uint32 max used to silently wrap
+            # through "obj % 4294967296" in the old uint32 branch, which
+            # produced a byte-corrupt, wrongly-typed encoding instead of a
+            # real uint64.
+            val = obj % 18446744073709551616
+            result = chr(0xcf)
+            shift = 56
+            while shift >= 0:
+                result = result + chr((val // (2 ** shift)) % 256)
+                shift = shift - 8
+            return result
 
     # Float - float64 (0xcb), real IEEE 754 big-endian encoding so this
     # round-trips with real msgpack implementations (it used to encode the
@@ -311,6 +333,26 @@ def _msgpack_decode_value(data, offset):
         if value >= 2147483648:
             value = value - 4294967296
         return [value, offset + 5]
+
+    # uint64 (0xcf)
+    if marker == 0xcf:
+        value = 0
+        i = 0
+        while i < 8:
+            value = value * 256 + ord(data[offset + 1 + i])
+            i = i + 1
+        return [value, offset + 9]
+
+    # int64 (0xd3)
+    if marker == 0xd3:
+        value = 0
+        i = 0
+        while i < 8:
+            value = value * 256 + ord(data[offset + 1 + i])
+            i = i + 1
+        if value >= 9223372036854775808:
+            value = value - 18446744073709551616
+        return [value, offset + 9]
 
     # str8 (0xd9)
     if marker == 0xd9:

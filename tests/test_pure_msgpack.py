@@ -99,3 +99,34 @@ packed = msgpack.msgpack_packb(-2.25)
 """, monkeypatch)
     el_bytes = bytes(ord(c) for c in env["packed"])
     assert el_bytes == b"\xcb\xc0\x02\x00\x00\x00\x00\x00\x00"
+
+
+def test_large_uint_roundtrip_not_wrapped(monkeypatch):
+    # obj values above the uint32 max (4294967295) used to fall through to
+    # the uint32 branch's "obj % 4294967296", silently wrapping a large
+    # integer into a small, wrong uint32 value instead of encoding it as a
+    # real uint64. 10_000_000_000 is comfortably above 2**32.
+    env = run("""
+import msgpack
+encoded = msgpack.msgpack_encode(10000000000)
+decoded = msgpack.msgpack_decode(encoded)
+""", monkeypatch)
+    assert env["decoded"] == 10000000000
+    el_bytes = bytes(ord(c) for c in env["encoded"])
+    assert el_bytes[0] == 0xcf
+    assert len(el_bytes) == 9
+
+
+def test_large_negative_int_roundtrip_not_wrapped(monkeypatch):
+    # obj values below the int32 min (-2147483648) used to fall through to
+    # the uint32 branch too, producing a positive, unsigned-looking value
+    # instead of a real int64 that preserves the sign.
+    env = run("""
+import msgpack
+encoded = msgpack.msgpack_encode(-5000000000)
+decoded = msgpack.msgpack_decode(encoded)
+""", monkeypatch)
+    assert env["decoded"] == -5000000000
+    el_bytes = bytes(ord(c) for c in env["encoded"])
+    assert el_bytes[0] == 0xd3
+    assert len(el_bytes) == 9
