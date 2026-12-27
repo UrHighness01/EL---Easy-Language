@@ -38,6 +38,16 @@ def test_guess_unknown(monkeypatch):
     assert env["v"] == "application/octet-stream"
 
 
+def test_guess_uppercase_ext(monkeypatch):
+    env = run("import mime\nv = mime.guess_type(\"FILE.JPG\")", monkeypatch)
+    assert env["v"] == "image/jpeg"
+
+
+def test_guess_mixed_case_ext(monkeypatch):
+    env = run("import mime\nv = mime.guess_type(\"Archive.TaR\")", monkeypatch)
+    assert env["v"] == "application/x-tar"
+
+
 def test_guess_no_ext(monkeypatch):
     env = run("import mime\nv = mime.guess_type(\"README\")", monkeypatch)
     assert env["v"] == "application/octet-stream"

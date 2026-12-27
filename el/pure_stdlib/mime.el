@@ -39,7 +39,7 @@ def guess_type(filename, default="application/octet-stream"):
             dot = i
         i = i + 1
     if dot >= 0:
-        ext = filename[dot + 1:]
+        ext = filename[dot + 1:].lower()
         if ext in _MIME:
             return _MIME[ext]
     return default
