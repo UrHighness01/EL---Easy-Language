@@ -69,6 +69,13 @@ class _EnumMember:
     def __hash__():
         if getattr(self._owner, '_is_str_enum', false) and isinstance(self.value, str):
             return hash(self.value)
+        # IntEnum/IntFlag members are real int subclasses in Python, and
+        # they compare equal to plain ints (see __eq__ above) - so they
+        # must hash equal to that int too, or dict/set lookups mixing a
+        # member and its bare int value (e.g. `d[Color.RED]` then
+        # `d[1]`) silently miss despite `Color.RED == 1` being True.
+        if getattr(self._owner, '_is_int_enum', false) and isinstance(self.value, int):
+            return hash(self.value)
         return hash((self._owner.__name__, self.name))
     def __getattr__(name):
         # A regular method the user defined in the Enum subclass body

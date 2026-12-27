@@ -7321,7 +7321,18 @@ class Interpreter:
                             return fn(idx)
                         break
                 raise _type_error(f"'{seq.name}' object is not subscriptable")
-            if isinstance(idx, ELInstance):
+            if isinstance(idx, ELInstance) and isinstance(seq, (list, tuple, str, bytes, bytearray, memoryview)):
+                # __index__ coercion is a *sequence*-indexing protocol
+                # (e.g. a custom int-like class used as a list index) -
+                # it must NOT apply to dict/set-like targets, where the
+                # ELInstance is the lookup key itself (hashed/compared
+                # via __hash__/__eq__, not converted to an int). Without
+                # this guard, `d[Color.RED]` on a plain (non-int) Enum
+                # member raised a bogus TypeError from __index__ (since
+                # plain Enum has no int conversion), and for any
+                # ELInstance that DOES define __index__ (e.g. a
+                # Fraction-like class), `d[key]` would have silently
+                # looked up the coerced int instead of the real key.
                 r = self._try_dunder(idx, '__index__', [])
                 if r is not _MISSING:
                     idx = r
@@ -8037,7 +8048,15 @@ class Interpreter:
             if r is not _MISSING:
                 return
             raise _type_error(f"'{target.cls.name}' object does not support item assignment")
-        if isinstance(index, ELInstance):
+        if isinstance(index, ELInstance) and isinstance(target, (list, bytearray)):
+            # Same guard as the read path above (Index handling): only a
+            # sequence (list/bytearray) assignment target treats the
+            # index as position-like and coerces it via __index__. A
+            # dict target must use the ELInstance as the lookup key
+            # itself - coercing it here made `d[Color.RED] = value` for
+            # a plain (non-int) Enum member raise a bogus TypeError, and
+            # for any ELInstance that DOES define __index__ would have
+            # silently stored under the coerced int instead of the key.
             r = self._try_dunder(index, '__index__', [])
             if r is not _MISSING:
                 index = r
