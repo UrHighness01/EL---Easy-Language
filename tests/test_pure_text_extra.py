@@ -107,3 +107,15 @@ import text_extra
 r = text_extra.center("hi", 6, "-")
 """, monkeypatch)
     assert env["r"] == "--hi--"
+
+
+def test_center_odd_padding_bias_matches_python(monkeypatch):
+    # "ab".center(5) in real Python is '  ab ' (extra pad on the left, since
+    # both the margin (3) and width (5) are odd) -- this previously always
+    # put the extra padding on the right.
+    env = run("""
+import text_extra
+r = text_extra.center("ab", 5, "")
+""", monkeypatch)
+    assert env["r"] == "ab".center(5)
+    assert env["r"] == "  ab "

@@ -334,7 +334,7 @@ def rjust(s, width, fillchar=' '):  # Right-justify s to at least width using fi
     return _repeat(fc[0:1], w - len(s)) + s
 
 
-def center(s, width, fillchar=' '):  # Center s to at least width using fillchar; left-bias on odd padding
+def center(s, width, fillchar=' '):  # Center s to at least width using fillchar, matching Python's str.center bias
     w = int(width)
     if w <= len(s):
         return s
@@ -343,6 +343,8 @@ def center(s, width, fillchar=' '):  # Center s to at least width using fillchar
         fc = ' '
     total = w - len(s)
     left = total // 2
+    if total % 2 == 1 and w % 2 == 1:  # CPython gives the extra pad char to the left when both margin and width are odd
+        left = left + 1
     right = total - left
     return _repeat(fc[0:1], left) + s + _repeat(fc[0:1], right)
 

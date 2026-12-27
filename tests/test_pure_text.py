@@ -133,3 +133,18 @@ import text
 s = text.title('hello')
 """, monkeypatch)
     assert env["s"] == "Hello"
+
+
+def test_center_odd_padding_bias_matches_python(monkeypatch):
+    # Real Python's str.center gives the extra pad character to the left
+    # when the margin and the target width are both odd, e.g.
+    # "ab".center(5) == '  ab ', not ' ab  '.
+    env = run("""
+import text
+a = text.center('ab', 5)
+b = text.center('abc', 6)
+c = text.center('abc', 7)
+""", monkeypatch)
+    assert env["a"] == "ab".center(5) == "  ab "
+    assert env["b"] == "abc".center(6) == " abc  "
+    assert env["c"] == "abc".center(7) == "  abc  "

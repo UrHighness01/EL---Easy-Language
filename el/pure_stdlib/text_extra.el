@@ -56,6 +56,8 @@ def center(s, width, fillchar):
 
     total_padding = width - slen
     left_padding = total_padding // 2
+    if total_padding % 2 == 1 and width % 2 == 1:  # match CPython's str.center bias: extra pad goes left when margin and width are both odd
+        left_padding = left_padding + 1
     right_padding = total_padding - left_padding
 
     result = ""
