@@ -197,6 +197,20 @@ class _EnumMember:
             return NotImplemented
         return other - self.value
 
+class member:
+    # enum.member(value) forces `value` to become an enum member even
+    # when it would otherwise be skipped (e.g. a callable) - unwrapped
+    # by _build_enum_members() below.
+    def __init__(value):
+        self.value = value
+
+class nonmember:
+    # enum.nonmember(value) forces `value` to stay a plain class
+    # attribute rather than becoming an enum member, even when it
+    # would otherwise be treated as one (e.g. a plain int).
+    def __init__(value):
+        self.value = value
+
 class auto:
     # Placeholder for enum.auto(): its actual value is resolved later
     # by _build_enum_members() (sequential for plain Enum, powers of
@@ -224,14 +238,22 @@ def _build_enum_members(cls, next_auto_value):
         val = cls.__dict__[name]
         if isinstance(val, _EnumMember):
             continue
+        if isinstance(val, nonmember):
+            setattr(cls, name, val.value)
+            continue
+        forced_member = isinstance(val, member)
+        if forced_member:
+            val = val.value
         # A regular method/property/staticmethod/classmethod defined in
         # the Enum subclass body (e.g. `def describe(): ...`) isn't a
         # member value, even though it's a non-underscore class
         # attribute - real Python's EnumMeta skips callables/
-        # descriptors the same way. Without this, every such method
-        # was silently swallowed into a bogus _EnumMember wrapping the
-        # function itself as its "value", destroying the method.
-        if callable(val) or hasattr(val, "fget") or hasattr(val, "func"):
+        # descriptors the same way (unless explicitly wrapped in
+        # enum.member() to force member creation anyway). Without this,
+        # every such method was silently swallowed into a bogus
+        # _EnumMember wrapping the function itself as its "value",
+        # destroying the method.
+        if not forced_member and (callable(val) or hasattr(val, "fget") or hasattr(val, "func")):
             continue
         if isinstance(val, auto):
             val = next_auto_value()
@@ -244,10 +266,10 @@ def _build_enum_members(cls, next_auto_value):
             setattr(cls, name, existing)
             cls.__members__[name] = existing
             continue
-        member = _EnumMember(cls, name, val)
-        setattr(cls, name, member)
-        members = members + [member]
-        cls.__members__[name] = member
+        new_member = _EnumMember(cls, name, val)
+        setattr(cls, name, new_member)
+        members = members + [new_member]
+        cls.__members__[name] = new_member
     cls._members_ = members
 
 
