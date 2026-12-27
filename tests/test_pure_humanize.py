@@ -96,6 +96,26 @@ def test_ordinal_101st(monkeypatch):
     assert env["v"] == "101st"
 
 
+def test_ordinal_negative_1st(monkeypatch):
+    env = run("import humanize\nv = humanize.ordinal(-1)", monkeypatch)
+    assert env["v"] == "-1st"
+
+
+def test_ordinal_negative_2nd(monkeypatch):
+    env = run("import humanize\nv = humanize.ordinal(-2)", monkeypatch)
+    assert env["v"] == "-2nd"
+
+
+def test_ordinal_negative_11th(monkeypatch):
+    env = run("import humanize\nv = humanize.ordinal(-11)", monkeypatch)
+    assert env["v"] == "-11th"
+
+
+def test_ordinal_negative_21st(monkeypatch):
+    env = run("import humanize\nv = humanize.ordinal(-21)", monkeypatch)
+    assert env["v"] == "-21st"
+
+
 def test_pluralize(monkeypatch):
     env = run("import humanize\nv = humanize.pluralize(1, \"item\")\nv2 = humanize.pluralize(3, \"item\")", monkeypatch)
     assert env["v"] == "1 item"

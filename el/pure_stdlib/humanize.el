@@ -58,10 +58,11 @@ def pluralize(n, singular, plural=null):
 
 def ordinal(n):
     num = int(n)
-    last_two = num % 100
+    magnitude = abs(num)
+    last_two = magnitude % 100
     if last_two >= 11 and last_two <= 13:
         return str(num) + "th"
-    last = num % 10
+    last = magnitude % 10
     if last == 1:
         return str(num) + "st"
     if last == 2:
