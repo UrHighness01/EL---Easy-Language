@@ -26,10 +26,20 @@ def _parse_field(field, min_v, max_v):
         step = int(parts[1])
         result = []
         i = 0
+        base_start = base[0]
         while i < len(base):
-            if base[0] == min_v:
-                if (base[i] - min_v) % step == 0:
-                    result = append(result, base[i])
+            if (base[i] - base_start) % step == 0:
+                result = append(result, base[i])
+            i = i + 1
+        return result
+    if "-" in field:
+        parts = split(field, "-")
+        lo = int(strip(parts[0]))
+        hi = int(strip(parts[1]))
+        result = []
+        i = lo
+        while i <= hi:
+            result = append(result, i)
             i = i + 1
         return result
     return [int(field)]

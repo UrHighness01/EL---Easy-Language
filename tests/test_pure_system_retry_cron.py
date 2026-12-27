@@ -50,3 +50,23 @@ def test_crontab_match_minute(monkeypatch):
 def test_crontab_match_minute_fail(monkeypatch):
     env = run("import crontab\nr = crontab.match_minute(\"0\", 15)", monkeypatch)
     assert env["r"] is False
+
+def test_crontab_match_hour_range(monkeypatch):
+    env = run("import crontab\na = crontab.match_hour(\"9-17\", 10)\nb = crontab.match_hour(\"9-17\", 20)", monkeypatch)
+    assert env["a"] is True
+    assert env["b"] is False
+
+def test_crontab_match_weekday_range(monkeypatch):
+    env = run("import crontab\na = crontab.match_weekday(\"1-5\", 3)\nb = crontab.match_weekday(\"1-5\", 6)", monkeypatch)
+    assert env["a"] is True
+    assert env["b"] is False
+
+def test_crontab_match_range_with_step(monkeypatch):
+    env = run("import crontab\na = crontab.match_minute(\"5-30/5\", 10)\nb = crontab.match_minute(\"5-30/5\", 11)", monkeypatch)
+    assert env["a"] is True
+    assert env["b"] is False
+
+def test_crontab_match_minute_star_step(monkeypatch):
+    env = run("import crontab\na = crontab.match_minute(\"*/15\", 30)\nb = crontab.match_minute(\"*/15\", 31)", monkeypatch)
+    assert env["a"] is True
+    assert env["b"] is False
