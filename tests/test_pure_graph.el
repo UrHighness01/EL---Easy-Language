@@ -148,6 +148,17 @@ def test_edge_count():
     assert graph.edge_count(g) == 3
     print("✓ test_edge_count")
 
+def test_add_edge_zero_weight_preserved():
+    g = graph.create_graph()
+    graph.add_edge(g, "A", "B", 0)
+    graph.add_edge(g, "B", "C", 5)
+
+    assert g["edges"]["A"][0]["weight"] == 0
+
+    result = graph.dijkstra(g, "A", "C")
+    assert result["distance"] == 5
+    print("✓ test_add_edge_zero_weight_preserved")
+
 def run_all():
     test_create_add_node()
     test_add_edge()
@@ -157,6 +168,7 @@ def run_all():
     test_has_path()
     test_shortest_path()
     test_dijkstra()
+    test_add_edge_zero_weight_preserved()
     test_undirected_edge()
     test_topological_sort()
     test_is_cyclic()

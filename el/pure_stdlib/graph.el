@@ -18,7 +18,7 @@ def add_edge(graph, from_node, to_node, weight):
 
     edge = {}
     edge["to"] = to_node
-    if weight:
+    if weight is not null:
         edge["weight"] = weight
     else:
         edge["weight"] = 1

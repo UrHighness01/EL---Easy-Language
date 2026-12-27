@@ -112,3 +112,27 @@ graph.add_edge(g, 'B', 'C', 1)
 e = graph.edge_count(g)
 """, monkeypatch)
     assert env["e"] == 2
+
+
+def test_add_edge_zero_weight_preserved(monkeypatch):
+    # add_edge used a falsy check ("if weight:") to decide whether a
+    # weight was supplied, which silently replaced an explicit 0 weight
+    # with the default of 1 (0 is falsy in EL, same as Python). A
+    # zero-weight edge is legitimate (e.g. a free transition), so it
+    # must be stored as 0, and dijkstra's shortest path through it must
+    # reflect that 0 cost rather than treating it as cost 1.
+    env = run("""
+import graph
+g = graph.create_graph()
+graph.add_node(g, 'A')
+graph.add_node(g, 'B')
+graph.add_node(g, 'C')
+graph.add_edge(g, 'A', 'B', 0)
+neighbors = graph.get_neighbors(g, 'A')
+edge_weight = g['edges']['A'][0]['weight']
+graph.add_edge(g, 'B', 'C', 5)
+result = graph.dijkstra(g, 'A', 'C')
+dist = result['distance']
+""", monkeypatch)
+    assert env["edge_weight"] == 0
+    assert env["dist"] == 5
