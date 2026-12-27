@@ -24,6 +24,26 @@ month_abbr = ["", "Jan", "Feb", "Mar", "Apr", "May", "Jun",
 day_name = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"]
 day_abbr = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"]
 
+JANUARY = 1
+FEBRUARY = 2
+MARCH = 3
+APRIL = 4
+MAY = 5
+JUNE = 6
+JULY = 7
+AUGUST = 8
+SEPTEMBER = 9
+OCTOBER = 10
+NOVEMBER = 11
+DECEMBER = 12
+
+# EL can't subclass a builtin exception type, so these are plain aliases
+# rather than real IllegalMonthError/IllegalWeekdayError subclasses -
+# `except ValueError:` still catches them, matching the common case.
+IllegalMonthError = ValueError
+IllegalWeekdayError = ValueError
+error = ValueError
+
 def isleap(year):
     return datetime.is_leap_year(year)
 
@@ -159,4 +179,7 @@ def month(year, mon):
 __all__ = ['MONDAY', 'TUESDAY', 'WEDNESDAY', 'THURSDAY', 'FRIDAY', 'SATURDAY', 'SUNDAY',
            'month_name', 'month_abbr', 'day_name', 'day_abbr',
            'isleap', 'leapdays', 'weekday', 'monthrange', 'Calendar',
-           'firstweekday', 'setfirstweekday', 'monthcalendar', 'month', 'TextCalendar']
+           'firstweekday', 'setfirstweekday', 'monthcalendar', 'month', 'TextCalendar',
+           'JANUARY', 'FEBRUARY', 'MARCH', 'APRIL', 'MAY', 'JUNE', 'JULY', 'AUGUST',
+           'SEPTEMBER', 'OCTOBER', 'NOVEMBER', 'DECEMBER',
+           'IllegalMonthError', 'IllegalWeekdayError', 'error']
