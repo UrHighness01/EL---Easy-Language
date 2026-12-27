@@ -130,3 +130,41 @@ decoded = msgpack.msgpack_decode(encoded)
     el_bytes = bytes(ord(c) for c in env["encoded"])
     assert el_bytes[0] == 0xd3
     assert len(el_bytes) == 9
+
+
+def test_long_string_above_str16_limit_uses_str32(monkeypatch):
+    # Strings longer than 65535 bytes used to still fall into the str16
+    # branch, where "high = length // 256" exceeds 255 and overflows the
+    # single length byte, producing a byte-corrupt, wrongly-sized header
+    # instead of a real str32 (0xdb, 4-byte length).
+    env = run("""
+import msgpack
+s = "x" * 70000
+encoded = msgpack.msgpack_encode(s)
+decoded = msgpack.msgpack_decode(encoded)
+""", monkeypatch)
+    assert env["decoded"] == "x" * 70000
+    el_bytes = bytes(ord(c) for c in env["encoded"])
+    assert el_bytes[0] == 0xdb
+    length_from_header = (
+        (el_bytes[1] << 24) | (el_bytes[2] << 16) | (el_bytes[3] << 8) | el_bytes[4]
+    )
+    assert length_from_header == 70000
+
+
+def test_large_array_above_array16_limit_uses_array32(monkeypatch):
+    # Lists with more than 65535 elements used to still fall into the
+    # array16 branch and overflow its 2-byte header the same way str16 did.
+    env = run("""
+import msgpack
+items = []
+i = 0
+while i < 70000:
+    items.append(1)
+    i = i + 1
+encoded = msgpack.msgpack_encode(items)
+decoded = msgpack.msgpack_decode(encoded)
+""", monkeypatch)
+    assert env["decoded"] == [1] * 70000
+    el_bytes = bytes(ord(c) for c in env["encoded"])
+    assert el_bytes[0] == 0xdd

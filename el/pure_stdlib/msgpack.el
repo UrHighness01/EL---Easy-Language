@@ -132,11 +132,21 @@ def msgpack_encode(obj):
         elif length <= 255:
             # str8 (0xd9)
             result = chr(0xd9) + chr(length)
-        else:
-            # str16 (0xda)
+        elif length <= 65535:
+            # str16 (0xda) - lengths above 65535 used to still land here,
+            # overflowing the 2-byte header (high = length // 256 > 255)
+            # and producing a byte-corrupt, wrongly-sized header instead
+            # of a real str32.
             high = length // 256
             low = length % 256
             result = chr(0xda) + chr(high) + chr(low)
+        else:
+            # str32 (0xdb)
+            result = chr(0xdb)
+            shift = 24
+            while shift >= 0:
+                result = result + chr((length // (2 ** shift)) % 256)
+                shift = shift - 8
 
         # Append string bytes
         i = 0
@@ -153,11 +163,19 @@ def msgpack_encode(obj):
         if length <= 15:
             # fixarray (0x90 - 0x9f)
             result = chr(0x90 + length)
-        else:
-            # array16 (0xdc)
+        elif length <= 65535:
+            # array16 (0xdc) - lengths above 65535 used to still land here,
+            # overflowing the 2-byte header the same way str16 did.
             high = length // 256
             low = length % 256
             result = chr(0xdc) + chr(high) + chr(low)
+        else:
+            # array32 (0xdd)
+            result = chr(0xdd)
+            shift = 24
+            while shift >= 0:
+                result = result + chr((length // (2 ** shift)) % 256)
+                shift = shift - 8
 
         # Encode each element
         i = 0
@@ -177,11 +195,19 @@ def msgpack_encode(obj):
         if count <= 15:
             # fixmap (0x80 - 0x8f)
             result = chr(0x80 + count)
-        else:
-            # map16 (0xde)
+        elif count <= 65535:
+            # map16 (0xde) - counts above 65535 used to still land here,
+            # overflowing the 2-byte header the same way str16 did.
             high = count // 256
             low = count % 256
             result = chr(0xde) + chr(high) + chr(low)
+        else:
+            # map32 (0xdf)
+            result = chr(0xdf)
+            shift = 24
+            while shift >= 0:
+                result = result + chr((count // (2 ** shift)) % 256)
+                shift = shift - 8
 
         # Encode each key-value pair
         for key in obj:
@@ -368,6 +394,16 @@ def _msgpack_decode_value(data, offset):
         str_data = data[offset + 3:offset + 3 + length]
         return [str_data, offset + 3 + length]
 
+    # str32 (0xdb)
+    if marker == 0xdb:
+        length = 0
+        i = 0
+        while i < 4:
+            length = length * 256 + ord(data[offset + 1 + i])
+            i = i + 1
+        str_data = data[offset + 5:offset + 5 + length]
+        return [str_data, offset + 5 + length]
+
     # array16 (0xdc)
     if marker == 0xdc:
         high = ord(data[offset + 1])
@@ -382,6 +418,24 @@ def _msgpack_decode_value(data, offset):
             off = elem_pair[1]
             result.append(elem)
             array16_idx = array16_idx + 1
+        return [result, off]
+
+    # array32 (0xdd)
+    if marker == 0xdd:
+        count = 0
+        i = 0
+        while i < 4:
+            count = count * 256 + ord(data[offset + 1 + i])
+            i = i + 1
+        result = []
+        off = offset + 5
+        array32_idx = 0
+        while array32_idx < count:
+            elem_pair = _msgpack_decode_value(data, off)
+            elem = elem_pair[0]
+            off = elem_pair[1]
+            result.append(elem)
+            array32_idx = array32_idx + 1
         return [result, off]
 
     # map16 (0xde)
@@ -401,6 +455,27 @@ def _msgpack_decode_value(data, offset):
             off = val_pair[1]
             result[key] = val
             map16_idx = map16_idx + 1
+        return [result, off]
+
+    # map32 (0xdf)
+    if marker == 0xdf:
+        count = 0
+        i = 0
+        while i < 4:
+            count = count * 256 + ord(data[offset + 1 + i])
+            i = i + 1
+        result = {}
+        off = offset + 5
+        map32_idx = 0
+        while map32_idx < count:
+            key_pair = _msgpack_decode_value(data, off)
+            key = key_pair[0]
+            off = key_pair[1]
+            val_pair = _msgpack_decode_value(data, off)
+            val = val_pair[0]
+            off = val_pair[1]
+            result[key] = val
+            map32_idx = map32_idx + 1
         return [result, off]
 
     # Negative fixint (0xe0 - 0xff)
