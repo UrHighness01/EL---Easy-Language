@@ -112,6 +112,24 @@ class UUID:
 
 import hashlib
 
+NIL = UUID("00000000-0000-0000-0000-000000000000")
+MAX = UUID("ffffffff-ffff-ffff-ffff-ffffffffffff")
+
+_fake_node = [null]
+
+def getnode():
+    # No pure-EL way to read the real hardware MAC address, so this
+    # always takes real Python's own "can't get the real MAC" fallback
+    # path: a random 48-bit number with its multicast bit set (RFC
+    # 4122 4.5), generated once and cached for the process - matching
+    # real Python's getnode()'s _random_getnode() behavior when the
+    # true hardware address is unavailable.
+    if _fake_node[0] is null:
+        import random
+        node = random.getrandbits(48) | (1 << 40)
+        _fake_node[0] = node
+    return _fake_node[0]
+
 NAMESPACE_DNS = "6ba7b810-9dad-11d1-80b4-00c04fd430c8"
 NAMESPACE_URL = "6ba7b811-9dad-11d1-80b4-00c04fd430c8"
 NAMESPACE_OID = "6ba7b812-9dad-11d1-80b4-00c04fd430c8"
