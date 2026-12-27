@@ -28,6 +28,12 @@ def test_zfill():
 def test_expandtabs():
     result = text_extra.expandtabs("a\tb", 4)
     assert result == "a   b"
+
+    result2 = text_extra.expandtabs("a\tb", 0)
+    assert result2 == "ab"
+
+    result3 = text_extra.expandtabs("a\tb", -2)
+    assert result3 == "ab"
     print("✓ test_expandtabs")
 
 def test_partition():

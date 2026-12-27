@@ -128,10 +128,7 @@ def zfill(s, width):
         i = i + 1
     return result + s
 
-def expandtabs(s, tabsize):
-    if not tabsize:
-        tabsize = 8
-
+def expandtabs(s, tabsize=8):
     result = ""
     col = 0
     i = 0
@@ -139,7 +136,10 @@ def expandtabs(s, tabsize):
     while i < len(s):
         char = s[i]
         if char == "\t":
-            spaces_needed = tabsize - (col % tabsize)
+            if tabsize <= 0:
+                spaces_needed = 0
+            else:
+                spaces_needed = tabsize - (col % tabsize)
             j = 0
             while j < spaces_needed:
                 result = result + " "
