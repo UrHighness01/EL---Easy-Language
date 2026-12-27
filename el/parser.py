@@ -113,19 +113,29 @@ class Parser:
             stmts.append(self.statement())
         return Block(stmts)
 
+    def _parse_tuple_element(self) -> Expr:
+        # A bare tuple element may itself be a spread, e.g. "x = 1, 2,
+        # *rest" or "return a, *b" - mirrors the '*expr' handling
+        # already supported inside list/set/dict literal elements.
+        if self.match(TokenType.STAR):
+            return Spread(self.expression())
+        return self.expression()
+
     def _parse_assignment_rhs(self) -> Expr:
         # A bare comma-separated sequence on the right of "=" is an
         # implicit tuple (Python convention), e.g. "a, b = b, a" (swap)
         # or "x = 1, 2" -- previously only a *parenthesized* tuple worked
         # on the right-hand side ("x = (1, 2)"), the bare form raised
-        # "Unexpected token COMMA".
-        value = self.expression()
+        # "Unexpected token COMMA". A leading element may also be a
+        # spread ("x = *a, *b"), so this checks for STAR before the
+        # first element too, not just subsequent ones.
+        value = self._parse_tuple_element()
         if self.peek().type == TokenType.COMMA:
             elements = [value]
             while self.match(TokenType.COMMA):
                 if self.peek().type in (TokenType.NEWLINE, TokenType.EOF, TokenType.DEDENT):
                     break
-                elements.append(self.expression())
+                elements.append(self._parse_tuple_element())
             value = TupleLiteral(elements)
         return value
 
@@ -409,7 +419,7 @@ class Parser:
             # further '=' afterward.
             intermediate_targets: List[Expr] = []
             while True:
-                val = self.expression()
+                val = self._parse_tuple_element()
                 if self.peek().type == TokenType.EQ and _is_unpack_target(val) and not isinstance(val, TupleLiteral):
                     self.consume(TokenType.EQ, "Expected '='")
                     intermediate_targets.append(val)
@@ -419,7 +429,7 @@ class Parser:
                     while self.match(TokenType.COMMA):
                         if self.peek().type in (TokenType.NEWLINE, TokenType.EOF, TokenType.DEDENT):
                             break
-                        elements.append(self.expression())
+                        elements.append(self._parse_tuple_element())
                     val = TupleLiteral(elements)
                 break
             if not intermediate_targets:
