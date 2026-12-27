@@ -53,3 +53,15 @@ timed_cache.put(c, "k", 99)
 v = timed_cache.get(c, "k")
 """, monkeypatch)
     assert env["v"] == 99
+
+def test_timed_cache_has_with_null_value(monkeypatch):
+    # has() must report an explicitly-cached null value as present,
+    # not confuse it with the "not found" sentinel.
+    env = run("""import timed_cache
+c = timed_cache.create(60)
+timed_cache.put(c, "k", null)
+h = timed_cache.has(c, "k")
+missing = timed_cache.has(c, "nope")
+""", monkeypatch)
+    assert env["h"] is True
+    assert env["missing"] is False

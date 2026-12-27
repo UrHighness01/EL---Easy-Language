@@ -15,7 +15,17 @@ def get(cache, key, default=null):
     return default
 
 def has(cache, key):
-    return get(cache, key, null) != null
+    # Must check presence/expiry directly rather than comparing
+    # get()'s return value against null - a value explicitly cached
+    # as null (via put(cache, key, null)) is a live, unexpired entry
+    # and should report present, but `get(...) != null` would wrongly
+    # say it's missing since the "not found" sentinel is also null.
+    k = str(key)
+    if k in cache["_data"]:
+        entry = cache["_data"][k]
+        if time_now() - entry["time"] < cache["_ttl"]:
+            return true
+    return false
 
 def clear(cache):
     cache["_data"] = {}
