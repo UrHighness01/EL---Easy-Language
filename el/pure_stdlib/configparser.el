@@ -246,6 +246,16 @@ class ConfigParser:
 
     def write(fileobj, space_around_delimiters=true):
         delim = " = " if space_around_delimiters else "="
+        # Real Python's ConfigParser.write() emits [DEFAULT] first (when
+        # it has any items) before the regular sections - sections()
+        # excludes DEFAULT (it's not a regular section), so it was never
+        # written out here at all.
+        defaults = self._data.get(DEFAULTSECT, {})
+        if len(defaults) > 0:
+            fileobj.write("[" + DEFAULTSECT + "]\n")
+            for key in defaults:
+                fileobj.write(key + delim + str(defaults[key]) + "\n")
+            fileobj.write("\n")
         for section in self.sections():
             fileobj.write("[" + section + "]\n")
             for key in self._data[section]:
