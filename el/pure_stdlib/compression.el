@@ -128,6 +128,11 @@ def huffman_encode(data, tree):
     #   tree = huffman_build_tree({"a": 5, "b": 2})
     #   encoded = huffman_encode("aaba", tree)
     #   # Returns something like "00010" depending on tree structure
+    #
+    # Raises:
+    #   ValueError if data contains a character that has no code in
+    #   this tree (e.g. the tree was built from different frequencies
+    #   than the characters actually present in data).
 
     if tree == null or data == "":
         return ""
@@ -143,6 +148,11 @@ def huffman_encode(data, tree):
         char = data[i]
         if char in codes:
             result = result + codes[char]
+        else:
+            # Silently skipping would drop data and make decode()
+            # produce a shorter, wrong string with no indication of
+            # the loss - fail loudly instead.
+            raise ValueError("character " + repr(char) + " has no Huffman code in this tree")
         i = i + 1
 
     return result

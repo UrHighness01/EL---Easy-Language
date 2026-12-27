@@ -3,6 +3,7 @@
 Huffman coding, LZW compression, and run-length encoding — all pure EL.
 """
 from __future__ import annotations
+import pytest
 from el.interpreter import Interpreter
 from el.lexer import Lexer
 from el.parser import Parser
@@ -103,6 +104,19 @@ enc = compression.huffman_encode("xxx", tree)
 dec = compression.huffman_decode(enc, tree)
 """, monkeypatch)
     assert env["dec"] == "xxx"
+
+
+def test_huffman_encode_unknown_char_raises(monkeypatch):
+    """huffman_encode() must not silently drop characters that have no
+    code in the tree - doing so corrupts the data with no indication of
+    the loss (e.g. encoding "aabbc" against a tree built only from
+    {"a": 3, "b": 2} used to silently produce the code for "aabb",
+    quietly dropping the trailing "c")."""
+    with pytest.raises(Exception):
+        run("""import compression
+tree = compression.huffman_build_tree({"a": 3, "b": 2})
+enc = compression.huffman_encode("aabbc", tree)
+""", monkeypatch)
 
 
 # ==============================================================================
