@@ -116,3 +116,23 @@ def test_ordered_list_item_escapes_raw_html(monkeypatch):
 def test_header_still_supports_inline_formatting_after_escaping(monkeypatch):
     env = run('import markdown\nh = markdown.render("# **Bold** header")', monkeypatch)
     assert "<strong>Bold</strong>" in env["h"]
+
+
+def test_inline_code_not_double_escaped(monkeypatch):
+    # render() pre-escapes the whole line before calling _parse_inline(),
+    # which previously escaped inline code spans again, turning "<" into
+    # "&amp;lt;" and "&" into "&amp;amp;" instead of "&lt;" and "&amp;".
+    env = run('import markdown\nh = markdown.render("code `a<b` end")', monkeypatch)
+    assert "<code>a&lt;b</code>" in env["h"]
+    assert "&amp;lt;" not in env["h"]
+
+
+def test_inline_code_ampersand_not_double_escaped(monkeypatch):
+    env = run('import markdown\nh = markdown.render("text `x&y` more")', monkeypatch)
+    assert "<code>x&amp;y</code>" in env["h"]
+    assert "&amp;amp;" not in env["h"]
+
+
+def test_header_inline_code_not_double_escaped(monkeypatch):
+    env = run('import markdown\nh = markdown.render("# code `a<b` end")', monkeypatch)
+    assert "<h1>code <code>a&lt;b</code> end</h1>" in env["h"]

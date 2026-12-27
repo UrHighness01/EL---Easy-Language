@@ -95,10 +95,12 @@ def _parse_inline(text):
                 continue
 
         # Inline code `code`
+        # Note: text passed to _parse_inline is already HTML-escaped by the
+        # caller (render()), so code spans must not be escaped again here.
         if ch == "`":
             close = _find_from(text, "`", i + 1)
             if close > i:
-                code_text = _escape(text[i + 1:close])
+                code_text = text[i + 1:close]
                 result = result + "<code>" + code_text + "</code>"
                 i = close + 1
                 continue
