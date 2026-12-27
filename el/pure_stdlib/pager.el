@@ -5,6 +5,8 @@ def page_info(total, page, per_page=20):
     p = int(page)
     pp = int(per_page)
     total_pages = (t + pp - 1) // pp if pp > 0 else 1
+    if total_pages < 1:
+        total_pages = 1
     if p < 1:
         p = 1
     if p > total_pages:
@@ -19,6 +21,8 @@ def pages(total, per_page=20):
     t = int(total)
     pp = int(per_page)
     tp = (t + pp - 1) // pp if pp > 0 else 1
+    if tp < 1:
+        tp = 1
     result = []
     i = 1
     while i <= tp:

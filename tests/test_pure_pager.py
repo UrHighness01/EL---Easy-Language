@@ -33,6 +33,23 @@ p = r["page"]
 """, monkeypatch)
     assert env["p"] == 2  # clamped to last page
 
+def test_page_info_empty_total(monkeypatch):
+    env = run("""import pager
+r = pager.page_info(0, 1, 20)
+p = r["page"]
+tp = r["total_pages"]
+s = r["start"]
+e = r["end"]
+""", monkeypatch)
+    assert env["p"] == 1 and env["tp"] == 1 and env["s"] == 0 and env["e"] == 0
+
+def test_pages_empty_total(monkeypatch):
+    env = run("""import pager
+r = pager.pages(0, 20)
+n = len(r)
+""", monkeypatch)
+    assert env["n"] == 1
+
 def test_offset(monkeypatch):
     env = run("import pager\nr = pager.offset(3, 20)", monkeypatch)
     assert env["r"] == 40
