@@ -74,6 +74,9 @@ class _ELPartial:
         self.frozen_args = list(frozen_args)
         self.frozen_kwargs = dict(frozen_kwargs)
         self.__name__ = getattr(func, '__name__', '<partial>')
+        # Mirror real functools.partial's introspection attributes.
+        self.args = tuple(self.frozen_args)
+        self.keywords = dict(self.frozen_kwargs)
 
     def __call__(self, *args, **kwargs):
         all_args = self.frozen_args + list(args)

@@ -8,14 +8,21 @@ cached_property = cached_property
 
 _REDUCE_MISSING = {}
 
-def partial(func, *fixed_args, **fixed_kwargs):
-    def wrapper(*args, **kwargs):
-        all_args = list(fixed_args) + list(args)
-        all_kwargs = dict(fixed_kwargs)
+class partial:
+    # Real functools.partial exposes .func/.args/.keywords for
+    # introspection - a plain closure can't offer that, so this needs to
+    # be a callable class instead.
+    def __init__(func, *fixed_args, **fixed_kwargs):
+        self.func = func
+        self.args = fixed_args
+        self.keywords = fixed_kwargs
+
+    def __call__(*args, **kwargs):
+        all_args = list(self.args) + list(args)
+        all_kwargs = dict(self.keywords)
         for k in kwargs:
             all_kwargs[k] = kwargs[k]
-        return func(*all_args, **all_kwargs)
-    return wrapper
+        return self.func(*all_args, **all_kwargs)
 
 class partialmethod:
     # functools.partialmethod(func, *args, **kwargs) stored as a class
