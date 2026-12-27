@@ -86,4 +86,60 @@ class WeakSet:
 def getweakrefcount(obj):
     return 0
 
-__all__ = ['ref', 'proxy', 'WeakValueDictionary', 'WeakKeyDictionary', 'WeakSet', 'getweakrefcount']
+def getweakrefs(obj):
+    # Real Python's getweakrefs() lists every live weakref.ref pointing
+    # at obj - this module doesn't track that registry at all (see the
+    # module-level comment on why true weak references aren't possible
+    # here), so there's nothing meaningful to return.
+    return []
+
+class WeakMethod(ref):
+    # Like plain ref(), but callable like a bound method - real
+    # Python's WeakMethod exists so a weakly-referenced bound method
+    # doesn't keep its instance alive just because the method object
+    # itself holds a strong reference to it; since this module keeps
+    # every referent alive regardless, WeakMethod and ref behave
+    # identically here.
+    pass
+
+ReferenceType = ref
+ProxyType = proxy
+CallableProxyType = proxy
+ProxyTypes = (proxy,)
+
+class finalize:
+    # Real Python's finalize(obj, func, *args, **kwargs) registers func
+    # to run automatically when obj is garbage-collected - with no real
+    # GC hook available here, this only supports the explicit, portable
+    # usage: calling the finalize object directly (or via __call__) runs
+    # the callback once, matching real finalize()'s own return value
+    # and idempotency (calling it again after it's already run is a
+    # no-op, returning null).
+    def __init__(obj, func, *args, **kwargs):
+        self._obj = obj
+        self._func = func
+        self._args = args
+        self._kwargs = kwargs
+        self.alive = true
+        self.atexit = true
+
+    def __call__():
+        if not self.alive:
+            return null
+        self.alive = false
+        return self._func(*self._args, **self._kwargs)
+
+    def detach():
+        if not self.alive:
+            return null
+        self.alive = false
+        return (self._obj, self._func, self._args, self._kwargs)
+
+    def peek():
+        if not self.alive:
+            return null
+        return (self._obj, self._func, self._args, self._kwargs)
+
+__all__ = ['ref', 'proxy', 'WeakValueDictionary', 'WeakKeyDictionary', 'WeakSet',
+           'getweakrefcount', 'getweakrefs', 'WeakMethod', 'finalize',
+           'ReferenceType', 'ProxyType', 'CallableProxyType', 'ProxyTypes']
