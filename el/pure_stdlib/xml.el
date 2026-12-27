@@ -128,10 +128,32 @@ def children(elem):
 def parse(xml_text):
     text = str(xml_text)
     pos = 0
+    pos = _skip_prolog(text, pos)
     result = _parse_element(text, pos)
     if result[0] != null:
         return result[0]
     return null
+
+def _skip_prolog(text, pos):
+    # Skip any leading XML declaration (<?xml ... ?>), comments
+    # (<!-- ... -->) and whitespace that precede the root element, so
+    # real-world documents (which almost always start with an XML
+    # declaration) can be parsed instead of being misread as a
+    # top-level "?xml" / "!--" element.
+    while true:
+        pos = _skip_ws(text, pos)
+        if pos + 1 < len(text) and text[pos] == "<" and text[pos + 1] == "?":
+            rel = find(text[pos:], "?>")
+            if rel == -1:
+                return pos
+            pos = pos + rel + 2
+        elif pos + 3 < len(text) and text[pos:pos + 4] == "<!--":
+            rel = find(text[pos:], "-->")
+            if rel == -1:
+                return pos
+            pos = pos + rel + 3
+        else:
+            return pos
 
 def _parse_element(text, pos):
     pos = _skip_ws(text, pos)

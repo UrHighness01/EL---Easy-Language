@@ -92,6 +92,23 @@ text = xml.get_text(e)
     assert env["text"] == "a < b & c > d"
 
 
+def test_parse_skips_xml_declaration_and_comments(monkeypatch):
+    # parse() used to treat a leading "<?xml ...?>" declaration or a
+    # leading "<!-- ... -->" comment as the document's root element
+    # itself (e.g. producing a top-level "?xml" element), so any real
+    # document starting with the standard XML declaration - which is
+    # almost all of them - failed to parse into its actual root.
+    env = run("""import xml
+e = xml.parse("<?xml version=\\"1.0\\" encoding=\\"UTF-8\\"?>\\n<!-- note --><root attr=\\"x\\">hi</root>")
+name = e["name"]
+attr = xml.get_attr(e, "attr")
+text = xml.get_text(e)
+""", monkeypatch)
+    assert env["name"] == "root"
+    assert env["attr"] == "x"
+    assert env["text"] == "hi"
+
+
 def test_tostring_parse_roundtrip(monkeypatch):
     env = run("""import xml
 e = xml.element("root", {"name": "Tom & Jerry"})
