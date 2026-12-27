@@ -201,6 +201,84 @@ class _EnumMember:
         if not isinstance(other, (int, float)):
             return NotImplemented
         return other - self.value
+    def __mul__(other):
+        if not (getattr(self._owner, '_is_int_enum', false) and isinstance(self.value, int)):
+            return NotImplemented
+        if isinstance(other, _EnumMember):
+            other = other.value
+        if not isinstance(other, (int, float)):
+            return NotImplemented
+        return self.value * other
+    def __rmul__(other):
+        return self.__mul__(other)
+    def __truediv__(other):
+        if not (getattr(self._owner, '_is_int_enum', false) and isinstance(self.value, int)):
+            return NotImplemented
+        if isinstance(other, _EnumMember):
+            other = other.value
+        if not isinstance(other, (int, float)):
+            return NotImplemented
+        return self.value / other
+    def __rtruediv__(other):
+        if not (getattr(self._owner, '_is_int_enum', false) and isinstance(self.value, int)):
+            return NotImplemented
+        if not isinstance(other, (int, float)):
+            return NotImplemented
+        return other / self.value
+    def __floordiv__(other):
+        if not (getattr(self._owner, '_is_int_enum', false) and isinstance(self.value, int)):
+            return NotImplemented
+        if isinstance(other, _EnumMember):
+            other = other.value
+        if not isinstance(other, (int, float)):
+            return NotImplemented
+        return self.value // other
+    def __rfloordiv__(other):
+        if not (getattr(self._owner, '_is_int_enum', false) and isinstance(self.value, int)):
+            return NotImplemented
+        if not isinstance(other, (int, float)):
+            return NotImplemented
+        return other // self.value
+    def __mod__(other):
+        if not (getattr(self._owner, '_is_int_enum', false) and isinstance(self.value, int)):
+            return NotImplemented
+        if isinstance(other, _EnumMember):
+            other = other.value
+        if not isinstance(other, (int, float)):
+            return NotImplemented
+        return self.value % other
+    def __rmod__(other):
+        if not (getattr(self._owner, '_is_int_enum', false) and isinstance(self.value, int)):
+            return NotImplemented
+        if not isinstance(other, (int, float)):
+            return NotImplemented
+        return other % self.value
+    def __pow__(other):
+        if not (getattr(self._owner, '_is_int_enum', false) and isinstance(self.value, int)):
+            return NotImplemented
+        if isinstance(other, _EnumMember):
+            other = other.value
+        if not isinstance(other, (int, float)):
+            return NotImplemented
+        return self.value ** other
+    def __rpow__(other):
+        if not (getattr(self._owner, '_is_int_enum', false) and isinstance(self.value, int)):
+            return NotImplemented
+        if not isinstance(other, (int, float)):
+            return NotImplemented
+        return other ** self.value
+    def __neg__():
+        if not (getattr(self._owner, '_is_int_enum', false) and isinstance(self.value, int)):
+            raise TypeError("bad operand type for unary -: '" + self._owner.__name__ + "'")
+        return -self.value
+    def __pos__():
+        if not (getattr(self._owner, '_is_int_enum', false) and isinstance(self.value, int)):
+            raise TypeError("bad operand type for unary +: '" + self._owner.__name__ + "'")
+        return self.value
+    def __abs__():
+        if not (getattr(self._owner, '_is_int_enum', false) and isinstance(self.value, int)):
+            raise TypeError("bad operand type for abs(): '" + self._owner.__name__ + "'")
+        return abs(self.value)
 
 class member:
     # enum.member(value) forces `value` to become an enum member even
