@@ -22,6 +22,16 @@ r = template.render_compiled(parts, {"name": "EL"})
 """, monkeypatch)
     assert env["r"] == "Hello EL!"
 
+def test_template_compile_render_missing_key(monkeypatch):
+    # render() falls back to leaving "{{key}}" untouched for missing keys;
+    # render_compiled() silently dropped the placeholder instead, so the
+    # compiled path's output diverged from the direct render() path.
+    env = run("""import template
+parts = template.compile("Hello {{name}}, {{missing}}!")
+r = template.render_compiled(parts, {"name": "EL"})
+""", monkeypatch)
+    assert env["r"] == "Hello EL, {{missing}}!"
+
 def test_progress_bar(monkeypatch):
     env = run("import progress\nr = progress.bar(50, 100, 10)", monkeypatch)
     assert "50%" in env["r"] and "[" in env["r"]

@@ -67,5 +67,7 @@ def render_compiled(parts, data):
             key = p["key"]
             if key in data:
                 result = result + str(data[key])
+            else:
+                result = result + "{{" + key + "}}"
         i = i + 1
     return result
