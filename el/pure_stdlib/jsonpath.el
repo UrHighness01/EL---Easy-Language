@@ -38,7 +38,14 @@ def compile(path):
                 elif idx_str == "*":
                     tokens = append(tokens, {"type": "wildcard"})
                 else:
-                    tokens = append(tokens, {"type": "child", "name": idx_str})
+                    # Bracket notation may quote the key, e.g. $['name']
+                    # or $["name"] - strip the matching quotes so the
+                    # child name used for lookup is the bare key, not the
+                    # literal string including the quote characters.
+                    name = idx_str
+                    if len(name) >= 2 and ((name[0] == "'" and name[-1] == "'") or (name[0] == '"' and name[-1] == '"')):
+                        name = name[1:len(name)-1]
+                    tokens = append(tokens, {"type": "child", "name": name})
             i = j
         i = i + 1
     return tokens

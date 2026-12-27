@@ -65,3 +65,18 @@ r = jsonpath.query(data, "$.items[*]")
 v = r[0]
 """, monkeypatch)
     assert env["v"] == [1, 2, 3]
+
+def test_jsonpath_bracket_quoted_name(monkeypatch):
+    # Bracket notation with a quoted key, e.g. $['name'] or $["name"],
+    # used to keep the literal quote characters as part of the child
+    # name, so the lookup searched for a key literally named "'name'"
+    # (quotes included) instead of "name" and always returned null.
+    env = run("""import jsonpath
+data = {"name": "Alice"}
+r1 = jsonpath.query(data, "$['name']")
+r2 = jsonpath.query(data, '$["name"]')
+v1 = r1[0]
+v2 = r2[0]
+""", monkeypatch)
+    assert env["v1"] == "Alice"
+    assert env["v2"] == "Alice"
