@@ -184,6 +184,10 @@ r_bq = B.Q.value
 
 
 def test_enum_auto_mixed_with_explicit_values(monkeypatch):
+    # Note: r_c is 11 (continuing from B's explicit value of 10), not 2
+    # - see test_auto_continues_from_last_explicit_value below for the
+    # regression this previously got wrong (a plain auto()-call counter
+    # independent of explicit values, yielding 2 here instead).
     env = run("""
 from enum import Enum, auto
 class Mix(Enum):
@@ -196,7 +200,7 @@ r_c = Mix.C.value
 """, monkeypatch)
     assert env["r_a"] == 1
     assert env["r_b"] == 10
-    assert env["r_c"] == 2
+    assert env["r_c"] == 11
 
 
 def test_list_of_enum_class_iterates_members(monkeypatch):
@@ -582,3 +586,61 @@ fr = f"{Color!r}"
     assert env["r"] == "<enum 'Color'>"
     assert env["fs"] == "<enum 'Color'>"
     assert env["fr"] == "<enum 'Color'>"
+
+
+def test_auto_continues_from_last_explicit_value(monkeypatch):
+    # Regression test: auto() previously used a plain running call
+    # counter (1, 2, 3, ...) completely independent of any explicit
+    # values assigned earlier in the same class, so `RED = 5` followed
+    # by `GREEN = auto()` wrongly yielded 1 instead of 6. Real Python's
+    # auto() continues from the last *actual* value (explicit or
+    # auto-resolved), picking up overrides and gaps correctly.
+    env = run("""
+from enum import Enum, auto
+
+class Color(Enum):
+    RED = 5
+    GREEN = auto()
+    BLUE = auto()
+
+class Gap(Enum):
+    X = auto()
+    Y = 10
+    Z = auto()
+
+green = Color.GREEN.value
+blue = Color.BLUE.value
+x = Gap.X.value
+y = Gap.Y.value
+z = Gap.Z.value
+""", monkeypatch)
+    assert env["green"] == 6
+    assert env["blue"] == 7
+    assert env["x"] == 1
+    assert env["y"] == 10
+    assert env["z"] == 11
+
+
+def test_flag_auto_continues_from_last_explicit_value(monkeypatch):
+    # Same bug as above, but for Flag's power-of-two auto() sequence:
+    # an explicit override (`C = 16`) must make the next auto() yield
+    # the next power of two after it (32), not just double the running
+    # counter of auto() calls made so far.
+    env = run("""
+from enum import Flag, auto
+
+class Flags(Flag):
+    A = auto()
+    B = auto()
+    C = 16
+    D = auto()
+
+a = Flags.A.value
+b = Flags.B.value
+c = Flags.C.value
+d = Flags.D.value
+""", monkeypatch)
+    assert env["a"] == 1
+    assert env["b"] == 2
+    assert env["c"] == 16
+    assert env["d"] == 32

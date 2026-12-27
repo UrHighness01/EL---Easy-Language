@@ -351,16 +351,23 @@ class auto:
 def _build_enum_members(cls, next_auto_value):
     """Shared __init_subclass__ body for Enum/Flag: rewrites each plain
     `NAME = value` class attribute into an _EnumMember, resolving any
-    auto() placeholder via `next_auto_value()` (sequential 1,2,3,... for
-    plain Enum; powers of two 1,2,4,8,... for Flag/IntFlag, matching
-    Python's own auto() behavior under each). A later NAME sharing an
-    earlier member's value becomes an alias (Python's own behavior):
-    its attribute is rebound to the existing canonical member (so e.g.
-    `Color.RED is Color.CRIMSON`), and it's excluded from cls._members_
-    (so iteration only yields canonical members).
+    auto() placeholder via `next_auto_value(last_value)` (sequential
+    1,2,3,... for plain Enum; powers of two 1,2,4,8,... for Flag/
+    IntFlag, matching Python's own auto() behavior under each).
+    `last_value` is whatever value (explicit or auto-resolved) was
+    assigned to the immediately preceding NAME, or `null` if this is
+    the first member - matching real Python's auto(), which continues
+    from the last *actual* value rather than from a plain call
+    counter, so an explicit override or a gap is picked up correctly
+    (e.g. `RED = 5` then `GREEN = auto()` yields 6, not 2). A later
+    NAME sharing an earlier member's value becomes an alias (Python's
+    own behavior): its attribute is rebound to the existing canonical
+    member (so e.g. `Color.RED is Color.CRIMSON`), and it's excluded
+    from cls._members_ (so iteration only yields canonical members).
     """
     cls.__members__ = {}
     members = []
+    last_value = null
     for name in list(keys(cls.__dict__)):
         if name.startswith("_"):
             continue
@@ -385,7 +392,8 @@ def _build_enum_members(cls, next_auto_value):
         if not forced_member and (callable(val) or hasattr(val, "fget") or hasattr(val, "func")):
             continue
         if isinstance(val, auto):
-            val = next_auto_value()
+            val = next_auto_value(last_value)
+        last_value = val
         existing = null
         for m in members:
             if m.value == val:
@@ -418,10 +426,13 @@ def _build_enum_members(cls, next_auto_value):
 
 class Enum:
     def __init_subclass__():
-        _sequential = [0]
-        def _next():
-            _sequential[0] = _sequential[0] + 1
-            return _sequential[0]
+        def _next(last_value):
+            # Continue from the last actual value (explicit or
+            # auto-resolved), not a plain running counter - matches
+            # real Python's auto() under Enum.
+            if last_value is not null and isinstance(last_value, int):
+                return last_value + 1
+            return 1
         _build_enum_members(cls, _next)
 
     def __new__(value):
@@ -491,10 +502,16 @@ class IntEnum(Enum):
 class Flag(Enum):
     _is_flag_enum = true
     def __init_subclass__():
-        _power = [0]
-        def _next():
-            _power[0] = _power[0] + 1
-            return 1 << (_power[0] - 1)
+        def _next(last_value):
+            # Next power of two strictly greater than the last actual
+            # value, continuing from an explicit override/gap too
+            # (e.g. `A = 8` then `B = auto()` yields 16, not 2).
+            if last_value is not null and isinstance(last_value, int) and last_value > 0:
+                bit = 1
+                while bit <= last_value:
+                    bit = bit << 1
+                return bit
+            return 1
         _build_enum_members(cls, _next)
 
 class IntFlag(Flag):
