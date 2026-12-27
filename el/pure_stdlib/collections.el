@@ -62,6 +62,39 @@ class Counter:
             return self.data[key]
         return default
 
+    def clear():
+        self.data = {}
+
+    def copy():
+        result = Counter()
+        for k in self.data:
+            result.data[k] = self.data[k]
+        return result
+
+    def pop(key, default=_MISSING):
+        if key in self.data:
+            value = self.data[key]
+            del self.data[key]
+            return value
+        if default is _MISSING:
+            raise KeyError(key)
+        return default
+
+    def popitem():
+        keys = list(self.data)
+        if len(keys) == 0:
+            raise KeyError("popitem(): Counter is empty")
+        key = keys[len(keys) - 1]
+        value = self.data[key]
+        del self.data[key]
+        return (key, value)
+
+    def setdefault(key, default=0):
+        if key in self.data:
+            return self.data[key]
+        self.data[key] = default
+        return default
+
     def update(iterable):
         # A Counter or plain dict argument merges actual counts (e.g.
         # Counter(a=3).update(Counter(a=2)) -> a: 5), not +1 per key -

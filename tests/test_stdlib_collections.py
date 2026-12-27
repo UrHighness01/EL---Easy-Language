@@ -48,6 +48,79 @@ cnt = c[1]
     assert env["cnt"] == 3
 
 
+def test_counter_clear():
+    env = run("""
+import collections
+c = collections.Counter([1, 1, 2])
+c.clear()
+length = len(c)
+""")
+    assert env["length"] == 0
+
+
+def test_counter_copy_is_independent():
+    env = run("""
+import collections
+c = collections.Counter([1, 1, 2])
+c2 = c.copy()
+c2[1] = 99
+orig = c[1]
+copied = c2[1]
+""")
+    assert env["orig"] == 2
+    assert env["copied"] == 99
+
+
+def test_counter_pop():
+    env = run("""
+import collections
+c = collections.Counter([1, 1, 2])
+popped = c.pop(1)
+missing_default = c.pop(5, 0)
+has_one = 1 in c
+""")
+    assert env["popped"] == 2
+    assert env["missing_default"] == 0
+    assert env["has_one"] is False
+
+
+def test_counter_pop_missing_raises():
+    import pytest
+    with pytest.raises(Exception):
+        run("""
+import collections
+c = collections.Counter([1])
+c.pop(99)
+""")
+
+
+def test_counter_setdefault():
+    env = run("""
+import collections
+c = collections.Counter([1])
+existing = c.setdefault(1, 100)
+created = c.setdefault(2, 7)
+val2 = c[2]
+""")
+    assert env["existing"] == 1
+    assert env["created"] == 7
+    assert env["val2"] == 7
+
+
+def test_counter_popitem():
+    env = run("""
+import collections
+c = collections.Counter()
+c[1] = 1
+c[2] = 2
+key, value = c.popitem()
+remaining = len(c)
+""")
+    assert env["key"] == 2
+    assert env["value"] == 2
+    assert env["remaining"] == 1
+
+
 def test_defaultdict_list():
     env = run("""
 import collections
