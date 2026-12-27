@@ -135,3 +135,14 @@ sm.transition("fwd")
 r2 = sm.is_state("y")
 """, monkeypatch)
     assert env["r1"] is True and env["r2"] is True
+
+def test_sm_reset_goes_to_initial_not_states_zero(monkeypatch):
+    env = run("""import statemachine
+sm = statemachine.create(["a", "b", "c"], "b", {"b": {"fwd": "c"}})
+sm.transition("fwd")
+mid = sm.current()
+sm.reset()
+after_reset = sm.current()
+""", monkeypatch)
+    assert env["mid"] == "c"
+    assert env["after_reset"] == "b"

@@ -4,6 +4,7 @@ def create(states, initial, transitions):
     sm = _StateMachine()
     sm._states = states
     sm._current = str(initial)
+    sm._initial = str(initial)
     sm._transitions = transitions
     sm._history = []
     sm._on_entry = {}
@@ -49,7 +50,7 @@ class _StateMachine:
         return self._states
 
     def reset():
-        self._current = self._states[0]
+        self._current = self._initial
 
     def is_state(name):
         return self._current == str(name)
