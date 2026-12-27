@@ -224,6 +224,12 @@ class LinearRegression:
             return other.get("slope") == self.slope and other.get("intercept") == self.intercept
         return NotImplemented
 
+    def __hash__():
+        # Mirrors real Python's statistics.LinearRegression, a NamedTuple:
+        # hashable, with hash matching the plain (slope, intercept) tuple so
+        # it's usable as a dict key / set member like any other namedtuple.
+        return hash((self.slope, self.intercept))
+
     def __repr__():
         return "LinearRegression(slope=" + repr(self.slope) + ", intercept=" + repr(self.intercept) + ")"
 

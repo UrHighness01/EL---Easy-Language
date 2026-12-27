@@ -199,3 +199,24 @@ mismatch = (lr == (1.0, 0.0))
     assert env["r"] == "LinearRegression(slope=2.0, intercept=0.0)"
     assert env["eq_tuple"] is True
     assert env["mismatch"] is False
+
+
+def test_linear_regression_result_is_hashable(monkeypatch):
+    """Real Python's statistics.LinearRegression is a NamedTuple: hashable,
+    with hash matching the plain (slope, intercept) tuple. The EL class had
+    a custom __eq__ but no __hash__, so it raised TypeError on hash() and
+    could not be used as a dict key."""
+    env = run("""
+import statistics
+lr = statistics.linear_regression([1, 2, 3], [2, 4, 6])
+h = hash(lr)
+h_tuple = hash((lr.slope, lr.intercept))
+d = {}
+d[lr] = "ok"
+d_lookup = d[lr]
+lr2 = statistics.linear_regression([1, 2, 3], [2, 4, 6])
+same_hash = (hash(lr) == hash(lr2))
+""", monkeypatch)
+    assert env["h"] == env["h_tuple"]
+    assert env["d_lookup"] == "ok"
+    assert env["same_hash"] is True

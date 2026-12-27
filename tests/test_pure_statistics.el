@@ -90,6 +90,18 @@ def test_linear_regression():
 
     assert statistics.linear_regression([], []) == null, "Regression of empty lists"
     assert statistics.linear_regression([1], [2]) == null, "Need at least 2 points"
+
+    # LinearRegression mirrors real Python's NamedTuple: hashable, with hash
+    # matching the plain (slope, intercept) tuple, so it works as a dict key.
+    assert hash(result) == hash((result["slope"], result["intercept"])), "Hash should match (slope, intercept) tuple hash"
+    d = {}
+    d[result] = "ok"
+    assert d[result] == "ok", "LinearRegression should be usable as a dict key"
+
+    result2 = statistics.linear_regression(x, y)
+    assert result == result2, "Equal regressions should compare equal"
+    assert hash(result) == hash(result2), "Equal regressions should hash equal"
+
     print("✓ test_linear_regression")
 
 def test_min_max_range():
