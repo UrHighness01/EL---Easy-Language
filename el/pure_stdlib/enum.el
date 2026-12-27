@@ -132,11 +132,37 @@ class _EnumMember:
             mask = mask | m.value
         return self._owner._combined_member((~self.value) & mask)
     def __contains__(other):
-        if not isinstance(other, _EnumMember) or not getattr(self._owner, '_is_flag_enum', false):
-            return false
-        return (self.value & other.value) == other.value
+        if isinstance(other, _EnumMember) and getattr(self._owner, '_is_flag_enum', false):
+            return (self.value & other.value) == other.value
+        # StrEnum members are real str subclasses in Python, so `in`
+        # does a substring check against the wrapped value (same
+        # int-value-gating idea as __int__/__getattr__ above), e.g.
+        # "ed" in Color.RED is True when Color.RED's value is "red".
+        if getattr(self._owner, '_is_str_enum', false) and isinstance(self.value, str):
+            return other in self.value
+        return false
     def __bool__():
         return self.value != 0
+    def __len__():
+        # Only StrEnum members are real strings with a length - plain
+        # Enum members have no len() in real Python.
+        if getattr(self._owner, '_is_str_enum', false) and isinstance(self.value, str):
+            return len(self.value)
+        raise TypeError("object of type '" + self._owner.__name__ + "' has no len()")
+    def __getitem__(index):
+        # Indexing/slicing a StrEnum member behaves like indexing the
+        # underlying string (Color.RED[0], Color.RED[1:3], ...).
+        if getattr(self._owner, '_is_str_enum', false) and isinstance(self.value, str):
+            return self.value[index]
+        raise TypeError("'" + self._owner.__name__ + "' object is not subscriptable")
+    def __iter__():
+        # Iterating a StrEnum member iterates its characters, like a
+        # plain string - gated the same way as the other str-mixin
+        # behaviors above (distinct from Enum.__iter__ on the class
+        # itself, which iterates members).
+        if getattr(self._owner, '_is_str_enum', false) and isinstance(self.value, str):
+            return iter(self.value)
+        raise TypeError("'" + self._owner.__name__ + "' object is not iterable")
     # Only IntEnum/IntFlag members behave like plain ints (int(), hex(),
     # ordering, arithmetic, ...) - they're real int subclasses in real
     # Python, both marked via _is_int_enum (set directly on IntEnum, and
