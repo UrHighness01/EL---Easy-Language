@@ -107,3 +107,68 @@ size_after_clear = len(ws)
     assert env["size_copy"] == 2
     assert env["size_after_update"] == 4
     assert env["size_after_clear"] == 0
+
+
+def test_weak_value_dictionary_clear_pop_popitem_setdefault_update_copy(monkeypatch):
+    """Regression: WeakValueDictionary (and its subclass WeakKeyDictionary)
+    only had __setitem__/__getitem__/__delitem__/get/keys/values/items,
+    missing the common mutating dict-protocol methods clear(), pop(),
+    popitem(), setdefault() and update()/copy() that real
+    weakref.WeakValueDictionary (a MutableMapping) supports.
+    """
+    env = run("""
+import weakref
+class Foo:
+    pass
+
+f1 = Foo()
+f2 = Foo()
+wvd = weakref.WeakValueDictionary()
+wvd["a"] = f1
+wvd["b"] = f2
+
+popped = wvd.pop("a")
+pop_is_f1 = popped is f1
+len_after_pop = len(wvd)
+
+default_val = wvd.pop("missing", "fallback")
+
+caught_keyerror = false
+try:
+    wvd.pop("missing")
+except KeyError:
+    caught_keyerror = true
+
+sd_existing_is_f2 = wvd.setdefault("b", "unused") is f2
+sd_new = wvd.setdefault("c", "newval")
+len_after_setdefault = len(wvd)
+
+wvd2 = weakref.WeakValueDictionary()
+wvd2["x"] = 1
+wvd2["y"] = 2
+wvd.update(wvd2)
+len_after_update = len(wvd)
+
+wvd3 = wvd.copy()
+len_copy = len(wvd3)
+wvd.clear()
+len_after_clear = len(wvd)
+len_copy_unaffected = len(wvd3)
+
+wkd = weakref.WeakKeyDictionary()
+wkd["k"] = "v"
+wkd_copy = wkd.copy()
+is_wkd = wkd_copy.__class__ is weakref.WeakKeyDictionary
+""", monkeypatch)
+    assert env["pop_is_f1"] is True
+    assert env["len_after_pop"] == 1
+    assert env["default_val"] == "fallback"
+    assert env["caught_keyerror"] is True
+    assert env["sd_existing_is_f2"] is True
+    assert env["sd_new"] == "newval"
+    assert env["len_after_setdefault"] == 2
+    assert env["len_after_update"] == 4
+    assert env["len_copy"] == 4
+    assert env["len_after_clear"] == 0
+    assert env["len_copy_unaffected"] == 4
+    assert env["is_wkd"] is True

@@ -62,6 +62,31 @@ class WeakValueDictionary:
         return self._data.values()
     def items():
         return self._data.items()
+    def clear():
+        self._data.clear()
+    def pop(key, default=null):
+        if default is null:
+            return self._data.pop(key)
+        return self._data.pop(key, default)
+    def popitem():
+        return self._data.popitem()
+    def setdefault(key, default=null):
+        return self._data.setdefault(key, default)
+    def update(other=null):
+        if other is null:
+            return null
+        if hasattr(other, "items"):
+            for k, v in other.items():
+                self._data[k] = v
+        else:
+            for k, v in other:
+                self._data[k] = v
+    def copy():
+        new = self.__class__()
+        new._data = self._data.copy()
+        return new
+    def __repr__():
+        return "<WeakValueDictionary at " + str(id(self)) + ">"
 
 class WeakKeyDictionary(WeakValueDictionary):
     pass
