@@ -194,7 +194,22 @@ def dumps_value(value):
     vtype = type(value)
 
     if vtype == "str":
-        return "\"" + value + "\""
+        escaped = ""
+        i = 0
+        while i < len(value):
+            ch = value[i]
+            if ch == "\\":
+                escaped = escaped + "\\\\"
+            elif ch == "\"":
+                escaped = escaped + "\\\""
+            elif ch == "\n":
+                escaped = escaped + "\\n"
+            elif ch == "\t":
+                escaped = escaped + "\\t"
+            else:
+                escaped = escaped + ch
+            i = i + 1
+        return "\"" + escaped + "\""
     elif vtype == "int" or vtype == "float":
         return str(value)
     elif vtype == "bool":

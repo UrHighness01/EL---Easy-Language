@@ -72,6 +72,36 @@ v = data2["x"]
     assert env["v"] == 42
 
 
+def test_dumps_escapes_embedded_quote_and_backslash(monkeypatch):
+    # dumps_value() for str used to interpolate the raw string between
+    # quotes with no escaping, so a value containing a literal '"' or '\'
+    # produced TOML that loads() back as something different (or mis-parses
+    # the next line) - the same escape-on-write bug family as ini_parser's
+    # stringify().
+    env = run("""
+import toml
+data = {}
+data["name"] = "a\\"b\\\\c"
+s = toml.dumps(data)
+data2 = toml.loads(s)
+v = data2["name"]
+""", monkeypatch)
+    assert env["v"] == 'a"b\\c'
+
+
+def test_dumps_escapes_newline_in_string(monkeypatch):
+    env = run("""
+import toml
+nl = chr(10)
+data = {}
+data["msg"] = "line1" + nl + "line2"
+s = toml.dumps(data)
+data2 = toml.loads(s)
+v = data2["msg"]
+""", monkeypatch)
+    assert env["v"] == "line1\nline2"
+
+
 def test_loads_dotted_table_header_creates_nested_tables(monkeypatch):
     # [a.b] is a dotted table header per the TOML spec, meaning a nested
     # table "b" inside table "a" - loads() used to treat "a.b" as a
