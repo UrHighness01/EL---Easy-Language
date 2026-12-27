@@ -24,7 +24,7 @@ r = dis.opname[dis.opmap["LOAD_CONST"]]
 def test_dis_stack_effect(monkeypatch):
     env = run("""
 import dis
-r = dis.stack_effect(dis.opmap["LOAD_CONST"])
+r = dis.stack_effect(dis.opmap["LOAD_CONST"], 0)
 """, monkeypatch)
     assert env["r"] == 1
 
