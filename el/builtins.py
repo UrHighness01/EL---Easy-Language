@@ -1851,6 +1851,17 @@ def install_builtins(env):
                 return f"<class '{obj.name}'>"
             if isinstance(obj, dict) and obj.get('__is_object_base__'):
                 return "<class 'object'>"
+            # A builtin EL exception instance (e.g. `repr(ValueError("a"))`,
+            # before it's ever raised/caught) is a plain {'__type__':
+            # ExceptionClass, 'value': ..., 'args': ...} dict - repr it
+            # like Python's repr(ValueError("a")) == "ValueError('a')",
+            # not the dict's own repr, which leaked '__type__'/'value'/
+            # 'args' keys verbatim (see the matching builtin_str/print
+            # handling of this same dict shape elsewhere in this file).
+            if isinstance(obj, dict) and '__type__' in obj and 'value' in obj:
+                name = getattr(obj['__type__'], 'name', 'Exception')
+                args = obj.get('args', ())
+                return f"{name}({', '.join(repr(a) for a in args)})"
             return repr(obj)
 
         env.define("repr", _BuiltinFunction('repr', _repr_impl))
