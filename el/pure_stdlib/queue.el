@@ -128,13 +128,20 @@ def LifoQueue(maxsize=0):
     q._maxsize = maxsize
     return q
 
-def PriorityQueue():
+def PriorityQueue(maxsize=0):
     q = _PriorityQueue()
     q._items = []
+    q._maxsize = maxsize
     return q
 
 class _PriorityQueue:
     def put(priority, item):
+        # Matches Queue/LifoQueue's maxsize/full()/Full-raising behavior
+        # above - previously this had no maxsize, no full(), returned
+        # null from get() on empty instead of raising Empty, and had no
+        # qsize/put_nowait/get_nowait, unlike its siblings in this file.
+        if self.full():
+            raise Full()
         inserted = false
         new_items = []
         i = 0
@@ -150,16 +157,28 @@ class _PriorityQueue:
 
     def get():
         if len(self._items) == 0:
-            return null
+            raise Empty()
         item = self._items[0]["val"]
         self._items = self._items[1:]
         return item
 
+    def get_nowait():
+        return self.get()
+
+    def put_nowait(priority, item):
+        self.put(priority, item)
+
     def size():
+        return len(self._items)
+
+    def qsize():
         return len(self._items)
 
     def empty():
         return len(self._items) == 0
+
+    def full():
+        return self._maxsize > 0 and len(self._items) >= self._maxsize
 
 def Stack():
     s = _Stack()

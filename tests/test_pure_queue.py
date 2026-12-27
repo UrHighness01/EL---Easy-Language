@@ -109,6 +109,38 @@ second = lq.get()
     assert env["second"] == 1
 
 
+def test_priority_queue_full_and_empty_raise_and_nowait(monkeypatch):
+    # Regression test: queue.PriorityQueue previously had no maxsize/
+    # full(), returned null from get() on empty instead of raising
+    # Empty (unlike its Queue/LifoQueue/SimpleQueue siblings in this
+    # module), and had no qsize()/put_nowait()/get_nowait().
+    env = run("""
+import queue
+pq = queue.PriorityQueue(maxsize=1)
+pq.put(1, "only")
+full_caught = false
+try:
+    pq.put_nowait(2, "second")
+except queue.Full:
+    full_caught = true
+
+size_before = pq.qsize()
+v = pq.get_nowait()
+size_after = pq.qsize()
+
+empty_caught = false
+try:
+    pq.get()
+except queue.Empty:
+    empty_caught = true
+""", monkeypatch)
+    assert env["full_caught"] is True
+    assert env["size_before"] == 1
+    assert env["v"] == "only"
+    assert env["size_after"] == 0
+    assert env["empty_caught"] is True
+
+
 def test_simple_queue(monkeypatch):
     """queue.SimpleQueue was missing from the pure queue overlay
     ("Attribute 'SimpleQueue' not found")."""
