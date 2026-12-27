@@ -293,19 +293,38 @@ def radix_sort(arr):
     if len(arr) == 0:
         return arr
 
-    max_val = arr[0]
+    min_val = arr[0]
     i = 1
     while i < len(arr):
-        if arr[i] > max_val:
-            max_val = arr[i]
+        if arr[i] < min_val:
+            min_val = arr[i]
+        i = i + 1
+
+    shifted = []
+    i = 0
+    while i < len(arr):
+        shifted = shifted + [arr[i] - min_val]
+        i = i + 1
+
+    max_val = shifted[0]
+    i = 1
+    while i < len(shifted):
+        if shifted[i] > max_val:
+            max_val = shifted[i]
         i = i + 1
 
     exp = 1
     while max_val / exp > 0:
-        arr = _counting_sort_by_digit(arr, exp)
+        shifted = _counting_sort_by_digit(shifted, exp)
         exp = exp * 10
 
-    return arr
+    result = []
+    i = 0
+    while i < len(shifted):
+        result = result + [shifted[i] + min_val]
+        i = i + 1
+
+    return result
 
 def _counting_sort_by_digit(arr, exp):
     n = len(arr)

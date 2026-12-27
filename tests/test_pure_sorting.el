@@ -80,6 +80,21 @@ def test_radix_sort():
 
     print("✓ test_radix_sort")
 
+def test_radix_sort_negative_numbers():
+    arr = [5, -3, 10, -8, 0, 100, -100]
+    result = sorting.radix_sort(arr)
+    assert result == [-100, -8, -3, 0, 5, 10, 100]
+
+    arr2 = [-5, -5, -5]
+    result2 = sorting.radix_sort(arr2)
+    assert result2 == [-5, -5, -5]
+
+    arr3 = [-1, -2, -3]
+    result3 = sorting.radix_sort(arr3)
+    assert result3 == [-3, -2, -1]
+
+    print("✓ test_radix_sort_negative_numbers")
+
 def test_empty_arrays():
     assert sorting.quicksort([]) == []
     assert sorting.mergesort([]) == []
@@ -105,6 +120,7 @@ def run_all():
     test_timsort()
     test_counting_sort()
     test_radix_sort()
+    test_radix_sort_negative_numbers()
     test_empty_arrays()
     test_single_element()
     print("\n✅ All sorting tests passed!")
