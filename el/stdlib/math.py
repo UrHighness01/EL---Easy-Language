@@ -52,9 +52,12 @@ def atan(x: float) -> float:
     return _math_module.atan(x)
 
 
-def atan2(y: float, x: float) -> float:
+def atan2(*args) -> float:
     """Return atan(y / x) in radians, using signs to determine quadrant."""
-    return _math_module.atan2(y, x)
+    interp, (y, x) = _split_interp(args)
+    return _math_module.atan2(_resolve_float(interp, y), _resolve_float(interp, x))
+
+atan2._el_raw_args = True
 
 
 # Hyperbolic functions
@@ -193,17 +196,28 @@ floor = _make_dunder_aware(_math_module.floor, '__floor__', 'floor')
 trunc = _make_dunder_aware(_math_module.trunc, '__trunc__', 'trunc')
 
 
-def fabs(x: float) -> float:
+def fabs(*args) -> float:
     """Return the absolute value of x as a float."""
-    return _math_module.fabs(x)
+    interp, (x,) = _split_interp(args)
+    return _math_module.fabs(_resolve_float(interp, x))
 
-def fmod(x: float, y: float) -> float:
+fabs._el_raw_args = True
+
+
+def fmod(*args) -> float:
     """Return fmod(x, y), the remainder of x/y with the same sign as x."""
-    return _math_module.fmod(x, y)
+    interp, (x, y) = _split_interp(args)
+    return _math_module.fmod(_resolve_float(interp, x), _resolve_float(interp, y))
 
-def remainder(x: float, y: float) -> float:
+fmod._el_raw_args = True
+
+
+def remainder(*args) -> float:
     """Return the IEEE 754-style remainder of x with respect to y."""
-    return _math_module.remainder(x, y)
+    interp, (x, y) = _split_interp(args)
+    return _math_module.remainder(_resolve_float(interp, x), _resolve_float(interp, y))
+
+remainder._el_raw_args = True
 
 
 # Special functions
@@ -302,14 +316,20 @@ comb._el_raw_args = True
 
 
 # Degree/radian conversion
-def degrees(x: float) -> float:
+def degrees(*args) -> float:
     """Convert angle x from radians to degrees."""
-    return _math_module.degrees(x)
+    interp, (x,) = _split_interp(args)
+    return _math_module.degrees(_resolve_float(interp, x))
+
+degrees._el_raw_args = True
 
 
-def radians(x: float) -> float:
+def radians(*args) -> float:
     """Convert angle x from degrees to radians."""
-    return _math_module.radians(x)
+    interp, (x,) = _split_interp(args)
+    return _math_module.radians(_resolve_float(interp, x))
+
+radians._el_raw_args = True
 
 
 # Utility functions
@@ -337,9 +357,12 @@ def isfinite(*args) -> bool:
 isfinite._el_raw_args = True
 
 
-def copysign(x: float, y: float) -> float:
+def copysign(*args) -> float:
     """Return x with the sign of y."""
-    return _math_module.copysign(x, y)
+    interp, (x, y) = _split_interp(args)
+    return _math_module.copysign(_resolve_float(interp, x), _resolve_float(interp, y))
+
+copysign._el_raw_args = True
 
 def hypot(*args) -> float:
     """Return the Euclidean norm, sqrt(sum(xi**2 for xi in coordinates))."""
@@ -352,17 +375,28 @@ def dist(p: tuple | list, q: tuple | list) -> float:
     """Return the Euclidean distance between two points p and q given as iterable coordinates."""
     return _math_module.dist(p, q)
 
-def frexp(x: float) -> tuple[float, int]:
+def frexp(*args) -> tuple[float, int]:
     """Return the mantissa and exponent of x."""
-    return _math_module.frexp(x)
+    interp, (x,) = _split_interp(args)
+    return _math_module.frexp(_resolve_float(interp, x))
 
-def ldexp(x: float, i: int) -> float:
+frexp._el_raw_args = True
+
+
+def ldexp(*args) -> float:
     """Return x * (2**i)."""
-    return _math_module.ldexp(x, i)
+    interp, (x, i) = _split_interp(args)
+    return _math_module.ldexp(_resolve_float(interp, x), _resolve_index(interp, i))
 
-def modf(x: float) -> tuple[float, float]:
+ldexp._el_raw_args = True
+
+
+def modf(*args) -> tuple[float, float]:
     """Return the fractional and integer parts of x."""
-    return _math_module.modf(x)
+    interp, (x,) = _split_interp(args)
+    return _math_module.modf(_resolve_float(interp, x))
+
+modf._el_raw_args = True
 
 def nextafter(x: float, y: float) -> float:
     """Return the next floating-point value after x towards y."""
