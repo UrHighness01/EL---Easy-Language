@@ -70,3 +70,84 @@ INFO = _logging.INFO
 WARNING = _logging.WARNING
 ERROR = _logging.ERROR
 CRITICAL = _logging.CRITICAL
+NOTSET = _logging.NOTSET
+WARN = _logging.WARN
+FATAL = _logging.FATAL
+
+Handler = _logging.Handler
+StreamHandler = _logging.StreamHandler
+FileHandler = _logging.FileHandler
+NullHandler = _logging.NullHandler
+Formatter = _logging.Formatter
+Filter = _logging.Filter
+Filterer = _logging.Filterer
+LogRecord = _logging.LogRecord
+Logger = _logging.Logger
+LoggerAdapter = _logging.LoggerAdapter
+Manager = _logging.Manager
+RootLogger = _logging.RootLogger
+PlaceHolder = _logging.PlaceHolder
+BufferingFormatter = _logging.BufferingFormatter
+root = _logging.root
+
+BASIC_FORMAT = _logging.BASIC_FORMAT
+
+
+def addLevelName(level, levelName):
+    _logging.addLevelName(level, levelName)
+
+
+def getLevelName(level):
+    return _logging.getLevelName(level)
+
+
+def disable(level=_logging.CRITICAL):
+    _logging.disable(level)
+
+
+def shutdown(handlerList=None):
+    if handlerList is None:
+        _logging.shutdown()
+    else:
+        _logging.shutdown(handlerList)
+
+
+def exception(msg, *args, **kwargs):
+    _logging.exception(msg, *args, **kwargs)
+
+
+def log(level, msg, *args):
+    _logging.log(level, msg, *args)
+
+
+def warn(msg, *args):
+    _logging.warning(msg, *args)
+
+
+def fatal(msg, *args):
+    _logging.critical(msg, *args)
+
+
+def setLoggerClass(klass):
+    _logging.setLoggerClass(klass)
+
+
+def getLoggerClass():
+    return _logging.getLoggerClass()
+
+
+def captureWarnings(capture):
+    _logging.captureWarnings(capture)
+
+
+if hasattr(_logging, 'getLevelNamesMapping'):
+    def getLevelNamesMapping():
+        return _logging.getLevelNamesMapping()
+
+if hasattr(_logging, 'getHandlerByName'):
+    def getHandlerByName(name):
+        return _logging.getHandlerByName(name)
+
+if hasattr(_logging, 'getHandlerNames'):
+    def getHandlerNames():
+        return _logging.getHandlerNames()
