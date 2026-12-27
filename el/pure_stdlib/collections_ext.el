@@ -39,6 +39,8 @@ def take(seq, n):
 
 def drop(seq, n):
     start = int(n)
+    if start < 0:
+        start = 0
     if start >= len(seq):
         return []
     result = []

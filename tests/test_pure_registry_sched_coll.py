@@ -62,6 +62,10 @@ def test_coll_drop(monkeypatch):
     env = run("import collections_ext\nr = collections_ext.drop([1, 2, 3, 4], 2)\nc = len(r)", monkeypatch)
     assert env["c"] == 2
 
+def test_coll_drop_negative_n(monkeypatch):
+    env = run("import collections_ext\nr = collections_ext.drop([1, 2, 3, 4], -2)", monkeypatch)
+    assert env["r"] == [1, 2, 3, 4]
+
 def test_coll_zip_with(monkeypatch):
     env = run("""import collections_ext
 def add(a, b):
