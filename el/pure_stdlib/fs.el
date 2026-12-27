@@ -93,6 +93,24 @@ def ext(path):      # Return final suffix including the dot, if any
         i = i + 1
     if dot <= 0:
         return ''
+    # Matches Python's os.path.splitext: a run of leading dots before
+    # the final dot doesn't count as a real extension marker. Names
+    # made up entirely of dots up to that point (e.g. "...", the
+    # dotfile "..txt", or "....txt") have NO extension - only when at
+    # least one non-dot character appears before the final dot is it
+    # actually split into stem+ext. Previously this only rejected a
+    # dot at index 0, so e.g. ext("..txt") wrongly returned ".txt"
+    # (real Python: '') and ext("...") wrongly returned "." (real
+    # Python: '').
+    j = 0
+    has_name_char = false
+    while j < dot:
+        if base[j] != '.':
+            has_name_char = true
+            break
+        j = j + 1
+    if not has_name_char:
+        return ''
     return base[dot:]
 
 

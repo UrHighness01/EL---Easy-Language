@@ -48,6 +48,34 @@ r = fs.stem("archive.tar.gz")
     assert env["r"] == "archive.tar"
 
 
+def test_ext_dotfile_no_extension(monkeypatch):
+    # A name made entirely of dots up to the final dot has no real
+    # extension - matches Python's os.path.splitext("..txt") == ("..txt", "").
+    env = run("""
+import fs
+a = fs.ext("..txt")
+b = fs.ext("...")
+c = fs.ext("....txt")
+d = fs.ext(".bashrc")
+e = fs.ext("foo.")
+f = fs.ext("foo..bar")
+""", monkeypatch)
+    assert env["a"] == ""
+    assert env["b"] == ""
+    assert env["c"] == ""
+    assert env["d"] == ""
+    assert env["e"] == "."
+    assert env["f"] == ".bar"
+
+
+def test_splitext_dotfile_no_extension(monkeypatch):
+    env = run("""
+import fs
+r = fs.splitext("..txt")
+""", monkeypatch)
+    assert env["r"] == ("..txt", "")
+
+
 def test_join_two(monkeypatch):
     env = run("""
 import fs
