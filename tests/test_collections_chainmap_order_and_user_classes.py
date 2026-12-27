@@ -85,6 +85,68 @@ print(dict(d), len(d))
     assert out == ["('b', 2)", "{'a': 1}", "{} 0"]
 
 
+def test_user_dict_fromkeys_and_or_operators(capsys):
+    """Pure-EL UserDict was missing fromkeys() and the dict union operators
+    __or__/__ior__/__ror__ (Python 3.9+), present on real Python's
+    collections.UserDict."""
+    code = """
+from collections import UserDict
+d = UserDict.fromkeys(["x", "y"], 0)
+print(dict(d))
+
+a = UserDict({"a": 1})
+b = UserDict({"b": 2})
+c = a | b
+print(dict(c))
+
+a |= {"c": 3}
+print(dict(a))
+
+e = {"z": 9} | a
+print(dict(e))
+"""
+    run_code(code)
+    out = capsys.readouterr().out.splitlines()
+    assert out == [
+        "{'x': 0, 'y': 0}",
+        "{'a': 1, 'b': 2}",
+        "{'a': 1, 'c': 3}",
+        "{'z': 9, 'a': 1, 'c': 3}",
+    ]
+
+
+def test_user_list_clear_and_mul_operators(capsys):
+    """Pure-EL UserList was missing clear() and the list repeat/concat
+    operators __mul__/__rmul__/__imul__/__iadd__, present on real Python's
+    collections.UserList."""
+    code = """
+from collections import UserList
+l = UserList([1, 2])
+print(list(l * 2))
+print(list(2 * l))
+
+l2 = UserList([1, 2])
+l2 *= 2
+print(list(l2))
+
+l3 = UserList([1, 2])
+l3 += [3, 4]
+print(list(l3))
+
+l3.clear()
+print(list(l3), len(l3))
+"""
+    run_code(code)
+    out = capsys.readouterr().out.splitlines()
+    assert out == [
+        "[1, 2, 1, 2]",
+        "[1, 2, 1, 2]",
+        "[1, 2, 1, 2]",
+        "[1, 2, 3, 4]",
+        "[] 0",
+    ]
+
+
 def test_user_string_str_method_surface(capsys):
     """Pure-EL UserString only implemented upper/lower/strip/split/replace/
     startswith/endswith - missing most of str's method surface (lstrip/

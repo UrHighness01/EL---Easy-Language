@@ -693,6 +693,34 @@ class UserDict:
         del self.data[key]
         return (key, value)
 
+    def fromkeys(iterable, value=null):
+        new = UserDict()
+        for k in iterable:
+            new.data[k] = value
+        return new
+
+    def __or__(other):
+        other_data = other.data if isinstance(other, UserDict) else other
+        new = self.__class__()
+        new.data = dict(self.data)
+        for k in other_data:
+            new.data[k] = other_data[k]
+        return new
+
+    def __ror__(other):
+        other_data = other.data if isinstance(other, UserDict) else other
+        new = self.__class__()
+        new.data = dict(other_data)
+        for k in self.data:
+            new.data[k] = self.data[k]
+        return new
+
+    def __ior__(other):
+        other_data = other.data if isinstance(other, UserDict) else other
+        for k in other_data:
+            self.data[k] = other_data[k]
+        return self
+
 class UserList:
     # Same idea as UserDict, but wrapping a plain list in self.data.
     def __init__(initial=null):
@@ -762,6 +790,28 @@ class UserList:
         new = self.__class__()
         new.data = list(self.data)
         return new
+
+    def clear():
+        self.data = []
+
+    def __mul__(n):
+        result = self.__class__()
+        result.data = self.data * n
+        return result
+
+    def __rmul__(n):
+        result = self.__class__()
+        result.data = self.data * n
+        return result
+
+    def __imul__(n):
+        self.data = self.data * n
+        return self
+
+    def __iadd__(other):
+        other_data = other.data if isinstance(other, UserList) else other
+        self.data = self.data + list(other_data)
+        return self
 
 class UserString:
     # Same idea again, but wrapping a plain str in self.data -
