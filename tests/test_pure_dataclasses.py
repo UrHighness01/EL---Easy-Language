@@ -83,6 +83,23 @@ eq_str = a == "nope"
     assert env["eq_str"] is False
 
 
+def test_equality_against_different_dataclass_with_same_fields(monkeypatch):
+    # Real Python's generated __eq__ only compares equal when
+    # other.__class__ is self.__class__: two unrelated dataclasses
+    # that happen to share field names and values must NOT be equal,
+    # even though both pass is_dataclass().
+    env = run("""import dataclasses
+PointA = dataclasses.make_dataclass("PointA", ["x", "y"])
+PointB = dataclasses.make_dataclass("PointB", ["x", "y"])
+a = PointA(1, 2)
+b = PointB(1, 2)
+eq = a == b
+neq = a != b
+""", monkeypatch)
+    assert env["eq"] is False
+    assert env["neq"] is True
+
+
 def test_asdict(monkeypatch):
     env = run(MAKE_POINT + """
 p = Point(1, 2)

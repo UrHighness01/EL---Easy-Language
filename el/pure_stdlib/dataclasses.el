@@ -51,8 +51,19 @@ def _dataclass_repr():
     return self.__class__.__name__ + "(" + join(", ", parts) + ")"
 
 def _dataclass_eq(other):
+    # Real Python's generated __eq__ only compares equal when `other`
+    # is the exact same class as `self` (`other.__class__ is
+    # self.__class__`); two unrelated dataclasses that happen to share
+    # field names/values are NOT equal, and dataclasses compared
+    # against a non-dataclass return NotImplemented (which falls back
+    # to identity comparison) rather than false. Previously this only
+    # checked `is_dataclass(other)` and then compared fields by name,
+    # so e.g. make_dataclass("A", ["x","y"])(1,2) == make_dataclass("B",
+    # ["x","y"])(1,2) wrongly returned true.
     if not is_dataclass(other):
-        return false
+        return NotImplemented
+    if other.__class__ is not self.__class__:
+        return NotImplemented
     fields = self.__class__._fields
     i = 0
     while i < len(fields):
@@ -283,6 +294,8 @@ def _dataclass_hash():
 
 def _dataclass_lt(other):
     if not is_dataclass(other):
+        return NotImplemented
+    if other.__class__ is not self.__class__:
         return NotImplemented
     fields = self.__class__._fields
     i = 0
