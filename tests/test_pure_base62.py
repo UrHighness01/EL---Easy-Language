@@ -58,6 +58,17 @@ eq = n == d
     assert env["eq"] is True
 
 
+def test_encode_negative_raises(monkeypatch):
+    # encode() used to silently return "" for a negative number (the
+    # while-loop guard is `num > 0`, which never runs for negatives),
+    # and decode("") returns 0 - so a negative input round-tripped to 0
+    # with no error anywhere. It should raise instead.
+    import pytest
+    from el.interpreter import UserExceptionEL
+    with pytest.raises(UserExceptionEL):
+        run("import base62\nr = base62.encode(-5)", monkeypatch)
+
+
 def test_random(monkeypatch):
     env = run("import base62\nr = base62.random(8)\nl = len(r)", monkeypatch)
     assert env["l"] == 8

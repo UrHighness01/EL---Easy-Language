@@ -5,6 +5,12 @@ _CHARS = "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz"
 
 def encode(n):
     num = int(n)
+    if num < 0:
+        # Without this check, the while loop below (num > 0) never runs
+        # for a negative num, silently returning "" instead of raising -
+        # decode("") then returns 0, so a negative input round-trips to
+        # the wrong value (0) with no error at either step.
+        raise ValueError("base62.encode() does not support negative numbers")
     if num == 0:
         return _CHARS[0]
     result = ""
