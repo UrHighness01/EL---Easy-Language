@@ -481,6 +481,22 @@ def el_to_python(value: Any) -> Any:
                 result = interp._try_dunder(value, '__fspath__', [])
                 if result is not _FSPATH_MISSING:
                     return result
+            # __index__ support: an EL class implementing __index__ (the
+            # protocol native Python code uses via PyNumber_Index, e.g.
+            # struct.pack('B', obj)) should convert to that int result,
+            # not get flattened to its field dict - otherwise such calls
+            # crash with "required argument is not an integer" instead
+            # of using the custom conversion, matching real Python's
+            # struct.pack('B', obj) on an object defining __index__.
+            try:
+                index_method = value.get_attr('__index__')
+            except Exception:
+                index_method = None
+            if callable(index_method):
+                from .interpreter import _MISSING as _INDEX_MISSING
+                result = interp._try_dunder(value, '__index__', [])
+                if result is not _INDEX_MISSING:
+                    return result
         if value.fields:
             return {k: el_to_python(v) for k, v in value.fields.items()}
         return {}
