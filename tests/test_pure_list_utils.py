@@ -23,6 +23,14 @@ def test_difference(monkeypatch):
     env = run("import list_utils\nr = list_utils.difference([1, 2, 3], [2, 4])\nc = len(r)", monkeypatch)
     assert env["c"] == 2
 
+def test_difference_dedupes_duplicate_input(monkeypatch):
+    # difference() used to skip the unique() pass that intersection/union
+    # both have, so duplicate items in `a` not present in `b` leaked
+    # through unmerged (same bug class as set_utils' intersection/difference).
+    env = run("import list_utils\nr = list_utils.difference([1, 1, 2, 3], [2])\nc = len(r)", monkeypatch)
+    assert env["c"] == 2
+    assert sorted(env["r"]) == [1, 3]
+
 def test_union(monkeypatch):
     env = run("import list_utils\nr = list_utils.union([1, 2], [2, 3])\nc = len(r)", monkeypatch)
     assert env["c"] == 3

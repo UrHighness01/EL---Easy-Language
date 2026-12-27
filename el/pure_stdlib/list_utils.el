@@ -54,7 +54,7 @@ def difference(a, b):
         if not (a[i] in b_set):
             result = append(result, a[i])
         i = i + 1
-    return result
+    return unique(result)
 
 def union(a, b):
     all_items = []
