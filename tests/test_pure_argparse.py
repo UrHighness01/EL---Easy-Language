@@ -295,3 +295,45 @@ except e:
     assert env["error"] is not None
     assert "--name" in str(env["error"])
     assert "required" in str(env["error"])
+
+
+# ── Optional missing its value ────────────────────────────────────────────────
+
+def test_optional_missing_value_raises(monkeypatch):
+    # "--count" at the very end of argv, with nothing after it, used to
+    # silently leave the dest as null instead of raising - previously
+    # `_parse_optionals` only checked `i + 1 < end` before consuming a
+    # value, so a trailing flag with no value attached was accepted as
+    # valid and produced no error at all.
+    env = run("""
+import argparse
+parser = argparse.ArgumentParser("test", "A test")
+argparse.add_argument(parser, "--count", type="int")
+error = null
+try:
+    args = argparse.parse_args(parser, ["--count"])
+except e:
+    error = e
+""", monkeypatch)
+    assert env["error"] is not None
+    assert "--count" in str(env["error"])
+
+
+def test_optional_followed_by_flag_raises(monkeypatch):
+    # "--count" immediately followed by another flag (rather than a
+    # value) should also be treated as missing its value, matching
+    # Python's argparse, instead of swallowing the next flag's name as
+    # the value.
+    env = run("""
+import argparse
+parser = argparse.ArgumentParser("test", "A test")
+argparse.add_argument(parser, "--count", type="int")
+argparse.add_flag(parser, "--verbose")
+error = null
+try:
+    args = argparse.parse_args(parser, ["--count", "--verbose"])
+except e:
+    error = e
+""", monkeypatch)
+    assert env["error"] is not None
+    assert "--count" in str(env["error"])

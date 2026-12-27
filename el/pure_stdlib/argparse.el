@@ -145,10 +145,12 @@ def _parse_optionals(parser, args, start, end):
                         i = i + 1
                     result[opt["dest"]] = values
                 else:
-                    if i + 1 < end:
+                    if i + 1 < end and not _is_flag_name(args[i + 1]):
                         i = i + 1
                         result[opt["dest"]] = _convert_type(args[i], opt["type"])
-                    i = i + 1
+                        i = i + 1
+                    else:
+                        raise "argument " + opt["name"] + ": expected one argument"
 
                 break
             j = j + 1
