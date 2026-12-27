@@ -1013,9 +1013,16 @@ class _NamedTupleBase:
     def __len__():
         return len(self.__class__._fields)
     def __eq__(other):
-        if not isinstance(other, self.__class__):
-            return NotImplemented
-        return self._astuple() == other._astuple()
+        # A real namedtuple is a tuple subclass, so it compares equal
+        # to a plain tuple - or another namedtuple of a different
+        # typename - with the same values too, not just another
+        # instance of the exact same namedtuple class (but not to a
+        # list - real tuple == list is always False).
+        if isinstance(other, _NamedTupleBase):
+            return self._astuple() == other._astuple()
+        if isinstance(other, tuple):
+            return self._astuple() == other
+        return NotImplemented
     def __hash__():
         return hash(self._astuple())
     def __repr__():
