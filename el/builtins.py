@@ -272,7 +272,7 @@ def install_builtins(env):
             redirect_stack = getattr(interp, '_stdout_redirect_stack', None)
             if redirect_stack:
                 file = redirect_stack[-1]
-        from .interpreter import ELInstance as _ELInst, _MISSING as _DUNDER_MISSING
+        from .interpreter import ELInstance as _ELInst, ELClass as _ELCls, _MISSING as _DUNDER_MISSING
         def _el_str(v):
             if isinstance(v, _ELInst):
                 r = interp._try_dunder(v, '__str__', [])
@@ -282,6 +282,15 @@ def install_builtins(env):
                 if r is not _DUNDER_MISSING:
                     return str(r)
                 return f"<{v.cls.name} object at {hex(id(v))}>"
+            if isinstance(v, _ELCls):
+                # A classmethod __repr__ declared directly on the class
+                # (e.g. enum.el's Enum.__repr__, matching real Python's
+                # EnumMeta.__repr__) must make `print(SomeEnum)` show
+                # "<enum 'SomeEnum'>" too, not just str()/repr() called
+                # on it explicitly.
+                r = interp._try_class_dunder(v, '__repr__', [])
+                if r is not _DUNDER_MISSING:
+                    return str(r)
             # Builtin-type wrapper functions (list/set/tuple/frozenset/
             # bytes/bytearray/...) are kept as bare callables (so they
             # work as e.g. `collections.defaultdict(list)` factories) but
@@ -1885,6 +1894,19 @@ def install_builtins(env):
                     raise TypeError(f"__repr__ returned non-string (type {_dtn(r)})")
                 return r
             if isinstance(obj, _ELClass):
+                # A classmethod __repr__ declared directly on the class
+                # itself (e.g. enum.el's Enum.__repr__) is the closest EL
+                # equivalent of a metaclass __repr__ (real Python's
+                # EnumMeta.__repr__ making repr(SomeEnum) ==
+                # "<enum 'SomeEnum'>" rather than the generic
+                # "<class 'SomeEnum'>" every other plain class falls
+                # back to).
+                r = interp._try_class_dunder(obj, '__repr__', [])
+                if r is not _INTERP_MISSING:
+                    if not isinstance(r, str):
+                        from .interpreter import _display_type_name as _dtn
+                        raise TypeError(f"__repr__ returned non-string (type {_dtn(r)})")
+                    return r
                 return f"<class '{obj.name}'>"
             if isinstance(obj, dict) and obj.get('__is_object_base__'):
                 return "<class 'object'>"
@@ -2012,6 +2034,18 @@ def install_builtins(env):
                     from .interpreter import _display_type_name as _dtn
                     raise TypeError(f"__repr__ returned non-string (type {_dtn(r)})")
                 return r
+            if isinstance(obj, _ELClass):
+                # Same classmethod-dunder fallback as repr() above - a
+                # class with a classmethod __repr__ (e.g. enum.el's
+                # Enum.__repr__) must make str(SomeEnum) match
+                # repr(SomeEnum), exactly like Python's str() falling
+                # back to __repr__ for instances just above.
+                r = interp._try_class_dunder(obj, '__repr__', [])
+                if r is not _INTERP_MISSING:
+                    if not isinstance(r, str):
+                        from .interpreter import _display_type_name as _dtn
+                        raise TypeError(f"__repr__ returned non-string (type {_dtn(r)})")
+                    return r
             if callable(obj) and not isinstance(obj, type):
                 python_type = getattr(obj, '_python_type', None)
                 if python_type is not None:

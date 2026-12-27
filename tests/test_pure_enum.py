@@ -557,3 +557,28 @@ eq_member = Color.RED == Color.RED
 """, monkeypatch)
     assert env["eq_int"] is True
     assert env["eq_member"] is True
+
+
+def test_enum_class_str_and_repr_match_python_enummeta(monkeypatch):
+    # Regression test: str()/repr() on the Enum *class* itself (not a
+    # member) previously fell through to the generic ELClass formatting
+    # ("<class 'Color'>"), but real Python's EnumMeta.__repr__ makes
+    # str(SomeEnum)/repr(SomeEnum) == "<enum 'SomeEnum'>" instead. This
+    # covers str()/repr()/print()/f-string formatting, all of which have
+    # their own separate stringification path in the interpreter.
+    env = run("""
+from enum import Enum
+
+class Color(Enum):
+    RED = 1
+    GREEN = 2
+
+s = str(Color)
+r = repr(Color)
+fs = f"{Color}"
+fr = f"{Color!r}"
+""", monkeypatch)
+    assert env["s"] == "<enum 'Color'>"
+    assert env["r"] == "<enum 'Color'>"
+    assert env["fs"] == "<enum 'Color'>"
+    assert env["fr"] == "<enum 'Color'>"

@@ -393,6 +393,14 @@ class Enum:
         # already excludes them, see _build_enum_members above).
         return len(cls._members_)
 
+    @classmethod
+    def __repr__():
+        # str(SomeEnum)/repr(SomeEnum) -> "<enum 'SomeEnum'>", matching
+        # real Python's EnumMeta.__repr__ (e.g. `str(Color)` ==
+        # "<enum 'Color'>"), not the generic "<class 'Color'>" that
+        # str()/repr() fall back to for every other plain ELClass.
+        return "<enum '" + cls.__name__ + "'>"
+
     def __class_getitem__(name):
         # EnumClass["NAME"] -> the member with that exact declared name
         # (including aliases), like Python's enum. Implicitly a

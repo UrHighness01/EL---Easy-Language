@@ -7424,6 +7424,16 @@ class Interpreter:
                         if not isinstance(r, str):
                             raise _type_error(f"__repr__ returned non-string (type {_display_type_name(r)})")
                         return r
+                elif isinstance(v, ELClass):
+                    # A classmethod __repr__ on the class itself (e.g.
+                    # enum.el's Enum.__repr__) must also be honored in
+                    # f-strings, matching real Python's EnumMeta.__repr__
+                    # making f"{Color}" == "<enum 'Color'>".
+                    r = self._try_class_dunder(v, '__repr__', [])
+                    if r is not _MISSING:
+                        if not isinstance(r, str):
+                            raise _type_error(f"__repr__ returned non-string (type {_display_type_name(r)})")
+                        return r
                 return str(v)
             def _el_repr(v):
                 if isinstance(v, ELInstance):
@@ -7433,6 +7443,12 @@ class Interpreter:
                             raise _type_error(f"__repr__ returned non-string (type {_display_type_name(r)})")
                         return r
                     return f"<{v.cls.name} object at {hex(id(v))}>"
+                if isinstance(v, ELClass):
+                    r = self._try_class_dunder(v, '__repr__', [])
+                    if r is not _MISSING:
+                        if not isinstance(r, str):
+                            raise _type_error(f"__repr__ returned non-string (type {_display_type_name(r)})")
+                        return r
                 return repr(v)
             out_parts: list[str] = []
             for part in expr.parts:
