@@ -552,6 +552,43 @@ class ChainMap:
     def parents():
         return ChainMap(*self.maps[1:])
 
+    def pop(key, *args):
+        try:
+            return self.maps[0].pop(key, *args)
+        except KeyError:
+            raise KeyError("Key not found in the first mapping: " + repr(key))
+
+    def popitem():
+        try:
+            return self.maps[0].popitem()
+        except KeyError:
+            raise KeyError("No keys found in the first mapping.")
+
+    def clear():
+        self.maps[0].clear()
+
+    def copy():
+        return ChainMap(self.maps[0].copy(), *self.maps[1:])
+
+    def setdefault(key, default=null):
+        if key not in self:
+            self.maps[0][key] = default
+        return self[key]
+
+    def update(*args, **kwargs):
+        if len(args) > 1:
+            raise TypeError("update expected at most 1 positional argument, got " + str(len(args)))
+        if len(args) == 1:
+            other = args[0]
+            if hasattr(other, "keys"):
+                for k in other.keys():
+                    self.maps[0][k] = other[k]
+            else:
+                for k, v in other:
+                    self.maps[0][k] = v
+        for k in kwargs:
+            self.maps[0][k] = kwargs[k]
+
     def __repr__():
         return "ChainMap(" + ", ".join([str(m) for m in self.maps]) + ")"
 
