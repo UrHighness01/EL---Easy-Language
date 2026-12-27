@@ -1,5 +1,6 @@
 """Tests for slugify and dedup modules."""
 from __future__ import annotations
+import pytest
 from el.interpreter import Interpreter; from el.lexer import Lexer; from el.parser import Parser
 
 def run(code, monkeypatch):
@@ -61,6 +62,16 @@ def test_dedup_compact(monkeypatch):
 def test_dedup_chunk(monkeypatch):
     env = run("import dedup\nr = dedup.chunk([1, 2, 3, 4, 5], 2)\nc = len(r)\nf = r[0]\ns = r[1]\nt = r[2]", monkeypatch)
     assert env["c"] == 3 and env["f"] == [1, 2] and env["s"] == [3, 4] and env["t"] == [5]
+
+def test_dedup_chunk_zero_size_raises(monkeypatch):
+    # chunk() with size 0 (or negative) used to never advance its index,
+    # hanging forever instead of raising. Must now raise ValueError.
+    with pytest.raises(Exception):
+        run("import dedup\nr = dedup.chunk([1, 2, 3], 0)", monkeypatch)
+
+def test_dedup_chunk_negative_size_raises(monkeypatch):
+    with pytest.raises(Exception):
+        run("import dedup\nr = dedup.chunk([1, 2, 3], -1)", monkeypatch)
 
 def test_dedup_flatten_once(monkeypatch):
     env = run("import dedup\nr = dedup.flatten_once([[1, 2], [3], [4, 5]])\nc = len(r)", monkeypatch)

@@ -75,6 +75,8 @@ def chunk(seq, size):
     result = []
     i = 0
     cs = int(size)
+    if cs <= 0:
+        raise ValueError("chunk size must be positive")
     while i < len(seq):
         end = i + cs
         if end > len(seq):
