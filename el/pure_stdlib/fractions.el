@@ -92,6 +92,13 @@ class Fraction:
     def __float__():
         return self.numerator / self.denominator
 
+    def as_integer_ratio():
+        # (numerator, denominator) in lowest terms with denominator > 0,
+        # matching real Python's Fraction.as_integer_ratio() (the
+        # Fraction is already kept normalized by __init__, so this is
+        # just exposing the two fields as a tuple).
+        return (self.numerator, self.denominator)
+
     def __int__():
         return int(self.numerator / self.denominator)
 
