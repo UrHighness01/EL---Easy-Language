@@ -23,10 +23,12 @@ class _Closing:
         return self._obj
 
     def __exit__(exc):
-        try:
-            self._obj.close()
-        except e:
-            pass
+        # Like real Python's contextlib.closing: close() is called
+        # unconditionally, but any exception it raises propagates out
+        # of the with-block rather than being swallowed - previously a
+        # bare `except e: pass` here silently discarded errors from
+        # close(), which real Python's closing.__exit__ never catches.
+        self._obj.close()
         return false
 
 def suppress(*exc_types):

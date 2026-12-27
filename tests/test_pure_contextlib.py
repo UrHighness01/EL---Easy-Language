@@ -57,6 +57,24 @@ closed = obj["closed"]
     assert env["closed"] is True
 
 
+def test_closing_propagates_close_error(monkeypatch):
+    # Real Python's contextlib.closing.__exit__ never catches an
+    # exception raised by close() - it must propagate out of the
+    # with-block, not be silently swallowed.
+    import pytest
+    with pytest.raises(Exception):
+        run("""
+import contextlib
+obj = {}
+def mock_close():
+    raise "CloseError"
+
+obj["close"] = mock_close
+with contextlib.closing(obj) as res:
+    pass
+""", monkeypatch)
+
+
 # ── suppress ──────────────────────────────────────────────────────────────────
 
 def test_suppress_specific(monkeypatch):
