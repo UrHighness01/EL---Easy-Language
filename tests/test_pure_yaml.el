@@ -89,6 +89,24 @@ def test_dumps_empty_string_value():
     assert back["b"] == "normal"
     print("✓ test_dumps_empty_string_value")
 
+def test_dumps_string_with_embedded_newline():
+    obj = {}
+    obj["a"] = "line1\nline2"
+    obj["b"] = "normal"
+    result = yaml.dumps(obj)
+    back = yaml.loads(result)
+    assert back["a"] == "line1\nline2"
+    assert back["b"] == "normal"
+    print("✓ test_dumps_string_with_embedded_newline")
+
+def test_dumps_string_with_embedded_quote():
+    obj = {}
+    obj["a"] = "she said \"hi\" to me"
+    result = yaml.dumps(obj)
+    back = yaml.loads(result)
+    assert back["a"] == "she said \"hi\" to me"
+    print("✓ test_dumps_string_with_embedded_quote")
+
 def test_comments():
     yaml_str = "# comment\nname: Alice\n# another comment\nage: 30"
     result = yaml.loads(yaml_str)
@@ -111,6 +129,8 @@ def run_all():
     test_dumps_dict()
     test_dumps_list()
     test_dumps_empty_string_value()
+    test_dumps_string_with_embedded_newline()
+    test_dumps_string_with_embedded_quote()
     test_comments()
     print("\n✅ All yaml tests passed!")
 

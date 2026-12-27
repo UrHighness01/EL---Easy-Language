@@ -21,6 +21,38 @@ def is_comment(line):
     trimmed = trim_line(line)
     return len(trimmed) == 0 or trimmed[0] == "#"
 
+def unescape_double_quoted(inner):
+    result = ""
+    k = 0
+    while k < len(inner):
+        ch = inner[k]
+        if ch == "\\" and k + 1 < len(inner):
+            nxt = inner[k + 1]
+            if nxt == "n":
+                result = result + "\n"
+                k = k + 2
+                continue
+            elif nxt == "t":
+                result = result + "\t"
+                k = k + 2
+                continue
+            elif nxt == "\"":
+                result = result + "\""
+                k = k + 2
+                continue
+            elif nxt == "\\":
+                result = result + "\\"
+                k = k + 2
+                continue
+            else:
+                result = result + ch
+                k = k + 1
+                continue
+        else:
+            result = result + ch
+            k = k + 1
+    return result
+
 def parse_scalar(value):
     trimmed = strip(value)
 
@@ -33,7 +65,10 @@ def parse_scalar(value):
 
     if trimmed[0] == "\"" or trimmed[0] == "'":
         if len(trimmed) >= 2 and trimmed[len(trimmed) - 1] == trimmed[0]:
-            return trimmed[1:len(trimmed) - 1]
+            inner = trimmed[1:len(trimmed) - 1]
+            if trimmed[0] == "\"":
+                return unescape_double_quoted(inner)
+            return inner
         return trimmed
 
     if trimmed[0] == "-" or (trimmed[0] >= "0" and trimmed[0] <= "9"):
@@ -217,8 +252,22 @@ def dump_value(value, indent_level):
     if vtype == "str":
         if len(value) == 0:
             return "\"\""
-        if ":" in value or "#" in value or value[0] == "-":
-            return "\"" + value + "\""
+        needs_quote = "\n" in value or ":" in value or "#" in value or "\"" in value or value[0] == "-"
+        if needs_quote:
+            escaped = ""
+            k = 0
+            while k < len(value):
+                ch = value[k]
+                if ch == "\\":
+                    escaped = escaped + "\\\\"
+                elif ch == "\n":
+                    escaped = escaped + "\\n"
+                elif ch == "\"":
+                    escaped = escaped + "\\\""
+                else:
+                    escaped = escaped + ch
+                k = k + 1
+            return "\"" + escaped + "\""
         return value
     elif vtype == "int" or vtype == "float":
         return str(value)

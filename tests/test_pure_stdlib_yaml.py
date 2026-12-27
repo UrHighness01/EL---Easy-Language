@@ -211,6 +211,45 @@ result = yaml.dumps(parsed)
     assert re_parsed == ["one", "two", "three"], f"roundtrip list: {re_parsed!r}"
 
 
+def test_dumps_string_with_embedded_newline_roundtrips(monkeypatch):
+    """dump_value() wrote strings containing a literal newline character as
+    raw embedded newlines, which corrupted the line-based YAML format on
+    reload (each line parsed as a separate key/scalar, silently dropping
+    data). It must now escape to a quoted scalar that survives round-trip
+    through both EL's own loads() and real PyYAML."""
+    code = """import yaml
+d = {}
+d["a"] = """ + yaml_expr("line1\nline2") + """
+d["b"] = "normal"
+dumped = yaml.dumps(d)
+back = yaml.loads(dumped)
+"""
+    env = run(code, monkeypatch)
+    dumped = env["dumped"]
+    back = env["back"]
+    assert back == {"a": "line1\nline2", "b": "normal"}, f"EL roundtrip: {back!r}"
+    re_parsed = pyyaml.safe_load(dumped)
+    assert re_parsed == {"a": "line1\nline2", "b": "normal"}, f"PyYAML roundtrip: {re_parsed!r}"
+
+
+def test_dumps_string_with_embedded_quote_roundtrips(monkeypatch):
+    """dump_value() only quoted a value for ':'/'#'/leading '-', without
+    escaping an embedded double-quote character, so wrapping such a value
+    in quotes produced a malformed/ambiguous quoted scalar."""
+    code = """import yaml
+d = {}
+d["a"] = """ + yaml_expr('she said "hi" to me') + """
+dumped = yaml.dumps(d)
+back = yaml.loads(dumped)
+"""
+    env = run(code, monkeypatch)
+    dumped = env["dumped"]
+    back = env["back"]
+    assert back == {"a": 'she said "hi" to me'}, f"EL roundtrip: {back!r}"
+    re_parsed = pyyaml.safe_load(dumped)
+    assert re_parsed == {"a": 'she said "hi" to me'}, f"PyYAML roundtrip: {re_parsed!r}"
+
+
 def test_safe_load_and_safe_dump_aliases(monkeypatch):
     """PyYAML's standard spellings yaml.safe_load()/yaml.safe_dump()
     weren't exposed (the module only defined loads/dumps/load/dump), so
