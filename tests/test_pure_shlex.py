@@ -54,6 +54,18 @@ b = shlex.split("a #b", true)
     assert env["b"] == pyshlex.split("a #b", comments=True)
 
 
+def test_split_comments_true_only_skips_to_end_of_line(monkeypatch):
+    # comments=True should only drop the rest of the *line*, not every
+    # subsequent line -- real Python shlex resumes tokenizing after the
+    # newline.
+    text = "a b # comment\nc d"
+    expected = pyshlex.split(text, comments=True)
+    env = run(f"""import shlex
+r = shlex.split({text!r}, true)
+""", monkeypatch)
+    assert env["r"] == expected
+
+
 def test_split_comments_false_is_default(monkeypatch):
     env = run("""import shlex
 r = shlex.split("a#b")

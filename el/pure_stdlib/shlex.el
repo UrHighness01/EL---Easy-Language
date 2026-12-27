@@ -27,7 +27,10 @@ def split(s, comments=false, posix=true):
                 tokens = append(tokens, cur)
                 cur = ""
                 have_token = false
-            i = n
+            j = i
+            while j < n and text[j] != "\n":
+                j = j + 1
+            i = j
         elif _is_whitespace(ch):
             if have_token:
                 tokens = append(tokens, cur)
