@@ -49,17 +49,23 @@ def _splitext(url):
     return (url, "")
 
 def guess_type(url, strict=true):
+    # Real Python resolves suffix_map first (looping, since a resolved
+    # suffix can itself land on another suffix_map entry) and only then
+    # resolves encodings_map once on what's left. Doing encodings_map
+    # first - as this used to - misses the suffix_map rewrite entirely
+    # for compound suffixes like .tgz/.svgz/.taz/.tz, so they fell
+    # through to the wrong types_map entry (e.g. "application/gzip"
+    # instead of "application/x-tar") and lost their encoding.
     url = str(url)
     base, ext = _splitext(url)
+    while ext in suffix_map:
+        base, ext = _splitext(base + suffix_map[ext])
+
     if ext in encodings_map:
         encoding = encodings_map[ext]
         base, ext = _splitext(base)
     else:
         encoding = null
-
-    if ext in suffix_map:
-        base = base + suffix_map[ext]
-        base, ext = _splitext(base)
 
     if ext in types_map:
         return (types_map[ext], encoding)
