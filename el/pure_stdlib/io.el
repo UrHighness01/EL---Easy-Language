@@ -118,9 +118,11 @@ class _StringIO:
         if self._closed:
             raise ValueError("I/O operation on closed file")
         if size == null:
-            self._buf = self._buf[0:self._pos]
+            new_size = self._pos
         else:
-            self._buf = self._buf[0:int(size)]
+            new_size = int(size)
+        self._buf = self._buf[0:new_size]
+        return new_size
 
     def getvalue():
         return self._buf
@@ -263,9 +265,11 @@ class _BytesIO:
         if self._closed:
             raise ValueError("I/O operation on closed file")
         if size == null:
-            self._buf = self._buf[0:self._pos]
+            new_size = self._pos
         else:
-            self._buf = self._buf[0:int(size)]
+            new_size = int(size)
+        self._buf = self._buf[0:new_size]
+        return new_size
 
     def getvalue():
         return self._buf

@@ -83,6 +83,39 @@ result = buf.getvalue()
     assert env["result"] == "hello"
 
 
+def test_truncate_returns_new_size(monkeypatch):
+    env = run("""
+import io
+buf = io.StringIO("hello world")
+buf.seek(3)
+r1 = buf.truncate()
+r2 = buf.truncate(2)
+r3 = buf.truncate(100)
+pos = buf.tell()
+""", monkeypatch)
+    assert env["r1"] == 3
+    assert env["r2"] == 2
+    assert env["r3"] == 100
+    # truncate() must not move the stream position.
+    assert env["pos"] == 3
+
+
+def test_bytesio_truncate_returns_new_size(monkeypatch):
+    env = run("""
+import io
+buf = io.BytesIO(b"hello world")
+buf.seek(3)
+r1 = buf.truncate()
+r2 = buf.truncate(2)
+r3 = buf.truncate(100)
+pos = buf.tell()
+""", monkeypatch)
+    assert env["r1"] == 3
+    assert env["r2"] == 2
+    assert env["r3"] == 100
+    assert env["pos"] == 3
+
+
 def test_writelines(monkeypatch):
     env = run("""
 import io
