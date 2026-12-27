@@ -7933,6 +7933,34 @@ class Interpreter:
             return decorator(target)
         raise RuntimeErrorEL(f"Decorator must be callable, got {type(decorator).__name__}")
 
+    def _try_class_dunder(self, cls: Any, name: str, args: List[Any]) -> Any:
+        """Call a classmethod dunder (e.g. `__len__`) declared directly on an
+        ELClass (not one of its instances) - matching Python's metaclass
+        dunders (EnumMeta.__len__ for `len(SomeEnum)`, etc.), which EL has
+        no metaclass to represent, so classmethod dunders on the class body
+        itself are the closest equivalent. Returns the _MISSING sentinel
+        when `cls` isn't an ELClass or declares no such classmethod."""
+        if not isinstance(cls, ELClass):
+            return _MISSING
+        from .builtins import ClassMethodDescriptor as _ClsDesc
+        for cur in _c3_mro(cls):
+            if name in cur.attrs:
+                fn = cur.attrs[name]
+                if isinstance(fn, _ClsDesc):
+                    fn = fn.func
+                if isinstance(fn, Function):
+                    bound = Function(fn.name, fn.params, fn.body, fn.closure)
+                    for attr_name in ("_default_exprs", "vararg", "kwvar", "kwonly_count"):
+                        if hasattr(fn, attr_name):
+                            setattr(bound, attr_name, getattr(fn, attr_name))
+                    setattr(bound, '_bound_class_only', cls)
+                    setattr(bound, '_bound_class', cur)
+                    return bound(self, args)
+                elif callable(fn):
+                    return fn(*args)
+                return _MISSING
+        return _MISSING
+
     def _try_dunder(self, obj: Any, name: str, args: List[Any]) -> Any:
         """Call obj.__<name>__ with args if it exists; return _MISSING sentinel otherwise."""
         if not isinstance(obj, ELInstance):

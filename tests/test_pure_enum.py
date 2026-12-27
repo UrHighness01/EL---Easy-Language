@@ -57,6 +57,22 @@ combined_repr = repr(Perm.R | Perm.W)
     assert env["combined_repr"] == "<Perm.R|W: 3>"
 
 
+def test_enum_len_counts_canonical_members_only(monkeypatch):
+    # len(SomeEnum) (real Python's EnumMeta.__len__) counts only canonical
+    # members, excluding aliases - EL has no metaclass, so this went
+    # through a generic len()/ELClass path that previously didn't exist
+    # at all, raising "object of type 'ELClass' has no len()".
+    env = run("""
+from enum import Enum
+class Color(Enum):
+    RED = 1
+    CRIMSON = 1
+    BLUE = 2
+n = len(Color)
+""", monkeypatch)
+    assert env["n"] == 2
+
+
 def test_enum_member_equality(monkeypatch):
     env = run("""
 from enum import Enum

@@ -1931,6 +1931,13 @@ def install_builtins(env):
                 raise RuntimeError("len() takes exactly 1 argument")
             obj = args[0]
             r = interp._try_dunder(obj, '__len__', [])
+            if r is _INTERP_MISSING:
+                # A classmethod __len__ declared directly on an ELClass
+                # (not one of its instances) - e.g. enum.el's Enum
+                # subclasses, matching real Python's `len(SomeEnum)`
+                # (EnumMeta.__len__ counting canonical members), which EL
+                # has no metaclass to represent natively.
+                r = interp._try_class_dunder(obj, '__len__', [])
             if r is not _INTERP_MISSING:
                 if not isinstance(r, int) or isinstance(r, bool):
                     # Real Python's len() requires __len__ to return a

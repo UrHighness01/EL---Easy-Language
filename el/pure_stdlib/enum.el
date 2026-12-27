@@ -386,6 +386,13 @@ class Enum:
     def __iter__():
         return iter(cls._members_)
 
+    @classmethod
+    def __len__():
+        # len(SomeEnum) -> the number of canonical members, matching real
+        # Python's EnumMeta.__len__ (aliases aren't counted - cls._members_
+        # already excludes them, see _build_enum_members above).
+        return len(cls._members_)
+
     def __class_getitem__(name):
         # EnumClass["NAME"] -> the member with that exact declared name
         # (including aliases), like Python's enum. Implicitly a
