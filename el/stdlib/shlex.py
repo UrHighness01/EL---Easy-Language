@@ -15,3 +15,6 @@ def quote(s):
 def join(split_command):
     """Concatenate tokens of a list and return a string."""
     return _shlex.join(split_command)
+
+
+shlex = _shlex.shlex

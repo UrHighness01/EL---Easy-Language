@@ -96,6 +96,71 @@ def quote(s):
     escaped = replace(text, "'", "'\"'\"'")
     return "'" + escaped + "'"
 
+class shlex:
+    # A simplified stand-in for Python's shlex.shlex class: tokenizes
+    # the whole `instream` string up front (via this module's own
+    # split()) rather than truly incrementally character-by-character,
+    # which covers the common usage (construct, then call get_token()
+    # repeatedly or iterate) without reimplementing the full streaming
+    # state machine. push_source() is correspondingly simplified to
+    # "discard cached tokens and retokenize from the new source" rather
+    # than true nested-stream-stack support.
+    def __init__(instream="", infile=null, posix=false, punctuation_chars=false):
+        self.instream = instream
+        self.infile = infile
+        self.posix = posix
+        self.punctuation_chars = punctuation_chars
+        self.whitespace = " \t\r\n"
+        self.quotes = "'" + chr(34)
+        self.commenters = "#"
+        self.wordchars = "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_"
+        self.whitespace_split = false
+        self.eof = null if posix else ""
+        self.lineno = 1
+        self.token = ""
+        self._tokens = null
+        self._pos = 0
+        self._pushback = []
+
+    def _ensure_tokenized():
+        if self._tokens is null:
+            self._tokens = split(self.instream, self.commenters != "", self.posix)
+            self._pos = 0
+
+    def get_token():
+        if len(self._pushback) > 0:
+            return self._pushback.pop()
+        self._ensure_tokenized()
+        if self._pos >= len(self._tokens):
+            return self.eof
+        tok = self._tokens[self._pos]
+        self._pos = self._pos + 1
+        return tok
+
+    def read_token():
+        return self.get_token()
+
+    def push_token(tok):
+        self._pushback.append(tok)
+
+    def push_source(newstream, newfile=null):
+        self.instream = newstream
+        self.infile = newfile
+        self._tokens = null
+        self._pos = 0
+
+    def get_eof():
+        return self.eof
+
+    def __iter__():
+        return self
+
+    def __next__():
+        tok = self.get_token()
+        if tok is self.eof:
+            raise StopIteration()
+        return tok
+
 def join(tokens):
     result = ""
     i = 0
