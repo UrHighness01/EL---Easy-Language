@@ -36,8 +36,11 @@ def negate(fn):
     return _neg
 
 def spread(fn):
+    # Ramda/lodash-style "spread": turns a function taking several
+    # positional arguments into one taking a single list, unpacking every
+    # element as a separate argument (fn(*args)) - not just the first one.
     def _spread(args):
-        return fn(args[0]) if len(args) > 0 else null
+        return fn(*args)
     return _spread
 
 def apply_twice(fn):
