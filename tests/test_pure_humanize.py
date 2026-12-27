@@ -132,6 +132,18 @@ def test_metric_millions(monkeypatch):
     assert "M" in env["v"]
 
 
+def test_metric_negative_thousands(monkeypatch):
+    # magnitude-based branching used the signed value, so a negative number
+    # always fell into the <1000 branch regardless of actual magnitude
+    env = run("import humanize\nv = humanize.metric(-1500)", monkeypatch)
+    assert env["v"] == "-1.5K"
+
+
+def test_metric_negative_millions(monkeypatch):
+    env = run("import humanize\nv = humanize.metric(-2500000)", monkeypatch)
+    assert env["v"] == "-2.5M"
+
+
 def test_naturalday_today(monkeypatch):
     env = run("import humanize\nv = humanize.naturalday(0)", monkeypatch)
     assert env["v"] == "today"

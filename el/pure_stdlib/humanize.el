@@ -85,11 +85,12 @@ def naturalday(days_ago):
 
 def metric(n):
     num = float(n)
-    if num < 1000:
+    magnitude = abs(num)
+    if magnitude < 1000:
         return str(round(num * 100) / 100)
-    if num < 1000000:
+    if magnitude < 1000000:
         return _format_metric(num / 1000) + "K"
-    if num < 1000000000:
+    if magnitude < 1000000000:
         return _format_metric(num / 1000000) + "M"
     return _format_metric(num / 1000000000) + "B"
 
