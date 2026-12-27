@@ -3,6 +3,12 @@
 
 import math
 
+# Matches CPython's sys.hash_info on 64-bit builds (the modulus/inf used by
+# int, float, and Fraction's own __hash__ to keep hash(Fraction(n, d)) in
+# sync with hash(equal int/float) values).
+_PYHASH_MODULUS = 2305843009213693951  # (1 << 61) - 1
+_PYHASH_INF = 314159
+
 def _gcd(a, b):
     if a < 0:
         a = -a
@@ -106,9 +112,21 @@ class Fraction:
         return self.numerator != 0
 
     def __hash__():
-        if self.denominator == 1:
-            return hash(self.numerator)
-        return hash((self.numerator, self.denominator))
+        # Must stay consistent with __eq__ against int/float: real Python's
+        # Fraction uses the same modular-inverse hash algorithm as int/float
+        # (numbers.Rational mixin) so that e.g. hash(Fraction(1, 2)) ==
+        # hash(0.5) and hash(Fraction(2, 1)) == hash(2). Hashing the raw
+        # (numerator, denominator) tuple breaks that contract.
+        try:
+            dinv = pow(self.denominator, -1, _PYHASH_MODULUS)
+        except ValueError:
+            hash_ = _PYHASH_INF
+        else:
+            hash_ = hash((hash(abs(self.numerator)) * dinv) % _PYHASH_MODULUS)
+        result = hash_ if self.numerator >= 0 else -hash_
+        if result == -1:
+            return -2
+        return result
 
     def __add__(other):
         other = _coerce(other)

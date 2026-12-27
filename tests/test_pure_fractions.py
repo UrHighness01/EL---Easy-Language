@@ -170,3 +170,30 @@ r3 = round(Fraction(-5, 2))
     assert env['r1'] == 2
     assert env['r2'] == 4
     assert env['r3'] == -2
+
+
+def test_hash_consistent_with_equal_int_and_float(monkeypatch):
+    # Regression test: Fraction.__hash__ hashed the raw (numerator,
+    # denominator) tuple, which breaks Python's hash/eq contract (equal
+    # objects must hash equal) whenever a Fraction compares equal to an
+    # int or float, e.g. Fraction(1, 2) == 0.5 and Fraction(2, 1) == 2.
+    env = run("""
+from fractions import Fraction
+half = Fraction(1, 2)
+eq_half_float = half == 0.5
+hash_half_eq = hash(half) == hash(0.5)
+
+two_as_fraction = Fraction(2, 1)
+eq_two_int = two_as_fraction == 2
+hash_two_eq = hash(two_as_fraction) == hash(2)
+
+whole = Fraction(4)
+eq_whole_int = whole == 4
+hash_whole_eq = hash(whole) == hash(4)
+""", monkeypatch)
+    assert env['eq_half_float'] is True
+    assert env['hash_half_eq'] is True
+    assert env['eq_two_int'] is True
+    assert env['hash_two_eq'] is True
+    assert env['eq_whole_int'] is True
+    assert env['hash_whole_eq'] is True
