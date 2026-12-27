@@ -1,6 +1,25 @@
 # Pure EL CSV module
 # Simple CSV reading and writing
 
+QUOTE_MINIMAL = 0
+QUOTE_ALL = 1
+QUOTE_NONNUMERIC = 2
+QUOTE_NONE = 3
+
+Error = ValueError
+
+_FIELD_SIZE_LIMIT = [131072]
+
+def field_size_limit(new_limit=null):
+    old = _FIELD_SIZE_LIMIT[0]
+    if new_limit is not null:
+        _FIELD_SIZE_LIMIT[0] = new_limit
+    return old
+
+def _is_numeric_field(value):
+    vtype = type(value)
+    return vtype == "int" or vtype == "float" or vtype == "complex"
+
 def parse_line(line, delimiter):
     if not line:
         return []
@@ -81,8 +100,11 @@ def reader(text, delimiter=","):
 
     return rows
 
-def escape_field(field, delimiter):
-    needs_quotes = false
+def escape_field(field, delimiter, quoting=QUOTE_MINIMAL, original_value=null):
+    needs_quotes = (quoting == QUOTE_ALL)
+
+    if quoting == QUOTE_NONNUMERIC and not _is_numeric_field(original_value):
+        needs_quotes = true
 
     if "\"" in field:
         needs_quotes = true
@@ -91,30 +113,36 @@ def escape_field(field, delimiter):
     if delimiter in field or "\n" in field or "\r" in field:
         needs_quotes = true
 
+    if quoting == QUOTE_NONE:
+        if needs_quotes:
+            raise Error("need to escape, but no escapechar set")
+        return field
+
     if needs_quotes:
         return "\"" + field + "\""
     return field
 
-def format_row(row, delimiter):
+def format_row(row, delimiter, quoting=QUOTE_MINIMAL):
     if not delimiter:
         delimiter = ","
 
     escaped = []
     i = 0
     while i < len(row):
-        escaped = append(escaped, escape_field(str(row[i]), delimiter))
+        original_value = row[i]
+        escaped = append(escaped, escape_field(str(original_value), delimiter, quoting, original_value))
         i = i + 1
 
     return join(delimiter, escaped)
 
-def writer(rows, delimiter=","):
+def writer(rows, delimiter=",", quoting=QUOTE_MINIMAL):
     if not delimiter:
         delimiter = ","
 
     lines = []
     i = 0
     while i < len(rows):
-        line = format_row(rows[i], delimiter)
+        line = format_row(rows[i], delimiter, quoting)
         lines = append(lines, line)
         i = i + 1
 
@@ -142,7 +170,7 @@ def DictReader(text, delimiter=","):
 
     return result
 
-def DictWriter(rows, headers, delimiter=","):
+def DictWriter(rows, headers, delimiter=",", quoting=QUOTE_MINIMAL):
     if not delimiter:
         delimiter = ","
 
@@ -162,7 +190,7 @@ def DictWriter(rows, headers, delimiter=","):
         output_rows = append(output_rows, row)
         i = i + 1
 
-    return writer(output_rows, delimiter)
+    return writer(output_rows, delimiter, quoting)
 
 def count_columns(text, delimiter=","):
     if not delimiter:
