@@ -159,6 +159,14 @@ def _value_error(msg: str) -> RuntimeErrorEL:
     err.el_pytype = ValueError
     return err
 
+
+def _runtime_error(msg: str) -> RuntimeErrorEL:
+    """RuntimeErrorEL tagged so an EL `except RuntimeError:` can match it."""
+    err = RuntimeErrorEL(msg)
+    err.el_pytype = RuntimeError
+    return err
+
+
 def _fixup_unhashable_elinstance_error(e: TypeError, offending: Any) -> TypeError:
     """CPython's own dict/set-literal construction raises a TypeError
     like "cannot use 'el.interpreter.ELInstance' as a set element
@@ -3655,12 +3663,14 @@ class Interpreter:
                 # must not clear the outer handler's exception and break a
                 # following bare `raise`.
                 prev_current_exception = self.current_exception
+                prev_raw_exception = getattr(self, '_current_raw_exception', None)
                 if stmt.except_star_handlers:
                     # except* (exception groups) in async context -
                     # previously not handled here at all, so `except*`
                     # clauses inside an async function were silently
                     # ignored and the exception group propagated. Mirrors
                     # the sync except* implementation.
+                    pending_exc = None
                     try:
                         await self.exec_block_async(stmt.try_block, self.env)
                         self.env = saved_env
@@ -3699,15 +3709,26 @@ class Interpreter:
                                 sub_group = ELExceptionGroup(group.message, matched)
                                 if var_name:
                                     self.env.assign(var_name, sub_group)
+                                prev_handler_current = self.current_exception
+                                prev_handler_raw = getattr(self, '_current_raw_exception', None)
+                                self.current_exception = sub_group
+                                self._current_raw_exception = None
                                 try:
                                     await self.exec_block_async(block, self.env)
+                                except BaseException as handler_exc:
+                                    if not isinstance(handler_exc, (ReturnSignal, BreakSignal, ContinueSignal)):
+                                        pending_exc = handler_exc
+                                    raise
                                 finally:
                                     self._unbind_except_target(self.env, var_name)
+                                    self.current_exception = prev_handler_current
+                                    self._current_raw_exception = prev_handler_raw
                                 self.env = saved_env
                                 unhandled = remaining
                         if unhandled:
                             remaining_group = ELExceptionGroup(group.message, unhandled)
-                            raise UserExceptionEL(remaining_group)
+                            pending_exc = UserExceptionEL(remaining_group)
+                            raise pending_exc
                     except Exception as py_exc:
                         # Same reasoning as the sync except* path: a raw
                         # Python BaseExceptionGroup (e.g. from a real
@@ -3771,21 +3792,51 @@ class Interpreter:
                                 sub_group = ELExceptionGroup(group_message, matched)
                                 if var_name:
                                     self.env.assign(var_name, sub_group)
+                                prev_handler_current = self.current_exception
+                                prev_handler_raw = getattr(self, '_current_raw_exception', None)
+                                self.current_exception = sub_group
+                                self._current_raw_exception = None
                                 try:
                                     await self.exec_block_async(block, self.env)
+                                except BaseException as handler_exc:
+                                    if not isinstance(handler_exc, (ReturnSignal, BreakSignal, ContinueSignal)):
+                                        pending_exc = handler_exc
+                                    raise
                                 finally:
                                     self._unbind_except_target(self.env, var_name)
+                                    self.current_exception = prev_handler_current
+                                    self._current_raw_exception = prev_handler_raw
                                 self.env = saved_env
                                 unhandled = remaining
                         if unhandled:
                             if len(unhandled) == len(raw_unhandled):
+                                pending_exc = py_exc
                                 raise py_exc
                             remaining_group = ELExceptionGroup(group_message, unhandled)
-                            raise UserExceptionEL(remaining_group)
+                            pending_exc = UserExceptionEL(remaining_group)
+                            raise pending_exc
+                    except BaseException as base_exc:
+                        if not isinstance(base_exc, (ReturnSignal, BreakSignal, ContinueSignal)):
+                            pending_exc = base_exc
+                        raise
                     finally:
-                        if stmt.finally_block is not None:
-                            await self.exec_block_async(stmt.finally_block, self.env)
-                            self.env = saved_env
+                        if pending_exc is not None:
+                            if isinstance(pending_exc, UserExceptionEL):
+                                self.current_exception = pending_exc.value
+                                self._current_raw_exception = None
+                            else:
+                                self.current_exception = None
+                                self._current_raw_exception = pending_exc
+                        else:
+                            self.current_exception = prev_current_exception
+                            self._current_raw_exception = prev_raw_exception
+                        try:
+                            if stmt.finally_block is not None:
+                                await self.exec_block_async(stmt.finally_block, self.env)
+                                self.env = saved_env
+                        finally:
+                            self.current_exception = prev_current_exception
+                            self._current_raw_exception = prev_raw_exception
                     return
                 # Handle try/except in async context. Regression note:
                 # this used to treat every `except` clause as an
@@ -3795,6 +3846,7 @@ class Interpreter:
                 # .value the way the sync TryExcept does. Now shares the
                 # exact same matching rules via
                 # _match_el_exception_handler/_match_py_exception_handler.
+                pending_exc = None
                 try:
                     try:
                         await self.exec_block_async(stmt.try_block, self.env)
@@ -3806,17 +3858,27 @@ class Interpreter:
                         self.env = saved_env
                         exc_obj = ue.value
                         self.current_exception = exc_obj
-                        matched = self._match_el_exception_handler(exc_obj, stmt.handlers)
-                        if matched is None:
-                            raise
-                        var_name, bind_value, block = matched
-                        if var_name:
-                            self.env.assign(var_name, bind_value)
+                        prev_handler_raw = getattr(self, '_current_raw_exception', None)
+                        self._current_raw_exception = None
                         try:
-                            await self.exec_block_async(block, self.env)
+                            matched = self._match_el_exception_handler(exc_obj, stmt.handlers)
+                            if matched is None:
+                                pending_exc = ue
+                                raise
+                            var_name, bind_value, block = matched
+                            if var_name:
+                                self.env.assign(var_name, bind_value)
+                            try:
+                                await self.exec_block_async(block, self.env)
+                            except BaseException as handler_exc:
+                                if not isinstance(handler_exc, (ReturnSignal, BreakSignal, ContinueSignal)):
+                                    pending_exc = handler_exc
+                                raise
+                            finally:
+                                self._unbind_except_target(self.env, var_name)
+                            self.env = saved_env
                         finally:
-                            self._unbind_except_target(self.env, var_name)
-                        self.env = saved_env
+                            self._current_raw_exception = prev_handler_raw
                     except (Exception, asyncio.CancelledError) as py_exc:
                         # asyncio.CancelledError is a BaseException (not
                         # an Exception) since Python 3.8, so it needs its
@@ -3826,33 +3888,63 @@ class Interpreter:
                         # _match_py_exception_handler below) catches it
                         # but a typed `except Exception:` does not.
                         self.env = saved_env
-                        matched = self._match_py_exception_handler(py_exc, stmt.handlers)
-                        if matched is None:
-                            raise
-                        var_name, bind_value, block = matched
-                        if var_name:
-                            self.env.assign(var_name, bind_value)
                         prev_raw_exc = getattr(self, '_current_raw_exception', None)
+                        prev_curr_exc = self.current_exception
+                        self.current_exception = None
                         self._current_raw_exception = py_exc
                         try:
-                            await self.exec_block_async(block, self.env)
-                            self.env = saved_env
+                            matched = self._match_py_exception_handler(py_exc, stmt.handlers)
+                            if matched is None:
+                                pending_exc = py_exc
+                                raise
+                            var_name, bind_value, block = matched
+                            if var_name:
+                                self.env.assign(var_name, bind_value)
+                            try:
+                                await self.exec_block_async(block, self.env)
+                                self.env = saved_env
+                            except BaseException as handler_exc:
+                                if not isinstance(handler_exc, (ReturnSignal, BreakSignal, ContinueSignal)):
+                                    pending_exc = handler_exc
+                                raise
+                            finally:
+                                self._unbind_except_target(self.env, var_name)
                         finally:
-                            self._unbind_except_target(self.env, var_name)
                             self._current_raw_exception = prev_raw_exc
+                            self.current_exception = prev_curr_exc
+                    except BaseException as base_exc:
+                        if not isinstance(base_exc, (ReturnSignal, BreakSignal, ContinueSignal)):
+                            pending_exc = base_exc
+                        raise
                     else:
                         # Exceptions raised here are NOT caught by the
                         # handlers above, matching Python's semantics.
                         if stmt.else_block is not None:
-                            await self.exec_block_async(stmt.else_block, self.env)
-                            self.env = saved_env
+                            try:
+                                await self.exec_block_async(stmt.else_block, self.env)
+                                self.env = saved_env
+                            except BaseException as else_exc:
+                                if not isinstance(else_exc, (ReturnSignal, BreakSignal, ContinueSignal)):
+                                    pending_exc = else_exc
+                                raise
                 finally:
+                    if pending_exc is not None:
+                        if isinstance(pending_exc, UserExceptionEL):
+                            self.current_exception = pending_exc.value
+                            self._current_raw_exception = None
+                        else:
+                            self.current_exception = None
+                            self._current_raw_exception = pending_exc
+                    else:
+                        self.current_exception = prev_current_exception
+                        self._current_raw_exception = prev_raw_exception
                     try:
                         if stmt.finally_block is not None:
                             await self.exec_block_async(stmt.finally_block, self.env)
                             self.env = saved_env
                     finally:
                         self.current_exception = prev_current_exception
+                        self._current_raw_exception = prev_raw_exception
                 return
 
             # Handle async for loops
@@ -5796,7 +5888,10 @@ class Interpreter:
                 if raw is not None:
                     raise raw
                 if self.current_exception is None:
-                    raise UserExceptionEL(None)
+                    # A bare `raise` with no active exception is a
+                    # RuntimeError in Python (catchable as such), not an
+                    # uncatchable UserExceptionEL(None) ("Error: None").
+                    raise _runtime_error("No active exception to reraise")
                 # re-raise currently stored one
                 raise UserExceptionEL(self.current_exception)
             value = self.eval_expr(stmt.expr)
@@ -5851,8 +5946,10 @@ class Interpreter:
             # not clear the outer handler's exception and break a following
             # bare `raise`.
             prev_current_exception = self.current_exception
+            prev_raw_exception = getattr(self, '_current_raw_exception', None)
             # Handle except* (exception group) blocks
             if stmt.except_star_handlers:
+                pending_exc = None
                 try:
                     self.exec_block(stmt.try_block, self.env)
                 except UserExceptionEL as ue:
@@ -5891,14 +5988,25 @@ class Interpreter:
                             sub_group = ELExceptionGroup(group.message, matched)
                             if var_name:
                                 self.env.assign(var_name, sub_group)
+                            prev_handler_current = self.current_exception
+                            prev_handler_raw = getattr(self, '_current_raw_exception', None)
+                            self.current_exception = sub_group
+                            self._current_raw_exception = None
                             try:
                                 self.exec_block(block, self.env)
+                            except BaseException as handler_exc:
+                                if not isinstance(handler_exc, (ReturnSignal, BreakSignal, ContinueSignal)):
+                                    pending_exc = handler_exc
+                                raise
                             finally:
                                 self._unbind_except_target(self.env, var_name)
+                                self.current_exception = prev_handler_current
+                                self._current_raw_exception = prev_handler_raw
                             unhandled = remaining
                     if unhandled:
                         remaining_group = ELExceptionGroup(group.message, unhandled)
-                        raise UserExceptionEL(remaining_group)
+                        pending_exc = UserExceptionEL(remaining_group)
+                        raise pending_exc
                 except Exception as py_exc:
                     # A raw Python BaseExceptionGroup/ExceptionGroup (e.g.
                     # from a real asyncio.TaskGroup's __aexit__, raised
@@ -5961,26 +6069,58 @@ class Interpreter:
                             sub_group = ELExceptionGroup(group_message, matched)
                             if var_name:
                                 self.env.assign(var_name, sub_group)
+                            prev_handler_current = self.current_exception
+                            prev_handler_raw = getattr(self, '_current_raw_exception', None)
+                            self.current_exception = sub_group
+                            self._current_raw_exception = None
                             try:
                                 self.exec_block(block, self.env)
+                            except BaseException as handler_exc:
+                                if not isinstance(handler_exc, (ReturnSignal, BreakSignal, ContinueSignal)):
+                                    pending_exc = handler_exc
+                                raise
                             finally:
                                 self._unbind_except_target(self.env, var_name)
+                                self.current_exception = prev_handler_current
+                                self._current_raw_exception = prev_handler_raw
                             unhandled = remaining
                     if unhandled:
                         if len(unhandled) == len(raw_unhandled):
+                            pending_exc = py_exc
                             raise py_exc
                         remaining_group = ELExceptionGroup(group_message, unhandled)
-                        raise UserExceptionEL(remaining_group)
+                        pending_exc = UserExceptionEL(remaining_group)
+                        raise pending_exc
+                except BaseException as base_exc:
+                    if not isinstance(base_exc, (ReturnSignal, BreakSignal, ContinueSignal)):
+                        pending_exc = base_exc
+                    raise
                 finally:
-                    if stmt.finally_block:
-                        self.exec_block(stmt.finally_block, self.env)
+                    if pending_exc is not None:
+                        if isinstance(pending_exc, UserExceptionEL):
+                            self.current_exception = pending_exc.value
+                            self._current_raw_exception = None
+                        else:
+                            self.current_exception = None
+                            self._current_raw_exception = pending_exc
+                    else:
+                        self.current_exception = prev_current_exception
+                        self._current_raw_exception = prev_raw_exception
+                    try:
+                        if stmt.finally_block:
+                            self.exec_block(stmt.finally_block, self.env)
+                    finally:
+                        self.current_exception = prev_current_exception
+                        self._current_raw_exception = prev_raw_exception
                 return
+            pending_exc = None
             try:
                 self.exec_block(stmt.try_block, self.env)
             except UserExceptionEL as ue:
                 handled = False
                 exc_obj = ue.value
                 self.current_exception = exc_obj
+                self._current_raw_exception = None
                 for type_name, var_name, block in stmt.handlers:
                     match = False
                     if type_name is None:
@@ -6044,12 +6184,17 @@ class Interpreter:
                                 self.env.assign(var_name, exc_obj)
                         try:
                             self.exec_block(block, self.env)
+                        except BaseException as handler_exc:
+                            if not isinstance(handler_exc, (ReturnSignal, BreakSignal, ContinueSignal)):
+                                pending_exc = handler_exc
+                            raise
                         finally:
                             self._unbind_except_target(self.env, var_name)
                         handled = True
                         break
                 if not handled:
                     # rethrow
+                    pending_exc = ue
                     raise
             except Exception as py_exc:
                 # Handle Python exceptions (e.g., from asyncio, FFI calls, etc.)
@@ -6139,25 +6284,55 @@ class Interpreter:
                             else:
                                 self.env.assign(var_name, py_exc)
                         prev_raw_exc = getattr(self, '_current_raw_exception', None)
+                        prev_curr_exc = self.current_exception
+                        self.current_exception = None
                         self._current_raw_exception = py_exc
                         try:
                             self.exec_block(block, self.env)
+                        except BaseException as handler_exc:
+                            if not isinstance(handler_exc, (ReturnSignal, BreakSignal, ContinueSignal)):
+                                pending_exc = handler_exc
+                            raise
                         finally:
                             self._unbind_except_target(self.env, var_name)
                             self._current_raw_exception = prev_raw_exc
+                            self.current_exception = prev_curr_exc
                         handled = True
                         break
 
                 if not handled:
                     # Re-raise Python exception
+                    pending_exc = py_exc
                     raise
+            except BaseException as base_exc:
+                if not isinstance(base_exc, (ReturnSignal, BreakSignal, ContinueSignal)):
+                    pending_exc = base_exc
+                raise
             else:
                 if stmt.else_block:
-                    self.exec_block(stmt.else_block, self.env)
+                    try:
+                        self.exec_block(stmt.else_block, self.env)
+                    except BaseException as else_exc:
+                        if not isinstance(else_exc, (ReturnSignal, BreakSignal, ContinueSignal)):
+                            pending_exc = else_exc
+                        raise
             finally:
-                if stmt.finally_block:
-                    self.exec_block(stmt.finally_block, self.env)
-                self.current_exception = prev_current_exception
+                if pending_exc is not None:
+                    if isinstance(pending_exc, UserExceptionEL):
+                        self.current_exception = pending_exc.value
+                        self._current_raw_exception = None
+                    else:
+                        self.current_exception = None
+                        self._current_raw_exception = pending_exc
+                else:
+                    self.current_exception = prev_current_exception
+                    self._current_raw_exception = prev_raw_exception
+                try:
+                    if stmt.finally_block:
+                        self.exec_block(stmt.finally_block, self.env)
+                finally:
+                    self.current_exception = prev_current_exception
+                    self._current_raw_exception = prev_raw_exception
             return
         if isinstance(stmt, ImportStmt):
             full_name = stmt.name
