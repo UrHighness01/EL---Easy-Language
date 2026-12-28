@@ -995,13 +995,22 @@ class AsyncGeneratorFunction(_NameOverrideMixin):
     def __call__(self, interp: "Interpreter", args: List[Any]):
         """Returns an AsyncGenerator object that can be iterated with async for"""
         gen = AsyncGenerator(self.name, self.params, self.body, self.closure, interp, args)
-        # Copy over any function attributes
-        if hasattr(self, "_default_exprs"):
-            setattr(gen, "_default_exprs", self._default_exprs)
-        if hasattr(self, "vararg"):
-            setattr(gen, "vararg", self.vararg)
-        if hasattr(self, "kwvar"):
-            setattr(gen, "kwvar", self.kwvar)
+        # Copy over any function attributes (mirroring GeneratorFunction),
+        # including method-binding markers and keyword-only/positional-only
+        # counts - previously only _default_exprs/vararg/kwvar were copied,
+        # so async generator methods lost 'self' and keyword-only/vararg
+        # binding was incomplete.
+        for attr_name in ("_default_exprs", "vararg", "kwvar",
+                          "kwonly_count", "posonly_count", "__doc__",
+                          "_bound_self", "_bound_class", "_bound_class_only"):
+            if hasattr(self, attr_name):
+                setattr(gen, attr_name, getattr(self, attr_name))
+        if hasattr(self, "_pending_kw_values"):
+            setattr(gen, "_pending_kw_values", self._pending_kw_values)
+            delattr(self, "_pending_kw_values")
+        if hasattr(self, "_pending_kw_capture"):
+            setattr(gen, "_pending_kw_capture", self._pending_kw_capture)
+            delattr(self, "_pending_kw_capture")
         return gen
 
 
@@ -1019,19 +1028,34 @@ class AsyncGenerator:
     def _create_python_generator(self):
         """Create a Python async generator that executes the body"""
         async def _generator_impl():
-            # Prepare local environment
+            # Prepare local environment (argument binding mirrors
+            # Generator._ensure_started so kwargs, keyword-only params,
+            # **kwargs and positional-only checks behave the same as for
+            # sync generators / plain functions).
             defaults = getattr(self, "_default_exprs", {})
             total_params = len(self.params)
             provided = len(self.args)
             vararg_name = getattr(self, 'vararg', None)
+            kwvar_name = getattr(self, 'kwvar', None)
+            kwonly_count = getattr(self, 'kwonly_count', 0)
+            max_positional = total_params - kwonly_count
 
-            if vararg_name is None and provided > total_params:
-                raise RuntimeErrorEL(f"{self.name} expects at most {total_params} args, got {provided}")
+            if vararg_name is None and provided > max_positional:
+                raise _type_error(
+                    f"{self.name}() takes {max_positional} positional argument(s) "
+                    f"but {provided} were given"
+                )
+
+            kw_values = getattr(self, '_pending_kw_values', {})
+            if hasattr(self, '_pending_kw_values'):
+                delattr(self, '_pending_kw_values')
 
             filled: Dict[str, Any] = {}
             for i, name in enumerate(self.params):
-                if i < provided:
+                if i < provided and i < max_positional:
                     filled[name] = self.args[i]
+                elif name in kw_values:
+                    filled[name] = kw_values.pop(name)
                 else:
                     if name in defaults:
                         filled[name] = defaults[name]
@@ -1039,14 +1063,31 @@ class AsyncGenerator:
                         raise _type_error(f"Missing required argument '{name}' for {self.name}")
 
             if vararg_name:
-                if provided > total_params:
-                    filled[vararg_name] = tuple(self.args[total_params:])
+                if provided > max_positional:
+                    filled[vararg_name] = tuple(self.args[max_positional:])
                 else:
                     filled[vararg_name] = ()
+
+            if kwvar_name:
+                filled[kwvar_name] = getattr(self, '_pending_kw_capture', {})
+                if hasattr(self, '_pending_kw_capture'):
+                    delattr(self, '_pending_kw_capture')
 
             local_env = Env(parent=self.closure)
             _setup_function_env(local_env, self.body)
             _bind_class_cell(local_env, self.closure)
+            # Inject bound method receiver exactly like Function/Generator:
+            # classmethod-bound functions get 'cls', instance-bound methods
+            # get 'self' (previously async generator methods never had
+            # 'self' defined at all).
+            if hasattr(self, '_bound_class_only'):
+                local_env.define('cls', getattr(self, '_bound_class_only'))
+                if hasattr(self, '_bound_class'):
+                    local_env.define('__bound_class__', getattr(self, '_bound_class'))
+            elif hasattr(self, '_bound_self'):
+                local_env.define('self', getattr(self, '_bound_self'))
+                if hasattr(self, '_bound_class'):
+                    local_env.define('__bound_class__', getattr(self, '_bound_class'))
             for k, v in filled.items():
                 local_env.define(k, v)
 
@@ -1119,25 +1160,19 @@ class GeneratorFunction(_NameOverrideMixin):
     def __call__(self, interp: "Interpreter", args: List[Any]):
         """Returns a Generator object that can be iterated with for"""
         gen = Generator(self.name, self.params, self.body, self.closure, interp, args)
-        # Copy over any function attributes
-        if hasattr(self, "_default_exprs"):
-            setattr(gen, "_default_exprs", self._default_exprs)
-        if hasattr(self, "vararg"):
-            setattr(gen, "vararg", self.vararg)
-        if hasattr(self, "kwvar"):
-            setattr(gen, "kwvar", self.kwvar)
-        if hasattr(self, "kwonly_count"):
-            setattr(gen, "kwonly_count", self.kwonly_count)
+        # Copy over any function attributes (including classmethod binding
+        # markers, so bound classmethod generators define 'cls').
+        for attr_name in ("_default_exprs", "vararg", "kwvar",
+                          "kwonly_count", "posonly_count", "__doc__",
+                          "_bound_self", "_bound_class", "_bound_class_only"):
+            if hasattr(self, attr_name):
+                setattr(gen, attr_name, getattr(self, attr_name))
         if hasattr(self, "_pending_kw_values"):
             setattr(gen, "_pending_kw_values", self._pending_kw_values)
             delattr(self, "_pending_kw_values")
         if hasattr(self, "_pending_kw_capture"):
             setattr(gen, "_pending_kw_capture", self._pending_kw_capture)
             delattr(self, "_pending_kw_capture")
-        if hasattr(self, "_bound_self"):
-            setattr(gen, "_bound_self", self._bound_self)
-        if hasattr(self, "_bound_class"):
-            setattr(gen, "_bound_class", self._bound_class)
         return gen
 
 
@@ -1188,7 +1223,10 @@ class Generator:
         max_positional = total_params - kwonly_count
 
         if vararg_name is None and provided > max_positional:
-            raise RuntimeErrorEL(f"{self.name} expects at most {max_positional} args, got {provided}")
+            raise _type_error(
+                f"{self.name}() takes {max_positional} positional argument(s) "
+                f"but {provided} were given"
+            )
 
         kw_values = getattr(self, '_pending_kw_values', {})
         if hasattr(self, '_pending_kw_values'):
@@ -1220,11 +1258,15 @@ class Generator:
         for k, v in filled.items():
             local_env.define(k, v)
 
-        # Inject implicit 'self' for a generator method bound to an
-        # instance (e.g. `def __iter__(): yield self.val`), mirroring
-        # Function.__call__'s binding - without this, self was simply
-        # undefined inside any generator method body.
-        if hasattr(self, '_bound_self'):
+        # Inject implicit receiver for a generator method bound to an
+        # instance (e.g. `def __iter__(): yield self.val`) or a classmethod
+        # (e.g. `@classmethod def gen(): yield cls.val`), mirroring
+        # Function.__call__'s binding.
+        if hasattr(self, '_bound_class_only'):
+            local_env.define('cls', getattr(self, '_bound_class_only'))
+            if hasattr(self, '_bound_class'):
+                local_env.define('__bound_class__', getattr(self, '_bound_class'))
+        elif hasattr(self, '_bound_self'):
             local_env.define('self', getattr(self, '_bound_self'))
             if hasattr(self, '_bound_class'):
                 local_env.define('__bound_class__', getattr(self, '_bound_class'))
@@ -1605,10 +1647,7 @@ class ELClass:
             # unbound-Function return below, leaving `cls` undefined
             # inside its body - breaking any `super()` call there with
             # "super() called outside of a method".
-            bound = Function(val.name, val.params, val.body, val.closure)
-            for _attr_name in ("_default_exprs", "vararg", "kwvar", "kwonly_count", "__doc__"):
-                if hasattr(val, _attr_name):
-                    setattr(bound, _attr_name, getattr(val, _attr_name))
+            bound = _clone_callable_fn(val)
             setattr(bound, '_bound_class_only', self)
             setattr(bound, '_bound_class', cls)
             return bound
@@ -1616,25 +1655,10 @@ class ELClass:
             # Class methods: bind to the class being accessed (self), not the class where defined
             if val.func is None:
                 raise RuntimeErrorEL(f"classmethod '{name}' has no function")
-            if isinstance(val.func, AsyncFunction):
-                bound = object.__new__(AsyncFunction)
-                bound.name = val.func.name
-                bound.params = val.func.params
-                bound.body = val.func.body
-                bound.closure = val.func.closure
-                if hasattr(val.func, "_default_exprs"):
-                    setattr(bound, "_default_exprs", getattr(val.func, "_default_exprs"))
-                if hasattr(val.func, 'vararg'):
-                    setattr(bound, 'vararg', getattr(val.func, 'vararg'))
-                if hasattr(val.func, 'kwvar'):
-                    setattr(bound, 'kwvar', getattr(val.func, 'kwvar'))
-                if "__doc__" in getattr(val.func, "__dict__", {}):
-                    bound.__doc__ = val.func.__doc__
+            if isinstance(val.func, (Function, AsyncFunction, GeneratorFunction, AsyncGeneratorFunction)):
+                bound = _clone_callable_fn(val.func)
             else:
-                bound = Function(val.func.name, val.func.params, val.func.body, val.func.closure)
-                for _attr_name in ("_default_exprs", "vararg", "kwvar", "kwonly_count", "__doc__"):
-                    if hasattr(val.func, _attr_name):
-                        setattr(bound, _attr_name, getattr(val.func, _attr_name))
+                return val.func
             setattr(bound, '_bound_class_only', self)  # Bind to the accessing class
             setattr(bound, '_bound_class', cls)  # Defining class, for super() inside the classmethod
             return bound
@@ -2134,32 +2158,13 @@ class ELInstance:
 
         # ClassMethod descriptor - return function bound to class
         if isinstance(val, ClassMethodDescriptor):
-            if isinstance(val.func, Function):
-                # Bind to the class instead of instance
-                # Create a bound function that passes cls as first argument
-                bound = Function(val.func.name, val.func.params, val.func.body, val.func.closure)
-                for _attr_name in ("_default_exprs", "vararg", "kwvar", "kwonly_count", "__doc__"):
-                    if hasattr(val.func, _attr_name):
-                        setattr(bound, _attr_name, getattr(val.func, _attr_name))
+            if isinstance(val.func, (Function, AsyncFunction, GeneratorFunction, AsyncGeneratorFunction)):
+                # Bind to the class instead of instance, preserving the
+                # function's concrete kind (plain/async/generator/async-
+                # generator) and metadata.
+                bound = _clone_callable_fn(val.func)
                 # Instead of _bound_self (instance), use _bound_class for class methods
                 setattr(bound, '_bound_class_only', self.cls)  # Pass class as first arg
-                setattr(bound, '_bound_class', origin)  # Defining class, for super() inside the classmethod
-                return bound
-            elif isinstance(val.func, AsyncFunction):
-                bound = object.__new__(AsyncFunction)
-                bound.name = val.func.name
-                bound.params = val.func.params
-                bound.body = val.func.body
-                bound.closure = val.func.closure
-                if hasattr(val.func, "_default_exprs"):
-                    setattr(bound, "_default_exprs", getattr(val.func, "_default_exprs"))
-                if hasattr(val.func, 'vararg'):
-                    setattr(bound, 'vararg', getattr(val.func, 'vararg'))
-                if hasattr(val.func, 'kwvar'):
-                    setattr(bound, 'kwvar', getattr(val.func, 'kwvar'))
-                if "__doc__" in getattr(val.func, "__dict__", {}):
-                    bound.__doc__ = val.func.__doc__
-                setattr(bound, '_bound_class_only', self.cls)
                 setattr(bound, '_bound_class', origin)  # Defining class, for super() inside the classmethod
                 return bound
             else:
@@ -2175,14 +2180,7 @@ class ELInstance:
             # need the same self-binding as plain methods; previously
             # they were returned completely unbound, so `self` was
             # undefined inside the generator body.
-            bound = type(val)()
-            bound.name = val.name
-            bound.params = val.params
-            bound.body = val.body
-            bound.closure = val.closure
-            for attr_name in ("_default_exprs", "vararg", "kwvar", "kwonly_count", "__doc__"):
-                if hasattr(val, attr_name):
-                    setattr(bound, attr_name, getattr(val, attr_name))
+            bound = _clone_callable_fn(val)
             setattr(bound, '_bound_self', self)
             setattr(bound, '_bound_class', origin)
             return bound
@@ -2274,12 +2272,27 @@ class ELInstance:
             )
 
 
+_FUNCTION_COPY_ATTRS = (
+    "_default_exprs", "vararg", "kwvar", "kwonly_count", "posonly_count", "__doc__",
+)
+
+
+def _clone_callable_fn(fn: Any) -> Any:
+    """Make an unbound copy of an EL function-like object (Function,
+    AsyncFunction, GeneratorFunction, AsyncGeneratorFunction) preserving
+    its concrete calling convention and metadata."""
+    bound = object.__new__(type(fn))
+    for attr_name in ("name", "params", "body", "closure"):
+        setattr(bound, attr_name, getattr(fn, attr_name))
+    for attr_name in _FUNCTION_COPY_ATTRS:
+        if hasattr(fn, attr_name):
+            setattr(bound, attr_name, getattr(fn, attr_name))
+    return bound
+
+
 def bind_function(fn: Function, self_obj: ELInstance, owner_class: Optional["ELClass"] = None) -> Function:
     # Create a bound copy of Function that injects 'self' when called
-    bound = Function(fn.name, fn.params, fn.body, fn.closure)
-    for _attr_name in ("_default_exprs", "vararg", "kwvar", "kwonly_count", "__doc__"):
-        if hasattr(fn, _attr_name):
-            setattr(bound, _attr_name, getattr(fn, _attr_name))
+    bound = _clone_callable_fn(fn)
     setattr(bound, '_bound_self', self_obj)
     if owner_class is not None:
         setattr(bound, '_bound_class', owner_class)
@@ -2288,19 +2301,7 @@ def bind_function(fn: Function, self_obj: ELInstance, owner_class: Optional["ELC
 
 def bind_async_function(fn: AsyncFunction, self_obj: ELInstance, owner_class: Optional["ELClass"] = None) -> AsyncFunction:
     # Create a bound copy of AsyncFunction that injects 'self' when called
-    bound = object.__new__(AsyncFunction)
-    bound.name = fn.name
-    bound.params = fn.params
-    bound.body = fn.body
-    bound.closure = fn.closure
-    if hasattr(fn, "_default_exprs"):
-        setattr(bound, "_default_exprs", getattr(fn, "_default_exprs"))
-    if hasattr(fn, 'vararg'):
-        setattr(bound, 'vararg', getattr(fn, 'vararg'))
-    if hasattr(fn, 'kwvar'):
-        setattr(bound, 'kwvar', getattr(fn, 'kwvar'))
-    if "__doc__" in getattr(fn, "__dict__", {}):
-        bound.__doc__ = fn.__doc__
+    bound = _clone_callable_fn(fn)
     setattr(bound, '_bound_self', self_obj)
     if owner_class is not None:
         setattr(bound, '_bound_class', owner_class)
@@ -2341,25 +2342,27 @@ class ELSuper:
                     val = val.func
                     if val is None:
                         raise RuntimeErrorEL(f"classmethod '{name}' has no function")
-                    bound = Function(val.name, val.params, val.body, val.closure)
-                    for _attr_name in ("_default_exprs", "vararg", "kwvar", "kwonly_count", "__doc__"):
-                        if hasattr(val, _attr_name):
-                            setattr(bound, _attr_name, getattr(val, _attr_name))
+                    if isinstance(val, (Function, AsyncFunction, GeneratorFunction, AsyncGeneratorFunction)):
+                        bound = _clone_callable_fn(val)
+                    else:
+                        return val
                     # Bind to the *original* cls (self.instance), not base,
                     # matching Python's super() classmethod semantics.
                     setattr(bound, '_bound_class_only', self.instance)
                     setattr(bound, '_bound_class', base)
                     return bound
-                if isinstance(val, Function):
+                if isinstance(val, (Function, AsyncFunction, GeneratorFunction, AsyncGeneratorFunction)):
                     if self.is_classmethod:
-                        bound = Function(val.name, val.params, val.body, val.closure)
-                        for _attr_name in ("_default_exprs", "vararg", "kwvar", "kwonly_count", "__doc__"):
-                            if hasattr(val, _attr_name):
-                                setattr(bound, _attr_name, getattr(val, _attr_name))
+                        bound = _clone_callable_fn(val)
                         setattr(bound, '_bound_class_only', self.instance)
                         setattr(bound, '_bound_class', base)
                         return bound
-                    return bind_function(val, self.instance, base)
+                    if isinstance(val, AsyncFunction):
+                        return bind_async_function(val, self.instance, base)
+                    bound = _clone_callable_fn(val)
+                    setattr(bound, '_bound_self', self.instance)
+                    setattr(bound, '_bound_class', base)
+                    return bound
                 if isinstance(val, PropertyDescriptor):
                     return _PropertyAccessor(val, self.instance, base)
                 return val
@@ -7936,21 +7939,39 @@ class Interpreter:
                 # AsyncGeneratorFunction support - returns an AsyncGenerator when called
                 if isinstance(cal, AsyncGeneratorFunction):
                     if kw_evaluated:
-                        # Map remaining defined params (respecting current positional length)
-                        param_index = len(positional)
-                        while param_index < len(cal.params):
-                            name = cal.params[param_index]
-                            if name in kw_evaluated:
-                                positional.append(kw_evaluated.pop(name))
-                            param_index += 1
-                        if kw_evaluated:
-                            # Remaining keywords either captured by **kwvar or invalid
-                            if getattr(cal, 'kwvar', None):
-                                setattr(cal, '_pending_kw_capture', kw_evaluated)
-                                kw_evaluated = {}
-                            else:
-                                unexpected = ", ".join(kw_evaluated.keys())
+                        # Same validation as Function/GeneratorFunction:
+                        # positional-only params can't be passed by keyword,
+                        # positional-only+keyword duplicates are rejected,
+                        # keyword-only params stay keyword-only (never
+                        # appended positionally), and **kwargs captures
+                        # extra keywords.
+                        posonly_count = getattr(cal, 'posonly_count', 0)
+                        if posonly_count > 0:
+                            for param_name in cal.params[:posonly_count]:
+                                if param_name in kw_evaluated:
+                                    raise _type_error(
+                                        f"parameter '{param_name}' is positional-only but was passed as keyword argument"
+                                    )
+                        kwonly_count = getattr(cal, 'kwonly_count', 0)
+                        max_positional = len(cal.params) - kwonly_count
+                        for i in range(min(len(positional), max_positional)):
+                            param_name = cal.params[i]
+                            if param_name in kw_evaluated:
+                                raise _type_error(
+                                    f"Duplicate parameter '{param_name}' (passed both positionally and as keyword)"
+                                )
+                        if getattr(cal, 'kwvar', None):
+                            kwvar_items = {k: v for k, v in kw_evaluated.items() if k not in cal.params}
+                            for k in kwvar_items:
+                                kw_evaluated.pop(k)
+                            if kwvar_items:
+                                setattr(cal, '_pending_kw_capture', kwvar_items)
+                        else:
+                            invalid = [k for k in kw_evaluated.keys() if k not in cal.params]
+                            if invalid:
+                                unexpected = ", ".join(invalid)
                                 raise _type_error(f"Unexpected keyword args: {unexpected}")
+                        setattr(cal, '_pending_kw_values', kw_evaluated)
                     if getattr(cal, 'vararg', None):
                         setattr(cal, 'vararg', getattr(cal, 'vararg'))
                     # Push frame (generator will be returned)
@@ -7976,6 +7997,21 @@ class Interpreter:
                         # them into `positional` by index (which breaks as
                         # soon as a vararg is present, since params after it
                         # don't correspond to positional slots at all).
+                        posonly_count = getattr(cal, 'posonly_count', 0)
+                        if posonly_count > 0:
+                            for param_name in cal.params[:posonly_count]:
+                                if param_name in kw_evaluated:
+                                    raise _type_error(
+                                        f"parameter '{param_name}' is positional-only but was passed as keyword argument"
+                                    )
+                        kwonly_count = getattr(cal, 'kwonly_count', 0)
+                        max_positional = len(cal.params) - kwonly_count
+                        for i in range(min(len(positional), max_positional)):
+                            param_name = cal.params[i]
+                            if param_name in kw_evaluated:
+                                raise _type_error(
+                                    f"Duplicate parameter '{param_name}' (passed both positionally and as keyword)"
+                                )
                         if getattr(cal, 'kwvar', None):
                             kwvar_items = {k: v for k, v in kw_evaluated.items() if k not in cal.params}
                             for k in kwvar_items:
