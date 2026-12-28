@@ -110,6 +110,17 @@ def _display_type_name(v: Any) -> str:
         return v.cls.name
     return type(v).__name__
 
+def _check_index_result(r: Any) -> int:
+    """Validate an EL __index__ dunder's return value the way CPython's
+    PyNumber_Index does: it must be a real int, not a value merely
+    coercible with int() (str/float/bool/...), which previously was
+    silently accepted (e.g. "'a' * Obj()" with __index__ returning "3",
+    or range(Obj()) with __index__ returning 3.7) instead of raising
+    TypeError."""
+    if not isinstance(r, int) or isinstance(r, bool):
+        raise _type_error(f"__index__ returned non-int (type {_display_type_name(r)})")
+    return r
+
 def _attribute_error(msg: str) -> RuntimeErrorEL:
     """RuntimeErrorEL tagged so an EL `except AttributeError:` can match it."""
     err = RuntimeErrorEL(msg)
@@ -5697,7 +5708,7 @@ class Interpreter:
                     # matching guard in the Index-read path above.
                     r = self._try_dunder(idx, '__index__', [])
                     if r is not _MISSING:
-                        idx = r
+                        idx = _check_index_result(r)
                 try:
                     del obj[idx]
                 except KeyError as e:
@@ -6592,7 +6603,7 @@ class Interpreter:
                     idx = self._try_dunder(right, '__index__', [])
                     if idx is _MISSING:
                         return _MISSING
-                    right = idx
+                    right = _check_index_result(idx)
                 if not isinstance(right, int):
                     return _MISSING
                 if right <= 0:
@@ -6768,11 +6779,11 @@ class Interpreter:
                         if isinstance(right, ELInstance) and isinstance(left, (str, list, tuple, bytes, bytearray)):
                             idx = self._try_dunder(right, '__index__', [])
                             if idx is not _MISSING:
-                                return left * int(idx)
+                                return left * _check_index_result(idx)
                         if isinstance(left, ELInstance) and isinstance(right, (str, list, tuple, bytes, bytearray)):
                             idx = self._try_dunder(left, '__index__', [])
                             if idx is not _MISSING:
-                                return right * int(idx)
+                                return right * _check_index_result(idx)
                 try:
                     if op == '+': return left + right
                     if op == '-': return left - right
@@ -7926,7 +7937,7 @@ class Interpreter:
                 # looked up the coerced int instead of the real key.
                 r = self._try_dunder(idx, '__index__', [])
                 if r is not _MISSING:
-                    idx = r
+                    idx = _check_index_result(r)
             # PEP 585 generic alias syntax on EL's builtin-type callables
             # (e.g. `list[int]`, `dict[str, int]` in a type annotation) -
             # these are bare Python callables tagged with `_python_type`,
@@ -8647,7 +8658,7 @@ class Interpreter:
         if isinstance(v, ELInstance):
             r = self._try_dunder(v, '__index__', [])
             if r is not _MISSING:
-                return r
+                return _check_index_result(r)
         return v
 
     def _to_iterable(self, obj: Any) -> Any:
@@ -8771,7 +8782,7 @@ class Interpreter:
             # silently stored under the coerced int instead of the key.
             r = self._try_dunder(index, '__index__', [])
             if r is not _MISSING:
-                index = r
+                index = _check_index_result(r)
         elif isinstance(index, slice):
             # Each bound may itself be a custom int-like ELInstance - see
             # _slice_bound. Only reached for a real list/bytearray/dict

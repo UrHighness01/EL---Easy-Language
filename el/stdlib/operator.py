@@ -344,7 +344,13 @@ class _ELMethodCaller:
 
 
 def index(interp, a):
-    return _el_unary_dunder(interp, a, '__index__', _operator_module.index)
+    from el.interpreter import ELInstance as _ELInst, _MISSING as _DUNDER_MISSING
+    if isinstance(a, _ELInst):
+        r = interp._try_dunder(a, '__index__', [])
+        if r is not _DUNDER_MISSING:
+            from el.interpreter import _check_index_result
+            return _check_index_result(r)
+    return _operator_module.index(_raw_to_python(a))
 
 
 index._el_raw_args = True

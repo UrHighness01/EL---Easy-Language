@@ -110,9 +110,15 @@ def concat(a, b):
 def index(a):
     # Like Python's operator.index: only objects implementing __index__
     # are accepted (plain ints/bools and EL classes defining it); other
-    # types raise TypeError rather than being coerced with int().
+    # types raise TypeError rather than being coerced with int(). The
+    # __index__ result itself must be a real int, mirroring CPython's
+    # PyNumber_Index validation (a str/float/bool return is not
+    # silently coerced).
     if hasattr(a, "__index__"):
-        return a.__index__()
+        r = a.__index__()
+        if not isinstance(r, int) or isinstance(r, bool):
+            raise TypeError("__index__ returned non-int")
+        return r
     raise TypeError("'" + type(a) + "' object cannot be interpreted as an integer")
 
 def length_hint(obj, default=0):

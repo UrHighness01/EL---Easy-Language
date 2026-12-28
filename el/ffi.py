@@ -493,10 +493,10 @@ def el_to_python(value: Any) -> Any:
             except Exception:
                 index_method = None
             if callable(index_method):
-                from .interpreter import _MISSING as _INDEX_MISSING
+                from .interpreter import _MISSING as _INDEX_MISSING, _check_index_result
                 result = interp._try_dunder(value, '__index__', [])
                 if result is not _INDEX_MISSING:
-                    return result
+                    return _check_index_result(result)
         if value.fields:
             return {k: el_to_python(v) for k, v in value.fields.items()}
         return {}

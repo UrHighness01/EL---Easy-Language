@@ -14,6 +14,17 @@ _MISSING = object()  # sentinel for getattr default
 _OBJECT_BASE_SENTINEL: Any = None
 
 
+def _el_check_intlike_result(r: Any, dunder: str = "__index__") -> int:
+    """Validate an EL __index__/__int__ dunder's return value the way
+    CPython does: it must be a real int, not a value merely coercible
+    with int() (e.g. "3" or 3.7), which previously got silently coerced
+    by int(r) in range()/bin()/hex()/oct()/chr()."""
+    from .interpreter import _display_type_name as _dtn
+    if not isinstance(r, int) or isinstance(r, bool):
+        raise TypeError(f"{dunder} returned non-int (type {_dtn(r)})")
+    return r
+
+
 class _ObjectBaseDict(dict):
     """EL's global `object` is a plain dict of default dunders so that
     `class Foo(object):` works as a no-op base - but a bare dict's own
@@ -353,10 +364,10 @@ def install_builtins(env):
                 if interp_ref is not None:
                     r = interp_ref._try_dunder(a, '__index__', [])
                     if r is not _RANGE_MISSING:
-                        return int(r)
+                        return _el_check_intlike_result(r, '__index__')
                     r = interp_ref._try_dunder(a, '__int__', [])
                     if r is not _RANGE_MISSING:
-                        return int(r)
+                        return _el_check_intlike_result(r, '__int__')
                 raise TypeError(f"'{a.cls.name}' object cannot be interpreted as an integer")
             return int(a)
         return list(range(*[_as_int(a) for a in args]))
@@ -761,10 +772,10 @@ def install_builtins(env):
             if interp_ref is not None:
                 r = interp_ref._try_dunder(x, '__index__', [])
                 if r is not _IDX_MISSING:
-                    return int(r)
+                    return _el_check_intlike_result(r, '__index__')
                 r = interp_ref._try_dunder(x, '__int__', [])
                 if r is not _IDX_MISSING:
-                    return int(r)
+                    return _el_check_intlike_result(r, '__int__')
             raise TypeError(f"'{x.cls.name}' object cannot be interpreted as an integer")
         return int(x)
 
