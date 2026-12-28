@@ -33,17 +33,42 @@ def create_default_context(purpose=_ssl_module.Purpose.SERVER_AUTH):
     return _ssl_module.create_default_context(purpose)
 
 
-def wrap_socket(sock, **kwargs):
+def wrap_socket(sock, keyfile=None, certfile=None, server_side=False,
+                cert_reqs=CERT_NONE, ssl_version=None, ca_certs=None,
+                do_handshake_on_connect=True, suppress_ragged_eofs=True,
+                ciphers=None, server_hostname=None, **kwargs):
     # Real ssl.wrap_socket was removed in Python 3.12+ (SSLContext.wrap_socket
-    # is the replacement); fall back to a default context's wrap_socket so
-    # this still works across the whole 3.9-3.13+ range this project targets.
+    # is the replacement). Build the context directly on every Python version
+    # so the legacy wrap_socket() options (cert_reqs/ca_certs/certfile/
+    # ciphers/do_handshake_on_connect/...) are actually honored - previously
+    # the 3.12+ fallback silently ignored every keyword argument and always
+    # produced an unverified CERT_NONE context.
     raw_sock = _unwrap_sock(sock)
-    if hasattr(_ssl_module, 'wrap_socket'):
-        return _ssl_module.wrap_socket(raw_sock, **kwargs)
-    ctx = _ssl_module.SSLContext(_ssl_module.PROTOCOL_TLS_CLIENT)
+    if ssl_version is None:
+        ssl_version = (PROTOCOL_TLS_SERVER if server_side
+                       else PROTOCOL_TLS_CLIENT)
+    ctx = _ssl_module.SSLContext(ssl_version)
+    # Legacy wrap_socket() never verified hostnames; clear the client-context
+    # default before assigning verify_mode (order matters: check_hostname
+    # must be False to allow CERT_NONE).
     ctx.check_hostname = False
-    ctx.verify_mode = _ssl_module.CERT_NONE
-    return ctx.wrap_socket(raw_sock)
+    ctx.verify_mode = cert_reqs
+    if ca_certs is not None:
+        ctx.load_verify_locations(cafile=ca_certs)
+    if certfile is not None or keyfile is not None:
+        ctx.load_cert_chain(certfile=certfile, keyfile=keyfile)
+    if ciphers is not None:
+        ctx.set_ciphers(ciphers)
+    wrap_kwargs = {
+        'do_handshake_on_connect': do_handshake_on_connect,
+        'suppress_ragged_eofs': suppress_ragged_eofs,
+    }
+    if server_hostname is not None:
+        wrap_kwargs['server_hostname'] = server_hostname
+    if server_side:
+        wrap_kwargs['server_side'] = True
+    wrap_kwargs.update(kwargs)
+    return ctx.wrap_socket(raw_sock, **wrap_kwargs)
 
 
 def get_default_verify_paths():
