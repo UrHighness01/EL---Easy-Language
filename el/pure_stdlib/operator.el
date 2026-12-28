@@ -122,10 +122,23 @@ def index(a):
     raise TypeError("'" + type(a) + "' object cannot be interpreted as an integer")
 
 def length_hint(obj, default=0):
+    # Mirrors CPython's PyObject_LengthHint: try len() first (a TypeError
+    # from __len__, e.g. a non-int return value, falls back to
+    # __length_hint__/default just like CPython), and validate that a
+    # __length_hint__ result is a non-negative int instead of returning
+    # the raw value.
     if hasattr(obj, "__len__"):
-        return len(obj)
+        try:
+            return len(obj)
+        except TypeError:
+            pass
     if hasattr(obj, "__length_hint__"):
-        return obj.__length_hint__()
+        hint = obj.__length_hint__()
+        if not isinstance(hint, int):
+            raise TypeError("__length_hint__ must be an integer, not " + type(hint))
+        if hint < 0:
+            raise ValueError("__length_hint__() should return >= 0")
+        return hint
     return default
 
 # In-place operators: real Python's operator.iadd/etc. call __iadd__

@@ -366,11 +366,26 @@ def length_hint(interp, obj, default=0):
     # call an EL method.
     from el.interpreter import ELInstance as _ELInst, _MISSING as _DUNDER_MISSING
     if isinstance(obj, _ELInst):
+        # Match CPython's PyObject_LengthHint order: try __len__ first,
+        # falling back to __length_hint__ when __len__ is absent or
+        # raises/returns a non-int (a TypeError from len()). A negative
+        # __len__ result still raises ValueError. The __length_hint__
+        # result itself must be a non-negative int, like CPython.
+        try:
+            r = interp._try_dunder(obj, '__len__', [])
+        except TypeError:
+            r = _DUNDER_MISSING
+        if r is not _DUNDER_MISSING and isinstance(r, int) and not isinstance(r, bool):
+            if r < 0:
+                raise ValueError("__len__() should return >= 0")
+            return r
         r = interp._try_dunder(obj, '__length_hint__', [])
         if r is not _DUNDER_MISSING:
-            return r
-        r = interp._try_dunder(obj, '__len__', [])
-        if r is not _DUNDER_MISSING:
+            if not isinstance(r, int):
+                from el.interpreter import _display_type_name as _dtn
+                raise TypeError(f"__length_hint__ must be an integer, not {_dtn(r)}")
+            if r < 0:
+                raise ValueError("__length_hint__() should return >= 0")
             return r
         return default
     return _operator_module.length_hint(obj, default)

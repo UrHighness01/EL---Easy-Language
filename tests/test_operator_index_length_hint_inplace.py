@@ -3,6 +3,7 @@ in-place operator functions (iadd/isub/imul/itruediv/ifloordiv/imod/
 ipow/iand/ior/ixor/iconcat) weren't exported at all, despite real
 Python's operator module exposing all of them.
 """
+import pytest
 from el.lexer import Lexer
 from el.parser import Parser
 from el.interpreter import Interpreter
@@ -67,3 +68,68 @@ print(operator.length_hint(Neither(), 99))
     run_code(code)
     out = capsys.readouterr().out.splitlines()
     assert out == ["42", "7", "99"]
+
+
+@pytest.mark.parametrize("pure", [True, False])
+def test_length_hint_validation_and_len_priority(capsys, monkeypatch, pure):
+    """operator.length_hint must try __len__ before __length_hint__ (both
+    pure and FFI), fall back to __length_hint__ when __len__ raises or
+    returns a non-int (like CPython's len()-first behavior), and validate
+    that a __length_hint__ result is a non-negative int instead of
+    returning raw invalid values."""
+    monkeypatch.setenv("EL_PURE_STDLIB", "1" if pure else "0")
+    code = """
+import operator
+
+class Both:
+    def __len__():
+        return 5
+    def __length_hint__():
+        return 3
+
+class HintOnly:
+    def __length_hint__():
+        return 7
+
+class NegHint:
+    def __length_hint__():
+        return -1
+
+class StrHint:
+    def __length_hint__():
+        return "x"
+
+class LenTypeErr:
+    def __len__():
+        raise TypeError("no len")
+    def __length_hint__():
+        return 4
+
+class LenBad:
+    def __len__():
+        return "x"
+    def __length_hint__():
+        return 4
+
+class Neither:
+    pass
+
+print(operator.length_hint(Both()))
+print(operator.length_hint(HintOnly()))
+print(operator.length_hint(LenTypeErr()))
+print(operator.length_hint(LenBad()))
+print(operator.length_hint(Neither(), 99))
+try:
+    operator.length_hint(NegHint())
+    print("no-error")
+except ValueError:
+    print("ValueError")
+try:
+    operator.length_hint(StrHint())
+    print("no-error")
+except TypeError:
+    print("TypeError")
+"""
+    run_code(code)
+    out = capsys.readouterr().out.splitlines()
+    assert out == ["5", "7", "4", "4", "99", "ValueError", "TypeError"]
