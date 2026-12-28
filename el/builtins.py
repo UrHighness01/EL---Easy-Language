@@ -667,9 +667,11 @@ def install_builtins(env):
                 yield tuple(values)
         return _gen()
 
-    def builtin_list(x: Any = None) -> list:
+    def builtin_list(x: Any = _ARG_UNSET, /) -> list:
         """Convert an iterable to a list"""
-        if x is None:
+        # Distinguish an omitted argument from an explicitly-passed null
+        # (None): CPython's list() == [] but list(None) raises TypeError.
+        if x is _ARG_UNSET:
             return []
         # Handle PythonObject wrappers from FFI
         try:
@@ -698,9 +700,11 @@ def install_builtins(env):
         # Type checker doesn't know x is iterable, but we handle it at runtime
         return list(x)  # type: ignore[arg-type]
 
-    def builtin_tuple(x: Any = None) -> tuple:
+    def builtin_tuple(x: Any = _ARG_UNSET, /) -> tuple:
         """Convert an iterable to a tuple"""
-        if x is None:
+        # Omitted argument -> (); explicit null follows tuple(None)'s
+        # TypeError like CPython instead of silently conflating the two.
+        if x is _ARG_UNSET:
             return ()
         from .interpreter import ELInstance as _ELI, ELClass as _ELC
         if isinstance(x, (_ELI, _ELC)):
@@ -751,11 +755,15 @@ def install_builtins(env):
             raise TypeError(f"'{x.cls.name}' object is not iterable")
         return x
 
-    def builtin_set(x: Any = None) -> Any:
-        return set() if x is None else set(_el_iter_for_builtin(x))
+    def builtin_set(x: Any = _ARG_UNSET, /) -> Any:
+        if x is _ARG_UNSET:
+            return set()
+        return set(_el_iter_for_builtin(x))
 
-    def builtin_frozenset(x: Any = None) -> Any:
-        return frozenset() if x is None else frozenset(_el_iter_for_builtin(x))
+    def builtin_frozenset(x: Any = _ARG_UNSET, /) -> Any:
+        if x is _ARG_UNSET:
+            return frozenset()
+        return frozenset(_el_iter_for_builtin(x))
 
     def builtin_complex(real: Any = 0, imag: Any = 0) -> Any:
         if isinstance(real, str):
@@ -843,6 +851,15 @@ def install_builtins(env):
                 raise RuntimeError("Object is not reversible")
 
     def _reversed_impl(interp, args, kwargs):
+        # CPython's reversed(sequence, /) takes exactly one positional
+        # argument and no keywords; extra positional args and keywords
+        # were previously ignored (or IndexError'd on zero args).
+        if kwargs:
+            raise TypeError("reversed() takes no keyword arguments")
+        if not args:
+            raise TypeError("reversed() missing 1 required positional argument: 'sequence'")
+        if len(args) > 1:
+            raise TypeError(f"reversed() takes exactly one argument ({len(args)} given)")
         x = args[0]
         from .interpreter import ELInstance as _ELInst, _MISSING as _DUNDER_MISSING
         if isinstance(x, _ELInst):
@@ -1546,12 +1563,20 @@ def install_builtins(env):
     # Utilities registered as real builtins to have access to Interpreter
     if _BuiltinFunction is not None:
         def _sorted_impl(interp, args, kwargs):
-            # sorted(seq, key=None, reverse=False)
+            # CPython: sorted(iterable, /, *, key=None, reverse=False).
+            # The iterable is positional-only, key/reverse are
+            # keyword-only, and unknown keywords raise TypeError instead
+            # of being silently ignored.
+            unexpected = [k for k in kwargs if k not in ('key', 'reverse')]
+            if unexpected:
+                raise TypeError(f"sorted() got an unexpected keyword argument '{unexpected[0]}'")
             if not args:
-                raise RuntimeError("sorted() missing required argument: seq")
+                raise TypeError("sorted() missing 1 required positional argument: 'iterable'")
+            if len(args) > 1:
+                raise TypeError(f"sorted() takes 1 positional argument but {len(args)} were given")
             seq = args[0]
-            key = kwargs.get('key', args[1] if len(args) > 1 else None)
-            reverse = kwargs.get('reverse', args[2] if len(args) > 2 else False)
+            key = kwargs.get('key', None)
+            reverse = kwargs.get('reverse', False)
             return el_sorted(interp, seq, key, reverse)
 
         def _map_impl(interp, args, kwargs):
@@ -2345,6 +2370,14 @@ def install_builtins(env):
 
         def _float_impl(interp, args, kwargs):
             from .interpreter import _wrap_native_exc
+            # CPython's float() takes at most one positional argument and
+            # no keyword arguments. Previously keywords were ignored
+            # entirely (float(x=1) returned 0.0) and extra positional
+            # arguments were silently dropped (float(1, 2) returned 1.0).
+            if kwargs:
+                raise TypeError(f"float() takes no keyword arguments")
+            if len(args) > 1:
+                raise TypeError(f"float() takes at most 1 argument ({len(args)} given)")
             if len(args) == 0:
                 return 0.0
             obj = args[0]
