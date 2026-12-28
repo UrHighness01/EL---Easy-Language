@@ -6730,7 +6730,10 @@ class Interpreter:
                     aug_op = getattr(expr, 'aug_op', None)
                     if aug_op and isinstance(left, ELInstance):
                         r = self._try_dunder(left, aug_op, [right])
-                        if r is not _MISSING:
+                        # An in-place dunder returning NotImplemented is
+                        # not the result: Python falls back to the regular
+                        # binary dunder (and its reflected counterpart).
+                        if r is not _MISSING and r is not NotImplemented:
                             return r
                     _OP_DUNDER = {'+': '__add__', '-': '__sub__', '*': '__mul__',
                                   '/': '__truediv__', '//': '__floordiv__',
@@ -6790,7 +6793,7 @@ class Interpreter:
                 aug_op = getattr(expr, 'aug_op', None)
                 if aug_op and isinstance(left, ELInstance):
                     r = self._try_dunder(left, aug_op, [right])
-                    if r is not _MISSING:
+                    if r is not _MISSING and r is not NotImplemented:
                         return r
                 if isinstance(left, ELInstance):
                     r = self._try_dunder(left, '__matmul__', [right])
@@ -7273,7 +7276,7 @@ class Interpreter:
                 aug_op = getattr(expr, 'aug_op', None)
                 if aug_op and isinstance(l, ELInstance):
                     v = self._try_dunder(l, aug_op, [r])
-                    if v is not _MISSING:
+                    if v is not _MISSING and v is not NotImplemented:
                         return v
                 if isinstance(l, ELInstance):
                     v = self._try_dunder(l, _BIT_DUNDER[op], [r])

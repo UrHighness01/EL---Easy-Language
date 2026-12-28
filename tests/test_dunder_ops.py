@@ -566,6 +566,68 @@ r = n.v
     assert env["r"] == 8
 
 
+def test_iadd_notimplemented_falls_back_to_add():
+    # Returning NotImplemented from __iadd__ must fall back to __add__ /
+    # __radd__ like CPython, not make `n += 3` evaluate to the sentinel.
+    env = run("""
+class N:
+    def __init__(v):
+        self.v = v
+    def __iadd__(other):
+        return NotImplemented
+    def __add__(other):
+        return N(self.v + other)
+n = N(5)
+n += 3
+r = n.v
+""")
+    assert env["r"] == 8
+
+
+def test_iadd_notimplemented_without_add_raises_type_error():
+    with pytest.raises(Exception) as exc_info:
+        run("""
+class N:
+    def __iadd__(other):
+        return NotImplemented
+n = N()
+n += 3
+""")
+    assert "type" in str(exc_info.value).lower() or "unsupported" in str(exc_info.value).lower()
+
+
+def test_ior_notimplemented_falls_back_to_or():
+    env = run("""
+class N:
+    def __init__(v):
+        self.v = v
+    def __ior__(other):
+        return NotImplemented
+    def __or__(other):
+        return N(self.v | other)
+n = N(4)
+n |= 1
+r = n.v
+""")
+    assert env["r"] == 5
+
+
+def test_imatmul_notimplemented_falls_back_to_matmul():
+    env = run("""
+class N:
+    def __init__(v):
+        self.v = v
+    def __imatmul__(other):
+        return NotImplemented
+    def __matmul__(other):
+        return N(self.v * other)
+n = N(3)
+n @= 5
+r = n.v
+""")
+    assert env["r"] == 15
+
+
 # ── __str__ dispatch in f-strings ────────────────────────────────────────────
 
 def test_str_falls_back_to_repr_when_no_str_dunder():
