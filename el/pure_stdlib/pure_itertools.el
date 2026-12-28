@@ -66,7 +66,12 @@ def combinations(iterable, r):
         return [[]]
 
     if r == n:
-        return [iterable]
+        copy = []
+        k = 0
+        while k < n:
+            copy = copy + [iterable[k]]
+            k = k + 1
+        return [copy]
 
     result = []
     i = 0
@@ -151,6 +156,11 @@ def islice(iterable, start, stop=null):
         stop = start
         start = 0
 
+    if start < 0:
+        start = 0
+    if stop < 0:
+        stop = 0
+
     result = []
     i = start
     while i < stop and i < len(iterable):
@@ -215,6 +225,8 @@ def take(iterable, n):
     return result
 
 def drop(iterable, n):
+    if n < 0:
+        n = 0
     result = []
     i = n
     while i < len(iterable):
@@ -240,15 +252,14 @@ def partition(predicate, iterable):
     return result
 
 def unique(iterable):
-    seen = {}
+    seen = []
     result = []
 
     i = 0
     while i < len(iterable):
         elem = iterable[i]
-        key = str(elem)
-        if key not in keys(seen):
-            seen[key] = true
+        if not (elem in seen):
+            seen = seen + [elem]
             result = result + [elem]
         i = i + 1
 
