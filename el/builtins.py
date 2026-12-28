@@ -259,6 +259,18 @@ class ClassMethodDescriptor:
 
 def install_builtins(env):
     import math
+
+    def _reject_kwargs(kwargs, name):
+        # CPython's positional-only builtins (len/next/iter/absent-keyword
+        # ones like repr/id/ascii/callable/abs/isinstance/issubclass/
+        # filter/reduce/dir) all reject keyword arguments with TypeError
+        # instead of silently ignoring them. Silently dropping them was
+        # especially wrong for next(iterator, default=9) - the default was
+        # ignored - and iter(obj, sentinel=2) - the sentinel was ignored,
+        # producing a plain iterator instead of an error.
+        if kwargs:
+            raise TypeError(f"{name}() takes no keyword arguments")
+
     # Late import here to avoid circular import issues during module load
     try:
         from .interpreter import BuiltinFunction as _BuiltinFunction
@@ -600,6 +612,7 @@ def install_builtins(env):
         return abs(x)
 
     def _abs_impl(interp, args, kwargs):
+        _reject_kwargs(kwargs, 'abs')
         if len(args) != 1:
             raise RuntimeError("abs() takes exactly 1 argument")
         x = args[0]
@@ -1586,6 +1599,7 @@ def install_builtins(env):
             return el_map(interp, fn, *args[1:])
 
         def _filter_impl(interp, args, kwargs):
+            _reject_kwargs(kwargs, 'filter')
             if len(args) < 2:
                 raise RuntimeError("filter(fn, seq) expects 2 arguments")
             fn, seq = args[0], args[1]
@@ -1597,6 +1611,7 @@ def install_builtins(env):
         env.define("any", _BuiltinFunction('any', _any_impl))
         env.define("all", _BuiltinFunction('all', _all_impl))
         def _reduce_impl(interp, args, kwargs):
+            _reject_kwargs(kwargs, 'reduce')
             if len(args) < 2:
                 raise RuntimeError("reduce(fn, seq[, initial]) expects at least 2 arguments")
             fn, seq = args[0], args[1]
@@ -1616,6 +1631,10 @@ def install_builtins(env):
         import collections.abc as _collections_abc
 
         def _dict_impl(interp, args, kwargs):
+            if len(args) > 1:
+                raise TypeError(
+                    f"dict expected at most 1 argument, got {len(args)}"
+                )
             if not args:
                 result = {}
             else:
@@ -2057,11 +2076,13 @@ def install_builtins(env):
             raise _RTE(f"issubclass() arg 1 must be a class")
 
         def _callable_impl(interp, args, kwargs):
+            _reject_kwargs(kwargs, 'callable')
             if len(args) != 1:
                 raise RuntimeError("callable() takes exactly 1 argument")
             return _el_is_callable(args[0])
 
         def _isinstance_impl(interp, args, kwargs):
+            _reject_kwargs(kwargs, 'isinstance')
             if len(args) != 2:
                 raise RuntimeError("isinstance() takes exactly 2 arguments")
             obj, cls = args[0], args[1]
@@ -2070,6 +2091,7 @@ def install_builtins(env):
             return _el_isinstance_check(obj, cls, interp)
 
         def _issubclass_impl(interp, args, kwargs):
+            _reject_kwargs(kwargs, 'issubclass')
             from .interpreter import ExceptionClass as _ExcClass
             if len(args) != 2:
                 raise RuntimeError("issubclass() takes exactly 2 arguments")
@@ -2085,6 +2107,7 @@ def install_builtins(env):
         env.define("issubclass", _BuiltinFunction('issubclass', _issubclass_impl))
 
         def _repr_impl(interp, args, kwargs):
+            _reject_kwargs(kwargs, 'repr')
             if len(args) != 1:
                 raise RuntimeError("repr() takes exactly 1 argument")
             obj = args[0]
@@ -2131,6 +2154,7 @@ def install_builtins(env):
         env.define("repr", _BuiltinFunction('repr', _repr_impl))
 
         def _id_impl(interp, args, kwargs):
+            _reject_kwargs(kwargs, 'id')
             if len(args) != 1:
                 raise RuntimeError("id() takes exactly 1 argument")
             return id(args[0])
@@ -2138,6 +2162,7 @@ def install_builtins(env):
         env.define("id", _BuiltinFunction('id', _id_impl))
 
         def _ascii_impl(interp, args, kwargs):
+            _reject_kwargs(kwargs, 'ascii')
             if len(args) != 1:
                 raise RuntimeError("ascii() takes exactly 1 argument")
             obj = args[0]
@@ -2157,6 +2182,7 @@ def install_builtins(env):
         from .interpreter import _MISSING as _INTERP_MISSING
 
         def _len_impl(interp, args, kwargs):
+            _reject_kwargs(kwargs, 'len')
             if len(args) != 1:
                 raise RuntimeError("len() takes exactly 1 argument")
             obj = args[0]
@@ -2525,6 +2551,7 @@ def install_builtins(env):
             raise _UExc(stop_cls(value))
 
         def _iter_impl(interp, args, kwargs):
+            _reject_kwargs(kwargs, 'iter')
             if not (1 <= len(args) <= 2):
                 raise RuntimeError("iter() takes 1 or 2 arguments")
             obj = args[0]
@@ -2540,6 +2567,7 @@ def install_builtins(env):
             return _make_iterable(obj, interp)
 
         def _next_impl(interp, args, kwargs):
+            _reject_kwargs(kwargs, 'next')
             if not (1 <= len(args) <= 2):
                 raise RuntimeError("next() takes 1 or 2 arguments")
             it = args[0]
@@ -2823,6 +2851,7 @@ def install_builtins(env):
     env.define("vars", builtin_vars)
 
     def _dir_impl(interp, args, kwargs):
+        _reject_kwargs(kwargs, 'dir')
         from .interpreter import ELInstance as _ELInst, ELClass as _ELCls, _c3_mro as _mro, _MISSING as _DIR_MISSING
         if not args:
             return sorted(env.values.keys())
