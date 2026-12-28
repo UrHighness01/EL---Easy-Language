@@ -14,10 +14,15 @@ def _unwrap_digestmod(digestmod):
     # convention) rather than a plain Python callable - real hmac
     # internals call it bare (e.g. `self.digest_cons()`), which raised
     # "missing 2 required positional arguments: 'interp' and 'args'"
-    # instead of actually hashing.
-    from el.ffi import PythonFunction as _PyFunc
+    # instead of actually hashing. A callable attribute reached via a
+    # PythonObject (e.g. hashlib module obtained through
+    # importlib.import_module(...).sha256) wraps as PythonMethod
+    # instead, with the same EL calling convention issue.
+    from el.ffi import PythonFunction as _PyFunc, PythonMethod as _PyMethod
     if isinstance(digestmod, _PyFunc):
         return digestmod.py_func
+    if isinstance(digestmod, _PyMethod):
+        return digestmod.py_method
     return digestmod
 
 

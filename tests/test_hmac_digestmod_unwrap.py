@@ -47,6 +47,28 @@ r = hmac.digest(b"key", b"message", hashlib.sha256)
     assert interp.env.get('r') == expected
 
 
+def test_hmac_new_with_python_method_digestmod():
+    """A callable attribute reached via a PythonObject (e.g. a Python
+    module returned by importlib.import_module) is wrapped as a
+    PythonMethod rather than PythonFunction; hmac.new/digest must
+    unwrap it too instead of crashing with a missing-interp/args error."""
+    code = """
+import hmac
+import importlib
+hm = importlib.import_module("hashlib")
+h = hmac.new(b"key", b"message", hm.sha256)
+r = h.hexdigest()
+d = hmac.digest(b"key", b"message", hm.sha256)
+"""
+    interp = run_code(code)
+    import hmac as _real_hmac
+    import hashlib as _real_hashlib
+    expected = _real_hmac.new(b"key", b"message", _real_hashlib.sha256).hexdigest()
+    assert interp.env.get('r') == expected
+    assert interp.env.get('d') == _real_hmac.digest(
+        b"key", b"message", _real_hashlib.sha256)
+
+
 def test_hmac_new_with_string_digestmod_still_works():
     code = """
 import hmac
