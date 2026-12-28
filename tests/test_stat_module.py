@@ -63,3 +63,23 @@ r3 = stat.S_IRUSR
     assert env["r1"] == 0o100000
     assert env["r2"] is True
     assert env["r3"] == 0o400
+
+
+def test_filemode_unknown_filetype_pure(monkeypatch):
+    # CPython's stat.filemode() reports an unrecognized file type (no
+    # S_IFMT bits set) with "?" as the first character, not "-".
+    env = run("""
+import stat
+zero = stat.filemode(0)
+perms_only = stat.filemode(0o644)
+""", monkeypatch, True)
+    assert env["zero"] == "?---------"
+    assert env["perms_only"] == "?rw-r--r--"
+
+
+def test_filemode_unknown_filetype_ffi(monkeypatch):
+    env = run("""
+import stat
+zero = stat.filemode(0)
+""", monkeypatch, False)
+    assert env["zero"] == "?---------"

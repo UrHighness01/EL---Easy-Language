@@ -98,13 +98,19 @@ def filemode(mode):
     # Like CPython's stat.filemode(): a ten-character "ls -l"-style
     # permission string (e.g. "-rwxr-xr-x").
     perm = []
+    index = 0
     for table in _filemode_table:
         for bit, char in table:
             if mode & bit == bit:
                 perm.append(char)
                 break
         else:
-            perm.append("-")
+            if index == 0:
+                # Unknown filetype, matching CPython's stat.filemode().
+                perm.append("?")
+            else:
+                perm.append("-")
+        index = index + 1
     return "".join(perm)
 
 __all__ = [
