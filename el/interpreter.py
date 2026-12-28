@@ -5272,7 +5272,12 @@ class Interpreter:
             # built, mirroring Python's descriptor protocol - previously
             # never dispatched at all, so a descriptor had no way to
             # learn which name it was bound to.
-            for attr_name, attr_val in attrs.items():
+            # Iterate over a snapshot: a __set_name__ hook is allowed to set
+            # attributes on the owning class (e.g. registering itself or
+            # caching metadata on `owner`), which mutates `attrs` - CPython
+            # calls the hook for the names present at class creation and
+            # does not raise "dictionary changed size during iteration".
+            for attr_name, attr_val in list(attrs.items()):
                 if isinstance(attr_val, ELInstance):
                     r = self._try_dunder(attr_val, '__set_name__', [elcls, attr_name])
                     if r is not _MISSING:
