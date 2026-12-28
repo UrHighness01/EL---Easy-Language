@@ -3544,7 +3544,10 @@ class Interpreter:
                                 sub_group = ELExceptionGroup(group.message, matched)
                                 if var_name:
                                     self.env.assign(var_name, sub_group)
-                                await self.exec_block_async(block, self.env)
+                                try:
+                                    await self.exec_block_async(block, self.env)
+                                finally:
+                                    self._unbind_except_target(self.env, var_name)
                                 self.env = saved_env
                                 unhandled = remaining
                         if unhandled:
@@ -3613,7 +3616,10 @@ class Interpreter:
                                 sub_group = ELExceptionGroup(group_message, matched)
                                 if var_name:
                                     self.env.assign(var_name, sub_group)
-                                await self.exec_block_async(block, self.env)
+                                try:
+                                    await self.exec_block_async(block, self.env)
+                                finally:
+                                    self._unbind_except_target(self.env, var_name)
                                 self.env = saved_env
                                 unhandled = remaining
                         if unhandled:
@@ -3651,7 +3657,10 @@ class Interpreter:
                         var_name, bind_value, block = matched
                         if var_name:
                             self.env.assign(var_name, bind_value)
-                        await self.exec_block_async(block, self.env)
+                        try:
+                            await self.exec_block_async(block, self.env)
+                        finally:
+                            self._unbind_except_target(self.env, var_name)
                         self.env = saved_env
                     except (Exception, asyncio.CancelledError) as py_exc:
                         # asyncio.CancelledError is a BaseException (not
@@ -3674,6 +3683,7 @@ class Interpreter:
                             await self.exec_block_async(block, self.env)
                             self.env = saved_env
                         finally:
+                            self._unbind_except_target(self.env, var_name)
                             self._current_raw_exception = prev_raw_exc
                     else:
                         # Exceptions raised here are NOT caught by the
@@ -5691,7 +5701,10 @@ class Interpreter:
                             sub_group = ELExceptionGroup(group.message, matched)
                             if var_name:
                                 self.env.assign(var_name, sub_group)
-                            self.exec_block(block, self.env)
+                            try:
+                                self.exec_block(block, self.env)
+                            finally:
+                                self._unbind_except_target(self.env, var_name)
                             unhandled = remaining
                     if unhandled:
                         remaining_group = ELExceptionGroup(group.message, unhandled)
@@ -5758,7 +5771,10 @@ class Interpreter:
                             sub_group = ELExceptionGroup(group_message, matched)
                             if var_name:
                                 self.env.assign(var_name, sub_group)
-                            self.exec_block(block, self.env)
+                            try:
+                                self.exec_block(block, self.env)
+                            finally:
+                                self._unbind_except_target(self.env, var_name)
                             unhandled = remaining
                     if unhandled:
                         if len(unhandled) == len(raw_unhandled):
@@ -5836,7 +5852,10 @@ class Interpreter:
                                 self.env.assign(var_name, exc_obj.get('value'))
                             else:
                                 self.env.assign(var_name, exc_obj)
-                        self.exec_block(block, self.env)
+                        try:
+                            self.exec_block(block, self.env)
+                        finally:
+                            self._unbind_except_target(self.env, var_name)
                         handled = True
                         break
                 if not handled:
@@ -5934,6 +5953,7 @@ class Interpreter:
                         try:
                             self.exec_block(block, self.env)
                         finally:
+                            self._unbind_except_target(self.env, var_name)
                             self._current_raw_exception = prev_raw_exc
                         handled = True
                         break
@@ -6305,6 +6325,23 @@ class Interpreter:
                     break
             return
         raise RuntimeErrorEL(f"Unknown statement {stmt}")
+
+    def _unbind_except_target(self, env, name):
+        """Delete the `except ... as name:` binding when its clause exits.
+
+        CPython deletes the exception variable at the end of the handler
+        clause (an implicit `del name`, run even when the body returned,
+        raised, or already deleted it). Resolve through Env.delete so
+        global/nonlocal declarations and block scopes behave like a real
+        `del name` statement; a binding the body already deleted is ignored
+        (CPython's cleanup doesn't raise either).
+        """
+        if not name:
+            return
+        try:
+            env.delete(name)
+        except RuntimeErrorEL:
+            pass
 
     def _match_el_exception_handler(self, exc_obj, handlers):
         """Find the first handler (type_name, var_name, block) matching a
