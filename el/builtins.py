@@ -894,7 +894,12 @@ def install_builtins(env):
         ndigits = args[1] if len(args) > 1 else kwargs.get('ndigits')
         from .interpreter import ELInstance as _ELInst, _MISSING as _DUNDER_MISSING
         if isinstance(x, _ELInst):
-            r = interp._try_dunder(x, '__round__', [ndigits])
+            # CPython calls __round__() with no arguments when ndigits is
+            # omitted (or explicitly None), and __round__(ndigits) otherwise.
+            # Passing a spurious None broke ordinary `def __round__(self):`
+            # methods (TypeError: takes 0 positional argument(s) but 1 given).
+            round_args = [] if ndigits is None else [ndigits]
+            r = interp._try_dunder(x, '__round__', round_args)
             if r is not _DUNDER_MISSING:
                 return r
         return builtin_round(x, ndigits)

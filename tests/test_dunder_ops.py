@@ -784,6 +784,38 @@ r = round(n, 2).v
     assert env["r"] == 3.14
 
 
+def test_round_dunder_no_ndigits_omits_argument():
+    # CPython calls __round__() with zero arguments when ndigits is
+    # omitted (or None); passing a spurious None made ordinary
+    # `def __round__(self):` methods raise TypeError.
+    env = run("""
+class ZeroArg:
+    def __round__():
+        return 7
+
+z = round(ZeroArg())
+
+class Recorder:
+    def __round__(ndigits=null):
+        return ndigits
+
+d1 = round(Recorder())
+d2 = round(Recorder(), null)
+d3 = round(Recorder(), 2)
+
+caught = false
+try:
+    round(ZeroArg(), 2)
+except TypeError:
+    caught = true
+""")
+    assert env["z"] == 7
+    assert env["d1"] is None
+    assert env["d2"] is None
+    assert env["d3"] == 2
+    assert env["caught"] is True
+
+
 def test_divmod_dunder_dispatch():
     env = run("""
 class N:
