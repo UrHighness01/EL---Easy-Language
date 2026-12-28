@@ -363,3 +363,57 @@ summary = unittest.summary(results)
 """, monkeypatch)
     s = env["summary"]
     assert "3" in str(s)
+
+
+# ── Regression: assertAlmostEqual rounding boundary ───────────────────────────
+
+def test_assert_almost_equal_rounding_boundary(monkeypatch):
+    # abs(1.0004 - 1.0006) == 0.0002, within 3 places, even though the two
+    # values round to different 3-decimal grids independently.
+    env = run("""
+import unittest
+result = unittest.assertAlmostEqual(1.0004, 1.0006, 3, null)
+""", monkeypatch)
+    assert env["result"] is None
+
+
+def test_assert_almost_equal_negative_rounding_boundary(monkeypatch):
+    env = run("""
+import unittest
+result = unittest.assertAlmostEqual(-1.0004, -1.0006, 3, null)
+""", monkeypatch)
+    assert env["result"] is None
+
+
+# ── Regression: assertRaises forwards all positional args ─────────────────────
+
+def test_assert_raises_forwards_multiple_args(monkeypatch):
+    env = run("""
+import unittest
+def check(a, b):
+    if b == 0:
+        raise "divzero"
+    return a / b
+
+result = unittest.assertRaises(null, check, [1, 0])
+""", monkeypatch)
+    assert env["result"] is None
+
+
+def test_assert_raises_multiple_args_no_exception(monkeypatch):
+    # check(1, 2) does not raise; assertRaises must fail rather than invoking
+    # check with only the first argument and swallowing the arity error.
+    env = run("""
+import unittest
+def check(a, b):
+    if b == 0:
+        raise "divzero"
+    return a / b
+
+error = null
+try:
+    unittest.assertRaises(null, check, [1, 2])
+except e:
+    error = e
+""", monkeypatch)
+    assert env["error"] is not None

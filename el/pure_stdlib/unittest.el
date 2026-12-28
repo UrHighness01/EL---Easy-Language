@@ -104,18 +104,15 @@ def assertNotIn(item, container, msg):
         raise "AssertionError: " + _format_value(item) + " in " + _format_value(container)
 
 def assertAlmostEqual(a, b, places, msg):
-    factor = 10 ** places
-    ra = int(a * factor + 0.5)
-    rb = int(b * factor + 0.5)
-    if ra != rb:
+    if round(abs(a - b), places) != 0:
         if msg != null:
             raise "AssertionError: " + str(msg)
         raise "AssertionError: " + _format_value(a) + " != " + _format_value(b) + " within " + str(places) + " places"
 
 def assertRaises(exc_type, fn, args):
     try:
-        if len(args) > 0:
-            fn(args[0])
+        if args != null and len(args) > 0:
+            fn(*args)
         else:
             fn()
     except e:
