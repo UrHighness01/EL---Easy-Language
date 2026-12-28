@@ -82,7 +82,19 @@ def clamp(x, lo, hi):
 
 
 def isclose(a, b, rel_tol=0.000000001, abs_tol=0.0):
-    diff = _abs(a - b)  # Approximate PEP 485 behavior for non-NaN finite values
+    if rel_tol < 0 or abs_tol < 0:
+        raise ValueError('tolerances must be non-negative')
+    # CPython short-circuits on a == b, which makes isclose(inf, inf) true
+    # (and isclose(-0.0, 0.0) true) instead of falling through to the
+    # tolerance math below.
+    if a == b:
+        return true
+    # Two different infinities never compare close; without this guard
+    # diff = inf and max(|a|, |b|) * rel_tol = inf, so inf vs any finite
+    # value (and inf vs -inf) wrongly compared <= inf and returned true.
+    if isinf(a) or isinf(b):
+        return false
+    diff = _abs(a - b)
     if diff <= abs_tol:
         return true
     # max(|a|, |b|) * rel_tol
@@ -388,6 +400,8 @@ def _normalize_angle(x):
 
 def sin(x):
     """Sine function using Taylor series."""
+    if isnan(x):
+        return nan
     x = _normalize_angle(x)
     # sin(x) = x - x^3/3! + x^5/5! - x^7/7! + ...
     result = 0.0
@@ -404,6 +418,8 @@ def sin(x):
 
 def cos(x):
     """Cosine function using Taylor series."""
+    if isnan(x):
+        return nan
     x = _normalize_angle(x)
     # cos(x) = 1 - x^2/2! + x^4/4! - x^6/6! + ...
     result = 0.0
@@ -454,6 +470,8 @@ def acos(x):
 
 def atan(x):
     """Arctangent using Taylor series for small x, reduction for large x."""
+    if isnan(x):
+        return nan
     if x > 1.0:
         return PI / 2 - atan(1.0 / x)
     if x < -1.0:
@@ -502,6 +520,10 @@ def radians(x):
 
 def exp(x):
     """Exponential function e^x using Taylor series."""
+    if isnan(x):
+        return nan
+    if x == inf:
+        return inf
     if x > 700:  # prevent overflow
         raise OverflowError('exp() overflow')
     if x < -700:
@@ -523,6 +545,14 @@ def log(x, base=null):
         raise ValueError('log() domain error')
     if x == 1.0:
         return 0.0
+    if isinf(x):
+        # log(inf) is inf. Without this guard the Newton loop below does
+        # temp = inf / E repeatedly (still inf), looping forever.
+        if base is null:
+            return inf
+        return inf / log(base)
+    if isnan(x):
+        return nan
     # Newton-Raphson: solve exp(y) = x
     # y_new = y_old - (exp(y_old) - x) / exp(y_old)
     # y_new = y_old - 1 + x / exp(y_old)
@@ -569,8 +599,12 @@ def log2(x):
 
 def sqrt(x):
     """Square root using Newton-Raphson method."""
+    if isnan(x):
+        return nan
     if x < 0:
         raise ValueError('sqrt() domain error')
+    if isinf(x):
+        return inf
     if x == 0:
         return 0.0
     # Newton-Raphson: y_new = (y_old + x/y_old) / 2
@@ -588,16 +622,22 @@ def sqrt(x):
 def isqrt(n):
     """Integer square root (floor(sqrt(n))), exact for arbitrarily
     large integers unlike sqrt()'s float-based Newton-Raphson."""
+    n = int(n)
     if n < 0:
         raise ValueError('isqrt() argument must be nonnegative')
     if n == 0:
         return 0
-    x = int(n ** 0.5)
-    while x * x > n:
-        x = x - 1
-    while (x + 1) * (x + 1) <= n:
-        x = x + 1
-    return x
+    # Integer Newton iteration seeded from the bit length, so this never
+    # converts n to a float (n ** 0.5 overflowed for n > ~1e308).
+    if hasattr(n, "bit_length"):
+        x = 1 << ((n.bit_length() + 1) // 2)
+    else:
+        x = int(n ** 0.5) + 1
+    while true:
+        y = (x + n // x) // 2
+        if y >= x:
+            return x
+        x = y
 
 
 def hypot(*coords):
@@ -637,6 +677,12 @@ def prod(iterable, start=1):
 
 def pow(x, y):
     """Power function x^y."""
+    if x == 1.0:
+        return 1.0
+    if y == 0:
+        return 1.0
+    if isnan(x) or isnan(y):
+        return nan
     if x == 0:
         if y > 0:
             return 0.0
@@ -646,7 +692,12 @@ def pow(x, y):
 
     # For integer exponents, use repeated multiplication for accuracy
     if int(y) == y:
-        return ipow(x, int(y))
+        iy = int(y)
+        if iy >= 0:
+            return float(ipow(x, iy))
+        # ipow() only handles exp >= 0, so negative integer exponents
+        # (e.g. math.pow(2.0, -3.0) == 0.125) go through the reciprocal.
+        return 1.0 / float(ipow(x, -iy))
 
     # For non-integer exponents: x^y = exp(y * log(x))
     return exp(y * log(x))
@@ -668,6 +719,13 @@ def cosh(x):
 
 def tanh(x):
     """Hyperbolic tangent."""
+    # For large |x|, tanh saturates at +/-1.0 in float precision, but
+    # exp(x) overflows past ~709 and exp(-x) underflows, so short-circuit
+    # instead of computing sinh(x) / cosh(x).
+    if x > 20.0:
+        return 1.0
+    if x < -20.0:
+        return -1.0
     # tanh(x) = sinh(x) / cosh(x)
     e_pos = exp(x)
     e_neg = exp(-x)

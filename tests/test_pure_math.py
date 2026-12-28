@@ -346,3 +346,106 @@ b = math.copysign(1.5, 0.0)
 """, monkeypatch)
     assert str(env["a"]) == "-1.5"
     assert str(env["b"]) == "1.5"
+
+
+def test_isclose_infinities_match_cpython(monkeypatch):
+    """isclose() fell through to the tolerance formula for infinities:
+    diff = inf and max(|a|, |b|) * rel_tol = inf, so inf compared <= inf
+    and returned True against any finite value and against -inf, while
+    isclose(inf, inf) computed inf - inf = nan and returned False -
+    the opposite of CPython, where isclose(inf, inf) is True and
+    isclose(inf, 1.0) / isclose(inf, -inf) are False."""
+    env = run("""
+import math
+same = math.isclose(math.inf, math.inf)
+vs_finite = math.isclose(math.inf, 1.0)
+vs_neginf = math.isclose(math.inf, -math.inf)
+nan_nan = math.isclose(math.nan, math.nan)
+""", monkeypatch)
+    assert env["same"] is True
+    assert env["vs_finite"] is False
+    assert env["vs_neginf"] is False
+    assert env["nan_nan"] is False
+
+
+def test_log_sqrt_and_acosh_infinity_terminate(monkeypatch):
+    """math.log(inf) looped forever (temp = temp / E stayed inf), which
+    also hung acosh(inf)/asinh(inf) through their sqrt/log calls, and
+    sqrt(inf) returned nan from its Newton iteration. CPython returns
+    inf for all of these (and -inf for log(inf, 0.5), nan for
+    log(inf, inf))."""
+    env = run("""
+import math
+a = math.log(math.inf)
+b = math.log(math.inf, 0.5)
+c = math.log(math.inf, math.inf)
+d = math.sqrt(math.inf)
+e = math.acosh(math.inf)
+f = math.asinh(math.inf)
+""", monkeypatch)
+    assert env["a"] == float("inf")
+    assert env["b"] == float("-inf")
+    assert env["c"] != env["c"]  # nan
+    assert env["d"] == float("inf")
+    assert env["e"] == float("inf")
+    assert env["f"] == float("inf")
+
+
+def test_tanh_saturates_without_overflow(monkeypatch):
+    """tanh(1000) evaluated exp(1000), which overflowed, instead of
+    returning the saturated +/-1.0 like CPython."""
+    env = run("""
+import math
+a = math.tanh(1000.0)
+b = math.tanh(-1000.0)
+c = math.tanh(0.0)
+""", monkeypatch)
+    assert env["a"] == 1.0
+    assert env["b"] == -1.0
+    assert env["c"] == 0.0
+
+
+def test_pow_negative_and_zero_exponents(monkeypatch):
+    """math.pow(2.0, -3.0) delegated to ipow(), which rejects negative
+    exponents, and math.pow(0.0, 0.0) raised instead of returning 1.0."""
+    env = run("""
+import math
+a = math.pow(2.0, -3.0)
+b = math.pow(-2.0, -2.0)
+c = math.pow(0.0, 0.0)
+d = math.pow(0.0, 2.0)
+""", monkeypatch)
+    assert env["a"] == 0.125
+    assert env["b"] == 0.25
+    assert env["c"] == 1.0
+    assert env["d"] == 0.0
+
+
+def test_isqrt_large_integer(monkeypatch):
+    """isqrt() seeded itself with int(n ** 0.5), which raised OverflowError
+    for integers too large to convert to float despite the docstring
+    promising exact results for arbitrarily large integers."""
+    env = run("""
+import math
+r = math.isqrt(10 ** 400)
+small = math.isqrt(10)
+zero = math.isqrt(0)
+""", monkeypatch)
+    assert env["r"] == 10 ** 200
+    assert env["small"] == 3
+    assert env["zero"] == 0
+
+
+def test_nan_propagation(monkeypatch):
+    """sin/cos/atan/exp(nan) returned 0.0/1.0/0.0/1.0 instead of nan
+    because the nan comparisons made the Taylor loops exit immediately."""
+    env = run("""
+import math
+s = math.sin(math.nan)
+c = math.cos(math.nan)
+a = math.atan(math.nan)
+e = math.exp(math.nan)
+q = math.sqrt(math.nan)
+""", monkeypatch)
+    for key in ("s", "c", "a", "e", "q"):
+        assert env[key] != env[key], key
