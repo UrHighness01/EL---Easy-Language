@@ -1307,12 +1307,25 @@ def install_builtins(env):
     env.define("NotImplemented", NotImplemented)
     env.define("Ellipsis", Ellipsis)
 
+    def _require_attr_name(name):
+        # CPython requires attribute names to be a str. The old str()
+        # coercion in getattr()/setattr()/delattr()/hasattr() silently
+        # turned e.g. getattr(obj, 123) into a lookup of attribute "123"
+        # (and hasattr(obj, 123) into False) instead of raising TypeError,
+        # and an EL instance with __str__ could smuggle its stringified
+        # value in as the attribute name.
+        if not isinstance(name, str):
+            from .interpreter import _display_type_name as _dtn
+            raise TypeError(f"attribute name must be string, not '{_dtn(name)}'")
+        return name
+
     def _object_setattr(instance, name, value):
         # Bypasses any __setattr__ override, same as Python's
         # object.__setattr__(self, name, value) escape hatch - but, like
         # real Python's default object.__setattr__, still runs the
         # property-setter / data-descriptor __set__ protocol before
         # falling back to storing in the instance dict.
+        _require_attr_name(name)
         from .interpreter import ELInstance as _OSI
         if isinstance(instance, _OSI):
             interp = getattr(instance, '_interp', None)
@@ -1335,6 +1348,7 @@ def install_builtins(env):
         # default behavior) raised AttributeError for anything that
         # wasn't a plain instance attribute, e.g. a method defined on
         # the class.
+        _require_attr_name(name)
         from .interpreter import ELInstance as _OSI
         if isinstance(instance, _OSI):
             attr_value = instance.get_attr(name)
@@ -1355,6 +1369,7 @@ def install_builtins(env):
         # Like object.__setattr__ above, bypasses any custom __delattr__
         # override but still runs the default property-deleter /
         # descriptor __delete__ protocol before removing a plain field.
+        _require_attr_name(name)
         from .interpreter import ELInstance as _OSI
         if isinstance(instance, _OSI):
             interp = getattr(instance, '_interp', None)
@@ -1701,9 +1716,11 @@ def install_builtins(env):
                 raise _RTE(f"Attribute '{name}' not found on {type(obj).__name__}")
 
         def _hasattr_impl(interp, args, kwargs):
-            if len(args) < 2:
-                raise RuntimeError("hasattr(obj, name) expects 2 arguments")
-            obj, name = args[0], str(args[1])
+            if kwargs:
+                raise TypeError("hasattr() takes no keyword arguments")
+            if len(args) != 2:
+                raise TypeError(f"hasattr expected 2 arguments, got {len(args)}")
+            obj, name = args[0], _require_attr_name(args[1])
             try:
                 _el_get_attr(obj, name, interp)
                 return True
@@ -1711,9 +1728,11 @@ def install_builtins(env):
                 return False
 
         def _getattr_impl(interp, args, kwargs):
-            if len(args) < 2:
-                raise RuntimeError("getattr(obj, name[, default]) expects 2 or 3 arguments")
-            obj, name = args[0], str(args[1])
+            if kwargs:
+                raise TypeError("getattr() takes no keyword arguments")
+            if len(args) < 2 or len(args) > 3:
+                raise TypeError(f"getattr expected 2 or 3 arguments, got {len(args)}")
+            obj, name = args[0], _require_attr_name(args[1])
             default = args[2] if len(args) > 2 else _MISSING
             try:
                 return _el_get_attr(obj, name, interp)
@@ -1723,15 +1742,19 @@ def install_builtins(env):
                 return default
 
         def _setattr_impl(interp, args, kwargs):
-            if len(args) < 3:
-                raise RuntimeError("setattr(obj, name, value) expects 3 arguments")
-            obj, name, value = args[0], str(args[1]), args[2]
+            if kwargs:
+                raise TypeError("setattr() takes no keyword arguments")
+            if len(args) != 3:
+                raise TypeError(f"setattr expected 3 arguments, got {len(args)}")
+            obj, name, value = args[0], _require_attr_name(args[1]), args[2]
             _el_set_attr(obj, name, value, interp)
 
         def _delattr_impl(interp, args, kwargs):
-            if len(args) < 2:
-                raise RuntimeError("delattr(obj, name) expects 2 arguments")
-            obj, name = args[0], str(args[1])
+            if kwargs:
+                raise TypeError("delattr() takes no keyword arguments")
+            if len(args) != 2:
+                raise TypeError(f"delattr expected 2 arguments, got {len(args)}")
+            obj, name = args[0], _require_attr_name(args[1])
             _el_del_attr(obj, name, interp)
 
         env.define("hasattr", _BuiltinFunction('hasattr', _hasattr_impl))

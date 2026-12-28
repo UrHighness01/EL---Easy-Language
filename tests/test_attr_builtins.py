@@ -432,3 +432,93 @@ b = Bar()
 delattr(b, "y")
 """)
     assert env["log"] == ["deleted"]
+
+
+# ── attribute name / arity validation ────────────────────────────────────────
+
+def test_getattr_and_hasattr_non_string_name_raise_type_error():
+    # CPython requires attribute names to be str. Previously these used
+    # str(args[1]), silently turning getattr(obj, 0) into a lookup of
+    # attribute "0" and hasattr(obj, 0) into False.
+    for code in (
+        '__result__ = getattr([1, 2], 0)',
+        '__result__ = getattr([1, 2], 0, "default")',
+        '__result__ = hasattr([1, 2], 0)',
+    ):
+        with pytest.raises(TypeError):
+            run(code)
+
+
+def test_setattr_and_delattr_non_string_name_raise_type_error():
+    with pytest.raises(TypeError):
+        run("""
+class Foo:
+    x = 1
+f = Foo()
+setattr(f, 2, 3)
+""")
+    with pytest.raises(TypeError):
+        run("""
+class Foo:
+    x = 1
+f = Foo()
+delattr(f, 1)
+""")
+
+
+def test_getattr_name_from_el_instance_str_rejected():
+    # An EL instance with __str__ used to be stringified into the
+    # attribute name; CPython rejects non-str objects outright.
+    with pytest.raises(TypeError):
+        run("""
+class Name:
+    def __str__():
+        return "append"
+
+__result__ = getattr([1, 2], Name())
+""")
+
+
+def test_attr_builtins_reject_extra_and_keyword_arguments():
+    for code in (
+        '__result__ = getattr([1, 2], "append", 1, 2)',
+        '__result__ = hasattr([1, 2], "append", 1)',
+        '__result__ = getattr([1, 2], "missing", default=1)',
+    ):
+        with pytest.raises(TypeError):
+            run(code)
+    with pytest.raises(TypeError):
+        run("""
+class Foo:
+    x = 1
+f = Foo()
+setattr(f, "y", 2, 3)
+""")
+    with pytest.raises(TypeError):
+        run("""
+class Foo:
+    x = 1
+f = Foo()
+delattr(f, "x", 1)
+""")
+
+
+def test_object_attr_helpers_reject_non_string_name():
+    # object.__getattribute__/__setattr__/__delattr__ must likewise
+    # require str names instead of stringifying the given value.
+    for expr in (
+        'object.__getattribute__(f, 120)',
+        'object.__setattr__(f, 121, 3)',
+        'object.__delattr__(f, 120)',
+    ):
+        env = run(f"""
+class Foo:
+    x = 1
+f = Foo()
+try:
+    {expr}
+    result = "no error"
+except TypeError:
+    result = "caught"
+""")
+        assert env["result"] == "caught"
