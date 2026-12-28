@@ -3237,7 +3237,7 @@ class Interpreter:
                             if matched:
                                 sub_group = ELExceptionGroup(group.message, matched)
                                 if var_name:
-                                    self.env.define(var_name, sub_group)
+                                    self.env.assign(var_name, sub_group)
                                 await self.exec_block_async(block, self.env)
                                 self.env = saved_env
                                 unhandled = remaining
@@ -3306,7 +3306,7 @@ class Interpreter:
                             if matched:
                                 sub_group = ELExceptionGroup(group_message, matched)
                                 if var_name:
-                                    self.env.define(var_name, sub_group)
+                                    self.env.assign(var_name, sub_group)
                                 await self.exec_block_async(block, self.env)
                                 self.env = saved_env
                                 unhandled = remaining
@@ -3344,7 +3344,7 @@ class Interpreter:
                             raise
                         var_name, bind_value, block = matched
                         if var_name:
-                            self.env.define(var_name, bind_value)
+                            self.env.assign(var_name, bind_value)
                         await self.exec_block_async(block, self.env)
                         self.env = saved_env
                     except (Exception, asyncio.CancelledError) as py_exc:
@@ -3361,7 +3361,7 @@ class Interpreter:
                             raise
                         var_name, bind_value, block = matched
                         if var_name:
-                            self.env.define(var_name, bind_value)
+                            self.env.assign(var_name, bind_value)
                         prev_raw_exc = getattr(self, '_current_raw_exception', None)
                         self._current_raw_exception = py_exc
                         try:
@@ -3536,7 +3536,7 @@ class Interpreter:
                 # Bind the variable in current environment
                 if stmt.var is not None:
                     if isinstance(stmt.var, str):
-                        self.env.define(stmt.var, enter_val)
+                        self.env.assign(stmt.var, enter_val)
                     else:
                         self._bind_pattern(stmt.var, enter_val)
 
@@ -3903,7 +3903,7 @@ class Interpreter:
                 enter_val = _call_cm_fn(enter_fn, [])
                 if stmt.var is not None:
                     if isinstance(stmt.var, str):
-                        self.env.define(stmt.var, enter_val)
+                        self.env.assign(stmt.var, enter_val)
                     else:
                         self._bind_pattern(stmt.var, enter_val)
                 try:
@@ -5196,7 +5196,12 @@ class Interpreter:
                     decorator = self.eval_expr(dec_expr)
                     fn = self._apply_decorator(decorator, fn)
 
-            self.env.define(stmt.name, fn)
+            # Like a plain assignment in Python, a function definition binds
+            # its name in the enclosing real scope - not in the transient
+            # block-scope Env a `for` loop body runs in, which would make the
+            # function vanish after the loop (and fail to overwrite an
+            # existing outer binding of the same name).
+            self.env.assign(stmt.name, fn)
             return
         if isinstance(stmt, Return):
             value = self.eval_expr(stmt.value) if stmt.value is not None else None
@@ -5379,7 +5384,7 @@ class Interpreter:
                         if matched:
                             sub_group = ELExceptionGroup(group.message, matched)
                             if var_name:
-                                self.env.define(var_name, sub_group)
+                                self.env.assign(var_name, sub_group)
                             self.exec_block(block, self.env)
                             unhandled = remaining
                     if unhandled:
@@ -5446,7 +5451,7 @@ class Interpreter:
                         if matched:
                             sub_group = ELExceptionGroup(group_message, matched)
                             if var_name:
-                                self.env.define(var_name, sub_group)
+                                self.env.assign(var_name, sub_group)
                             self.exec_block(block, self.env)
                             unhandled = remaining
                     if unhandled:
@@ -5522,9 +5527,9 @@ class Interpreter:
                             # dict itself would fix that but changes what `e` equals/prints as
                             # everywhere else, which many existing tests depend on.
                             if isinstance(exc_obj, dict) and 'value' in exc_obj:
-                                self.env.define(var_name, exc_obj.get('value'))
+                                self.env.assign(var_name, exc_obj.get('value'))
                             else:
-                                self.env.define(var_name, exc_obj)
+                                self.env.assign(var_name, exc_obj)
                         self.exec_block(block, self.env)
                         handled = True
                         break
@@ -5615,9 +5620,9 @@ class Interpreter:
                             # its plain message/value, not the exception
                             # wrapper object).
                             if isinstance(py_exc, RuntimeErrorEL):
-                                self.env.define(var_name, _el_pytype_binding_value(py_exc))
+                                self.env.assign(var_name, _el_pytype_binding_value(py_exc))
                             else:
-                                self.env.define(var_name, py_exc)
+                                self.env.assign(var_name, py_exc)
                         prev_raw_exc = getattr(self, '_current_raw_exception', None)
                         self._current_raw_exception = py_exc
                         try:
@@ -5787,7 +5792,7 @@ class Interpreter:
                     # Bind the variable in current environment
                     if stmt.var is not None:
                         if isinstance(stmt.var, str):
-                            self.env.define(stmt.var, enter_val)
+                            self.env.assign(stmt.var, enter_val)
                         else:
                             self._bind_pattern(stmt.var, enter_val)
 
@@ -5943,7 +5948,7 @@ class Interpreter:
             # `with CM() as (a, b):`.
             if stmt.var is not None:
                 if isinstance(stmt.var, str):
-                    self.env.define(stmt.var, enter_val)
+                    self.env.assign(stmt.var, enter_val)
                 else:
                     self._bind_pattern(stmt.var, enter_val)
             try:
