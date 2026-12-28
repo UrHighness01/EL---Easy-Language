@@ -1017,7 +1017,7 @@ class ELClass:
                 break
         if isinstance(new_fn, Function):
             bound_new = Function(new_fn.name, new_fn.params, new_fn.body, new_fn.closure)
-            for attr_name in ("_default_exprs", "vararg", "kwvar", "kwonly_count"):
+            for attr_name in ("_default_exprs", "vararg", "kwvar", "kwonly_count", "__doc__"):
                 if hasattr(new_fn, attr_name):
                     setattr(bound_new, attr_name, getattr(new_fn, attr_name))
             setattr(bound_new, '_bound_class_only', self)
@@ -1228,7 +1228,7 @@ class ELClass:
             # inside its body - breaking any `super()` call there with
             # "super() called outside of a method".
             bound = Function(val.name, val.params, val.body, val.closure)
-            for _attr_name in ("_default_exprs", "vararg", "kwvar", "kwonly_count"):
+            for _attr_name in ("_default_exprs", "vararg", "kwvar", "kwonly_count", "__doc__"):
                 if hasattr(val, _attr_name):
                     setattr(bound, _attr_name, getattr(val, _attr_name))
             setattr(bound, '_bound_class_only', self)
@@ -1250,9 +1250,11 @@ class ELClass:
                     setattr(bound, 'vararg', getattr(val.func, 'vararg'))
                 if hasattr(val.func, 'kwvar'):
                     setattr(bound, 'kwvar', getattr(val.func, 'kwvar'))
+                if "__doc__" in getattr(val.func, "__dict__", {}):
+                    bound.__doc__ = val.func.__doc__
             else:
                 bound = Function(val.func.name, val.func.params, val.func.body, val.func.closure)
-                for _attr_name in ("_default_exprs", "vararg", "kwvar", "kwonly_count"):
+                for _attr_name in ("_default_exprs", "vararg", "kwvar", "kwonly_count", "__doc__"):
                     if hasattr(val.func, _attr_name):
                         setattr(bound, _attr_name, getattr(val.func, _attr_name))
             setattr(bound, '_bound_class_only', self)  # Bind to the accessing class
@@ -1739,7 +1741,7 @@ class ELInstance:
                 # Bind to the class instead of instance
                 # Create a bound function that passes cls as first argument
                 bound = Function(val.func.name, val.func.params, val.func.body, val.func.closure)
-                for _attr_name in ("_default_exprs", "vararg", "kwvar", "kwonly_count"):
+                for _attr_name in ("_default_exprs", "vararg", "kwvar", "kwonly_count", "__doc__"):
                     if hasattr(val.func, _attr_name):
                         setattr(bound, _attr_name, getattr(val.func, _attr_name))
                 # Instead of _bound_self (instance), use _bound_class for class methods
@@ -1758,6 +1760,8 @@ class ELInstance:
                     setattr(bound, 'vararg', getattr(val.func, 'vararg'))
                 if hasattr(val.func, 'kwvar'):
                     setattr(bound, 'kwvar', getattr(val.func, 'kwvar'))
+                if "__doc__" in getattr(val.func, "__dict__", {}):
+                    bound.__doc__ = val.func.__doc__
                 setattr(bound, '_bound_class_only', self.cls)
                 setattr(bound, '_bound_class', origin)  # Defining class, for super() inside the classmethod
                 return bound
@@ -1779,7 +1783,7 @@ class ELInstance:
             bound.params = val.params
             bound.body = val.body
             bound.closure = val.closure
-            for attr_name in ("_default_exprs", "vararg", "kwvar", "kwonly_count"):
+            for attr_name in ("_default_exprs", "vararg", "kwvar", "kwonly_count", "__doc__"):
                 if hasattr(val, attr_name):
                     setattr(bound, attr_name, getattr(val, attr_name))
             setattr(bound, '_bound_self', self)
@@ -1876,7 +1880,7 @@ class ELInstance:
 def bind_function(fn: Function, self_obj: ELInstance, owner_class: Optional["ELClass"] = None) -> Function:
     # Create a bound copy of Function that injects 'self' when called
     bound = Function(fn.name, fn.params, fn.body, fn.closure)
-    for _attr_name in ("_default_exprs", "vararg", "kwvar", "kwonly_count"):
+    for _attr_name in ("_default_exprs", "vararg", "kwvar", "kwonly_count", "__doc__"):
         if hasattr(fn, _attr_name):
             setattr(bound, _attr_name, getattr(fn, _attr_name))
     setattr(bound, '_bound_self', self_obj)
@@ -1898,6 +1902,8 @@ def bind_async_function(fn: AsyncFunction, self_obj: ELInstance, owner_class: Op
         setattr(bound, 'vararg', getattr(fn, 'vararg'))
     if hasattr(fn, 'kwvar'):
         setattr(bound, 'kwvar', getattr(fn, 'kwvar'))
+    if "__doc__" in getattr(fn, "__dict__", {}):
+        bound.__doc__ = fn.__doc__
     setattr(bound, '_bound_self', self_obj)
     if owner_class is not None:
         setattr(bound, '_bound_class', owner_class)
@@ -1939,7 +1945,7 @@ class ELSuper:
                     if val is None:
                         raise RuntimeErrorEL(f"classmethod '{name}' has no function")
                     bound = Function(val.name, val.params, val.body, val.closure)
-                    for _attr_name in ("_default_exprs", "vararg", "kwvar", "kwonly_count"):
+                    for _attr_name in ("_default_exprs", "vararg", "kwvar", "kwonly_count", "__doc__"):
                         if hasattr(val, _attr_name):
                             setattr(bound, _attr_name, getattr(val, _attr_name))
                     # Bind to the *original* cls (self.instance), not base,
@@ -1950,7 +1956,7 @@ class ELSuper:
                 if isinstance(val, Function):
                     if self.is_classmethod:
                         bound = Function(val.name, val.params, val.body, val.closure)
-                        for _attr_name in ("_default_exprs", "vararg", "kwvar", "kwonly_count"):
+                        for _attr_name in ("_default_exprs", "vararg", "kwvar", "kwonly_count", "__doc__"):
                             if hasattr(val, _attr_name):
                                 setattr(bound, _attr_name, getattr(val, _attr_name))
                         setattr(bound, '_bound_class_only', self.instance)
@@ -4832,7 +4838,7 @@ class Interpreter:
                         hook = ancestor.attrs['__init_subclass__']
                         if isinstance(hook, Function):
                             bound_hook = Function(hook.name, hook.params, hook.body, hook.closure)
-                            for attr_name in ("_default_exprs", "vararg", "kwvar", "kwonly_count"):
+                            for attr_name in ("_default_exprs", "vararg", "kwvar", "kwonly_count", "__doc__"):
                                 if hasattr(hook, attr_name):
                                     setattr(bound_hook, attr_name, getattr(hook, attr_name))
                             setattr(bound_hook, '_bound_class_only', elcls)
@@ -7316,7 +7322,7 @@ class Interpreter:
                         fn = cur.attrs['__class_getitem__']
                         if isinstance(fn, Function):
                             bound = Function(fn.name, fn.params, fn.body, fn.closure)
-                            for _attr_name in ("_default_exprs", "vararg", "kwvar", "kwonly_count"):
+                            for _attr_name in ("_default_exprs", "vararg", "kwvar", "kwonly_count", "__doc__"):
                                 if hasattr(fn, _attr_name):
                                     setattr(bound, _attr_name, getattr(fn, _attr_name))
                             setattr(bound, '_bound_class_only', seq)
@@ -8020,7 +8026,7 @@ class Interpreter:
                     fn = fn.func
                 if isinstance(fn, Function):
                     bound = Function(fn.name, fn.params, fn.body, fn.closure)
-                    for attr_name in ("_default_exprs", "vararg", "kwvar", "kwonly_count"):
+                    for attr_name in ("_default_exprs", "vararg", "kwvar", "kwonly_count", "__doc__"):
                         if hasattr(fn, attr_name):
                             setattr(bound, attr_name, getattr(fn, attr_name))
                     setattr(bound, '_bound_class_only', cls)

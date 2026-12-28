@@ -240,8 +240,49 @@ def isbuiltin(obj):
     return _inspect_module.isbuiltin(obj)
 
 
-def getdoc(obj):
+def getdoc(interp, obj):
+    # EL's own objects aren't real Python objects, so Python's
+    # inspect.getdoc() reads unrelated dataclass-generated __doc__
+    # strings off the EL wrapper classes themselves (e.g. "ELClass(name:
+    # 'str', ...)" for a class, or "ELInstance(cls: ...)" for an
+    # instance) instead of the user's docstring, which lives in
+    # ELClass.attrs / the Function's own instance __dict__. Tagged
+    # _el_raw_args so an ELInstance reaches this function as itself
+    # rather than being flattened to a plain dict of its fields by the
+    # generic FFI boundary (which made getdoc() return dict's docstring).
+    type_name = type(obj).__name__
+    if type_name in ('PythonFunction', 'PythonMethod'):
+        target = getattr(obj, 'py_func', None) or getattr(obj, 'py_method', None)
+        return _inspect_module.getdoc(target) if target is not None else None
+    if type_name == 'BuiltinFunction':
+        python_type = getattr(obj, '_python_type', None)
+        return _inspect_module.getdoc(python_type) if python_type is not None else None
+    if _is_el_function(obj):
+        doc = getattr(obj, '__dict__', {}).get('__doc__')
+        return _inspect_module.cleandoc(doc) if isinstance(doc, str) else None
+    if _is_el_class(obj):
+        from el.interpreter import _c3_mro
+        for cur in _c3_mro(obj):
+            if '__doc__' in cur.attrs:
+                doc = cur.attrs['__doc__']
+                if doc is not None:
+                    return _inspect_module.cleandoc(doc) if isinstance(doc, str) else None
+        return None
+    from el.interpreter import ELInstance, _c3_mro
+    if isinstance(obj, ELInstance):
+        if obj.fields and '__doc__' in obj.fields:
+            doc = obj.fields['__doc__']
+            return _inspect_module.cleandoc(doc) if isinstance(doc, str) else None
+        for cur in _c3_mro(obj.cls):
+            if '__doc__' in cur.attrs:
+                doc = cur.attrs['__doc__']
+                if doc is not None:
+                    return _inspect_module.cleandoc(doc) if isinstance(doc, str) else None
+        return None
     return _inspect_module.getdoc(obj)
+
+
+getdoc._el_raw_args = True
 
 
 def cleandoc(doc):

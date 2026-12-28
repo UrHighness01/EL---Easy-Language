@@ -1687,7 +1687,7 @@ def install_builtins(env):
                     fn = fn.func
                 if isinstance(fn, _Fn):
                     bound = _Fn(fn.name, fn.params, fn.body, fn.closure)
-                    for _attr_name in ("_default_exprs", "vararg", "kwvar", "kwonly_count"):
+                    for _attr_name in ("_default_exprs", "vararg", "kwvar", "kwonly_count", "__doc__"):
                         if hasattr(fn, _attr_name):
                             setattr(bound, _attr_name, getattr(fn, _attr_name))
                     setattr(bound, '_bound_class_only', parent)
@@ -2190,7 +2190,7 @@ def install_builtins(env):
                             fn = fn.func
                         if isinstance(fn, _ELFunction):
                             bound = _ELFunction(fn.name, fn.params, fn.body, fn.closure)
-                            for _attr_name in ("_default_exprs", "vararg", "kwvar", "kwonly_count"):
+                            for _attr_name in ("_default_exprs", "vararg", "kwvar", "kwonly_count", "__doc__"):
                                 if hasattr(fn, _attr_name):
                                     setattr(bound, _attr_name, getattr(fn, _attr_name))
                             setattr(bound, '_bound_class_only', obj)
