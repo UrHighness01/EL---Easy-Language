@@ -6844,17 +6844,23 @@ class Interpreter:
                     # functools.total_ordering convention.
                     if op == '>' and isinstance(right, ELInstance):
                         r2 = self._try_dunder(right, '__lt__', [left])
-                        if r2 is not _MISSING:
+                        # A NotImplemented sentinel from __lt__ must not be
+                        # returned as the result of `>` - let it fall
+                        # through to the normal unsupported-comparison path
+                        # instead of leaking NotImplemented to the caller.
+                        if r2 is not _MISSING and r2 is not NotImplemented:
                             return r2
                     if op in ('<=', '>=') and isinstance(left, ELInstance):
                         lt_args = (left, right) if op == '<=' else (right, left)
                         r2 = self._try_dunder(lt_args[0], '__lt__', [lt_args[1]])
-                        if r2 is not _MISSING:
+                        if r2 is not _MISSING and r2 is not NotImplemented:
                             if r2:
                                 return True
                             r3 = self._try_dunder(left, '__eq__', [right])
-                            if r3 is not _MISSING:
+                            if r3 is not _MISSING and r3 is not NotImplemented:
                                 return bool(r3)
+                            if r3 is NotImplemented:
+                                return left is right
                             return False
                 try:
                     if op == '==': return left == right
@@ -7344,7 +7350,11 @@ class Interpreter:
                 # dispatch __contains__ on the right operand
                 _r = self._try_dunder(r, '__contains__', [l])
                 if _r is not _MISSING:
-                    return _r
+                    # `in` always produces a bool in Python: coerce the
+                    # __contains__ return value through truthiness (which
+                    # also honors an EL object's own __bool__), instead of
+                    # returning the raw value (e.g. 1 instead of True).
+                    return self.truthy(_r)
                 if isinstance(r, (ELInstance, ELClass)):
                     # Fall back to __iter__, like Python does when __contains__
                     # is missing but the object is iterable. Also covers

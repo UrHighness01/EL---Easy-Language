@@ -2069,3 +2069,81 @@ except TypeError as e:
 """)
     assert env["msg1"] == "bad operand type for abs(): 'Foo'"
     assert env["msg2"] == "'<' not supported between instances of 'Foo' and 'Foo'"
+
+
+def test_gt_derived_from_lt_notimplemented_raises_type_error():
+    """`5 > obj` derives from obj.__lt__ when __gt__ is absent; a
+    NotImplemented return from __lt__ must not be returned verbatim as
+    the result of `>` - it falls through to a TypeError like any other
+    unsupported comparison.
+    """
+    env = run("""
+class Lt:
+    def __lt__(o):
+        return NotImplemented
+
+caught = false
+try:
+    x = 5 > Lt()
+except TypeError:
+    caught = true
+r = caught
+""")
+    assert env["r"] is True
+
+
+def test_le_ge_derived_from_lt_notimplemented_raises_type_error():
+    """`<=`/`>=` derived from a __lt__ returning NotImplemented must not
+    evaluate the sentinel's truthiness - it raises TypeError instead."""
+    env = run("""
+class Lt:
+    def __lt__(o):
+        return NotImplemented
+    def __le__(o):
+        return NotImplemented
+    def __ge__(o):
+        return NotImplemented
+
+caught_le = false
+try:
+    x = 5 <= Lt()
+except TypeError:
+    caught_le = true
+
+a = Lt()
+b = Lt()
+caught_ge = false
+try:
+    y = a >= b
+except TypeError:
+    caught_ge = true
+""")
+    assert env["caught_le"] is True
+    assert env["caught_ge"] is True
+
+
+def test_in_coerces_contains_result_to_bool():
+    """`x in obj` always produces a bool in Python; a truthy/falsy
+    non-bool return from __contains__ (e.g. 1/0) must be coerced, not
+    returned verbatim."""
+    env = run("""
+class Truthy:
+    def __contains__(item):
+        return 1
+class Falsy:
+    def __contains__(item):
+        return []
+class Boolish:
+    def __bool__():
+        return true
+class ReturnsObj:
+    def __contains__(item):
+        return Boolish()
+
+t = (1 in Truthy())
+f = (1 in Falsy())
+o = (1 in ReturnsObj())
+""")
+    assert env["t"] is True
+    assert env["f"] is False
+    assert env["o"] is True
