@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, fields, is_dataclass
 from pathlib import Path
 from typing import Any, Dict, Iterable, List, Optional, cast, Callable, TYPE_CHECKING
 import asyncio
@@ -11,6 +11,8 @@ from inspect import iscoroutine
 
 from .ast_nodes import (
     Assign,
+    AssignExpr,
+    AttrAssign,
     DestructureAssign,
     DestructureAssignNested,
     Binary,
@@ -23,6 +25,7 @@ from .ast_nodes import (
     FuncDef,
     If,
     Index,
+    IndexAssign,
     SliceExpr,
     ListLiteral,
     DictLiteral,
@@ -37,6 +40,7 @@ from .ast_nodes import (
     InterpString,
     FormattedValue,
     Literal,
+    Lambda,
     Return,
     Break,
     Continue,
@@ -116,6 +120,13 @@ def _name_error(msg: str) -> RuntimeErrorEL:
     """RuntimeErrorEL tagged so an EL `except NameError:` can match it."""
     err = RuntimeErrorEL(msg)
     err.el_pytype = NameError
+    return err
+
+def _unbound_local_error(msg: str) -> RuntimeErrorEL:
+    """RuntimeErrorEL tagged as UnboundLocalError (a NameError subclass),
+    so both `except UnboundLocalError:` and `except NameError:` match."""
+    err = RuntimeErrorEL(msg)
+    err.el_pytype = UnboundLocalError
     return err
 
 def _value_error(msg: str) -> RuntimeErrorEL:
@@ -373,6 +384,272 @@ class ExceptionClass:
         return False
 
 
+def _add_target_names(target: Any, out: set) -> None:
+    """Collect names bound by an assignment/unpacking target AST."""
+    if target is None:
+        return
+    if isinstance(target, str):
+        out.add(target)
+        return
+    if isinstance(target, (Var, VarPattern)):
+        out.add(target.name)
+        return
+    if isinstance(target, (StarPattern, StarRestPattern)):
+        out.add(target.name)
+        return
+    if isinstance(target, (TupleLiteral, ListLiteral)):
+        for el in target.elements:
+            _add_target_names(el, out)
+        return
+
+
+def _collect_pattern_names(pat: Any, out: set) -> None:
+    """Collect names a match-statement pattern can bind."""
+    from .ast_nodes import AsPattern, ClassPattern
+    if pat is None or isinstance(pat, (WildcardPattern, LiteralPattern)):
+        return
+    if isinstance(pat, (VarPattern, StarRestPattern)):
+        out.add(pat.name)
+        return
+    if isinstance(pat, AsPattern):
+        _collect_pattern_names(pat.pattern, out)
+        out.add(pat.name)
+        return
+    if isinstance(pat, TuplePattern):
+        for sub in pat.elements:
+            _collect_pattern_names(sub, out)
+        return
+    if isinstance(pat, OrPattern):
+        for sub in pat.options:
+            _collect_pattern_names(sub, out)
+        return
+    if isinstance(pat, DictPattern):
+        for _key, sub in pat.entries:
+            _collect_pattern_names(sub, out)
+        rest = getattr(pat, 'rest', None)
+        if rest:
+            out.add(rest)
+        return
+    if isinstance(pat, ClassPattern):
+        for sub in pat.args:
+            _collect_pattern_names(sub, out)
+        for _k, sub in (getattr(pat, 'kwargs', None) or []):
+            _collect_pattern_names(sub, out)
+        return
+
+
+def _function_scope_info(body: Block):
+    """Static function-scope analysis, mirroring CPython's compile-time rules.
+
+    Python decides at compile time which names are local to a function
+    (any name bound anywhere in the body by assignment, for/with/except
+    targets, import bindings, def/class names, match captures, `del`, or
+    `:=`, excluding names declared `global`/`nonlocal`, and excluding
+    nested function/class/lambda scopes). Reading a local before it has
+    been bound raises UnboundLocalError instead of silently finding an
+    enclosing variable of the same name.
+
+    Returns (local_names, global_names, nonlocal_names) as frozensets.
+    Cached on the Block itself so every bound copy of the same function
+    shares one analysis.
+    """
+    cached = getattr(body, '_el_scope_info', None)
+    if cached is not None:
+        return cached
+    local_names: set = set()
+    global_names: set = set()
+    nonlocal_names: set = set()
+
+    def walk_nested(value: Any) -> None:
+        if value is None:
+            return
+        if isinstance(value, Expr):
+            walk_expr(value)
+            return
+        if isinstance(value, (list, tuple)):
+            for v in value:
+                walk_nested(v)
+            return
+        if isinstance(value, dict):
+            for v in value.values():
+                walk_nested(v)
+
+    def walk_expr(expr: Any) -> None:
+        if expr is None:
+            return
+        if isinstance(expr, AssignExpr):
+            local_names.add(expr.name)
+            walk_expr(expr.value)
+            return
+        if isinstance(expr, Lambda):
+            # Nested scope: its body's bindings don't leak out. Default
+            # expressions are evaluated in the enclosing scope.
+            for d in (getattr(expr, '_default_exprs', None) or {}).values():
+                walk_expr(d)
+            return
+        if is_dataclass(expr):
+            for f in fields(expr):
+                walk_nested(getattr(expr, f.name, None))
+
+    def scan_block(block: Any) -> None:
+        if block is None:
+            return
+        for st in (block.statements if isinstance(block, Block) else []):
+            scan_stmt(st)
+
+    def scan_stmt(stmt: Any) -> None:
+        if stmt is None:
+            return
+        if isinstance(stmt, Block):
+            scan_block(stmt)
+            return
+        if isinstance(stmt, FuncDef):
+            local_names.add(stmt.name)
+            for dec in (getattr(stmt, 'decorators', None) or []):
+                walk_expr(dec)
+            for d in (getattr(stmt, '_default_exprs', None) or {}).values():
+                walk_expr(d)
+            for a in (getattr(stmt, '_annotation_exprs', None) or {}).values():
+                walk_expr(a)
+            return
+        if isinstance(stmt, ClassDef):
+            local_names.add(stmt.name)
+            for dec in (getattr(stmt, 'decorators', None) or []):
+                walk_expr(dec)
+            for kw in (getattr(stmt, 'class_kwargs', None) or {}).values():
+                walk_expr(kw)
+            return
+        if isinstance(stmt, Assign):
+            if '.' not in stmt.name:
+                local_names.add(stmt.name)
+            walk_expr(stmt.value)
+            return
+        if isinstance(stmt, AttrAssign):
+            walk_expr(stmt.obj)
+            walk_expr(stmt.value)
+            return
+        if isinstance(stmt, IndexAssign):
+            walk_expr(stmt.sequence)
+            walk_expr(stmt.index)
+            walk_expr(stmt.value)
+            return
+        if isinstance(stmt, DestructureAssign):
+            local_names.update(stmt.names)
+            walk_expr(stmt.value)
+            return
+        if isinstance(stmt, DestructureAssignNested):
+            _add_target_names(stmt.pattern, local_names)
+            walk_expr(stmt.pattern)
+            walk_expr(stmt.value)
+            return
+        if isinstance(stmt, AnnAssign):
+            local_names.add(stmt.name)
+            walk_expr(stmt.annotation)
+            walk_expr(stmt.value)
+            return
+        if isinstance(stmt, If):
+            walk_expr(stmt.cond)
+            scan_block(stmt.then_branch)
+            for cond, block in (stmt.elifs or []):
+                walk_expr(cond)
+                scan_block(block)
+            scan_block(stmt.else_branch)
+            return
+        if isinstance(stmt, While):
+            walk_expr(stmt.cond)
+            scan_block(stmt.body)
+            scan_block(stmt.else_body)
+            return
+        if isinstance(stmt, For):
+            _add_target_names(stmt.var, local_names)
+            walk_expr(stmt.iterable)
+            scan_block(stmt.body)
+            scan_block(stmt.else_body)
+            return
+        if isinstance(stmt, With):
+            _add_target_names(stmt.var, local_names)
+            walk_expr(stmt.expr)
+            scan_block(stmt.body)
+            return
+        if isinstance(stmt, TryExcept):
+            scan_block(stmt.try_block)
+            for handler in (stmt.handlers or []):
+                _type_name, var_name, block = handler
+                if var_name:
+                    local_names.add(var_name)
+                scan_block(block)
+            for handler in (getattr(stmt, 'except_star_handlers', None) or []):
+                _type_name, var_name, block = handler
+                if var_name:
+                    local_names.add(var_name)
+                scan_block(block)
+            scan_block(stmt.else_block)
+            scan_block(stmt.finally_block)
+            return
+        if isinstance(stmt, ImportStmt):
+            alias = getattr(stmt, 'alias', None)
+            if alias:
+                local_names.add(alias)
+            else:
+                local_names.add(stmt.name.split('.')[0])
+            return
+        if isinstance(stmt, FromImportStmt):
+            for orig, alias in (stmt.names or []):
+                if orig != '*':
+                    local_names.add(alias)
+            return
+        if isinstance(stmt, GlobalStmt):
+            global_names.update(stmt.names)
+            return
+        if isinstance(stmt, NonlocalStmt):
+            nonlocal_names.update(stmt.names)
+            return
+        if isinstance(stmt, DelStmt):
+            if isinstance(stmt.target, Var):
+                local_names.add(stmt.target.name)
+            walk_expr(stmt.target)
+            return
+        if isinstance(stmt, Match):
+            walk_expr(stmt.expr)
+            for case in stmt.cases:
+                _collect_pattern_names(case.pattern, local_names)
+                walk_expr(getattr(case, 'guard', None))
+                scan_block(getattr(case, 'body', None))
+            return
+        if isinstance(stmt, ExprStmt):
+            walk_expr(stmt.expr)
+            return
+        if isinstance(stmt, Return):
+            walk_expr(stmt.value)
+            return
+        if isinstance(stmt, RaiseStmt):
+            walk_expr(stmt.expr)
+            walk_expr(getattr(stmt, 'cause', None))
+            return
+        if isinstance(stmt, AssertStmt):
+            walk_expr(stmt.expr)
+            walk_expr(getattr(stmt, 'message', None))
+            return
+        # Pass/Break/Continue and any other leaf statements bind nothing.
+
+    scan_block(body)
+    local_names -= global_names | nonlocal_names
+    info = (frozenset(local_names), frozenset(global_names), frozenset(nonlocal_names))
+    try:
+        setattr(body, '_el_scope_info', info)
+    except Exception:
+        pass
+    return info
+
+
+def _setup_function_env(local_env: "Env", body: Block) -> None:
+    """Attach static local/global/nonlocal declarations to a call Env."""
+    locals_, globals_, nonlocals_ = _function_scope_info(body)
+    local_env._local_names.update(locals_)
+    local_env._global_names.update(globals_)
+    local_env._nonlocal_names.update(nonlocals_)
+
+
 class _NameOverrideMixin:
     """Gives EL callable objects (Function/AsyncFunction/GeneratorFunction/
     AsyncGeneratorFunction) a real Python __name__ property, aliasing
@@ -471,6 +748,7 @@ class Function(_NameOverrideMixin):
             if hasattr(self, '_pending_kw_capture'):
                 delattr(self, '_pending_kw_capture')
         local = Env(parent=self.closure)
+        _setup_function_env(local, self.body)
         # Inject implicit 'cls' for class methods
         if hasattr(self, '_bound_class_only'):
             bound_class = getattr(self, '_bound_class_only')
@@ -554,6 +832,7 @@ class AsyncFunction(_NameOverrideMixin):
                     delattr(self, '_pending_kw_capture')
 
             local = Env(parent=self.closure)
+            _setup_function_env(local, self.body)
             # Support bound class methods
             if hasattr(self, '_bound_class_only'):
                 bound_class = getattr(self, '_bound_class_only')
@@ -671,6 +950,7 @@ class AsyncGenerator:
                     filled[vararg_name] = ()
 
             local_env = Env(parent=self.closure)
+            _setup_function_env(local_env, self.body)
             for k, v in filled.items():
                 local_env.define(k, v)
 
@@ -801,6 +1081,7 @@ class Generator:
             return
 
         local_env = Env(self.closure)
+        _setup_function_env(local_env, self.body)
         defaults = getattr(self, "_default_exprs", {})  # param -> already-evaluated value
         total_params = len(self.params)
         provided = len(self.args)
@@ -2072,6 +2353,11 @@ class Env:
         self.is_block_scope = is_block_scope
         self._global_names: set = set()
         self._nonlocal_names: set = set()
+        # Names statically determined to be local to this scope (function
+        # call envs only, see _setup_function_env) - reading one before it
+        # is bound must raise UnboundLocalError rather than falling through
+        # to an enclosing scope's variable of the same name.
+        self._local_names: set = set()
 
     def define(self, name: str, value: Any):
         """Define a new variable in the current scope.
@@ -2227,6 +2513,10 @@ class Env:
         if name in env.values:
             del env.values[name]
             return
+        if name in env._local_names:
+            raise _unbound_local_error(
+                f"cannot access local variable '{name}' where it is not associated with a value"
+            )
         raise _name_error(f"name '{name}' is not defined")
 
     def get(self, name: str) -> Any:
@@ -2244,24 +2534,40 @@ class Env:
         Raises:
             RuntimeErrorEL: If the variable is not defined in any scope
         """
-        if name in self._global_names:
-            e: Optional[Env] = self
-            while e.parent is not None:
-                e = e.parent
-            if name in e.values:
-                return e.values[name]
-            raise _name_error(f"Undefined variable '{name}'")
-        if name in self._nonlocal_names:
-            p = self.parent
-            while p is not None:
-                if name in p.values:
-                    return p.values[name]
-                p = p.parent
-            raise _name_error(f"Undefined variable '{name}'")
-        if name in self.values:
-            return self.values[name]
-        if self.parent:
-            return self.parent.get(name)
+        env: Optional[Env] = self
+        crossed_function = False
+        while env is not None:
+            if name in env._global_names:
+                e: Optional[Env] = env
+                while e.parent is not None:
+                    e = e.parent
+                if name in e.values:
+                    return e.values[name]
+                raise _name_error(f"Undefined variable '{name}'")
+            if name in env._nonlocal_names:
+                p = env.parent
+                while p is not None:
+                    if name in p.values:
+                        return p.values[name]
+                    p = p.parent
+                raise _name_error(f"Undefined variable '{name}'")
+            if name in env.values:
+                return env.values[name]
+            if name in env._local_names:
+                # A name that is local to the function currently executing
+                # is an UnboundLocalError; the same name found in an
+                # *enclosing* function's locals is a free variable referenced
+                # before assignment, which CPython reports as NameError.
+                if crossed_function:
+                    raise _name_error(
+                        f"cannot access free variable '{name}' where it is not associated with a value in enclosing scope"
+                    )
+                raise _unbound_local_error(
+                    f"cannot access local variable '{name}' where it is not associated with a value"
+                )
+            if not env.is_block_scope:
+                crossed_function = True
+            env = env.parent
         raise _name_error(f"Undefined variable '{name}'")
 
 
@@ -6216,9 +6522,37 @@ class Interpreter:
         if expr_type == 'Var':
             var_name = expr.name  # type: ignore[attr-defined]
             env = self.env
+            crossed_function = False
             while env is not None:
+                # Mirror Env.get(): honor static global/nonlocal declarations
+                # and UnboundLocalError/NameError for a statically-local name
+                # read before it has been assigned.
+                if var_name in env._global_names:
+                    root = env
+                    while root.parent is not None:
+                        root = root.parent
+                    if var_name in root.values:
+                        return root.values[var_name]
+                    raise _name_error(f"Undefined variable '{var_name}'")
+                if var_name in env._nonlocal_names:
+                    p = env.parent
+                    while p is not None:
+                        if var_name in p.values:
+                            return p.values[var_name]
+                        p = p.parent
+                    raise _name_error(f"Undefined variable '{var_name}'")
                 if var_name in env.values:
                     return env.values[var_name]
+                if var_name in env._local_names:
+                    if crossed_function:
+                        raise _name_error(
+                            f"cannot access free variable '{var_name}' where it is not associated with a value in enclosing scope"
+                        )
+                    raise _unbound_local_error(
+                        f"cannot access local variable '{var_name}' where it is not associated with a value"
+                    )
+                if not env.is_block_scope:
+                    crossed_function = True
                 env = env.parent
             raise _name_error(f"Undefined variable '{var_name}'")
 
