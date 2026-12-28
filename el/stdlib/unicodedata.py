@@ -10,10 +10,16 @@ pure_stdlib reimplementations.
 import unicodedata as _unicodedata
 
 
-def name(chr, default=None):
-    if default is not None:
-        return _unicodedata.name(chr, default)
-    return _unicodedata.name(chr)
+# Distinguish an omitted default= (raise on unknown char) from an
+# explicitly-passed None/null, which CPython returns as the default
+# value (e.g. unicodedata.name("\u0378", None) -> None, not ValueError).
+_MISSING = object()
+
+
+def name(chr, default=_MISSING):
+    if default is _MISSING:
+        return _unicodedata.name(chr)
+    return _unicodedata.name(chr, default)
 
 
 def category(chr):
@@ -24,22 +30,22 @@ def normalize(form, unistr):
     return _unicodedata.normalize(form, unistr)
 
 
-def numeric(chr, default=None):
-    if default is not None:
-        return _unicodedata.numeric(chr, default)
-    return _unicodedata.numeric(chr)
+def numeric(chr, default=_MISSING):
+    if default is _MISSING:
+        return _unicodedata.numeric(chr)
+    return _unicodedata.numeric(chr, default)
 
 
-def decimal(chr, default=None):
-    if default is not None:
-        return _unicodedata.decimal(chr, default)
-    return _unicodedata.decimal(chr)
+def decimal(chr, default=_MISSING):
+    if default is _MISSING:
+        return _unicodedata.decimal(chr)
+    return _unicodedata.decimal(chr, default)
 
 
-def digit(chr, default=None):
-    if default is not None:
-        return _unicodedata.digit(chr, default)
-    return _unicodedata.digit(chr)
+def digit(chr, default=_MISSING):
+    if default is _MISSING:
+        return _unicodedata.digit(chr)
+    return _unicodedata.digit(chr, default)
 
 
 def combining(chr):

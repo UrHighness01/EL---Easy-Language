@@ -50,3 +50,38 @@ print(unicodedata.lookup("LATIN SMALL LETTER A"))
         tmp_path,
     )
     assert out.strip() == "a"
+
+
+def test_unicodedata_explicit_null_default_is_honored(tmp_path):
+    """Regression: name/numeric/decimal/digit treated an explicitly-passed
+    default=null as "no default given" and raised ValueError instead of
+    returning None, unlike CPython's unicodedata.name(char, None) -> None."""
+    out = _run_el(
+        """
+import unicodedata
+
+print(unicodedata.name(chr(0x10FFFF), null) is null)
+print(unicodedata.numeric("A", null) is null)
+print(unicodedata.decimal("A", null) is null)
+print(unicodedata.digit("A", null) is null)
+print(unicodedata.name("A", null))
+print(unicodedata.numeric("5", null))
+print(unicodedata.name(chr(0x10FFFF), "fallback"))
+try:
+    unicodedata.name(chr(0x10FFFF))
+    print("no error")
+except ValueError:
+    print("ValueError")
+""",
+        tmp_path,
+    )
+    assert out.strip().splitlines() == [
+        "True",
+        "True",
+        "True",
+        "True",
+        "LATIN CAPITAL LETTER A",
+        "5.0",
+        "fallback",
+        "ValueError",
+    ]
