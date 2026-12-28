@@ -45,6 +45,8 @@ def setstate(state):
     _state[0] = state & _MASK64
 
 def randint(a, b):
+    if b < a:
+        raise ValueError("empty range for randrange()")
     return a + int(random() * (b - a + 1))
 
 def randrange(start, stop=null, step=1):
@@ -54,7 +56,12 @@ def randrange(start, stop=null, step=1):
     else:
         lo = start
         hi = stop
-    n = (hi - lo + step - 1) // step
+    if step == 0:
+        raise ValueError("zero step for randrange()")
+    if step > 0:
+        n = (hi - lo + step - 1) // step
+    else:
+        n = (lo - hi - step - 1) // (-step)
     if n <= 0:
         raise ValueError("empty range for randrange()")
     return lo + step * int(random() * n)
@@ -72,6 +79,8 @@ def triangular(low=0.0, high=1.0, mode=null):
     return high - (high - low) * ((1 - u) * (1 - c)) ** 0.5
 
 def choice(seq):
+    if len(seq) == 0:
+        raise IndexError("Cannot choose from an empty sequence")
     return seq[randint(0, len(seq) - 1)]
 
 def choices(population, weights=null, k=1):
@@ -109,6 +118,9 @@ def shuffle(seq):
         i = i - 1
 
 def sample(population, k):
+    n = len(population)
+    if k < 0 or k > n:
+        raise ValueError("Sample larger than population or is negative")
     pool = list(population)
     shuffle(pool)
     return pool[0:k]
@@ -236,6 +248,8 @@ class Random:
         self._state = state & _MASK64
 
     def randint(a, b):
+        if b < a:
+            raise ValueError("empty range for randrange()")
         return a + int(self.random() * (b - a + 1))
 
     def randrange(start, stop=null, step=1):
@@ -245,7 +259,12 @@ class Random:
         else:
             lo = start
             hi = stop
-        n = (hi - lo + step - 1) // step
+        if step == 0:
+            raise ValueError("zero step for randrange()")
+        if step > 0:
+            n = (hi - lo + step - 1) // step
+        else:
+            n = (lo - hi - step - 1) // (-step)
         if n <= 0:
             raise ValueError("empty range for randrange()")
         return lo + step * int(self.random() * n)
@@ -254,6 +273,8 @@ class Random:
         return a + (b - a) * self.random()
 
     def choice(seq):
+        if len(seq) == 0:
+            raise IndexError("Cannot choose from an empty sequence")
         return seq[self.randint(0, len(seq) - 1)]
 
     def choices(population, weights=null, k=1):
@@ -291,6 +312,9 @@ class Random:
             i = i - 1
 
     def sample(population, k):
+        n = len(population)
+        if k < 0 or k > n:
+            raise ValueError("Sample larger than population or is negative")
         pool = list(population)
         self.shuffle(pool)
         return pool[0:k]

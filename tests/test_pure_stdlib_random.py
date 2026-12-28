@@ -168,3 +168,111 @@ ln = random.lognormvariate(0, 1)
     assert env["p"] >= 1
     assert env["w"] >= 0
     assert env["ln"] > 0
+
+
+def test_randrange_negative_step(monkeypatch):
+    env = run("""
+import random
+random.seed(3)
+allowed = [10, 8, 6, 4, 2]
+ok = true
+i = 0
+while i < 100:
+    x = random.randrange(10, 0, -2)
+    if not (x in allowed):
+        ok = false
+    i = i + 1
+r = random.Random(11)
+ok2 = true
+i = 0
+while i < 100:
+    y = r.randrange(10, 0, -2)
+    if not (y in allowed):
+        ok2 = false
+    i = i + 1
+res = ok and ok2
+""", monkeypatch)
+    assert env["res"] is True
+
+
+def test_randrange_zero_step_raises_value_error(monkeypatch):
+    env = run("""
+import random
+caught = false
+try:
+    x = random.randrange(1, 10, 0)
+except ValueError:
+    caught = true
+r = random.Random(1)
+caught2 = false
+try:
+    y = r.randrange(1, 10, 0)
+except ValueError:
+    caught2 = true
+res = caught and caught2
+""", monkeypatch)
+    assert env["res"] is True
+
+
+def test_randint_empty_range_raises_value_error(monkeypatch):
+    env = run("""
+import random
+caught = false
+try:
+    x = random.randint(5, 1)
+except ValueError:
+    caught = true
+r = random.Random(1)
+caught2 = false
+try:
+    y = r.randint(5, 1)
+except ValueError:
+    caught2 = true
+res = caught and caught2
+""", monkeypatch)
+    assert env["res"] is True
+
+
+def test_choice_empty_sequence_raises_index_error(monkeypatch):
+    env = run("""
+import random
+caught = false
+try:
+    x = random.choice([])
+except IndexError:
+    caught = true
+r = random.Random(1)
+caught2 = false
+try:
+    y = r.choice([])
+except IndexError:
+    caught2 = true
+res = caught and caught2
+""", monkeypatch)
+    assert env["res"] is True
+
+
+def test_sample_size_out_of_bounds_raises_value_error(monkeypatch):
+    env = run("""
+import random
+caught = 0
+try:
+    a = random.sample([1, 2, 3], 5)
+except ValueError:
+    caught = caught + 1
+try:
+    b = random.sample([1, 2, 3], -1)
+except ValueError:
+    caught = caught + 1
+r = random.Random(1)
+try:
+    c = r.sample([1, 2, 3], 5)
+except ValueError:
+    caught = caught + 1
+try:
+    d = r.sample([1, 2, 3], -1)
+except ValueError:
+    caught = caught + 1
+res = caught
+""", monkeypatch)
+    assert env["res"] == 4
