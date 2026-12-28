@@ -2147,3 +2147,59 @@ o = (1 in ReturnsObj())
     assert env["t"] is True
     assert env["f"] is False
     assert env["o"] is True
+
+
+def test_hash_requires_int_return_from_dunder():
+    """A custom __hash__ returning a non-int must raise TypeError, like
+    CPython, instead of falling back to hash(value) of whatever object it
+    returned (which silently produced a hash of the string/object)."""
+    env = run("""
+class BadHash:
+    def __hash__():
+        return "notanint"
+
+caught = false
+try:
+    hash(BadHash())
+except TypeError:
+    caught = true
+""")
+    assert env["caught"] is True
+
+
+def test_truthiness_validates_len_return_type():
+    """Truthiness via __len__ (no __bool__) must reject a non-int __len__
+    return value with TypeError, matching len() and CPython's
+    PyObject_IsTrue, instead of bool()-coercing it."""
+    env = run("""
+class BadLen:
+    def __len__():
+        return "3"
+
+caught = false
+try:
+    if BadLen():
+        x = 1
+except TypeError:
+    caught = true
+""")
+    assert env["caught"] is True
+
+
+def test_truthiness_rejects_negative_len():
+    """Truthiness via __len__ must reject a negative __len__ return value
+    with ValueError, matching len() and CPython, instead of treating it
+    as truthy."""
+    env = run("""
+class NegLen:
+    def __len__():
+        return -1
+
+caught = false
+try:
+    if NegLen():
+        x = 1
+except ValueError:
+    caught = true
+""")
+    assert env["caught"] is True

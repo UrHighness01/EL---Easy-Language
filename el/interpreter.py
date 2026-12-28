@@ -1819,7 +1819,13 @@ class ELInstance:
                 # itself returns a hash() result, e.g. `return
                 # hash(self.value)`, since hash(int) isn't the identity
                 # function for large-magnitude ints in CPython.
-                return r if isinstance(r, int) else hash(r)
+                # A non-int __hash__ result is a TypeError in CPython,
+                # not something to fall back to hash(r) (which hashed
+                # the returned object itself, e.g. a str, instead of
+                # rejecting it).
+                if not isinstance(r, int):
+                    raise TypeError("__hash__ method should return an integer")
+                return r
         return id(self)
 
     def __repr__(self):
@@ -8673,6 +8679,17 @@ class Interpreter:
                 return r
             r = self._try_dunder(v, '__len__', [])
             if r is not _MISSING:
+                # Same validation as len() (builtins._len_impl): real
+                # Python's truthiness goes through PyObject_Size when
+                # __bool__ is absent, so a bad __len__ return value
+                # (non-int or negative) raises TypeError/ValueError
+                # rather than silently being bool()-coerced.
+                if not isinstance(r, int) or isinstance(r, bool):
+                    raise _type_error(
+                        f"'{_display_type_name(r)}' object cannot be interpreted as an integer"
+                    )
+                if r < 0:
+                    raise _value_error("__len__() should return >= 0")
                 return bool(r)
             return True
         return bool(v)
