@@ -366,21 +366,11 @@ def install_builtins(env):
         # __index__ (falling back to __int__) for a custom int-like
         # ELInstance - plain Python int() on one just raises a "not a
         # real number" TypeError since ELInstance has no native Python
-        # __int__/__index__ dunder of its own.
-        from .interpreter import ELInstance as _ELI, _MISSING as _RANGE_MISSING
-        def _as_int(a):
-            if isinstance(a, _ELI):
-                interp_ref = getattr(env, '_interp_ref', None)
-                if interp_ref is not None:
-                    r = interp_ref._try_dunder(a, '__index__', [])
-                    if r is not _RANGE_MISSING:
-                        return _el_check_intlike_result(r, '__index__')
-                    r = interp_ref._try_dunder(a, '__int__', [])
-                    if r is not _RANGE_MISSING:
-                        return _el_check_intlike_result(r, '__int__')
-                raise TypeError(f"'{a.cls.name}' object cannot be interpreted as an integer")
-            return int(a)
-        return list(range(*[_as_int(a) for a in args]))
+        # __int__/__index__ dunder of its own. For plain values,
+        # _el_index() uses operator.index(): int() silently truncated
+        # floats (range(2.9) -> [0, 1]) and parsed numeric strings
+        # (range("3") -> [0, 1, 2]) where real Python raises TypeError.
+        return list(range(*[_el_index(a) for a in args]))
 
     def builtin_int(x: Any) -> int:
         return int(x)
