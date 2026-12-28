@@ -1517,8 +1517,17 @@ def install_builtins(env):
                     # Dispatch an EL-level __getattribute__, mirroring
                     # normal `obj.attr` access (the builtins previously
                     # skipped it entirely).
-                    from .interpreter import _MISSING as _INTERP_MISSING_GA
-                    ga = interp._try_dunder(obj, '__getattribute__', [name])
+                    from .interpreter import _MISSING as _INTERP_MISSING_GA, _is_attribute_error as _IS_AE
+                    try:
+                        ga = interp._try_dunder(obj, '__getattribute__', [name])
+                    except (_RTE, AttributeError) as e:
+                        if not _IS_AE(e):
+                            raise
+                        from .interpreter import _MISSING as _INTERP_MISSING
+                        r = interp._try_dunder(obj, '__getattr__', [name])
+                        if r is not _INTERP_MISSING:
+                            return r
+                        raise AttributeError(name)
                     if ga is not _INTERP_MISSING_GA:
                         return ga
                 try:
@@ -1533,7 +1542,10 @@ def install_builtins(env):
                         # that raises never surfaced through them at all.
                         attr_value = interp._resolve_property_accessor(attr_value, name)
                     return attr_value
-                except _RTE:
+                except (_RTE, AttributeError) as e:
+                    from .interpreter import _is_attribute_error as _IS_AE2
+                    if not _IS_AE2(e):
+                        raise
                     # Dispatch an EL-level __getattr__ fallback, matching
                     # normal attribute-access dispatch (previously
                     # getattr()/hasattr() bypassed __getattr__ entirely).
@@ -1668,7 +1680,7 @@ def install_builtins(env):
                 return True
             if isinstance(obj, _ELInstance):
                 try:
-                    obj.get_attr('__call__')
+                    obj.get_attr('__call__', _type_only=True)
                     return True
                 except _RTE:
                     return False
@@ -1735,7 +1747,10 @@ def install_builtins(env):
 
         def _el_isinstance_has_attr(obj, name):
             try:
-                obj.get_attr(name)
+                if isinstance(obj, _ELInstance):
+                    obj.get_attr(name, _type_only=True)
+                else:
+                    obj.get_attr(name)
                 return True
             except _RTE:
                 return False
@@ -1899,7 +1914,7 @@ def install_builtins(env):
             obj = args[0]
             if isinstance(obj, _ELInstance):
                 try:
-                    repr_method = obj.get_attr('__repr__')
+                    repr_method = obj.get_attr('__repr__', _type_only=True)
                     r = repr_method(interp, [])
                 except _RTE:
                     return f"<{obj.cls.name} object at {hex(id(obj))}>"
@@ -1952,7 +1967,7 @@ def install_builtins(env):
             obj = args[0]
             if isinstance(obj, _ELInstance):
                 try:
-                    r = obj.get_attr('__repr__')(interp, [])
+                    r = obj.get_attr('__repr__', _type_only=True)(interp, [])
                 except _RTE:
                     r = f"<{obj.cls.name} object at {hex(id(obj))}>"
                 return str(r).encode('ascii', 'backslashreplace').decode('ascii')
@@ -2153,7 +2168,7 @@ def install_builtins(env):
 
             def __next__(self):
                 try:
-                    next_method = self._el_iter.get_attr('__next__')
+                    next_method = self._el_iter.get_attr('__next__', _type_only=True)
                 except _RTE:
                     raise TypeError(f"EL iterator has no __next__ method")
                 try:
@@ -2168,7 +2183,7 @@ def install_builtins(env):
             __getitem__(0), __getitem__(1), ... until it raises an
             IndexError-tagged error, matching Python's behavior for
             classes that define __getitem__ but not __iter__."""
-            getitem = obj.get_attr('__getitem__')
+            getitem = obj.get_attr('__getitem__', _type_only=True)
             i = 0
             while True:
                 try:
@@ -2220,10 +2235,10 @@ def install_builtins(env):
                 raise _type_err(f"'{obj.name}' object is not iterable")
             if isinstance(obj, _ELInstance):
                 try:
-                    iter_method = obj.get_attr('__iter__')
+                    iter_method = obj.get_attr('__iter__', _type_only=True)
                 except _RTE:
                     try:
-                        obj.get_attr('__getitem__')
+                        obj.get_attr('__getitem__', _type_only=True)
                     except _RTE:
                         raise _type_err(f"'{obj.cls.name}' object is not iterable")
                     return _getitem_iter(obj, interp_ref)
@@ -2268,7 +2283,7 @@ def install_builtins(env):
                     _raise_stop_iteration(interp, e.value)
             if isinstance(it, _ELInstance):
                 try:
-                    next_method = it.get_attr('__next__')
+                    next_method = it.get_attr('__next__', _type_only=True)
                 except _RTE:
                     raise _RTE(f"'{it.cls.name}' object is not an iterator")
                 try:

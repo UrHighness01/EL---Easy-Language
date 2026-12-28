@@ -116,6 +116,19 @@ def _attribute_error(msg: str) -> RuntimeErrorEL:
     err.el_pytype = AttributeError
     return err
 
+
+def _is_attribute_error(exc: BaseException) -> bool:
+    """True for a raw Python AttributeError or an EL RuntimeErrorEL tagged
+    as AttributeError. Used to decide whether a failed __getattribute__ or
+    property/descriptor lookup should fall back to __getattr__ (CPython
+    only invokes __getattr__ for AttributeError, not other exceptions)."""
+    if isinstance(exc, AttributeError):
+        return True
+    if isinstance(exc, RuntimeErrorEL):
+        t = getattr(exc, 'el_pytype', None)
+        return isinstance(t, type) and issubclass(t, AttributeError)
+    return False
+
 def _name_error(msg: str) -> RuntimeErrorEL:
     """RuntimeErrorEL tagged so an EL `except NameError:` can match it."""
     err = RuntimeErrorEL(msg)
@@ -1591,7 +1604,7 @@ class ELClass:
             if interp is not None:
                 get_fn = None
                 try:
-                    get_fn = val.get_attr('__get__')
+                    get_fn = val.get_attr('__get__', _type_only=True)
                 except RuntimeErrorEL:
                     get_fn = None
                 if get_fn is not None:
@@ -1641,7 +1654,7 @@ class _ELAsyncIteratorAdapter:
 
     async def __anext__(self):
         try:
-            next_method = self._el_iter.get_attr('__anext__')
+            next_method = self._el_iter.get_attr('__anext__', _type_only=True)
         except RuntimeErrorEL:
             raise TypeError("EL async iterator has no __anext__ method")
         try:
@@ -1674,7 +1687,10 @@ def _resolve_aiter(interp: "Interpreter", obj):
     unsupported."""
     if isinstance(obj, (ELInstance, ELClass)):
         try:
-            fn = obj.get_attr('__aiter__')
+            if isinstance(obj, ELInstance):
+                fn = obj.get_attr('__aiter__', _type_only=True)
+            else:
+                fn = obj.get_attr('__aiter__')
         except RuntimeErrorEL:
             return None
         if isinstance(fn, AsyncFunction):
@@ -1789,7 +1805,7 @@ class ELInstance:
             # set to None, like `__repr__ = None` - __hash__ is the one
             # CPython's hash() builtin special-cases).
             try:
-                raw = self.get_attr('__hash__')
+                raw = self.get_attr('__hash__', _type_only=True)
             except RuntimeErrorEL:
                 raw = _MISSING
             if raw is None:
@@ -1988,7 +2004,7 @@ class ELInstance:
             new._interp = self._interp  # share the live interpreter reference
         return new
 
-    def get_attr(self, name: str):
+    def get_attr(self, name: str, _type_only: bool = False):
         if name == '__class__':
             return self.cls
         if name == '__dict__':
@@ -2020,21 +2036,23 @@ class ELInstance:
         # attribute - matching Python's own attribute lookup order.
         if origin is not None and isinstance(val, ELInstance):
             try:
-                get_fn = val.get_attr('__get__')
+                get_fn = val.get_attr('__get__', _type_only=True)
             except RuntimeErrorEL:
                 get_fn = None
             if get_fn is not None:
                 try:
-                    val.get_attr('__set__')
+                    val.get_attr('__set__', _type_only=True)
                     is_data_descriptor = True
                 except RuntimeErrorEL:
                     is_data_descriptor = False
-                if is_data_descriptor or not (self.fields and name in self.fields):
+                if is_data_descriptor or _type_only or not (self.fields and name in self.fields):
                     interp = getattr(self, '_interp', None) or getattr(val, '_interp', None)
                     return get_fn(interp, [self, self.cls])
 
-        # First check instance fields for data (non-descriptor) attributes
-        if self.fields and name in self.fields:
+        # First check instance fields for data (non-descriptor) attributes.
+        # Special method lookup (_type_only) mirrors CPython by consulting
+        # only the type's MRO, never the instance's __dict__.
+        if not _type_only and self.fields and name in self.fields:
             return self.fields[name]
 
         if origin is None:
@@ -2131,7 +2149,7 @@ class ELInstance:
                 class_val = cur.attrs[name]
                 if isinstance(class_val, ELInstance):
                     try:
-                        set_fn = class_val.get_attr('__set__')
+                        set_fn = class_val.get_attr('__set__', _type_only=True)
                     except RuntimeErrorEL:
                         set_fn = None
                     if set_fn is not None:
@@ -3880,7 +3898,7 @@ class Interpreter:
 
                     # Check EL objects first
                     if isinstance(obj, ELInstance):
-                        return obj.get_attr(name)
+                        return obj.get_attr(name, _type_only=True)
                     elif isinstance(obj, ELClass):
                         return obj.get_attr(name)
                     elif isinstance(obj, PythonObject):
@@ -4226,7 +4244,7 @@ class Interpreter:
 
                 def _get_attr(obj, name: str):
                     if isinstance(obj, ELInstance):
-                        return obj.get_attr(name)
+                        return obj.get_attr(name, _type_only=True)
                     if isinstance(obj, ELClass):
                         return obj.get_attr(name)
                     if isinstance(obj, dict):
@@ -6991,7 +7009,19 @@ class Interpreter:
                     # lookups, to avoid recursion through its own body
                     # and interference with method/property resolution).
                     if not (attr_name.startswith('__') and attr_name.endswith('__')):
-                        ga = self._try_dunder(left_val, '__getattribute__', [attr_name])
+                        try:
+                            ga = self._try_dunder(left_val, '__getattribute__', [attr_name])
+                        except (RuntimeErrorEL, AttributeError) as e:
+                            if not _is_attribute_error(e):
+                                raise
+                            # CPython treats an AttributeError raised by
+                            # __getattribute__ as "lookup failed" and dispatches
+                            # __getattr__ immediately (without retrying normal
+                            # lookup).
+                            r = self._try_dunder(left_val, '__getattr__', [attr_name])
+                            if r is not _MISSING:
+                                return r
+                            raise
                         if ga is not _MISSING:
                             return ga
                     try:
@@ -7026,7 +7056,9 @@ class Interpreter:
                                 inst.fields[attr_name] = result
                             return result
                         return attr_value
-                    except RuntimeErrorEL:
+                    except (RuntimeErrorEL, AttributeError) as e:
+                        if not _is_attribute_error(e):
+                            raise
                         # Fallback: if a special __outer_self__ dict was injected (to emulate super), use it.
                         cur_env = self.env
                         while cur_env is not None:
@@ -7812,7 +7844,7 @@ class Interpreter:
                 # Instance call protocol: dispatch to __call__ if defined
                 if isinstance(cal, ELInstance):
                     try:
-                        call_method = cal.get_attr('__call__')
+                        call_method = cal.get_attr('__call__', _type_only=True)
                     except RuntimeErrorEL:
                         call_method = _MISSING
                     if call_method is not _MISSING:
@@ -8581,7 +8613,9 @@ class Interpreter:
         if not isinstance(obj, ELInstance):
             return _MISSING
         try:
-            method = obj.get_attr(name)
+            # CPython special-method lookup bypasses the instance __dict__
+            # and consults only the type's MRO.
+            method = obj.get_attr(name, _type_only=True)
         except RuntimeErrorEL:
             return _MISSING
         return method(self, args)
@@ -8816,7 +8850,7 @@ class Interpreter:
             # the instance's own fields - matching ELInstance.set_attr.
             if isinstance(class_val, ELInstance):
                 try:
-                    set_fn = class_val.get_attr('__set__')
+                    set_fn = class_val.get_attr('__set__', _type_only=True)
                 except RuntimeErrorEL:
                     set_fn = None
                 if set_fn is not None:
@@ -8857,7 +8891,7 @@ class Interpreter:
             # __set__ handling in ELInstance.get_attr/set_attr.
             if isinstance(class_val, ELInstance):
                 try:
-                    del_fn = class_val.get_attr('__delete__')
+                    del_fn = class_val.get_attr('__delete__', _type_only=True)
                 except RuntimeErrorEL:
                     del_fn = None
                 if del_fn is not None:

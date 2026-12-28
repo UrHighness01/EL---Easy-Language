@@ -473,7 +473,7 @@ def el_to_python(value: Any) -> Any:
         interp = getattr(value, '_interp', None)
         if interp is not None:
             try:
-                fspath_method = value.get_attr('__fspath__')
+                fspath_method = value.get_attr('__fspath__', _type_only=True)
             except Exception:
                 fspath_method = None
             if callable(fspath_method):
@@ -489,7 +489,7 @@ def el_to_python(value: Any) -> Any:
             # of using the custom conversion, matching real Python's
             # struct.pack('B', obj) on an object defining __index__.
             try:
-                index_method = value.get_attr('__index__')
+                index_method = value.get_attr('__index__', _type_only=True)
             except Exception:
                 index_method = None
             if callable(index_method):
