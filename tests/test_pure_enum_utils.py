@@ -51,3 +51,27 @@ vs = enum_utils.values(e)
 c = len(vs)
 """, monkeypatch)
     assert env["c"] == 2
+
+def test_enum_name_of_distinguishes_value_types(monkeypatch):
+    env = run("""import enum_utils
+e = enum_utils.create("X", [{"name": "A", "value": 1}, {"name": "B", "value": "1"}])
+n_int = enum_utils.name_of(e, 1)
+n_str = enum_utils.name_of(e, "1")
+n_missing = enum_utils.name_of(e, 2)
+""", monkeypatch)
+    assert env["n_int"] == "A"
+    assert env["n_str"] == "B"
+    assert env["n_missing"] is None
+
+def test_enum_has_get_does_not_coerce_names(monkeypatch):
+    env = run("""import enum_utils
+e = enum_utils.create("X", ["1", "Z"])
+h_int = enum_utils.has(e, 1)
+h_str = enum_utils.has(e, "1")
+g_int = enum_utils.get(e, 1, "missing")
+g_str = enum_utils.get(e, "1")
+""", monkeypatch)
+    assert env["h_int"] is False
+    assert env["h_str"] is True
+    assert env["g_int"] == "missing"
+    assert env["g_str"] == 0
