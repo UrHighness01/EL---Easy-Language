@@ -1103,12 +1103,13 @@ def install_builtins(env):
             r = interp._try_dunder(fn, '__call__', [arg])
             if r is not _CALL1_MISSING:
                 return r
-            raise RuntimeError(f"'{fn.cls.name}' object is not callable")
+            raise TypeError(f"'{fn.cls.name}' object is not callable")
         if _PYF is not None and isinstance(fn, (_PYF, _PYM)):
             return fn(interp, [arg])
         if callable(fn):
             return fn(arg)
-        raise RuntimeError("Value is not callable")
+        from .interpreter import _display_type_name as _dtn
+        raise TypeError(f"'{_dtn(fn)}' object is not callable")
 
     def _call_many(interp, fn, args):
         args = list(args)
@@ -1128,10 +1129,11 @@ def install_builtins(env):
             r = interp._try_dunder(fn, '__call__', args)
             if r is not _CALLN_MISSING:
                 return r
-            raise RuntimeError(f"'{fn.cls.name}' object is not callable")
+            raise TypeError(f"'{fn.cls.name}' object is not callable")
         if callable(fn):
             return fn(*args)
-        raise RuntimeError("Value is not callable")
+        from .interpreter import _display_type_name as _dtn
+        raise TypeError(f"'{_dtn(fn)}' object is not callable")
 
     def el_sorted(interp, seq: Any, key=None, reverse: Any = False):
         lst = list(interp._to_iterable(seq))
@@ -1234,12 +1236,13 @@ def install_builtins(env):
             r = interp._try_dunder(fn, '__call__', [a, b])
             if r is not _CALL2_MISSING:
                 return r
-            raise RuntimeError(f"'{fn.cls.name}' object is not callable")
+            raise TypeError(f"'{fn.cls.name}' object is not callable")
         if _PYF is not None and isinstance(fn, (_PYF, _PYM)):
             return fn(interp, [a, b])
         if callable(fn):
             return fn(a, b)
-        raise RuntimeError("Value is not callable")
+        from .interpreter import _display_type_name as _dtn
+        raise TypeError(f"'{_dtn(fn)}' object is not callable")
 
     def el_reduce(interp, fn, seq: Any, *rest: Any):
         it = iter(interp._to_iterable(seq))
@@ -1249,7 +1252,7 @@ def install_builtins(env):
             try:
                 acc = next(it)
             except StopIteration:
-                raise RuntimeError("reduce() of empty sequence with no initial value")
+                raise TypeError("reduce() of empty iterable with no initial value")
         for x in it:
             acc = _call2(interp, fn, acc, x)
         return acc
@@ -1499,7 +1502,9 @@ def install_builtins(env):
             return slice(args[0], args[1])
         if len(args) == 3:
             return slice(args[0], args[1], args[2])
-        raise RuntimeError("slice expected 1 to 3 arguments")
+        if len(args) == 0:
+            raise TypeError("slice expected at least 1 argument, got 0")
+        raise TypeError(f"slice expected at most 3 arguments, got {len(args)}")
     builtin_slice._python_type = slice  # type: ignore[attr-defined]
     env.define("slice", builtin_slice)
     env.define("int", int)
@@ -1593,15 +1598,16 @@ def install_builtins(env):
             return el_sorted(interp, seq, key, reverse)
 
         def _map_impl(interp, args, kwargs):
+            _reject_kwargs(kwargs, 'map')
             if len(args) < 2:
-                raise RuntimeError("map(fn, seq) expects 2 arguments")
+                raise TypeError("map() must have at least two arguments")
             fn = args[0]
             return el_map(interp, fn, *args[1:])
 
         def _filter_impl(interp, args, kwargs):
             _reject_kwargs(kwargs, 'filter')
-            if len(args) < 2:
-                raise RuntimeError("filter(fn, seq) expects 2 arguments")
+            if len(args) != 2:
+                raise TypeError(f"filter expected 2 arguments, got {len(args)}")
             fn, seq = args[0], args[1]
             return el_filter(interp, fn, seq)
 
@@ -1613,11 +1619,12 @@ def install_builtins(env):
         def _reduce_impl(interp, args, kwargs):
             _reject_kwargs(kwargs, 'reduce')
             if len(args) < 2:
-                raise RuntimeError("reduce(fn, seq[, initial]) expects at least 2 arguments")
+                raise TypeError(f"reduce() takes at least 2 positional arguments ({len(args)} given)")
+            if len(args) > 3:
+                raise TypeError(f"reduce() takes at most 3 arguments ({len(args)} given)")
             fn, seq = args[0], args[1]
-            initial = args[2] if len(args) > 2 else None
             if len(args) > 2:
-                return el_reduce(interp, fn, seq, initial)
+                return el_reduce(interp, fn, seq, args[2])
             return el_reduce(interp, fn, seq)
         env.define("reduce", _BuiltinFunction('reduce', _reduce_impl))
 
