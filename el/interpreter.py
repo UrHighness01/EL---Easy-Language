@@ -275,6 +275,107 @@ class UserExceptionEL(Exception):
         super().__init__(repr(value))
 
 
+class _ExceptionValue:
+    """Wrapper around an exception dict that provides .args, .__cause__,
+    .__context__, .__suppress_context__, and proper str()/repr()/type()
+    semantics matching real Python exception objects, while maintaining
+    backward compatibility for existing code that uses `e` as a bare value.
+
+    Real Python exceptions expose .args (tuple of all positional args),
+    .__cause__ (chained exception from `raise X from Y`),
+    .__context__ (implicit chaining), .__suppress_context__ (from
+    `raise X from Y` with None cause), .__traceback__, and .__traceback_limit__.
+
+    Before this wrapper, every `except X as e:` binding did
+    `exc_obj.get('value')` returning a bare string/None, so `e.args`
+    raised "'str' object has no attribute 'args'".
+    """
+    __slots__ = ('_exc_dict',)
+
+    def __init__(self, exc_dict: dict):
+        # Store the full dict including '__type__', 'value', 'args',
+        # '__cause__', '__context__', '__suppress_context__'
+        self._exc_dict = exc_dict
+
+    @property
+    def args(self) -> tuple:
+        return self._exc_dict.get('args', ())
+
+    @property
+    def __cause__(self):
+        return self._exc_dict.get('__cause__')
+
+    @property
+    def __context__(self):
+        return self._exc_dict.get('__context__')
+
+    @property
+    def __suppress_context__(self):
+        return self._exc_dict.get('__suppress_context__', False)
+
+    def __str__(self):
+        # Real Python: str(e) returns args[0] when there's exactly one arg,
+        # or '' when there are no args, or the whole args repr for multi-arg
+        args = self._exc_dict.get('args', ())
+        if len(args) == 1:
+            return str(args[0])
+        if len(args) == 0:
+            return ''
+        return str(args)
+
+    def __repr__(self):
+        # Real Python: repr(e) returns something like "ValueError('hello')"
+        exc_type = self._exc_dict.get('__type__')
+        type_name = exc_type.name if hasattr(exc_type, 'name') else str(exc_type)
+        args = self._exc_dict.get('args', ())
+        if len(args) == 1:
+            return f"{type_name}({args[0]!r})"
+        return f"{type_name}({', '.join(repr(a) for a in args)})"
+
+    def __bool__(self):
+        # For conditional: truthy if the bare value is truthy
+        value = self._exc_dict.get('value')
+        return bool(value)
+
+    def __len__(self):
+        return len(self._exc_dict.get('value', '') or '')
+
+    def __eq__(self, other):
+        if isinstance(other, _ExceptionValue):
+            return self._exc_dict.get('value') == other._exc_dict.get('value')
+        return self._exc_dict.get('value') == other
+
+    def __hash__(self):
+        value = self._exc_dict.get('value')
+        if value is None:
+            return hash(None)
+        return hash(value)
+
+    def __contains__(self, item):
+        # Delegate `item in e` to the underlying value (e.g. substring
+        # check on a string exception message: `"1" in e`)
+        value = self._exc_dict.get('value')
+        if value is not None:
+            return item in value
+        return False
+
+    def __iter__(self):
+        # Delegate iteration to the underlying value (e.g. iterating
+        # over characters of a string exception message)
+        value = self._exc_dict.get('value')
+        if value is not None:
+            return iter(value)
+        return iter(())
+
+    def __getattr__(self, name):
+        # Fall back to the bare value for any other attribute access
+        # (e.g. `e.startswith(...)` for a string exception value)
+        value = self._exc_dict.get('value')
+        if value is not None and hasattr(value, name):
+            return getattr(value, name)
+        raise AttributeError(f"'{type(self).__name__}' object has no attribute '{name}'")
+
+
 def _exc_type_of(value):
     """Return the 'type' of a caught exception value, for passing to a
     context manager's __exit__/__aexit__ as its exc_type argument.
@@ -6174,14 +6275,13 @@ class Interpreter:
                     if match:
                         # Use current environment - don't create separate scope
                         if var_name:
-                            # For EL exceptions (dicts), extract value; for Python exceptions, use as-is.
-                            # Known limitation: this discards the dict's own '__cause__'/
-                            # '__context__'/'__suppress_context__' entries (set by 'raise X from Y'),
-                            # so `except RuntimeError as e: e.__cause__` is not reachable here - `e`
-                            # is only ever the bare message value, never an object. Rebinding to the
-                            # dict itself would fix that but changes what `e` equals/prints as
-                            # everywhere else, which many existing tests depend on.
-                            if isinstance(exc_obj, dict) and 'value' in exc_obj:
+                            # For EL exceptions (dicts), wrap with _ExceptionValue
+                            # to expose .args, .__cause__, .__context__, etc. while
+                            # maintaining backward compatibility for str()/bool()/eq.
+                            # Python exceptions are used as-is.
+                            if isinstance(exc_obj, dict) and '__type__' in exc_obj:
+                                self.env.assign(var_name, _ExceptionValue(exc_obj))
+                            elif isinstance(exc_obj, dict) and 'value' in exc_obj:
                                 self.env.assign(var_name, exc_obj.get('value'))
                             else:
                                 self.env.assign(var_name, exc_obj)
@@ -6756,7 +6856,9 @@ class Interpreter:
                         var_name = type_name
                     match = True
             if match:
-                if isinstance(exc_obj, dict) and 'value' in exc_obj:
+                if isinstance(exc_obj, dict) and '__type__' in exc_obj:
+                    bind_value = _ExceptionValue(exc_obj)
+                elif isinstance(exc_obj, dict) and 'value' in exc_obj:
                     bind_value = exc_obj.get('value')
                 else:
                     bind_value = exc_obj

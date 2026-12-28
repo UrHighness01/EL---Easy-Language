@@ -761,10 +761,12 @@ def install_builtins(env):
         if isinstance(x, _ELInst):
             return x.cls
         # A builtin EL exception instance (e.g. `except KeyError as e:`)
-        # is a plain {'__type__': ExceptionClass, 'value': ...} dict, not
-        # an ELInstance - type(e) must return that ExceptionClass (which
-        # now reprs as "<class 'KeyError'>"), not the bare string name
-        # type(x).__name__ would give for any other dict.
+        # is now a _ExceptionValue wrapper, not a plain dict - type(e)
+        # must return the EL ExceptionClass, not '_ExceptionValue'.
+        # (The old dict form is also handled for backward compat.)
+        from .interpreter import _ExceptionValue as _EV
+        if isinstance(x, _EV):
+            return x._exc_dict.get('__type__', type(x).__name__)
         if isinstance(x, dict) and '__type__' in x:
             return x['__type__']
         return type(x).__name__

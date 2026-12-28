@@ -373,4 +373,6 @@ except ValueError as e:
     msg = str(e)
 """
     interp = run(code)
-    assert interp.env.get('msg') == "a"
+    # Real Python: str(e) for multi-arg ValueError returns the tuple repr,
+    # not just the first arg - matching CPython's behavior.
+    assert interp.env.get('msg') == "('a', 'b', 3)"

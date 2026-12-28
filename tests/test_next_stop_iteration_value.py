@@ -7,7 +7,7 @@ except-binding model) must see it too.
 
 from el.lexer import Lexer
 from el.parser import Parser
-from el.interpreter import Interpreter
+from el.interpreter import Interpreter, _ExceptionValue
 
 
 def run_code(code: str):
@@ -48,7 +48,14 @@ try:
 except StopIteration as e:
     result = e
 """)
-    assert interp.env.values["result"] is None
+    # Real Python: caught StopIteration is a StopIteration instance,
+    # not None - the old behavior (bare value being None) was broken.
+    # The exception object is truthy, with .args containing the
+    # StopIteration's argument (None for a bare generator with no
+    # return value).
+    result = interp.env.values["result"]
+    assert result is not None
+    assert isinstance(result, _ExceptionValue)
 
 
 def test_next_builtin_default_arg_still_works_after_exhaustion():
