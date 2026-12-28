@@ -1228,7 +1228,11 @@ def optimize_block(block: Block) -> Block:
         elif isinstance(s, AssertStmt):
             out_stmts.append(AssertStmt(optimize_expr(s.expr), optimize_expr(s.message) if s.message else None, line=getattr(s, 'line', 0)))
         elif isinstance(s, RaiseStmt):
-            out_stmts.append(RaiseStmt(optimize_expr(s.expr) if s.expr else None, line=getattr(s, 'line', 0)))
+            out_stmts.append(RaiseStmt(
+                optimize_expr(s.expr) if s.expr else None,
+                line=getattr(s, 'line', 0),
+                cause=optimize_expr(s.cause) if s.cause else None,
+            ))
         elif isinstance(s, TryExcept):
             try_b = optimize_block(s.try_block)
             handlers = []

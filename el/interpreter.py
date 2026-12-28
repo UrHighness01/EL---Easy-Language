@@ -408,6 +408,37 @@ class ExceptionClass:
         return False
 
 
+def _py_exception_for_cause(cause_val: Any) -> BaseException:
+    """Best-effort conversion of an EL `raise ... from Y` cause value into
+    a real Python BaseException.
+
+    CPython requires a raised exception's __cause__ to be None or derive
+    from BaseException. EL builtin exception classes produce plain dicts
+    (ValueError('x') -> {'__type__': ...}) and an `except X as e:` handler
+    binds the bare message value, so neither is a BaseException; assigning
+    either directly to a real exception's __cause__ (e.g. TypeError raised
+    by a builtin) would make Python raise its own TypeError instead of the
+    intended exception.
+    """
+    if isinstance(cause_val, BaseException):
+        return cause_val
+    import builtins as _builtins
+    if isinstance(cause_val, dict) and '__type__' in cause_val:
+        t = cause_val.get('__type__')
+        name = getattr(t, 'name', None) or getattr(t, '__name__', None)
+        cls = getattr(_builtins, name, None) if isinstance(name, str) else None
+        if not (isinstance(cls, type) and issubclass(cls, BaseException)):
+            cls = Exception
+        args = cause_val.get('args')
+        if isinstance(args, tuple) and args:
+            try:
+                return cls(*args)
+            except Exception:
+                pass
+        return cls(cause_val.get('value'))
+    return Exception(cause_val)
+
+
 def _add_target_names(target: Any, out: set) -> None:
     """Collect names bound by an assignment/unpacking target AST."""
     if target is None:
@@ -5774,15 +5805,20 @@ class Interpreter:
                 # class, not called) - equivalent to `raise
                 # NotImplementedError()`, matching Python's own rule that
                 # raise accepts either an exception instance or class.
-                raise value()
-            elif isinstance(value, BaseException) and stmt.cause is None:
+                value = value()
+            elif isinstance(value, BaseException):
                 # `raise KeyError("z")` (a real Python exception instance,
                 # e.g. from calling a builtin like KeyError/ValueError) -
-                # raise it as itself so the existing Python-exception
+                # keep it as itself so the existing Python-exception
                 # matching (isinstance(py_exc, cls)) in TryExcept catches
                 # it, instead of wrapping it into an EL BaseException dict
-                # which only ExceptionClass-style matching would see.
-                raise value
+                # which only ExceptionClass-style matching would see. This
+                # must also happen when a `from` cause is present: the old
+                # `and stmt.cause is None` guard sent `raise TypeError(...)
+                # from e` into the generic BaseException(value) wrap below,
+                # so its __type__ became BaseException and `except
+                # TypeError:` stopped matching it entirely.
+                pass
             elif not (isinstance(value, dict) and '__type__' in value):
                 # wrap generic value
                 base = self.globals.get('BaseException')
@@ -5790,12 +5826,19 @@ class Interpreter:
             # Handle 'raise X from Y'
             if stmt.cause is not None:
                 cause_val = self.eval_expr(stmt.cause)
-                if cause_val is None:
+                if isinstance(cause_val, ExceptionClass):
+                    cause_val = cause_val()
+                if isinstance(value, BaseException):
+                    if cause_val is None:
+                        value.__suppress_context__ = True
+                    else:
+                        value.__cause__ = _py_exception_for_cause(cause_val)
+                elif cause_val is None:
                     value['__suppress_context__'] = True
                 else:
-                    if isinstance(cause_val, ExceptionClass):
-                        cause_val = cause_val()
                     value['__cause__'] = cause_val
+            if isinstance(value, BaseException) and not isinstance(value, ELExceptionGroup):
+                raise value
             raise UserExceptionEL(value)
         if isinstance(stmt, TryExcept):
             # Handle except* (exception group) blocks
