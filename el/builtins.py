@@ -285,6 +285,21 @@ def install_builtins(env):
         end = kwargs.pop('end', '\n')
         file = kwargs.pop('file', None)
         flush = kwargs.pop('flush', False)
+        if kwargs:
+            bad = next(iter(kwargs))
+            raise TypeError(f"print() got an unexpected keyword argument '{bad}'")
+        if sep is None:
+            sep = ' '
+        elif not isinstance(sep, str):
+            raise TypeError(
+                f"sep must be None or a string, not {type(sep).__name__}"
+            )
+        if end is None:
+            end = '\n'
+        elif not isinstance(end, str):
+            raise TypeError(
+                f"end must be None or a string, not {type(end).__name__}"
+            )
         if file is None:
             # contextlib.redirect_stdout(buf) pushes `buf` here for the
             # duration of its `with` block - EL's own `import sys` gives
@@ -347,7 +362,7 @@ def install_builtins(env):
             # leaking its internal dunder-keys-to-functions dict repr.
             if isinstance(v, dict) and v.get('__is_object_base__'):
                 return "<class 'object'>"
-            return v
+            return str(v)
         out_args = [_el_str(a) for a in args]
         if isinstance(file, _ELInst):
             # EL class instances (e.g. pure io.StringIO) exposing write()
@@ -784,8 +799,24 @@ def install_builtins(env):
         return complex(real, imag)
 
     def _complex_impl(interp, args, kwargs):
-        real = args[0] if len(args) > 0 else kwargs.get('real', 0)
-        imag = args[1] if len(args) > 1 else kwargs.get('imag', 0)
+        if len(args) > 2:
+            raise TypeError(f"complex() takes at most 2 arguments ({len(args)} given)")
+        kw = dict(kwargs)
+        if len(args) > 0:
+            real = args[0]
+            if 'real' in kw:
+                raise TypeError("complex() got multiple values for argument 'real'")
+        else:
+            real = kw.pop('real', 0)
+        if len(args) > 1:
+            imag = args[1]
+            if 'imag' in kw:
+                raise TypeError("complex() got multiple values for argument 'imag'")
+        else:
+            imag = kw.pop('imag', 0)
+        if kw:
+            bad = next(iter(kw))
+            raise TypeError(f"complex() got an unexpected keyword argument '{bad}'")
         from .interpreter import ELInstance as _CELInst, _MISSING as _CMISSING
         if isinstance(real, _CELInst) and imag == 0:
             # complex(x) dispatches __complex__ first, like real Python -
@@ -835,13 +866,13 @@ def install_builtins(env):
         import operator
         return operator.index(x)
 
-    def builtin_bin(x: Any) -> str:
+    def builtin_bin(x: Any, /) -> str:
         return bin(_el_index(x))
 
-    def builtin_hex(x: Any) -> str:
+    def builtin_hex(x: Any, /) -> str:
         return hex(_el_index(x))
 
-    def builtin_oct(x: Any) -> str:
+    def builtin_oct(x: Any, /) -> str:
         return oct(_el_index(x))
 
     def builtin_bool(x: Any) -> bool:
@@ -993,8 +1024,26 @@ def install_builtins(env):
         return round(x, _operator.index(ndigits))
 
     def _round_impl(interp, args, kwargs):
-        x = args[0]
-        ndigits = args[1] if len(args) > 1 else kwargs.get('ndigits')
+        if len(args) > 2:
+            raise TypeError(f"round() takes at most 2 arguments ({len(args)} given)")
+        kw = dict(kwargs)
+        if len(args) >= 1:
+            x = args[0]
+            if 'number' in kw:
+                raise TypeError("round() got multiple values for argument 'number'")
+        else:
+            x = kw.pop('number', _ARG_UNSET)
+        if len(args) >= 2:
+            ndigits = args[1]
+            if 'ndigits' in kw:
+                raise TypeError("round() got multiple values for argument 'ndigits'")
+        else:
+            ndigits = kw.pop('ndigits', None)
+        if kw:
+            bad = next(iter(kw))
+            raise TypeError(f"round() got an unexpected keyword argument '{bad}'")
+        if x is _ARG_UNSET:
+            raise TypeError("round() missing required argument 'number' (pos 1)")
         from .interpreter import ELInstance as _ELInst, _MISSING as _DUNDER_MISSING
         if isinstance(x, _ELInst):
             # CPython calls __round__() with no arguments when ndigits is
@@ -1060,8 +1109,15 @@ def install_builtins(env):
         return format(value, _check_format_spec(spec))
 
     def _format_impl(interp, args, kwargs):
+        if kwargs:
+            bad = next(iter(kwargs))
+            raise TypeError(f"format() got an unexpected keyword argument '{bad}'")
+        if not args:
+            raise TypeError("format() missing required argument 'value' (pos 1)")
+        if len(args) > 2:
+            raise TypeError(f"format expected at most 2 arguments, got {len(args)}")
         value = args[0]
-        spec = _check_format_spec(args[1] if len(args) > 1 else kwargs.get('spec', ""))
+        spec = _check_format_spec(args[1] if len(args) > 1 else "")
         from .interpreter import ELInstance as _ELInst, _MISSING as _DUNDER_MISSING
         if isinstance(value, _ELInst):
             r = interp._try_dunder(value, '__format__', [spec])
@@ -2742,11 +2798,10 @@ def install_builtins(env):
         if len(args) >= 3:
             errors = args[2]
         kw = dict(kwargs)
-        for key in ('source', 'x'):
-            if key in kw:
-                if source is not _ARG_UNSET:
-                    raise TypeError("bytes() got multiple values for argument 'source'")
-                source = kw.pop(key)
+        if 'source' in kw:
+            if source is not _ARG_UNSET:
+                raise TypeError("bytes() got multiple values for argument 'source'")
+            source = kw.pop('source')
         if 'encoding' in kw:
             if encoding is not _ARG_UNSET:
                 raise TypeError("bytes() got multiple values for argument 'encoding'")
@@ -2774,14 +2829,48 @@ def install_builtins(env):
                 return r
         return builtin_bytes(source, encoding, errors)
 
+    def _bytearray_impl(interp, args, kwargs):
+        if len(args) > 3:
+            raise TypeError(f"bytearray() takes at most 3 arguments ({len(args)} given)")
+        source = _ARG_UNSET
+        encoding = _ARG_UNSET
+        errors = _ARG_UNSET
+        if len(args) >= 1:
+            source = args[0]
+        if len(args) >= 2:
+            encoding = args[1]
+        if len(args) >= 3:
+            errors = args[2]
+        kw = dict(kwargs)
+        if 'source' in kw:
+            if source is not _ARG_UNSET:
+                raise TypeError("bytearray() got multiple values for argument 'source'")
+            source = kw.pop('source')
+        if 'encoding' in kw:
+            if encoding is not _ARG_UNSET:
+                raise TypeError("bytearray() got multiple values for argument 'encoding'")
+            encoding = kw.pop('encoding')
+        if 'errors' in kw:
+            if errors is not _ARG_UNSET:
+                raise TypeError("bytearray() got multiple values for argument 'errors'")
+            errors = kw.pop('errors')
+        if kw:
+            bad = next(iter(kw))
+            raise TypeError(f"bytearray() got an unexpected keyword argument '{bad}'")
+        return builtin_bytearray(source, encoding, errors)
+
     _bytes_bf = _BuiltinFunction('bytes', _bytes_impl) if _BuiltinFunction is not None else builtin_bytes
     if _BuiltinFunction is not None:
         _bytes_bf._python_type = bytes  # type: ignore[attr-defined]
     else:
         builtin_bytes._python_type = bytes  # type: ignore[attr-defined]
     env.define("bytes", _bytes_bf)
-    builtin_bytearray._python_type = bytearray  # type: ignore[attr-defined]
-    env.define("bytearray", builtin_bytearray)
+    _bytearray_bf = _BuiltinFunction('bytearray', _bytearray_impl) if _BuiltinFunction is not None else builtin_bytearray
+    if _BuiltinFunction is not None:
+        _bytearray_bf._python_type = bytearray  # type: ignore[attr-defined]
+    else:
+        builtin_bytearray._python_type = bytearray  # type: ignore[attr-defined]
+    env.define("bytearray", _bytearray_bf)
     env.define("bytes_fromhex", builtin_bytes_fromhex)
     env.define("str_encode", builtin_str_encode)
     env.define("memoryview", memoryview)
@@ -2859,6 +2948,8 @@ def install_builtins(env):
 
     def _dir_impl(interp, args, kwargs):
         _reject_kwargs(kwargs, 'dir')
+        if len(args) > 1:
+            raise TypeError(f"dir expected at most 1 argument, got {len(args)}")
         from .interpreter import ELInstance as _ELInst, ELClass as _ELCls, _c3_mro as _mro, _MISSING as _DIR_MISSING
         if not args:
             return sorted(env.values.keys())
@@ -2883,45 +2974,77 @@ def install_builtins(env):
 
     def _globals_impl(interp, args, kwargs):
         # Live module-globals dict (like Python's globals()).
+        if kwargs:
+            raise TypeError("globals() takes no keyword arguments")
+        if args:
+            raise TypeError(f"globals() takes no arguments ({len(args)} given)")
         return interp.globals.values
 
     def _locals_impl(interp, args, kwargs):
         # Live dict of the current scope (like Python's locals()).
+        if kwargs:
+            raise TypeError("locals() takes no keyword arguments")
+        if args:
+            raise TypeError(f"locals() takes no arguments ({len(args)} given)")
         return interp.env.values
 
     if _BuiltinFunction is not None:
         env.define("globals", _BuiltinFunction('globals', _globals_impl))
         env.define("locals", _BuiltinFunction('locals', _locals_impl))
 
-    def _make_eval_env(interp, args):
+    def _make_eval_env(interp, g=_ARG_UNSET, l=_ARG_UNSET):
         from .interpreter import Env as _Env
-        if len(args) >= 2:
-            g = args[1]
-            l = args[2] if len(args) >= 3 else g
-            if not isinstance(g, dict) or not isinstance(l, dict):
-                raise RuntimeError("globals and locals must be dicts")
-            g_env = _Env(parent=interp.globals)
-            g_env.values = g
-            if l is g:
-                return g_env
-            l_env = _Env(parent=g_env)
-            l_env.values = l
-            return l_env
-        return interp.env
+        if g is _ARG_UNSET and l is _ARG_UNSET:
+            return interp.env
+        if g is _ARG_UNSET or g is None:
+            g = interp.globals.values
+        if l is _ARG_UNSET or l is None:
+            l = g
+        if not isinstance(g, dict) or not isinstance(l, dict):
+            raise TypeError("globals and locals must be dicts")
+        g_env = _Env(parent=interp.globals)
+        g_env.values = g
+        if l is g:
+            return g_env
+        l_env = _Env(parent=g_env)
+        l_env.values = l
+        return l_env
+
+    def _parse_eval_exec_args(fname, args, kwargs):
+        if len(args) > 3:
+            raise TypeError(f"{fname}() takes at most 3 arguments ({len(args)} given)")
+        kw = dict(kwargs)
+        source = args[0] if len(args) >= 1 else _ARG_UNSET
+        if 'globals' in kw:
+            if len(args) >= 2:
+                raise TypeError(f"{fname}() got multiple values for argument 'globals'")
+            g = kw.pop('globals')
+        else:
+            g = args[1] if len(args) >= 2 else _ARG_UNSET
+        if 'locals' in kw:
+            if len(args) >= 3:
+                raise TypeError(f"{fname}() got multiple values for argument 'locals'")
+            l = kw.pop('locals')
+        else:
+            l = args[2] if len(args) >= 3 else _ARG_UNSET
+        if kw:
+            bad = next(iter(kw))
+            raise TypeError(f"{fname}() got an unexpected keyword argument '{bad}'")
+        if source is _ARG_UNSET:
+            raise TypeError(f"{fname}() missing required argument 'source' (pos 1)")
+        if not isinstance(source, str):
+            raise TypeError(f"{fname}() arg 1 must be a string")
+        return source, g, l
 
     def _eval_impl(interp, args, kwargs):
-        if not args:
-            raise RuntimeError("eval() takes at least 1 argument")
-        source = args[0]
-        if not isinstance(source, str):
-            raise RuntimeError("eval() arg 1 must be a string")
+        source, g, l = _parse_eval_exec_args('eval', args, kwargs)
         from .lexer import Lexer as _L
         from .parser import Parser as _P
         try:
             expr = _P(_L(source).lex()).expression()
         except Exception as e:
             raise RuntimeError(f"eval() syntax error: {e}")
-        env = _make_eval_env(interp, args)
+        env = _make_eval_env(interp, g, l)
         prev = interp.env
         interp.env = env
         try:
@@ -2930,18 +3053,14 @@ def install_builtins(env):
             interp.env = prev
 
     def _exec_impl(interp, args, kwargs):
-        if not args:
-            raise RuntimeError("exec() takes at least 1 argument")
-        source = args[0]
-        if not isinstance(source, str):
-            raise RuntimeError("exec() arg 1 must be a string")
+        source, g, l = _parse_eval_exec_args('exec', args, kwargs)
         from .lexer import Lexer as _L
         from .parser import Parser as _P
         try:
             prog = _P(_L(source).lex()).parse()
         except Exception as e:
             raise RuntimeError(f"exec() syntax error: {e}")
-        env = _make_eval_env(interp, args)
+        env = _make_eval_env(interp, g, l)
         prev = interp.env
         interp.env = env
         try:
