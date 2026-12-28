@@ -1844,10 +1844,14 @@ class ELInstance:
         if interp is not None:
             r = interp._try_dunder(self, '__repr__', [])
             if r is not _MISSING:
-                return str(r)
+                if not isinstance(r, str):
+                    raise TypeError(f"__repr__ returned non-string (type {_display_type_name(r)})")
+                return r
             r = interp._try_dunder(self, '__str__', [])
             if r is not _MISSING:
-                return str(r)
+                if not isinstance(r, str):
+                    raise TypeError(f"__str__ returned non-string (type {_display_type_name(r)})")
+                return r
         return f"<{self.cls.name} object at {hex(id(self))}>"
 
     def __str__(self):
@@ -1860,10 +1864,14 @@ class ELInstance:
         if interp is not None:
             r = interp._try_dunder(self, '__str__', [])
             if r is not _MISSING:
-                return str(r)
+                if not isinstance(r, str):
+                    raise TypeError(f"__str__ returned non-string (type {_display_type_name(r)})")
+                return r
             r = interp._try_dunder(self, '__repr__', [])
             if r is not _MISSING:
-                return str(r)
+                if not isinstance(r, str):
+                    raise TypeError(f"__repr__ returned non-string (type {_display_type_name(r)})")
+                return r
         return f"<{self.cls.name} object at {hex(id(self))}>"
 
     def __int__(self):

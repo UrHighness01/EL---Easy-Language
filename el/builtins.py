@@ -283,15 +283,22 @@ def install_builtins(env):
             redirect_stack = getattr(interp, '_stdout_redirect_stack', None)
             if redirect_stack:
                 file = redirect_stack[-1]
-        from .interpreter import ELInstance as _ELInst, ELClass as _ELCls, _MISSING as _DUNDER_MISSING
+        from .interpreter import (
+            ELInstance as _ELInst, ELClass as _ELCls,
+            _MISSING as _DUNDER_MISSING, _display_type_name as _dtn,
+        )
         def _el_str(v):
             if isinstance(v, _ELInst):
                 r = interp._try_dunder(v, '__str__', [])
                 if r is not _DUNDER_MISSING:
-                    return str(r)
+                    if not isinstance(r, str):
+                        raise TypeError(f"__str__ returned non-string (type {_dtn(r)})")
+                    return r
                 r = interp._try_dunder(v, '__repr__', [])
                 if r is not _DUNDER_MISSING:
-                    return str(r)
+                    if not isinstance(r, str):
+                        raise TypeError(f"__repr__ returned non-string (type {_dtn(r)})")
+                    return r
                 return f"<{v.cls.name} object at {hex(id(v))}>"
             if isinstance(v, _ELCls):
                 # A classmethod __repr__ declared directly on the class
@@ -301,7 +308,9 @@ def install_builtins(env):
                 # on it explicitly.
                 r = interp._try_class_dunder(v, '__repr__', [])
                 if r is not _DUNDER_MISSING:
-                    return str(r)
+                    if not isinstance(r, str):
+                        raise TypeError(f"__repr__ returned non-string (type {_dtn(r)})")
+                    return r
             # Builtin-type wrapper functions (list/set/tuple/frozenset/
             # bytes/bytearray/...) are kept as bare callables (so they
             # work as e.g. `collections.defaultdict(list)` factories) but
@@ -747,6 +756,9 @@ def install_builtins(env):
             # complex(), raising on any ELInstance.
             r = interp._try_dunder(real, '__complex__', [])
             if r is not _CMISSING:
+                if not isinstance(r, complex):
+                    from .interpreter import _display_type_name as _dtn
+                    raise TypeError(f"__complex__ returned non-complex (type {_dtn(r)})")
                 return r
         return builtin_complex(real, imag)
 
@@ -1981,7 +1993,10 @@ def install_builtins(env):
                     r = obj.get_attr('__repr__', _type_only=True)(interp, [])
                 except _RTE:
                     r = f"<{obj.cls.name} object at {hex(id(obj))}>"
-                return str(r).encode('ascii', 'backslashreplace').decode('ascii')
+                if not isinstance(r, str):
+                    from .interpreter import _display_type_name as _dtn
+                    raise TypeError(f"__repr__ returned non-string (type {_dtn(r)})")
+                return r.encode('ascii', 'backslashreplace').decode('ascii')
             return ascii(obj)
 
         env.define("ascii", _BuiltinFunction('ascii', _ascii_impl))
@@ -2213,6 +2228,26 @@ def install_builtins(env):
                     raise
                 i += 1
 
+        def _check_iter_result(el_iter_obj, interp_ref):
+            """Validate what an EL __iter__ dunder returned. Real Python's
+            iter() requires an actual iterator (has __next__), raising
+            TypeError if __iter__ returns merely an iterable like a list -
+            previously EL returned such a value directly, so `for`/iter()
+            silently re-iterated it instead of raising."""
+            if isinstance(el_iter_obj, _ELInstance):
+                try:
+                    el_iter_obj.get_attr('__next__', _type_only=True)
+                except _RTE:
+                    raise _type_err(
+                        f"iter() returned non-iterator of type '{el_iter_obj.cls.name}'"
+                    )
+                return _ELIteratorAdapter(el_iter_obj, interp_ref)
+            if not hasattr(el_iter_obj, '__next__'):
+                raise _type_err(
+                    f"iter() returned non-iterator of type '{type(el_iter_obj).__name__}'"
+                )
+            return el_iter_obj
+
         def _make_iterable(obj, interp_ref):
             """Return a Python iterable for any EL object."""
             if isinstance(obj, _ELClass):
@@ -2240,9 +2275,7 @@ def install_builtins(env):
                             el_iter_obj = fn(obj)
                         else:
                             continue
-                        if isinstance(el_iter_obj, _ELInstance):
-                            return _ELIteratorAdapter(el_iter_obj, interp_ref)
-                        return iter(el_iter_obj)
+                        return _check_iter_result(el_iter_obj, interp_ref)
                 raise _type_err(f"'{obj.name}' object is not iterable")
             if isinstance(obj, _ELInstance):
                 try:
@@ -2254,9 +2287,7 @@ def install_builtins(env):
                         raise _type_err(f"'{obj.cls.name}' object is not iterable")
                     return _getitem_iter(obj, interp_ref)
                 el_iter_obj = iter_method(interp_ref, [])
-                if isinstance(el_iter_obj, _ELInstance):
-                    return _ELIteratorAdapter(el_iter_obj, interp_ref)
-                return el_iter_obj
+                return _check_iter_result(el_iter_obj, interp_ref)
             if obj is None or not hasattr(obj, '__iter__'):
                 raise _type_err(f"object of type '{type(obj).__name__}' is not iterable")
             return iter(obj)
@@ -2445,6 +2476,9 @@ def install_builtins(env):
             # straight to trying to iterate x as a sequence of ints.
             r = interp._try_dunder(x, '__bytes__', [])
             if r is not _BMISSING:
+                if not isinstance(r, bytes):
+                    from .interpreter import _display_type_name as _dtn
+                    raise TypeError(f"__bytes__ returned non-bytes (type {_dtn(r)})")
                 return r
         return builtin_bytes(x, encoding)
 
