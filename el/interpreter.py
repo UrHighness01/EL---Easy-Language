@@ -7822,14 +7822,68 @@ class Interpreter:
             return tuple(tuple_items)
         raise RuntimeErrorEL(f"Unknown expression {expr}")
 
+    def _invoke_el_callable_native(self, fn: Any, args: List[Any], kwargs: Optional[Dict[str, Any]] = None) -> Any:
+        """Invoke an EL-side callable using EL's own calling convention,
+        forwarding keyword arguments for every callable kind:
+        - PythonFunction/PythonMethod take kwargs as a third positional dict
+        - BuiltinFunction reads them from _pending_kw_capture
+        - ELClass takes kwargs as its third argument
+        - EL Function-family objects read named params from
+          _pending_kw_values and **kwargs from _pending_kw_capture.
+        """
+        from .ffi import PythonFunction, PythonMethod
+        kw = dict(kwargs or {})
+        if isinstance(fn, (PythonFunction, PythonMethod)):
+            return fn(self, list(args), kw)
+        if isinstance(fn, BuiltinFunction):
+            if kw:
+                fn._pending_kw_capture = kw
+            return fn(self, list(args))
+        if isinstance(fn, ELClass):
+            return fn(self, list(args), kw)
+        if isinstance(fn, (Function, GeneratorFunction, AsyncFunction, AsyncGeneratorFunction)):
+            if kw:
+                params = list(getattr(fn, 'params', ()) or ())
+                posonly_count = getattr(fn, 'posonly_count', 0)
+                kwonly_count = getattr(fn, 'kwonly_count', 0)
+                max_positional = len(params) - kwonly_count
+                for i in range(min(len(args), max_positional)):
+                    if params[i] in kw:
+                        raise TypeError(
+                            f"{getattr(fn, 'name', None) or 'function'}() got multiple values for argument '{params[i]}'")
+                for name in params[:posonly_count]:
+                    if name in kw:
+                        raise TypeError(
+                            f"parameter '{name}' is positional-only but was passed as keyword argument")
+                remaining = dict(kw)
+                kwvar_name = getattr(fn, 'kwvar', None)
+                if kwvar_name:
+                    extra = {k: v for k, v in remaining.items() if k not in params}
+                    for k in extra:
+                        remaining.pop(k)
+                    if extra:
+                        fn._pending_kw_capture = extra
+                invalid = [k for k in remaining if k not in params]
+                if invalid:
+                    raise TypeError(f"got an unexpected keyword argument {invalid[0]!r}")
+                if remaining:
+                    fn._pending_kw_values = remaining
+            return fn(self, list(args))
+        return fn(*args, **kw)
+
     def _as_native_callable(self, v: Any) -> Any:
         """Wrap an EL callable (Function/BuiltinFunction/GeneratorFunction/
         AsyncFunction/ELClass) so it can be invoked as a plain Python
         callable, for when it's handed to a native Python API (e.g.
         list.sort(key=...)) that calls it with the native `fn(*args)`
-        convention rather than EL's `fn(interp, args)` convention."""
+        convention rather than EL's `fn(interp, args)` convention.
+        Keyword arguments are forwarded too (previously a bare
+        `lambda *a: ...` rejected **kwargs and dropped them)."""
         if isinstance(v, (Function, BuiltinFunction, GeneratorFunction, AsyncFunction, AsyncGeneratorFunction, ELClass)):
-            return lambda *a: v(self, list(a))
+            def _native(*a, **kw):
+                return self._invoke_el_callable_native(v, list(a), kw)
+            _native._el_original_callable = v  # type: ignore[attr-defined]
+            return _native
         return v
 
     def _define_comp_var(self, env, var, value):

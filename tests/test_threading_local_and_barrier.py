@@ -16,22 +16,32 @@ def run_code(code: str):
 
 
 def test_threading_local_is_per_thread(capsys):
+    # EL Thread targets intentionally run synchronously on the main
+    # thread (the interpreter has a single shared env), so use a real
+    # Python thread to observe threading.local()'s per-thread isolation.
     code = """
 import threading
 
 local = threading.local()
-
-def setter():
-    local.x = 42
-
-t = threading.Thread(target=setter)
-t.start()
-t.join()
 print(hasattr(local, "x"))
 """
-    run_code(code)
+    interp = run_code(code)
     out = capsys.readouterr().out.splitlines()
     assert out == ["False"]
+
+    import threading as _py_threading
+
+    local = interp.env.values["local"]
+    py_local = getattr(local, "py_obj", local)
+
+    def setter():
+        py_local.x = 42
+        assert hasattr(py_local, "x")
+
+    t = _py_threading.Thread(target=setter)
+    t.start()
+    t.join()
+    assert not hasattr(py_local, "x")
 
 
 def test_bounded_semaphore_and_barrier_exist(capsys):

@@ -41,6 +41,41 @@ r = sorted(results)
     assert env['r'] == [0, 1, 4, 9, 16]
 
 
+def test_thread_forwards_kwargs_to_el_target(monkeypatch):
+    """Regression: Thread(target=el_fn, kwargs={...}) dropped keywords.
+
+    interpreter._as_native_callable wrapped the EL target passed as the
+    `target=` keyword in a plain `lambda *a` that rejected **kwargs, and
+    threading.Thread then treated that wrapper as an ordinary Python
+    target (running it on a real OS thread instead of the documented
+    synchronous path)."""
+    env = run("""
+import threading
+results = []
+def worker(a, b=0, **extra):
+    results.append((a, b, extra))
+t = threading.Thread(target=worker, args=(1,), kwargs={"b": 5, "c": 6})
+t.start()
+after_start = list(results)
+t.join()
+""", monkeypatch)
+    assert env["after_start"] == [(1, 5, {"c": 6})]
+    assert env["results"] == [(1, 5, {"c": 6})]
+
+
+def test_timer_forwards_kwargs_to_el_target(monkeypatch):
+    env = run("""
+import threading
+results = []
+def worker(a, b=0):
+    results.append((a, b))
+t = threading.Timer(0.01, worker, kwargs={"a": 7, "b": 8})
+t.start()
+t.join()
+""", monkeypatch)
+    assert env["results"] == [(7, 8)]
+
+
 def test_lock_as_context_manager_protects_counter(monkeypatch):
     # Regression: Lock() returns a PythonObject-wrapped real
     # threading.Lock; the with-statement's attribute resolver only

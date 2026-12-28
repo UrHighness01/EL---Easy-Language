@@ -11,7 +11,18 @@ that usable from EL code with EL's own calling convention for
 import threading as _threading
 
 
+def _unwrap_el_callable(f):
+    # Interpreter._as_native_callable wraps EL callables in a plain Python
+    # function before handing them to native APIs. When a target= kwarg is
+    # passed to Thread/Timer, the interpreter applies that wrapping, so
+    # unwrap it to retain EL's synchronous invocation path and kwargs
+    # forwarding.
+    original = getattr(f, '_el_original_callable', None)
+    return original if original is not None else f
+
+
 def _is_el_callable(f):
+    f = _unwrap_el_callable(f)
     type_name = type(f).__name__
     return type_name in ('Function', 'AsyncFunction', 'GeneratorFunction',
                           'BuiltinFunction', 'PythonFunction', 'PythonMethod')
@@ -26,12 +37,11 @@ _interp_ref = None
 def _wrap_target(target, args, kwargs):
     if target is None:
         return None
+    target = _unwrap_el_callable(target)
     if _is_el_callable(target) and _interp_ref is not None:
         def _runner():
-            try:
-                return target(_interp_ref, list(args))
-            except TypeError:
-                return target(_interp_ref, list(args), dict(kwargs))
+            return _interp_ref._invoke_el_callable_native(
+                target, list(args), dict(kwargs or {}))
         return _runner
     return lambda: target(*args, **kwargs)
 
@@ -182,12 +192,8 @@ class Timer:
         if self._is_el_target:
             import time as _time
             _time.sleep(self.interval)
-            if self.kwargs:
-                self.function._pending_kw_values = dict(self.kwargs)
-            try:
-                self._result = self.function(_interp_ref, list(self.args))
-            except TypeError:
-                self._result = self.function(_interp_ref, list(self.args), dict(self.kwargs))
+            self._result = _interp_ref._invoke_el_callable_native(
+                _unwrap_el_callable(self.function), list(self.args), dict(self.kwargs))
             return
         self._thread.start()
 
