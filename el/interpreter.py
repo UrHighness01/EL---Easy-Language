@@ -3372,7 +3372,7 @@ class Interpreter:
                         loop_env = Env(self.env, is_block_scope=True)
                         # Handle tuple unpacking in loop variable
                         if isinstance(stmt.var, str):
-                            loop_env.define(stmt.var, val)
+                            loop_env.assign(stmt.var, val)
                         else:
                             # Pattern unpacking (tuple with potential star patterns)
                             prev_env = self.env
@@ -5001,7 +5001,7 @@ class Interpreter:
                             loop_env = Env(self.env, is_block_scope=True)
                             # Handle tuple unpacking in loop variable
                             if isinstance(stmt.var, str):
-                                loop_env.define(stmt.var, val)
+                                loop_env.assign(stmt.var, val)
                             else:
                                 # Pattern unpacking (tuple with potential star patterns)
                                 # Temporarily set environment for _bind_pattern
@@ -5060,9 +5060,11 @@ class Interpreter:
             broke = False
             for val in iterable:
                 loop_env = Env(self.env, is_block_scope=True)  # Mark as block scope
-                # Handle tuple unpacking in loop variable
+                # Bind the loop target like a normal assignment (into the
+                # enclosing real scope, not this transient block scope) so
+                # it survives the loop and closures late-bind like Python.
                 if isinstance(stmt.var, str):
-                    loop_env.define(stmt.var, val)
+                    loop_env.assign(stmt.var, val)
                 else:
                     # Pattern unpacking (tuple with potential star patterns)
                     # Temporarily set environment for _bind_pattern
