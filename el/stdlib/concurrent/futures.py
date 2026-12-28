@@ -23,9 +23,46 @@ def _is_el_callable(f):
 _interp_ref = None
 
 
+def _call_el_callable(fn, args, kwargs):
+    """Invoke an EL-side callable from a worker thread, forwarding
+    keyword arguments using each callable kind's own EL convention:
+    - PythonFunction/PythonMethod take kwargs as a third positional dict
+    - BuiltinFunction reads them from _pending_kw_capture
+    - EL Function-family objects read named params from _pending_kw_values
+      and **kwargs from _pending_kw_capture
+    Previously kwargs were dropped entirely (the wrapper called
+    fn(interp, list(args))), so submit(fn, ..., reverse=true) silently
+    used the default instead.
+    """
+    from el.ffi import PythonFunction, PythonMethod
+    if isinstance(fn, (PythonFunction, PythonMethod)):
+        return fn(_interp_ref, list(args), dict(kwargs))
+    type_name = type(fn).__name__
+    if type_name == 'BuiltinFunction':
+        if kwargs:
+            fn._pending_kw_capture = dict(kwargs)
+        return fn(_interp_ref, list(args))
+    if kwargs:
+        kw = dict(kwargs)
+        params = list(getattr(fn, 'params', ()) or ())
+        if getattr(fn, 'kwvar', None):
+            extra = {k: v for k, v in kw.items() if k not in params}
+            for k in extra:
+                kw.pop(k)
+            if extra:
+                fn._pending_kw_capture = extra
+        invalid = [k for k in kw if k not in params]
+        if invalid:
+            raise TypeError(
+                f"got an unexpected keyword argument {invalid[0]!r}")
+        if kw:
+            fn._pending_kw_values = kw
+    return fn(_interp_ref, list(args))
+
+
 def _wrap_callable(fn):
     if _is_el_callable(fn) and _interp_ref is not None:
-        return lambda *a, **kw: fn(_interp_ref, list(a))
+        return lambda *a, **kw: _call_el_callable(fn, a, kw)
     return fn
 
 

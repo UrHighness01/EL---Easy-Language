@@ -54,3 +54,35 @@ with cf.ThreadPoolExecutor(max_workers=2) as ex:
     run_code(code)
     out = capsys.readouterr().out.splitlines()
     assert out == ["[0, 1, 4]", "3 0"]
+
+
+def test_submit_forwards_keyword_arguments(capsys):
+    """Regression test: _wrap_callable() dropped **kwargs when adapting
+    an EL callable (calling fn(interp, list(args)) only), so
+    ex.submit(fn, x, kw=value) silently used the default for kw instead
+    of forwarding it - for EL functions, builtins (sorted/reverse=) and
+    Python FFI functions alike."""
+    code = """
+import concurrent.futures as cf
+import urllib
+
+def add(a, b=0):
+    return a + b
+
+def collect(*args, **kw):
+    return [list(args), kw.get("x", 0)]
+
+with cf.ThreadPoolExecutor(max_workers=1) as ex:
+    print(ex.submit(add, 1, b=2).result())
+    print(ex.submit(sorted, [3, 1, 2], reverse=true).result())
+    print(ex.submit(urllib.quote, "a/b c", safe="").result())
+    print(ex.submit(collect, 1, 2, x=7).result())
+    try:
+        ex.submit(add, 1, bogus=9).result()
+        print("no error")
+    except TypeError:
+        print("TypeError")
+"""
+    run_code(code)
+    out = capsys.readouterr().out.splitlines()
+    assert out == ["3", "[3, 2, 1]", "a%2Fb%20c", "[[1, 2], 7]", "TypeError"]
