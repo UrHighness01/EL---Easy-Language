@@ -2186,6 +2186,49 @@ class Env:
         # This is a function/class/module scope - use regular assign logic
         self.assign(name, value)
 
+    def delete(self, name: str):
+        """Delete a name binding for a `del name` statement.
+
+        Mirrors assign()'s scope resolution: `del` inside a for-loop body
+        runs in that loop's transient block-scope Env, but the name being
+        deleted lives in the enclosing *real* scope, so walk through any
+        chain of block scopes (self included) to that real scope before
+        deleting. Also honors `global`/`nonlocal` declarations, which may
+        live on an enclosing Env above a loop body's block scope.
+
+        Raises RuntimeErrorEL tagged as NameError when no binding exists
+        in the accessible scope.
+        """
+        decl_env: Env = self
+        while True:
+            if name in decl_env._global_names:
+                e: Optional[Env] = decl_env
+                while e.parent is not None:
+                    e = e.parent
+                if name in e.values:
+                    del e.values[name]
+                    return
+                raise _name_error(f"name '{name}' is not defined")
+            if name in decl_env._nonlocal_names:
+                p = decl_env.parent
+                while p is not None:
+                    if name in p.values:
+                        del p.values[name]
+                        return
+                    p = p.parent
+                raise _name_error(f"name '{name}' is not defined")
+            if decl_env.is_block_scope and decl_env.parent is not None:
+                decl_env = decl_env.parent
+                continue
+            break
+        env: Env = self
+        while env.is_block_scope and env.parent is not None:
+            env = env.parent
+        if name in env.values:
+            del env.values[name]
+            return
+        raise _name_error(f"name '{name}' is not defined")
+
     def get(self, name: str) -> Any:
         """Retrieve a variable's value, searching up the scope chain.
 
@@ -5198,10 +5241,7 @@ class Interpreter:
             from .ast_nodes import Index as _Index, Binary as _BinDel, Var as _Var, Literal as _Lit
             target = stmt.target
             if isinstance(target, _Var):
-                try:
-                    del self.env.values[target.name]
-                except KeyError:
-                    raise RuntimeErrorEL(f"name '{target.name}' is not defined")
+                self.env.delete(target.name)
             elif isinstance(target, _Index):
                 obj = self.eval_expr(target.sequence)
                 idx = self.eval_expr(target.index)
