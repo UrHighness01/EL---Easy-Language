@@ -41,9 +41,77 @@ class Parameter:
 
 
 class BoundArguments:
-    def __init__(self, args, kwargs):
-        self.args = tuple(args)
-        self.kwargs = kwargs
+    # Mirrors CPython's BoundArguments: `.arguments` holds only the
+    # arguments the caller actually supplied (never synthesized
+    # defaults), and `.args`/`.kwargs` are derived views over it. The
+    # previous implementation eagerly packed default values into `.args`
+    #/`.kwargs` and even moved keyword-passed positional-or-keyword
+    # arguments into `.args`, so e.g. sig.bind(5) on `def f(a, b=1)`
+    # exposed args=(5, 1) instead of (5,), and sig.bind(b=5) on
+    # `def f(a=1, b=2)` exposed args=(1, 5) instead of kwargs={'b': 5}.
+    def __init__(self, signature, arguments):
+        self._signature = signature
+        self.arguments = dict(arguments)
+
+    @property
+    def args(self):
+        args = []
+        for param_name, param in self._signature.parameters.items():
+            if param.kind in (Parameter.VAR_KEYWORD, Parameter.KEYWORD_ONLY):
+                break
+            try:
+                arg = self.arguments[param_name]
+            except KeyError:
+                # Missing parameter: stop here; anything after it that was
+                # supplied by keyword belongs in `.kwargs`.
+                break
+            else:
+                if param.kind == Parameter.VAR_POSITIONAL:
+                    args.extend(arg)
+                else:
+                    args.append(arg)
+        return tuple(args)
+
+    @property
+    def kwargs(self):
+        kwargs = {}
+        kwargs_started = False
+        for param_name, param in self._signature.parameters.items():
+            if not kwargs_started:
+                if param.kind in (Parameter.VAR_KEYWORD, Parameter.KEYWORD_ONLY):
+                    kwargs_started = True
+                else:
+                    if param_name not in self.arguments:
+                        kwargs_started = True
+                        continue
+            if not kwargs_started:
+                continue
+            try:
+                arg = self.arguments[param_name]
+            except KeyError:
+                pass
+            else:
+                if param.kind == Parameter.VAR_KEYWORD:
+                    kwargs.update(arg)
+                else:
+                    kwargs[param_name] = arg
+        return kwargs
+
+    def apply_defaults(self):
+        """Fill in default values for missing arguments (and empty
+        tuples/dicts for *args/**kwargs), matching CPython's
+        BoundArguments.apply_defaults()."""
+        new_arguments = {}
+        for name, param in self._signature.parameters.items():
+            if name in self.arguments:
+                new_arguments[name] = self.arguments[name]
+            elif param.default is not Parameter.empty:
+                new_arguments[name] = param.default
+            elif param.kind is Parameter.VAR_POSITIONAL:
+                new_arguments[name] = ()
+            elif param.kind is Parameter.VAR_KEYWORD:
+                new_arguments[name] = {}
+        self.arguments = new_arguments
 
     def __repr__(self):
         return f"<BoundArguments ({', '.join(str(a) for a in self.args)})>"
@@ -62,49 +130,51 @@ class Signature:
     def _bind(self, args, kwargs, partial):
         args = list(args)
         kwargs = dict(kwargs)
-        out_args = []
-        out_kwargs = {}
+        arguments = {}
         params = list(self.parameters.values())
-        i = 0
-        has_var_pos = False
-        for p in params:
+        idx = 0
+        # Positional phase: consume positional arguments against the
+        # leading positional-or-keyword parameters (or *args).
+        ai = 0
+        while ai < len(args):
+            if idx >= len(params):
+                raise TypeError("too many positional arguments")
+            p = params[idx]
+            if p.kind in (Parameter.KEYWORD_ONLY, Parameter.VAR_KEYWORD):
+                raise TypeError("too many positional arguments")
             if p.kind == Parameter.VAR_POSITIONAL:
-                has_var_pos = True
-                out_args.extend(args[i:])
-                args = args[:i]
-                continue
+                arguments[p.name] = tuple(args[ai:])
+                ai = len(args)
+                idx += 1
+                break
+            if p.name in kwargs:
+                raise TypeError(f"multiple values for argument '{p.name}'")
+            arguments[p.name] = args[ai]
+            ai += 1
+            idx += 1
+        # Keyword phase: bind remaining parameters by name. Defaults are
+        # deliberately not inserted here (matching CPython - only
+        # apply_defaults() does that), and a missing required parameter
+        # raises unless this is bind_partial().
+        kwargs_param = None
+        for p in params[idx:]:
             if p.kind == Parameter.VAR_KEYWORD:
-                for k, v in kwargs.items():
-                    out_kwargs[k] = v
-                kwargs = {}
+                kwargs_param = p
                 continue
-            if i < len(args) and p.kind != Parameter.KEYWORD_ONLY:
-                out_args.append(args[i])
-                i += 1
-            elif p.name in kwargs:
-                if p.kind == Parameter.KEYWORD_ONLY:
-                    out_kwargs[p.name] = kwargs.pop(p.name)
-                else:
-                    out_args.append(kwargs.pop(p.name))
-            elif p.default is not Parameter.empty:
-                if not partial:
-                    if p.kind == Parameter.KEYWORD_ONLY:
-                        out_kwargs[p.name] = p.default
-                    else:
-                        out_args.append(p.default)
-            elif not partial:
-                raise TypeError(f"missing a required argument: '{p.name}'")
-        # Excess positional arguments are always an error, even in
-        # bind_partial() (partial only relaxes *missing* required args),
-        # unless the signature has a *args parameter to absorb them.
-        if not has_var_pos and i < len(args):
-            raise TypeError("too many positional arguments")
-        # Unexpected keyword arguments are also an error in bind_partial(),
-        # matching Python's own Signature.bind_partial().
+            if p.kind == Parameter.VAR_POSITIONAL:
+                continue
+            if p.name in kwargs:
+                arguments[p.name] = kwargs.pop(p.name)
+            elif not partial and p.default is Parameter.empty:
+                argtype = ' keyword-only' if p.kind == Parameter.KEYWORD_ONLY else ''
+                raise TypeError(f"missing a required{argtype} argument: '{p.name}'")
         if kwargs:
-            unexpected = ", ".join(repr(k) for k in kwargs)
-            raise TypeError(f"got an unexpected keyword argument {unexpected}")
-        return BoundArguments(out_args, out_kwargs)
+            if kwargs_param is not None:
+                arguments[kwargs_param.name] = kwargs
+            else:
+                unexpected = next(iter(kwargs))
+                raise TypeError(f"got an unexpected keyword argument {unexpected!r}")
+        return BoundArguments(self, arguments)
 
     def bind(self, *args, **kwargs):
         return self._bind(args, kwargs, False)
