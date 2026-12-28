@@ -4466,6 +4466,11 @@ class Interpreter:
             if isinstance(expr, ListComprehension):
                 if expr.is_async or any(clause.is_async for clause in expr.extra_clauses) or _node_contains_await(expr):
                     # Async list comprehension
+                    # One shared comprehension scope for all iterations so
+                    # closures/lambdas created in the body late-bind to the
+                    # loop variable like Python (instead of freezing each
+                    # iteration's value in a fresh block scope).
+                    comp_env = Env(self.env, is_block_scope=True)
                     async def run_async_lclauses(idx: int) -> List[Any]:
                         if idx == -1:
                             # Main loop
@@ -4481,7 +4486,7 @@ class Interpreter:
                                     except StopAsyncIteration:
                                         break
 
-                                    loop_env = Env(self.env, is_block_scope=True)
+                                    loop_env = comp_env
                                     self._define_comp_var(loop_env, expr.var, val)
                                     prev_env = self.env
                                     try:
@@ -4510,7 +4515,7 @@ class Interpreter:
                                     raise RuntimeErrorEL("Object is not iterable")
                                 out: List[Any] = []
                                 for val in cast(Iterable[Any], iter_expr_val):
-                                    loop_env = Env(self.env, is_block_scope=True)
+                                    loop_env = comp_env
                                     self._define_comp_var(loop_env, expr.var, val)
                                     prev_env = self.env
                                     try:
@@ -4543,7 +4548,7 @@ class Interpreter:
                                     except StopAsyncIteration:
                                         break
 
-                                    loop_env = Env(self.env, is_block_scope=True)
+                                    loop_env = comp_env
                                     self._define_comp_var(loop_env, clause.var, val)
                                     prev_env = self.env
                                     try:
@@ -4572,7 +4577,7 @@ class Interpreter:
                                     raise RuntimeErrorEL("Object is not iterable")
                                 out: List[Any] = []
                                 for val in cast(Iterable[Any], iter_expr_val):
-                                    loop_env = Env(self.env, is_block_scope=True)
+                                    loop_env = comp_env
                                     self._define_comp_var(loop_env, clause.var, val)
                                     prev_env = self.env
                                     try:
@@ -4597,6 +4602,7 @@ class Interpreter:
             if isinstance(expr, DictComprehension):
                 if expr.is_async or any(clause.is_async for clause in expr.extra_clauses) or _node_contains_await(expr):
                     # Async dict comprehension
+                    comp_env = Env(self.env, is_block_scope=True)
                     async def run_async_dclauses(idx: int) -> Dict[Any, Any]:
                         if idx == -1:
                             # Main loop
@@ -4612,7 +4618,7 @@ class Interpreter:
                                     except StopAsyncIteration:
                                         break
 
-                                    loop_env = Env(self.env, is_block_scope=True)
+                                    loop_env = comp_env
                                     self._define_comp_var(loop_env, expr.var, val)
                                     prev_env = self.env
                                     try:
@@ -4642,7 +4648,7 @@ class Interpreter:
                                     raise RuntimeErrorEL("Object is not iterable")
                                 out: Dict[Any, Any] = {}
                                 for val in cast(Iterable[Any], iter_expr_val):
-                                    loop_env = Env(self.env, is_block_scope=True)
+                                    loop_env = comp_env
                                     self._define_comp_var(loop_env, expr.var, val)
                                     prev_env = self.env
                                     try:
@@ -4676,7 +4682,7 @@ class Interpreter:
                                     except StopAsyncIteration:
                                         break
 
-                                    loop_env = Env(self.env, is_block_scope=True)
+                                    loop_env = comp_env
                                     self._define_comp_var(loop_env, clause.var, val)
                                     prev_env = self.env
                                     try:
@@ -4706,7 +4712,7 @@ class Interpreter:
                                     raise RuntimeErrorEL("Object is not iterable")
                                 out: Dict[Any, Any] = {}
                                 for val in cast(Iterable[Any], iter_expr_val):
-                                    loop_env = Env(self.env, is_block_scope=True)
+                                    loop_env = comp_env
                                     self._define_comp_var(loop_env, clause.var, val)
                                     prev_env = self.env
                                     try:
@@ -4732,6 +4738,7 @@ class Interpreter:
             if isinstance(expr, SetComprehension):
                 if expr.is_async or any(clause.is_async for clause in expr.extra_clauses) or _node_contains_await(expr):
                     # Async set comprehension
+                    comp_env = Env(self.env, is_block_scope=True)
                     async def run_async_sclauses(idx: int) -> set[Any]:
                         if idx == -1:
                             # Main loop
@@ -4747,7 +4754,7 @@ class Interpreter:
                                     except StopAsyncIteration:
                                         break
 
-                                    loop_env = Env(self.env, is_block_scope=True)
+                                    loop_env = comp_env
                                     self._define_comp_var(loop_env, expr.var, val)
                                     prev_env = self.env
                                     try:
@@ -4776,7 +4783,7 @@ class Interpreter:
                                     raise RuntimeErrorEL("Object is not iterable")
                                 out: set[Any] = set()
                                 for val in cast(Iterable[Any], iter_expr_val):
-                                    loop_env = Env(self.env, is_block_scope=True)
+                                    loop_env = comp_env
                                     self._define_comp_var(loop_env, expr.var, val)
                                     prev_env = self.env
                                     try:
@@ -4809,7 +4816,7 @@ class Interpreter:
                                     except StopAsyncIteration:
                                         break
 
-                                    loop_env = Env(self.env, is_block_scope=True)
+                                    loop_env = comp_env
                                     self._define_comp_var(loop_env, clause.var, val)
                                     prev_env = self.env
                                     try:
@@ -4838,7 +4845,7 @@ class Interpreter:
                                     raise RuntimeErrorEL("Object is not iterable")
                                 out: set[Any] = set()
                                 for val in cast(Iterable[Any], iter_expr_val):
-                                    loop_env = Env(self.env, is_block_scope=True)
+                                    loop_env = comp_env
                                     self._define_comp_var(loop_env, clause.var, val)
                                     prev_env = self.env
                                     try:
@@ -4973,6 +4980,7 @@ class Interpreter:
                 if gen_expr.is_async or any(clause.is_async for clause in gen_expr.extra_clauses):
                     raise RuntimeErrorEL("Async generator expressions not yet supported")
                 values: List[Any] = []
+                comp_env = Env(self.env, is_block_scope=True)
 
                 async def run_agclauses(idx: int) -> None:
                     if idx == -1:
@@ -4983,7 +4991,7 @@ class Interpreter:
                         if iterable_val is None or not hasattr(iterable_val, '__iter__'):
                             raise RuntimeErrorEL("Object is not iterable")
                         for v in cast(Iterable[Any], iterable_val):
-                            loop_env = Env(self.env, is_block_scope=True)
+                            loop_env = comp_env
                             self._define_comp_var(loop_env, gen_expr.var, v)
                             prev_env = self.env
                             try:
@@ -5005,7 +5013,7 @@ class Interpreter:
                         if iterable_val is None or not hasattr(iterable_val, '__iter__'):
                             raise RuntimeErrorEL("Object is not iterable")
                         for v in cast(Iterable[Any], iterable_val):
-                            loop_env = Env(self.env, is_block_scope=True)
+                            loop_env = comp_env
                             self._define_comp_var(loop_env, clause.var, v)
                             prev_env = self.env
                             try:
@@ -7934,6 +7942,11 @@ class Interpreter:
                 # Must execute in async context
                 raise RuntimeErrorEL("Async comprehensions can only be used in async context (use 'await [... async for ...]')")
 
+            # Single shared comprehension scope: closures created in the
+            # body must late-bind to the loop variable like Python rather
+            # than capturing a separate Env per iteration.
+            comp_env = Env(self.env, is_block_scope=True)
+
             def run_lclauses(idx: int) -> List[Any]:
                 if idx == -1:
                     iterable_val = self.eval_expr(list_comp.iterable)
@@ -7943,7 +7956,7 @@ class Interpreter:
                         raise RuntimeErrorEL("Object is not iterable")
                     out: List[Any] = []
                     for v in cast(Iterable[Any], iterable_val):
-                        loop_env = Env(self.env, is_block_scope=True)
+                        loop_env = comp_env
                         self._define_comp_var(loop_env, list_comp.var, v)
                         prev_env = self.env
                         try:
@@ -7966,7 +7979,7 @@ class Interpreter:
                         raise RuntimeErrorEL("Object is not iterable")
                     out: List[Any] = []
                     for v in cast(Iterable[Any], iterable_val):
-                        loop_env = Env(self.env, is_block_scope=True)
+                        loop_env = comp_env
                         self._define_comp_var(loop_env, clause.var, v)
                         prev_env = self.env
                         try:
@@ -7989,6 +8002,8 @@ class Interpreter:
                 # Must execute in async context
                 raise RuntimeErrorEL("Async comprehensions can only be used in async context (use 'await {...: ... async for ...}')")
 
+            comp_env = Env(self.env, is_block_scope=True)
+
             def run_dclauses(idx: int) -> Dict[Any, Any]:
                 if idx == -1:
                     iterable_val = self.eval_expr(dict_comp.iterable)
@@ -7998,7 +8013,7 @@ class Interpreter:
                         raise RuntimeErrorEL("Object is not iterable")
                     out: Dict[Any, Any] = {}
                     for v in cast(Iterable[Any], iterable_val):
-                        loop_env = Env(self.env, is_block_scope=True)
+                        loop_env = comp_env
                         self._define_comp_var(loop_env, dict_comp.var, v)
                         prev_env = self.env
                         try:
@@ -8023,7 +8038,7 @@ class Interpreter:
                         raise RuntimeErrorEL("Object is not iterable")
                     out: Dict[Any, Any] = {}
                     for v in cast(Iterable[Any], iterable_val):
-                        loop_env = Env(self.env, is_block_scope=True)
+                        loop_env = comp_env
                         self._define_comp_var(loop_env, clause.var, v)
                         prev_env = self.env
                         try:
@@ -8048,6 +8063,8 @@ class Interpreter:
                 # Must execute in async context
                 raise RuntimeErrorEL("Async comprehensions can only be used in async context (use 'await {... async for ...}')")
 
+            comp_env = Env(self.env, is_block_scope=True)
+
             def run_sclauses(idx: int) -> set[Any]:
                 if idx == -1:
                     iterable_val = self.eval_expr(set_comp.iterable)
@@ -8057,7 +8074,7 @@ class Interpreter:
                         raise RuntimeErrorEL("Object is not iterable")
                     out: set[Any] = set()
                     for v in cast(Iterable[Any], iterable_val):
-                        loop_env = Env(self.env, is_block_scope=True)
+                        loop_env = comp_env
                         self._define_comp_var(loop_env, set_comp.var, v)
                         prev_env = self.env
                         try:
@@ -8080,7 +8097,7 @@ class Interpreter:
                         raise RuntimeErrorEL("Object is not iterable")
                     out: set[Any] = set()
                     for v in cast(Iterable[Any], iterable_val):
-                        loop_env = Env(self.env, is_block_scope=True)
+                        loop_env = comp_env
                         self._define_comp_var(loop_env, clause.var, v)
                         prev_env = self.env
                         try:
@@ -8113,6 +8130,7 @@ class Interpreter:
             def create_genexpr_generator() -> Any:
                 """Create a Generator that yields values from the generator expression"""
                 values: List[Any] = []
+                comp_env = Env(self.env, is_block_scope=True)
 
                 def run_gclauses(idx: int) -> None:
                     if idx == -1:
@@ -8122,7 +8140,7 @@ class Interpreter:
                         if iterable_val is None or not hasattr(iterable_val, '__iter__'):
                             raise RuntimeErrorEL("Object is not iterable")
                         for v in cast(Iterable[Any], iterable_val):
-                            loop_env = Env(self.env, is_block_scope=True)
+                            loop_env = comp_env
                             self._define_comp_var(loop_env, gen_expr.var, v)
                             prev_env = self.env
                             try:
@@ -8143,7 +8161,7 @@ class Interpreter:
                         if iterable_val is None or not hasattr(iterable_val, '__iter__'):
                             raise RuntimeErrorEL("Object is not iterable")
                         for v in cast(Iterable[Any], iterable_val):
-                            loop_env = Env(self.env, is_block_scope=True)
+                            loop_env = comp_env
                             self._define_comp_var(loop_env, clause.var, v)
                             prev_env = self.env
                             try:
