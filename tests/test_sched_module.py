@@ -50,3 +50,63 @@ after_cancel = s.empty()
     assert env["before"] is True
     assert env["after_add"] is False
     assert env["after_cancel"] is True
+
+
+def test_scheduler_forwards_kwargs_to_el_action(monkeypatch):
+    # Regression test: enter()/enterabs() kwargs were dropped because the
+    # EL-callable adapter tried action(interp, args, kwargs) then fell back
+    # to action(interp, args) on TypeError - and the 3-arg form always
+    # raised for functions without a trailing kwargs parameter.
+    env = run("""
+import sched
+
+s = sched.scheduler(lambda: 0, lambda d: null)
+log = []
+def act(a, sep="x", flag=false, **kw):
+    log.append([a, sep, flag, kw])
+
+s.enter(0, 1, act, ("A",), {"sep": "Y", "flag": true, "extra": 3})
+s.enterabs(0, 0, act, ("B",), {"sep": "Z"})
+s.run()
+r = log
+""", monkeypatch)
+    assert env["r"] == [
+        ["B", "Z", False, {}],
+        ["A", "Y", True, {"extra": 3}],
+    ]
+
+
+def test_scheduler_forwards_kwargs_to_builtin_action(monkeypatch, capsys):
+    run("""
+import sched
+
+s = sched.scheduler(lambda: 0, lambda d: null)
+s.enter(0, 1, print, ("hello", "world"), {"sep": "-", "end": "!"})
+s.run()
+""", monkeypatch)
+    assert capsys.readouterr().out == "hello-world!"
+
+
+def test_scheduler_forwards_kwargs_to_python_function_action(monkeypatch):
+    # json.dumps is an FFI PythonFunction; its kwargs must be forwarded
+    # through EL's native invoke path (an unknown kwarg raises TypeError
+    # rather than being silently dropped, and valid ones reach the call).
+    env = run("""
+import sched
+import json
+
+s = sched.scheduler(lambda: 0, lambda d: null)
+log = []
+s.enter(0, 1, json.dumps, ({"a": 1, "b": 2},), {"sort_keys": true})
+s.run()
+log.append("valid-ok")
+
+s.enter(0, 1, json.dumps, ({"a": 1},), {"bogus": 1})
+try:
+    s.run()
+    log.append("no-error")
+except TypeError:
+    log.append("TypeError")
+r = log
+""", monkeypatch)
+    assert env["r"] == ["valid-ok", "TypeError"]

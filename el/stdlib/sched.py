@@ -12,31 +12,37 @@ import sched as _sched_module
 import time as _time_module
 
 
+def _unwrap_el_callable(f):
+    # Interpreter._as_native_callable wraps EL callables in a plain Python
+    # function before handing them to native APIs; unwrap so enter()'s
+    # action/kwargs still go through EL's own invocation convention.
+    original = getattr(f, '_el_original_callable', None)
+    return original if original is not None else f
+
+
 def _is_el_callable(f):
+    f = _unwrap_el_callable(f)
     type_name = type(f).__name__
     return type_name in ('Function', 'AsyncFunction', 'GeneratorFunction',
                           'BuiltinFunction', 'PythonFunction', 'PythonMethod')
 
 
-def _call_el(interp, f, args, kwargs):
-    try:
-        return f(interp, list(args), kwargs)
-    except TypeError:
-        return f(interp, list(args))
-
-
 def _adapt_fn(interp, f):
-    """Wrap an EL-callable `f` (or a PythonFunction-wrapped real
-    function) into a plain Python callable so real sched code can
-    call it with ordinary Python calling convention."""
+    """Wrap an EL-callable `f` into a plain Python callable so real sched
+    code can call it with ordinary Python calling convention.
+
+    Delegates to the interpreter's native invoke helper so keyword
+    arguments passed to enter()/enterabs() are forwarded for every EL
+    callable kind - previously a try/except TypeError fallback called the
+    action with only positional args, silently dropping kwargs.
+    """
     if f is None:
         return None
-    from el.ffi import PythonFunction, PythonMethod
-    if isinstance(f, (PythonFunction, PythonMethod)):
-        return f.py_func
+    f = _unwrap_el_callable(f)
     if _is_el_callable(f):
         def wrapped(*args, **kwargs):
-            return _call_el(interp, f, args, kwargs)
+            return interp._invoke_el_callable_native(
+                f, list(args), dict(kwargs or {}))
         return wrapped
     return f
 
