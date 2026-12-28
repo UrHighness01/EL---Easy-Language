@@ -7,6 +7,7 @@ import os
 import io
 
 _MISSING = object()  # sentinel for getattr default
+_ARG_UNSET = object()  # sentinel distinguishing omitted builtin args from None
 
 # Set by install_builtins() to the exact dict instance used as EL's
 # global `object` - lets other code (e.g. ELClass.__bases__) refer to
@@ -408,6 +409,20 @@ def install_builtins(env):
         return sum(x, start)
 
     def _sum_impl(interp, args, kwargs):
+        # CPython: sum(iterable, /, start=0). The iterable is
+        # positional-only, and extra positional or unknown keyword
+        # arguments raise TypeError instead of being silently dropped
+        # (sum() previously IndexError'd with no args, ignored a third
+        # positional arg, and ignored bogus keywords).
+        unexpected = [k for k in kwargs if k != 'start']
+        if unexpected:
+            raise TypeError(f"sum() got an unexpected keyword argument '{unexpected[0]}'")
+        if not args:
+            raise TypeError("sum() takes at least 1 positional argument (0 given)")
+        if len(args) > 2:
+            raise TypeError(f"sum() takes at most 2 arguments ({len(args)} given)")
+        if len(args) > 1 and 'start' in kwargs:
+            raise TypeError("sum() got multiple values for argument 'start'")
         x = args[0]
         start = args[1] if len(args) > 1 else kwargs.get('start', 0)
         from .interpreter import ELInstance as _ELInst, _MISSING as _DUNDER_MISSING
@@ -437,8 +452,12 @@ def install_builtins(env):
 
     def _make_minmax_impl(python_func):
         def impl(interp, args, kwargs):
+            name = python_func.__name__
             if not args:
-                raise RuntimeError(f"{python_func.__name__}() expects at least 1 argument")
+                raise TypeError(f"{name} expected at least 1 argument, got 0")
+            unexpected = [k for k in kwargs if k not in ('key', 'default')]
+            if unexpected:
+                raise TypeError(f"{name}() got an unexpected keyword argument '{unexpected[0]}'")
             key = kwargs.get('key')
             default_given = 'default' in kwargs
             default = kwargs.get('default')
@@ -453,8 +472,12 @@ def install_builtins(env):
                     # A plain Python ValueError (matching real Python's
                     # min([])/max([]) exactly) - not RuntimeError, which
                     # `except ValueError:` around it could never catch.
-                    raise ValueError(f"{python_func.__name__}() arg is an empty sequence")
+                    raise ValueError(f"{name}() arg is an empty sequence")
             else:
+                if default_given:
+                    raise TypeError(
+                        f"Cannot specify a default for {name}() with multiple positional arguments"
+                    )
                 items = list(args)
             if key is None:
                 try:
@@ -871,11 +894,39 @@ def install_builtins(env):
             raise ValueError(f"chr() arg not in valid Unicode range (0x0 to 0x10FFFF)")
         return chr(cp)
 
-    def builtin_bytes(x: Any = None, encoding: Any = "utf-8") -> bytes:
-        if x is None:
+    def _check_bytes_text_args(x: Any, encoding: Any, errors: Any, fname: str) -> None:
+        # encoding/errors are only valid together with a str source.
+        # Previously bytes(3, "utf-8") silently ignored the encoding
+        # (returning b"\x00\x00\x00") and non-str encoding values were
+        # str()-coerced; CPython raises TypeError for both, and for a
+        # non-str encoding/errors argument.
+        from .interpreter import _display_type_name as _dtn
+        if encoding is not _ARG_UNSET:
+            if not isinstance(encoding, str):
+                raise TypeError(
+                    f"{fname}() argument 'encoding' must be str, not {_dtn(encoding)}"
+                )
+            if not isinstance(x, str):
+                raise TypeError("encoding without a string argument")
+        if errors is not _ARG_UNSET:
+            if not isinstance(errors, str):
+                raise TypeError(
+                    f"{fname}() argument 'errors' must be str, not {_dtn(errors)}"
+                )
+            if not isinstance(x, str):
+                raise TypeError("errors without a string argument")
+            if encoding is _ARG_UNSET:
+                raise TypeError("string argument without an encoding")
+
+    def builtin_bytes(x: Any = _ARG_UNSET, encoding: Any = _ARG_UNSET,
+                      errors: Any = _ARG_UNSET) -> bytes:
+        _check_bytes_text_args(x, encoding, errors, "bytes")
+        if x is _ARG_UNSET or x is None:
             return b""
         if isinstance(x, str):
-            return x.encode(str(encoding))
+            enc = "utf-8" if encoding is _ARG_UNSET else encoding
+            err = "strict" if errors is _ARG_UNSET else errors
+            return x.encode(enc, err)
         if isinstance(x, int):
             return bytes(x)
         if isinstance(x, (bytes, bytearray)):
@@ -885,11 +936,15 @@ def install_builtins(env):
         except Exception as e:
             raise TypeError(f"cannot convert {type(x).__name__} to bytes: {e}")
 
-    def builtin_bytearray(x: Any = None, encoding: Any = "utf-8") -> bytearray:
-        if x is None:
+    def builtin_bytearray(x: Any = _ARG_UNSET, encoding: Any = _ARG_UNSET,
+                          errors: Any = _ARG_UNSET) -> bytearray:
+        _check_bytes_text_args(x, encoding, errors, "bytearray")
+        if x is _ARG_UNSET or x is None:
             return bytearray()
         if isinstance(x, str):
-            return bytearray(x, str(encoding))
+            enc = "utf-8" if encoding is _ARG_UNSET else encoding
+            err = "strict" if errors is _ARG_UNSET else errors
+            return bytearray(x, enc, err)
         if isinstance(x, int):
             return bytearray(x)
         if isinstance(x, (bytes, bytearray)):
@@ -939,6 +994,10 @@ def install_builtins(env):
             raise ZeroDivisionError("divmod() integer division or modulo by zero")
 
     def _divmod_impl(interp, args, kwargs):
+        if kwargs:
+            raise TypeError("divmod() takes no keyword arguments")
+        if len(args) != 2:
+            raise TypeError(f"divmod expected 2 arguments, got {len(args)}")
         a, b = args[0], args[1]
         from .interpreter import ELInstance as _ELInst, _MISSING as _DUNDER_MISSING
         if isinstance(a, _ELInst):
@@ -1124,9 +1183,17 @@ def install_builtins(env):
         return all(bool(x) for x in seq)
 
     def _any_impl(interp, args, kwargs):
+        if kwargs:
+            raise TypeError("any() takes no keyword arguments")
+        if len(args) != 1:
+            raise TypeError(f"any() takes exactly one argument ({len(args)} given)")
         return any(interp.truthy(x) for x in interp._to_iterable(args[0]))
 
     def _all_impl(interp, args, kwargs):
+        if kwargs:
+            raise TypeError("all() takes no keyword arguments")
+        if len(args) != 1:
+            raise TypeError(f"all() takes exactly one argument ({len(args)} given)")
         return all(interp.truthy(x) for x in interp._to_iterable(args[0]))
 
     # reduce: reduce(fn, seq[, initial])
@@ -2137,8 +2204,12 @@ def install_builtins(env):
         env.define("pow", _BuiltinFunction('pow', _pow_impl))
 
         def _bool_impl(interp, args, kwargs):
-            if len(args) != 1:
-                raise RuntimeError("bool() takes exactly 1 argument")
+            if kwargs:
+                raise TypeError("bool() takes no keyword arguments")
+            if len(args) == 0:
+                return False
+            if len(args) > 1:
+                raise TypeError(f"bool expected at most 1 argument, got {len(args)}")
             return interp.truthy(args[0])
 
         _bool_builtin = _BuiltinFunction('bool', _bool_impl)
@@ -2146,9 +2217,51 @@ def install_builtins(env):
         env.define("bool", _bool_builtin)
 
         def _str_impl(interp, args, kwargs):
-            if len(args) != 1:
-                raise RuntimeError("str() takes exactly 1 argument")
-            obj = args[0]
+            # CPython: str() == "", str(object), and str(bytes, encoding[,
+            # errors]) decode a bytes-like object. Previously str() raised
+            # for zero args, and str(b"ab", "utf-8") raised instead of
+            # decoding; extra/unknown arguments were never validated.
+            if len(args) > 3:
+                raise TypeError(f"str() takes at most 3 arguments ({len(args)} given)")
+            obj = _ARG_UNSET
+            encoding = _ARG_UNSET
+            errors = _ARG_UNSET
+            if len(args) >= 1:
+                obj = args[0]
+            if len(args) >= 2:
+                encoding = args[1]
+            if len(args) >= 3:
+                errors = args[2]
+            for k, v in kwargs.items():
+                if k == 'object':
+                    if obj is not _ARG_UNSET:
+                        raise TypeError("str() got multiple values for argument 'object'")
+                    obj = v
+                elif k == 'encoding':
+                    if encoding is not _ARG_UNSET:
+                        raise TypeError("str() got multiple values for argument 'encoding'")
+                    encoding = v
+                elif k == 'errors':
+                    if errors is not _ARG_UNSET:
+                        raise TypeError("str() got multiple values for argument 'errors'")
+                    errors = v
+                else:
+                    raise TypeError(f"str() got an unexpected keyword argument '{k}'")
+            from .interpreter import _display_type_name as _dtn
+            if encoding is not _ARG_UNSET and not isinstance(encoding, str):
+                raise TypeError(f"str() argument 'encoding' must be str, not {_dtn(encoding)}")
+            if errors is not _ARG_UNSET and not isinstance(errors, str):
+                raise TypeError(f"str() argument 'errors' must be str, not {_dtn(errors)}")
+            if obj is _ARG_UNSET:
+                return ""
+            if encoding is not _ARG_UNSET or errors is not _ARG_UNSET:
+                if not isinstance(obj, (bytes, bytearray, memoryview)):
+                    raise TypeError(
+                        f"decoding to str: need a bytes-like object, {_dtn(obj)} found"
+                    )
+                enc = "utf-8" if encoding is _ARG_UNSET else encoding
+                err = "strict" if errors is _ARG_UNSET else errors
+                return bytes(obj).decode(enc, err)
             r = interp._try_dunder(obj, '__str__', [])
             if r is not _INTERP_MISSING:
                 if not isinstance(r, str):
@@ -2556,8 +2669,36 @@ def install_builtins(env):
     env.define("ord", builtin_ord)
     env.define("chr", builtin_chr)
     def _bytes_impl(interp, args, kwargs):
-        x = args[0] if len(args) > 0 else kwargs.get('x', None)
-        encoding = args[1] if len(args) > 1 else kwargs.get('encoding', "utf-8")
+        if len(args) > 3:
+            raise TypeError(f"bytes() takes at most 3 arguments ({len(args)} given)")
+        source = _ARG_UNSET
+        encoding = _ARG_UNSET
+        errors = _ARG_UNSET
+        if len(args) >= 1:
+            source = args[0]
+        if len(args) >= 2:
+            encoding = args[1]
+        if len(args) >= 3:
+            errors = args[2]
+        kw = dict(kwargs)
+        for key in ('source', 'x'):
+            if key in kw:
+                if source is not _ARG_UNSET:
+                    raise TypeError("bytes() got multiple values for argument 'source'")
+                source = kw.pop(key)
+        if 'encoding' in kw:
+            if encoding is not _ARG_UNSET:
+                raise TypeError("bytes() got multiple values for argument 'encoding'")
+            encoding = kw.pop('encoding')
+        if 'errors' in kw:
+            if errors is not _ARG_UNSET:
+                raise TypeError("bytes() got multiple values for argument 'errors'")
+            errors = kw.pop('errors')
+        if kw:
+            bad = next(iter(kw))
+            raise TypeError(f"bytes() got an unexpected keyword argument '{bad}'")
+        _check_bytes_text_args(source, encoding, errors, "bytes")
+        x = source
         from .interpreter import ELInstance as _BELInst, _MISSING as _BMISSING
         if isinstance(x, _BELInst):
             # bytes(x) dispatches __bytes__ first, like real Python -
@@ -2570,7 +2711,7 @@ def install_builtins(env):
                     from .interpreter import _display_type_name as _dtn
                     raise TypeError(f"__bytes__ returned non-bytes (type {_dtn(r)})")
                 return r
-        return builtin_bytes(x, encoding)
+        return builtin_bytes(source, encoding, errors)
 
     _bytes_bf = _BuiltinFunction('bytes', _bytes_impl) if _BuiltinFunction is not None else builtin_bytes
     if _BuiltinFunction is not None:
