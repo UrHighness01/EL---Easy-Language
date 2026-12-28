@@ -22,9 +22,20 @@ def _is_el_instance(obj):
 def _to_pickleable(obj, interp=None, seen=None):
     """Recursively convert EL values to a plain, real-pickle-able
     structure, wrapping each ELInstance in an envelope that records its
-    class name and field values so _from_pickled can reconstruct it."""
+    class name and field values so _from_pickled can reconstruct it.
+
+    `seen` maps id(obj) -> (obj, converted) so repeated references reuse
+    the same converted surrogate object. Real pickle's own memo then
+    preserves shared references and terminates reference cycles (e.g. a
+    self-referential class instance or list/dict) instead of recursing
+    until RecursionError. Keeping the original object in the entry also
+    stops its id from being recycled mid-conversion."""
     if seen is None:
-        seen = set()
+        seen = {}
+    obj_id = id(obj)
+    cached = seen.get(obj_id)
+    if cached is not None:
+        return cached[1]
     if _is_el_instance(obj):
         from el.interpreter import _MISSING
         if interp is not None:
@@ -33,39 +44,68 @@ def _to_pickleable(obj, interp=None, seen=None):
                 callable_, ctor_args = reduced[0], reduced[1]
                 from el.interpreter import ELClass
                 if isinstance(callable_, ELClass):
-                    return {
+                    # Convert args before memoizing the envelope: as with
+                    # real pickle, a __reduce__ whose args refer back to
+                    # the instance itself cannot be reconstructed.
+                    converted_args = _to_pickleable(list(ctor_args), interp, seen)
+                    env = {
                         '__el_pickle_reduce_class__': callable_.name,
-                        '__el_pickle_reduce_args__': _to_pickleable(list(ctor_args), interp, seen),
+                        '__el_pickle_reduce_args__': converted_args,
                     }
+                    seen[obj_id] = (obj, env)
+                    return env
+        env = {'__el_pickle_class__': obj.cls.name}
+        seen[obj_id] = (obj, env)
+        if interp is not None:
             state = interp._try_dunder(obj, '__getstate__', [])
             if state is not _MISSING:
-                return {
-                    '__el_pickle_class__': obj.cls.name,
-                    '__el_pickle_state__': _to_pickleable(state, interp, seen),
-                }
+                env['__el_pickle_state__'] = _to_pickleable(state, interp, seen)
+                return env
         fields = obj.fields or {}
-        return {
-            '__el_pickle_class__': obj.cls.name,
-            '__el_pickle_fields__': {k: _to_pickleable(v, interp, seen) for k, v in fields.items()},
-        }
+        env['__el_pickle_fields__'] = {k: _to_pickleable(v, interp, seen) for k, v in fields.items()}
+        return env
     if isinstance(obj, dict):
-        return {k: _to_pickleable(v, interp, seen) for k, v in obj.items()}
+        out = {}
+        seen[obj_id] = (obj, out)
+        for k, v in obj.items():
+            out[k] = _to_pickleable(v, interp, seen)
+        return out
     if isinstance(obj, list):
-        return [_to_pickleable(v, interp, seen) for v in obj]
+        out = []
+        seen[obj_id] = (obj, out)
+        for v in obj:
+            out.append(_to_pickleable(v, interp, seen))
+        return out
     if isinstance(obj, tuple):
-        return tuple(_to_pickleable(v, interp, seen) for v in obj)
+        out = tuple(_to_pickleable(v, interp, seen) for v in obj)
+        seen[obj_id] = (obj, out)
+        return out
     if isinstance(obj, set):
-        return {_to_pickleable(v, interp, seen) for v in obj}
+        out = set()
+        seen[obj_id] = (obj, out)
+        for v in obj:
+            out.add(_to_pickleable(v, interp, seen))
+        return out
     return obj
 
 
-def _from_pickled(obj, interp):
+def _from_pickled(obj, interp, memo=None):
     """Reverse of _to_pickleable: reconstruct ELInstances from their
     envelopes, looking up the class by name in the interpreter's
     globals (falls back to a plain dict if the class no longer exists,
-    rather than failing the whole load)."""
+    rather than failing the whole load).
+
+    `memo` maps id(raw) -> rebuilt object and is populated *before*
+    recursing into children, so shared references and cycles (including
+    self-referential EL instances and containers) restore as the same
+    object instead of recursing forever."""
+    if memo is None:
+        memo = {}
+    obj_id = id(obj)
+    if obj_id in memo:
+        return memo[obj_id]
     if isinstance(obj, dict) and '__el_pickle_reduce_class__' in obj and '__el_pickle_reduce_args__' in obj:
-        ctor_args = _from_pickled(obj['__el_pickle_reduce_args__'], interp)
+        ctor_args = _from_pickled(obj['__el_pickle_reduce_args__'], interp, memo)
         cls = None
         if interp is not None:
             try:
@@ -74,10 +114,12 @@ def _from_pickled(obj, interp):
                 cls = None
         from el.interpreter import ELClass
         if isinstance(cls, ELClass) and interp is not None:
-            return cls(interp, list(ctor_args))
-        return ctor_args
+            result = cls(interp, list(ctor_args))
+        else:
+            result = ctor_args
+        memo[obj_id] = result
+        return result
     if isinstance(obj, dict) and '__el_pickle_class__' in obj and '__el_pickle_state__' in obj:
-        state = _from_pickled(obj['__el_pickle_state__'], interp)
         cls = None
         if interp is not None:
             try:
@@ -88,13 +130,16 @@ def _from_pickled(obj, interp):
         if isinstance(cls, ELClass):
             instance = ELInstance(cls, {})
             instance._interp = interp
+            memo[obj_id] = instance
+            state = _from_pickled(obj['__el_pickle_state__'], interp, memo)
             r = interp._try_dunder(instance, '__setstate__', [state])
             if r is _MISSING and isinstance(state, dict):
                 instance.fields.update(state)
             return instance
+        state = _from_pickled(obj['__el_pickle_state__'], interp, memo)
+        memo[obj_id] = state
         return state
     if isinstance(obj, dict) and '__el_pickle_class__' in obj and '__el_pickle_fields__' in obj:
-        fields = {k: _from_pickled(v, interp) for k, v in obj['__el_pickle_fields__'].items()}
         cls = None
         if interp is not None:
             try:
@@ -103,18 +148,39 @@ def _from_pickled(obj, interp):
                 cls = None
         from el.interpreter import ELClass, ELInstance
         if isinstance(cls, ELClass):
-            instance = ELInstance(cls, fields)
+            instance = ELInstance(cls, {})
             instance._interp = interp
+            memo[obj_id] = instance
+            for k, v in obj['__el_pickle_fields__'].items():
+                instance.fields[k] = _from_pickled(v, interp, memo)
             return instance
+        fields = {}
+        memo[obj_id] = fields
+        for k, v in obj['__el_pickle_fields__'].items():
+            fields[k] = _from_pickled(v, interp, memo)
         return fields
     if isinstance(obj, dict):
-        return {k: _from_pickled(v, interp) for k, v in obj.items()}
+        out = {}
+        memo[obj_id] = out
+        for k, v in obj.items():
+            out[k] = _from_pickled(v, interp, memo)
+        return out
     if isinstance(obj, list):
-        return [_from_pickled(v, interp) for v in obj]
+        out = []
+        memo[obj_id] = out
+        for v in obj:
+            out.append(_from_pickled(v, interp, memo))
+        return out
     if isinstance(obj, tuple):
-        return tuple(_from_pickled(v, interp) for v in obj)
+        out = tuple(_from_pickled(v, interp, memo) for v in obj)
+        memo[obj_id] = out
+        return out
     if isinstance(obj, set):
-        return {_from_pickled(v, interp) for v in obj}
+        out = set()
+        memo[obj_id] = out
+        for v in obj:
+            out.add(_from_pickled(v, interp, memo))
+        return out
     return obj
 
 

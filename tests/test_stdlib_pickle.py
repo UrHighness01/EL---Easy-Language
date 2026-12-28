@@ -84,3 +84,84 @@ restored = pickle.loads(data)
 r = [restored.items[0].x, restored.items[0].y, restored.items[1].x, restored.items[1].y]
 """, monkeypatch)
     assert env['r'] == [1, 2, 3, 4]
+
+
+def test_pickle_round_trips_cyclic_el_instance(monkeypatch):
+    # _to_pickleable threaded a `seen` parameter through its recursive
+    # calls but never populated it, so a self-referential ELInstance
+    # recursed until RecursionError instead of round-tripping like
+    # Python's pickle does.
+    env = run("""
+import pickle
+
+class Node:
+    def __init__(v):
+        self.val = v
+        self.next = null
+
+n = Node(1)
+n.next = n
+restored = pickle.loads(pickle.dumps(n))
+cyclic = restored.next is restored
+val = restored.val
+""", monkeypatch)
+    assert env['cyclic'] is True
+    assert env['val'] == 1
+
+
+def test_pickle_round_trips_cyclic_getstate(monkeypatch):
+    env = run("""
+import pickle
+
+class StateNode:
+    def __init__(v):
+        self.v = v
+        self.me = null
+    def __getstate__():
+        return {"v": self.v, "me": self.me}
+    def __setstate__(state):
+        self.v = state["v"]
+        self.me = state["me"]
+
+s = StateNode(4)
+s.me = s
+restored = pickle.loads(pickle.dumps(s))
+cyclic = restored.me is restored
+val = restored.v
+""", monkeypatch)
+    assert env['cyclic'] is True
+    assert env['val'] == 4
+
+
+def test_pickle_round_trips_cyclic_containers(monkeypatch):
+    env = run("""
+import pickle
+
+items = [1]
+items.append(items)
+restored_items = pickle.loads(pickle.dumps(items))
+items_cyclic = restored_items[1] is restored_items
+
+mapping = {"k": 2}
+mapping["self"] = mapping
+restored_mapping = pickle.loads(pickle.dumps(mapping))
+mapping_cyclic = restored_mapping["self"] is restored_mapping
+""", monkeypatch)
+    assert env['items_cyclic'] is True
+    assert env['mapping_cyclic'] is True
+
+
+def test_pickle_preserves_shared_reference_identity(monkeypatch):
+    env = run("""
+import pickle
+
+class Box:
+    def __init__(v):
+        self.v = v
+
+shared = Box(7)
+pair = [shared, shared]
+restored = pickle.loads(pickle.dumps(pair))
+same = restored[0] is restored[1]
+""", monkeypatch)
+    assert env['same'] is True
