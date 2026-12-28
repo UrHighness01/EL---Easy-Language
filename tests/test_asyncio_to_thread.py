@@ -31,3 +31,38 @@ asyncio.run(main())
     run_code(code)
     out = capsys.readouterr().out.splitlines()
     assert out == ["3"]
+
+
+def test_to_thread_forwards_kwargs_to_el_callables(capsys):
+    """Regression: to_thread called EL callables with the old 3-positional
+    (interp, args, kwargs) convention, which raised TypeError for EL
+    Function/BuiltinFunction/ELClass callables whenever kwargs were passed.
+    """
+    code = """
+import asyncio
+
+def add(a, b=0, c=0):
+    return a + b + c
+
+def collect(a, **kw):
+    return f"{a}:{kw.get('x')}:{kw.get('y')}"
+
+class Point:
+    def __init__(x, y=10):
+        self.x = x
+        self.y = y
+    def total():
+        return self.x + self.y
+
+async def main():
+    r1 = await asyncio.to_thread(add, 1, b=2)
+    r2 = await asyncio.to_thread(add, 1, 2, c=3)
+    r3 = await asyncio.to_thread(collect, 1, x=5, y=7)
+    p = await asyncio.to_thread(Point, 3, y=4)
+    print(r1, r2, r3, p.total())
+
+asyncio.run(main())
+"""
+    run_code(code)
+    out = capsys.readouterr().out.splitlines()
+    assert out == ["3 6 1:5:7 7"]

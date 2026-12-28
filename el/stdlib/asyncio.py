@@ -10,7 +10,8 @@ from typing import Any, List
 
 def _is_el_callable(f):
     return type(f).__name__ in ('Function', 'AsyncFunction', 'GeneratorFunction',
-                                 'BuiltinFunction', 'PythonFunction', 'PythonMethod')
+                                 'BuiltinFunction', 'PythonFunction', 'PythonMethod',
+                                 'ELClass')
 
 
 async def gather(*awaitables, return_exceptions=False):
@@ -126,7 +127,11 @@ async def to_thread(interp, func, *args, **kwargs):
         result = await asyncio.to_thread(blocking_func, arg1, arg2)
     """
     if _is_el_callable(func):
-        call = lambda: func(interp, list(args), dict(kwargs)) if kwargs else func(interp, list(args))
+        # Route through the interpreter's unified EL-callable helper so
+        # keyword arguments work for every callable kind (EL Function
+        # objects, BuiltinFunctions, classes, PythonFunction/Method
+        # wrappers) instead of only PythonFunction/PythonMethod.
+        call = lambda: interp._invoke_el_callable_native(func, list(args), dict(kwargs))
         return await _asyncio.to_thread(call)
     return await _asyncio.to_thread(func, *args, **kwargs)
 
