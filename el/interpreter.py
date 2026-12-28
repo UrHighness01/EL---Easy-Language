@@ -3746,10 +3746,15 @@ class Interpreter:
                 value = await self.eval_expr_async(stmt.expr)
                 self.env = saved_env
                 for case in stmt.cases:
-                    if self._match_pattern(case.pattern, value, self.env):
+                    bindings = {}
+                    if self._match_pattern(case.pattern, value, self.env, bindings):
+                        for _name, _val in bindings.items():
+                            self.env.assign(_name, _val)
                         if case.guard is not None:
                             guard_val = await self.eval_expr_async(case.guard)
                             self.env = saved_env
+                            for _name, _val in bindings.items():
+                                self.env.assign(_name, _val)
                             if not self.truthy(guard_val):
                                 continue
                         await self.exec_block_async(case.body, self.env)
@@ -5930,8 +5935,15 @@ class Interpreter:
             value = self.eval_expr(stmt.expr)
             # Try each case
             for case in stmt.cases:
-                # Match patterns against value, binding variables in current environment
-                if self._match_pattern(case.pattern, value, self.env):
+                # Match patterns against value, staging captures so a
+                # partially-matched pattern leaves the environment untouched;
+                # commit them with normal scope assignment once it succeeds
+                # (before evaluating the guard, matching Python, where a
+                # guard failure still leaves the pattern's bindings in place).
+                bindings = {}
+                if self._match_pattern(case.pattern, value, self.env, bindings):
+                    for _name, _val in bindings.items():
+                        self.env.assign(_name, _val)
                     if case.guard is not None:
                         if not self.truthy(self.eval_expr(case.guard)):
                             continue
@@ -8574,7 +8586,22 @@ class Interpreter:
         return module_dict
 
     # Pattern matching helpers
-    def _match_pattern(self, pat: PatternNode, value: Any, env: "Env") -> bool:
+    def _match_pattern(self, pat: PatternNode, value: Any, env: "Env",
+                       bindings: Optional[dict] = None) -> bool:
+        """Try to match *pat* against *value*.
+
+        Captures are collected into ``bindings`` rather than written
+        into ``env`` immediately: a pattern that fails partway through
+        must not leak (or overwrite) any of the variables it bound so
+        far - Python only commits the bindings of a case once its
+        pattern has fully matched (guard failures do keep them, since
+        the pattern itself matched). The caller commits ``bindings``
+        with ``Env.assign`` so they follow normal function/global/
+        nonlocal scoping instead of landing in a transient loop block
+        scope.
+        """
+        if bindings is None:
+            bindings = {}
         if isinstance(pat, WildcardPattern):
             return True
         # ClassPattern: match instances of a class by name and bind attributes by position
@@ -8620,7 +8647,7 @@ class Interpreter:
                     val = value.get_attr(key)
                 except RuntimeErrorEL:
                     return False
-                if not self._match_pattern(subpat, val, env):
+                if not self._match_pattern(subpat, val, env, bindings):
                     return False
             # Bind positional attributes in order, per __match_args__ if
             # the class defines it (Python's own mechanism for mapping
@@ -8653,7 +8680,7 @@ class Interpreter:
                     for name in candidates:
                         try:
                             val = value.get_attr(name)
-                            if self._match_pattern(subpat, val, env):
+                            if self._match_pattern(subpat, val, env, bindings):
                                 found = True
                                 break
                         except RuntimeErrorEL:
@@ -8663,11 +8690,11 @@ class Interpreter:
             return True
         if isinstance(pat, OrPattern):
             for opt in pat.options:
-                # copy env to avoid leaking partial bindings on failure
-                temp = Env(env.parent)
-                temp.values = dict(env.values)
-                if self._match_pattern(opt, value, temp):
-                    env.values.update(temp.values)
+                # stage each alternative's captures separately so a
+                # failed one leaks nothing into the outer bindings
+                opt_bindings = {}
+                if self._match_pattern(opt, value, env, opt_bindings):
+                    bindings.update(opt_bindings)
                     return True
             return False
         if isinstance(pat, LiteralPattern):
@@ -8678,9 +8705,9 @@ class Interpreter:
             return value == pat.value
         from .ast_nodes import AsPattern as _AsPattern
         if isinstance(pat, _AsPattern):
-            if not self._match_pattern(pat.pattern, value, env):
+            if not self._match_pattern(pat.pattern, value, env, bindings):
                 return False
-            env.define(pat.name, value)
+            bindings[pat.name] = value
             return True
         from .ast_nodes import ValuePattern as _ValuePattern
         if isinstance(pat, _ValuePattern):
@@ -8690,7 +8717,7 @@ class Interpreter:
             # pattern-binding env, and compare by equality.
             return value == self.eval_expr(pat.expr)
         if isinstance(pat, VarPattern):
-            env.define(pat.name, value)
+            bindings[pat.name] = value
             return True
         if isinstance(pat, TuplePattern):
             if not isinstance(value, (list, tuple)):
@@ -8707,24 +8734,24 @@ class Interpreter:
                     return False
                 # bind pre
                 for p2, v2 in zip(pre, value[:len(pre)]):
-                    if not self._match_pattern(p2, v2, env):
+                    if not self._match_pattern(p2, v2, env, bindings):
                         return False
                 rest_count = len(value) - len(pre) - len(post)
                 rest_node = pat.elements[idx]
                 if isinstance(rest_node, StarRestPattern):
-                    env.define(rest_node.name, list(value[len(pre):len(pre)+rest_count]))
+                    bindings[rest_node.name] = list(value[len(pre):len(pre)+rest_count])
                 else:
                     return False
                 tail_vals = value[len(pre)+rest_count:]
                 for p2, v2 in zip(post, tail_vals):
-                    if not self._match_pattern(p2, v2, env):
+                    if not self._match_pattern(p2, v2, env, bindings):
                         return False
                 return True
             else:
                 if len(pat.elements) != len(value):
                     return False
                 for p2, v2 in zip(pat.elements, value):
-                    if not self._match_pattern(p2, v2, env):
+                    if not self._match_pattern(p2, v2, env, bindings):
                         return False
                 return True
         if isinstance(pat, DictPattern):
@@ -8735,11 +8762,11 @@ class Interpreter:
                 key = self.eval_expr(raw_key) if isinstance(raw_key, Expr) else raw_key
                 if key not in value:
                     return False
-                if not self._match_pattern(p, value[key], env):
+                if not self._match_pattern(p, value[key], env, bindings):
                     return False
                 matched_keys.append(key)
             rest_name = getattr(pat, 'rest', None)
             if rest_name is not None:
-                env.define(rest_name, {k: v for k, v in value.items() if k not in matched_keys})
+                bindings[rest_name] = {k: v for k, v in value.items() if k not in matched_keys}
             return True
         return False
