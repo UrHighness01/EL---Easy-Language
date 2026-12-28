@@ -605,7 +605,12 @@ def install_builtins(env):
         # over-consumed any iterator shared with the caller. Python's
         # own enumerate() is already a proper lazy iterator, so just
         # return it directly instead of materializing it.
-        return enumerate(_el_iter_for_builtin(seq), int(start))
+        # count must follow the __index__ protocol, not int() coercion:
+        # int(start) silently truncated floats (enumerate(seq, 2.9)
+        # counted from 2) and parsed numeric strings (enumerate(seq, "2")),
+        # where real Python raises TypeError.
+        import operator as _operator
+        return enumerate(_el_iter_for_builtin(seq), _operator.index(start))
 
     def builtin_zip(*iterables: Any, strict: bool = False) -> Any:
         # Implemented by hand rather than passing strict= through to
@@ -906,7 +911,11 @@ def install_builtins(env):
     def builtin_round(x: Any, ndigits: Any = None) -> Any:
         if ndigits is None:
             return round(x)
-        return round(x, int(ndigits))
+        # ndigits must follow the __index__ protocol (int() coercion
+        # silently truncated floats and parsed numeric strings, e.g.
+        # round(1.234, 2.9) returned 1.23 instead of raising TypeError).
+        import operator as _operator
+        return round(x, _operator.index(ndigits))
 
     def _round_impl(interp, args, kwargs):
         x = args[0]
@@ -945,7 +954,11 @@ def install_builtins(env):
     def builtin_pow(base: Any, exp: Any, mod: Any = None) -> Any:
         if mod is None:
             return base ** exp
-        return pow(int(base), int(exp), int(mod))
+        # Three-argument pow() requires all arguments to be integers
+        # (__index__ / int subclasses). The old int() coercion silently
+        # accepted floats and numeric strings and truncated them, e.g.
+        # pow(2, 3, 2.5) returned 0 instead of raising TypeError.
+        return pow(base, exp, mod)
 
     def builtin_format(value: Any, spec: Any = "") -> str:
         # Real Python's format() raises whichever of ValueError/TypeError
@@ -2082,7 +2095,10 @@ def install_builtins(env):
                     return r
             if mod is None:
                 return base ** exp
-            return pow(int(base), int(exp), int(mod))
+            # Let Python's own 3-arg pow validate that all arguments are
+            # integers (raises TypeError for floats/strings instead of
+            # the old int() coercion truncating/parsing them).
+            return pow(base, exp, mod)
 
         env.define("pow", _BuiltinFunction('pow', _pow_impl))
 

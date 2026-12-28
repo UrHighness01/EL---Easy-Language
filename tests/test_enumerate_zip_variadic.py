@@ -33,6 +33,30 @@ def test_enumerate_negative_start():
     assert interp.env.get('x') == [(-5, "a")]
 
 
+def test_enumerate_rejects_non_integer_start():
+    # start follows __index__, not int() coercion: floats and strings
+    # must raise TypeError instead of being truncated/parsed.
+    for bad in ("2.9", '"2"'):
+        interp = run(f"""
+caught = false
+try:
+    enumerate(["a"], {bad})
+except TypeError:
+    caught = true
+""")
+        assert interp.env.get('caught') is True
+
+
+def test_enumerate_accepts_index_dunder_start():
+    interp = run("""
+class Idx:
+    def __index__():
+        return 3
+x = list(enumerate(["a"], Idx()))
+""")
+    assert interp.env.get('x') == [(3, "a")]
+
+
 def test_zip_two_iterables_unchanged():
     interp = run('x = list(zip([1, 2], [3, 4]))\n')
     assert interp.env.get('x') == [(1, 3), (2, 4)]

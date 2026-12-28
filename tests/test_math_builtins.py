@@ -51,6 +51,30 @@ def test_round_bankers():
     assert run_expr("round(1.5)") == 2
 
 
+def test_round_rejects_non_integer_ndigits():
+    # ndigits follows __index__, not int() coercion: floats and strings
+    # must raise TypeError instead of being truncated/parsed.
+    for bad in ("2.9", '"2"'):
+        env = run(f"""
+caught = false
+try:
+    round(1.234, {bad})
+except TypeError:
+    caught = true
+""")
+        assert env["caught"] is True
+
+
+def test_round_accepts_index_dunder_ndigits():
+    env = run("""
+class Idx:
+    def __index__():
+        return 2
+r = round(1.2345, Idx())
+""")
+    assert env["r"] == 1.23
+
+
 # ── divmod() ──────────────────────────────────────────────────────────────────
 
 def test_divmod_integers():
@@ -103,6 +127,20 @@ def test_pow_modular_large():
     # Modular exponentiation: (3 ** 200) % 13
     expected = pow(3, 200, 13)
     assert run_expr(f"pow(3, 200, 13)") == expected
+
+
+def test_pow_modular_rejects_non_integer_arguments():
+    # 3-arg pow() requires all arguments to be integers; the old
+    # int() coercion silently truncated floats and parsed strings.
+    for expr in ("pow(2, 3, 2.5)", "pow(2.0, 3.0, 2.0)", 'pow(2, 3, "2")'):
+        env = run(f"""
+caught = false
+try:
+    {expr}
+except TypeError:
+    caught = true
+""")
+        assert env["caught"] is True
 
 
 def test_pow_zero_exp():
