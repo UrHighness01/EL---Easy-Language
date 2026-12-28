@@ -789,7 +789,12 @@ def install_builtins(env):
                 if r is not _IDX_MISSING:
                     return _el_check_intlike_result(r, '__int__')
             raise TypeError(f"'{x.cls.name}' object cannot be interpreted as an integer")
-        return int(x)
+        # Real Python's bin()/hex()/oct()/chr() go through __index__, not
+        # int(): a float or numeric string must raise TypeError rather
+        # than being silently truncated/parsed (bin(3.5) was '0b11' and
+        # bin("3") was also '0b11').
+        import operator
+        return operator.index(x)
 
     def builtin_bin(x: Any) -> str:
         return bin(_el_index(x))
@@ -832,17 +837,31 @@ def install_builtins(env):
         return builtin_reversed(x)
 
     def builtin_ord(char: Any) -> int:
-        s = str(char)
-        if len(s) != 1:
-            raise ValueError(f"ord() expected a character, but string of length {len(s)} found")
-        return ord(s)
+        # CPython's ord() takes a single-character str OR a length-1
+        # bytes/bytearray (returning that byte's value); it never
+        # coerces arbitrary objects through str(). Previously str(9)
+        # made ord(9) return 57 (ord('9')) instead of raising TypeError,
+        # and bytes were stringified to "b'a'" (length 4) and rejected.
+        if isinstance(char, str):
+            if len(char) != 1:
+                raise TypeError(f"ord() expected a character, but string of length {len(char)} found")
+            return ord(char)
+        if isinstance(char, (bytes, bytearray)):
+            if len(char) != 1:
+                raise TypeError(
+                    f"ord() expected string of length 1, but {type(char).__name__} of length {len(char)} found"
+                )
+            return ord(char)
+        from .interpreter import _display_type_name as _dtn
+        raise TypeError(f"ord() expected string of length 1, but {_dtn(char)} found")
 
     def builtin_chr(codepoint: Any) -> str:
-        from .interpreter import ELInstance as _ELI_chr
-        try:
-            cp = _el_index(codepoint) if isinstance(codepoint, _ELI_chr) else int(codepoint)
-        except (ValueError, TypeError):
-            raise TypeError("an integer is required")
+        # _el_index() uses the __index__ protocol (including for EL
+        # instances), matching CPython: floats and strings are rejected
+        # with TypeError instead of being int()-truncated/parsed, so
+        # chr(3.0) no longer returns '\x03' and chr("65") no longer
+        # returns 'A'.
+        cp = _el_index(codepoint)
         if cp < 0 or cp > 0x10FFFF:
             raise ValueError(f"chr() arg not in valid Unicode range (0x0 to 0x10FFFF)")
         return chr(cp)
