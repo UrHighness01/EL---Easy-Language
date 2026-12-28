@@ -36,3 +36,20 @@ r = [t.string for t in toks]
     assert "x" in env["r"]
     assert "=" in env["r"]
     assert "1" in env["r"]
+
+
+def test_tokenize_with_python_method_readline(monkeypatch):
+    """sys.stdin.readline is a PythonMethod (has `py_method`, not
+    `py_func`); the FFI tokenize adapter used to look up `.py_func`."""
+    import io
+    import sys as _sys
+    monkeypatch.setattr(_sys, "stdin", io.StringIO("x = 1\n"))
+    env = run("""
+import tokenize
+import sys
+toks = tokenize.generate_tokens(sys.stdin.readline)
+r = [t.string for t in toks]
+""", monkeypatch)
+    assert "x" in env["r"]
+    assert "=" in env["r"]
+    assert "1" in env["r"]

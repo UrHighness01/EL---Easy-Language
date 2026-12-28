@@ -14,14 +14,8 @@ import signal as _signal_module
 def _is_el_callable(f):
     type_name = type(f).__name__
     return type_name in ('Function', 'AsyncFunction', 'GeneratorFunction',
-                          'BuiltinFunction', 'PythonFunction', 'PythonMethod')
-
-
-def _call_el(interp, f, args, kwargs):
-    try:
-        return f(interp, list(args), kwargs)
-    except TypeError:
-        return f(interp, list(args))
+                          'AsyncGeneratorFunction', 'BuiltinFunction',
+                          'PythonFunction', 'PythonMethod', 'ELClass')
 
 
 def _adapt_handler(interp, handler):
@@ -29,12 +23,14 @@ def _adapt_handler(interp, handler):
     the real signal module can invoke it with (signum, frame)."""
     if handler is None or isinstance(handler, int):
         return handler
-    from el.ffi import PythonFunction, PythonMethod
-    if isinstance(handler, (PythonFunction, PythonMethod)):
-        return handler.py_func
     if _is_el_callable(handler):
+        # Route through the interpreter's unified EL-callable helper so
+        # every callable kind works (including PythonMethod, which has
+        # `py_method` rather than `py_func`, and ELClass) instead of a
+        # hand-rolled try/except TypeError arity fallback.
         def wrapped(signum, frame):
-            return _call_el(interp, handler, (signum, frame), {})
+            return interp._invoke_el_callable_native(
+                handler, [signum, frame], {})
         return wrapped
     return handler
 

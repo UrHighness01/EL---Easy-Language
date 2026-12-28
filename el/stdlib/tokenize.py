@@ -18,21 +18,20 @@ TokenError = _tokenize_module.TokenError
 def _is_el_callable(f):
     type_name = type(f).__name__
     return type_name in ('Function', 'AsyncFunction', 'GeneratorFunction',
-                          'BuiltinFunction', 'PythonFunction', 'PythonMethod')
+                          'AsyncGeneratorFunction', 'BuiltinFunction',
+                          'PythonFunction', 'PythonMethod', 'ELClass')
 
 
 def _adapt_fn(interp, f):
     if f is None:
         return None
-    from el.ffi import PythonFunction, PythonMethod
-    if isinstance(f, (PythonFunction, PythonMethod)):
-        return f.py_func
     if _is_el_callable(f):
+        # Route through the interpreter's unified EL-callable helper so
+        # every callable kind works (including PythonMethod, which has
+        # `py_method` rather than `py_func`) instead of a hand-rolled
+        # try/except TypeError arity fallback.
         def wrapped(*args, **kwargs):
-            try:
-                return f(interp, list(args), kwargs)
-            except TypeError:
-                return f(interp, list(args))
+            return interp._invoke_el_callable_native(f, list(args), dict(kwargs))
         return wrapped
     return f
 
