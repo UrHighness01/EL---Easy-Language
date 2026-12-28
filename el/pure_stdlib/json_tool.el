@@ -11,7 +11,7 @@
 import pure_json
 
 def pretty(data, indent=2):
-    return pure_json.dumps(data, null)
+    return pure_json.dumps(data, indent)
 
 def flatten(obj, prefix=""):
     result = {}

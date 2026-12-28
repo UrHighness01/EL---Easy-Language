@@ -63,3 +63,17 @@ r = json_tool.search(d, "name")
 count = len(r)
 """, monkeypatch)
     assert env["count"] >= 2
+
+
+def test_pretty_respects_indent(monkeypatch):
+    env = run("""
+import json_tool
+d = {"a": 1, "b": [1, 2]}
+p2 = json_tool.pretty(d, 2)
+p_default = json_tool.pretty(d)
+p0 = json_tool.pretty(d, 0)
+""", monkeypatch)
+    assert env["p2"] == '{\n  "a": 1,\n  "b": [\n    1,\n    2\n  ]\n}'
+    assert env["p_default"] == env["p2"]
+    assert "\n" not in env["p0"]
+    assert env["p0"] == '{"a":1,"b":[1,2]}'
