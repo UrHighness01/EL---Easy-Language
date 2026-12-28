@@ -1238,12 +1238,19 @@ def install_builtins(env):
 
     def _object_setattr(instance, name, value):
         # Bypasses any __setattr__ override, same as Python's
-        # object.__setattr__(self, name, value) escape hatch.
+        # object.__setattr__(self, name, value) escape hatch - but, like
+        # real Python's default object.__setattr__, still runs the
+        # property-setter / data-descriptor __set__ protocol before
+        # falling back to storing in the instance dict.
         from .interpreter import ELInstance as _OSI
         if isinstance(instance, _OSI):
-            if instance.fields is None:
-                instance.fields = {}
-            instance.fields[name] = value
+            interp = getattr(instance, '_interp', None)
+            if interp is not None:
+                interp._default_set_attr(instance, name, value)
+            else:
+                if instance.fields is None:
+                    instance.fields = {}
+                instance.fields[name] = value
         else:
             setattr(instance, name, value)
 
@@ -1274,12 +1281,19 @@ def install_builtins(env):
         return getattr(instance, name)
 
     def _object_delattr(instance, name):
+        # Like object.__setattr__ above, bypasses any custom __delattr__
+        # override but still runs the default property-deleter /
+        # descriptor __delete__ protocol before removing a plain field.
         from .interpreter import ELInstance as _OSI
         if isinstance(instance, _OSI):
-            fields = instance.fields if instance.fields is not None else {}
-            if name not in fields:
-                raise AttributeError(name)
-            del fields[name]
+            interp = getattr(instance, '_interp', None)
+            if interp is not None:
+                interp._default_del_attr(instance, name)
+            else:
+                fields = instance.fields if instance.fields is not None else {}
+                if name not in fields:
+                    raise AttributeError(name)
+                del fields[name]
         else:
             delattr(instance, name)
 

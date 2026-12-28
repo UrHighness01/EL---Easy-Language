@@ -8738,7 +8738,6 @@ class Interpreter:
         destructuring target like `obj.a, obj.b = 1, 2`): assign `value`
         to `target.attr_name`."""
         if isinstance(target, ELInstance):
-            from .builtins import PropertyDescriptor
             # A class-defined __setattr__ override takes priority over
             # the property-setter protocol below, matching real Python
             # (obj.attr = value always calls type(obj).__setattr__ first;
@@ -8751,27 +8750,7 @@ class Interpreter:
             if any('__setattr__' in c.attrs for c in _c3_mro(target.cls)):
                 target.set_attr(attr_name, value)
                 return
-            cur = target.cls
-            prop_descriptor = None
-            while cur is not None:
-                if attr_name in cur.attrs:
-                    potential_prop = cur.attrs[attr_name]
-                    if isinstance(potential_prop, PropertyDescriptor):
-                        prop_descriptor = potential_prop
-                    break
-                cur = cur.base
-            if prop_descriptor is not None:
-                if prop_descriptor.fset is None:
-                    raise _attribute_error(f"property '{attr_name}' has no setter")
-                if isinstance(prop_descriptor.fset, Function):
-                    bound_setter = bind_function(prop_descriptor.fset, target, cur)
-                    bound_setter(self, [value])
-                elif callable(prop_descriptor.fset):
-                    prop_descriptor.fset(target, value)
-                else:
-                    raise RuntimeErrorEL(f"property setter for '{attr_name}' is not callable")
-            else:
-                target.set_attr(attr_name, value)
+            self._default_set_attr(target, attr_name, value)
             return
         if isinstance(target, ELClass):
             target.set_attr(attr_name, value)
@@ -8804,50 +8783,108 @@ class Interpreter:
             pass
         raise RuntimeErrorEL("Cannot set attribute on non-object")
 
-    def _del_attr(self, obj, attr):
-        """Shared by `del obj.attr` (DelStmt's exec handler) and the
-        delattr() builtin: delete `obj.attr`, invoking a property's
-        deleter or a generic descriptor's __delete__ first if either
-        applies (see the matching get_attr/_assign_attr handling)."""
-        if isinstance(obj, ELInstance):
-            from .builtins import PropertyDescriptor as _PropDel
-            prop_val = None
-            for cur in _c3_mro(obj.cls):
-                if attr in cur.attrs and isinstance(cur.attrs[attr], _PropDel):
-                    prop_val = cur.attrs[attr]
-                    break
-            if prop_val is not None:
-                if prop_val.fdel is None:
+    def _default_set_attr(self, obj, attr_name, value):
+        """Default attribute-assignment semantics on an ELInstance (what
+        object.__setattr__ does once any class-defined __setattr__ override
+        has been skipped): invoke a property's setter or a generic data
+        descriptor's __set__, otherwise store into the instance's own
+        fields (honoring __slots__)."""
+        if attr_name == '__class__':
+            if not isinstance(value, ELClass):
+                raise _type_error("__class__ must be set to a class")
+            obj.cls = value
+            return
+        from .builtins import PropertyDescriptor
+        for cur in _c3_mro(obj.cls):
+            if attr_name not in cur.attrs:
+                continue
+            class_val = cur.attrs[attr_name]
+            if isinstance(class_val, PropertyDescriptor):
+                if class_val.fset is None:
+                    raise _attribute_error(f"property '{attr_name}' has no setter")
+                if isinstance(class_val.fset, Function):
+                    bound_setter = bind_function(class_val.fset, obj, cur)
+                    bound_setter(self, [value])
+                elif callable(class_val.fset):
+                    class_val.fset(obj, value)
+                else:
+                    raise RuntimeErrorEL(f"property setter for '{attr_name}' is not callable")
+                return
+            # Generic descriptor protocol: a class attribute that is
+            # itself a plain ELInstance defining __set__ (a data
+            # descriptor) intercepts assignment instead of writing into
+            # the instance's own fields - matching ELInstance.set_attr.
+            if isinstance(class_val, ELInstance):
+                try:
+                    set_fn = class_val.get_attr('__set__')
+                except RuntimeErrorEL:
+                    set_fn = None
+                if set_fn is not None:
+                    set_interp = getattr(obj, '_interp', None) or getattr(class_val, '_interp', None)
+                    set_fn(set_interp, [obj, value])
+                    return
+            break
+        if obj.fields is None:
+            obj.fields = {}
+        if attr_name not in obj.fields:
+            obj._check_slots(attr_name)
+        obj.fields[attr_name] = value
+
+    def _default_del_attr(self, obj, attr):
+        """Default attribute-deletion semantics on an ELInstance (what
+        object.__delattr__ does once any class-defined __delattr__ override
+        has been skipped): invoke a property's deleter or a generic
+        descriptor's __delete__, otherwise remove the instance field."""
+        if not isinstance(obj, ELInstance):
+            raise _attribute_error(f"Attribute '{attr}' not found")
+        from .builtins import PropertyDescriptor as _PropDel
+        for cur in _c3_mro(obj.cls):
+            if attr not in cur.attrs:
+                continue
+            class_val = cur.attrs[attr]
+            if isinstance(class_val, _PropDel):
+                if class_val.fdel is None:
                     raise _attribute_error(f"property '{attr}' has no deleter")
-                if isinstance(prop_val.fdel, Function):
-                    bound_del = bind_function(prop_val.fdel, obj)
+                if isinstance(class_val.fdel, Function):
+                    bound_del = bind_function(class_val.fdel, obj, cur)
                     bound_del(self, [])
-                elif callable(prop_val.fdel):
-                    prop_val.fdel(obj)
+                elif callable(class_val.fdel):
+                    class_val.fdel(obj)
                 return
             # Generic descriptor protocol: a class attribute that
             # is itself a plain ELInstance defining __delete__
             # intercepts `del obj.attr` - matching the __get__/
             # __set__ handling in ELInstance.get_attr/set_attr.
-            for cur in _c3_mro(obj.cls):
-                if attr in cur.attrs:
-                    class_val = cur.attrs[attr]
-                    if isinstance(class_val, ELInstance):
-                        try:
-                            del_fn = class_val.get_attr('__delete__')
-                        except RuntimeErrorEL:
-                            del_fn = None
-                        if del_fn is not None:
-                            del_fn(self, [obj])
-                            return
-                    break
-            setattr_r = self._try_dunder(obj, '__delattr__', [attr])
-            if setattr_r is not _MISSING:
+            if isinstance(class_val, ELInstance):
+                try:
+                    del_fn = class_val.get_attr('__delete__')
+                except RuntimeErrorEL:
+                    del_fn = None
+                if del_fn is not None:
+                    del_fn(self, [obj])
+                    return
+            break
+        if obj.fields and attr in obj.fields:
+            del obj.fields[attr]
+        else:
+            raise _attribute_error(f"Attribute '{attr}' not found on instance")
+
+    def _del_attr(self, obj, attr):
+        """Shared by `del obj.attr` (DelStmt's exec handler) and the
+        delattr() builtin: delete `obj.attr`, honoring a class-defined
+        __delattr__ override first and otherwise running the default
+        property-deleter / descriptor __delete__ / field-removal path."""
+        if isinstance(obj, ELInstance):
+            # A class-defined __delattr__ override takes priority over the
+            # property/descriptor delete protocol below, matching real
+            # Python: `del obj.attr` always calls type(obj).__delattr__
+            # first, and the property deleter / descriptor __delete__ only
+            # run as part of *object's* default __delattr__ (which a custom
+            # override replaces entirely unless it delegates back to it).
+            delattr_r = self._try_dunder(obj, '__delattr__', [attr])
+            if delattr_r is not _MISSING:
                 return
-            if obj.fields and attr in obj.fields:
-                del obj.fields[attr]
-            else:
-                raise _attribute_error(f"Attribute '{attr}' not found on instance")
+            self._default_del_attr(obj, attr)
         elif hasattr(obj, '__dict__'):
             try:
                 delattr(obj, attr)
