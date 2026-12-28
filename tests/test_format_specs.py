@@ -238,3 +238,93 @@ except TypeError as e:
     caught = str(e)
 """)
     assert env["caught"] == "unsupported format string passed to Thing.__format__"
+
+
+def test_format_spec_must_be_str_rejects_non_string_specs():
+    # Regression: builtin_format str()-coerced the format spec, so
+    # format(5, 3) padded the number to "  5" (spec "3"), format(5, 3.5)
+    # returned "x  " for strings, and format(5, None) raised ValueError -
+    # where CPython requires a str spec and raises TypeError for any
+    # other type (int, float, bool, None, bytes).
+    env = run("""
+caught_int = false
+try:
+    x = format(5, 3)
+except TypeError:
+    caught_int = true
+
+caught_float = false
+try:
+    x = format("x", 3.5)
+except TypeError:
+    caught_float = true
+
+caught_none = false
+try:
+    x = format(5, null)
+except TypeError:
+    caught_none = true
+
+caught_bool = false
+try:
+    x = format(5, true)
+except TypeError:
+    caught_bool = true
+
+caught_bytes = false
+try:
+    x = format(5, b"d")
+except TypeError:
+    caught_bytes = true
+""")
+    for name in ("caught_int", "caught_float", "caught_none", "caught_bool", "caught_bytes"):
+        assert env[name] is True, name
+
+
+def test_format_spec_must_be_str_rejects_elinstance_spec():
+    # An EL instance with __str__ returning "03d" used to be str()-coerced
+    # into a working format spec instead of being rejected as non-str.
+    env = run("""
+class Spec:
+    def __str__():
+        return "03d"
+
+caught = false
+try:
+    x = format(5, Spec())
+except TypeError:
+    caught = true
+""")
+    assert env["caught"] is True
+
+
+def test_format_valid_str_specs_still_work():
+    env = run("""
+a = format(5, "03d")
+b = format(5)
+c = format(5, "")
+d = format(255, "x")
+""")
+    assert env["a"] == "005"
+    assert env["b"] == "5"
+    assert env["c"] == "5"
+    assert env["d"] == "ff"
+
+
+def test_format_custom_format_dunder_receives_str_spec():
+    env = run("""
+class Thing:
+    def __init__(v):
+        self.v = v
+    def __format__(spec):
+        return "spec=" + spec
+
+a = format(Thing(1), "abc")
+caught = false
+try:
+    b = format(Thing(1), 7)
+except TypeError:
+    caught = true
+""")
+    assert env["a"] == "spec=abc"
+    assert env["caught"] is True

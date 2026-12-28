@@ -960,6 +960,17 @@ def install_builtins(env):
         # pow(2, 3, 2.5) returned 0 instead of raising TypeError.
         return pow(base, exp, mod)
 
+    def _check_format_spec(spec: Any) -> str:
+        # CPython requires format_spec to be a str: format(5, 3),
+        # format(5, 3.5) and format(5, None) all raise TypeError instead
+        # of str()-coercing the spec ("3" padded the number to "  5",
+        # "None" raised ValueError, an int-like EL instance could supply
+        # its own spec via __str__).
+        if not isinstance(spec, str):
+            from .interpreter import _display_type_name as _dtn
+            raise TypeError(f"format() argument 2 must be str, not {_dtn(spec)}")
+        return spec
+
     def builtin_format(value: Any, spec: Any = "") -> str:
         # Real Python's format() raises whichever of ValueError/TypeError
         # the underlying __format__ raises (e.g. TypeError for an
@@ -967,14 +978,14 @@ def install_builtins(env):
         # unknown format code) - this previously always coerced both to
         # a ValueError with different wording, so `except TypeError:`
         # could never catch the TypeError case.
-        return format(value, str(spec))
+        return format(value, _check_format_spec(spec))
 
     def _format_impl(interp, args, kwargs):
         value = args[0]
-        spec = args[1] if len(args) > 1 else kwargs.get('spec', "")
+        spec = _check_format_spec(args[1] if len(args) > 1 else kwargs.get('spec', ""))
         from .interpreter import ELInstance as _ELInst, _MISSING as _DUNDER_MISSING
         if isinstance(value, _ELInst):
-            r = interp._try_dunder(value, '__format__', [str(spec)])
+            r = interp._try_dunder(value, '__format__', [spec])
             if r is not _DUNDER_MISSING:
                 if not isinstance(r, str):
                     from .interpreter import _display_type_name as _dtn
