@@ -8448,6 +8448,12 @@ class Interpreter:
         """
         from .ffi import PythonFunction, PythonMethod
         kw = dict(kwargs or {})
+        if isinstance(fn, ELInstance):
+            try:
+                call_fn = fn.get_attr('__call__', _type_only=True)
+            except RuntimeErrorEL:
+                raise _type_error(f"'{fn.cls.name}' object is not callable")
+            return self._invoke_el_callable_native(call_fn, args, kwargs)
         if isinstance(fn, (PythonFunction, PythonMethod)):
             return fn(self, list(args), kw)
         if isinstance(fn, BuiltinFunction):
@@ -8494,6 +8500,19 @@ class Interpreter:
         convention rather than EL's `fn(interp, args)` convention.
         Keyword arguments are forwarded too (previously a bare
         `lambda *a: ...` rejected **kwargs and dropped them)."""
+        if isinstance(v, ELInstance):
+            # An ELInstance defining __call__ is not natively callable
+            # from Python's perspective (ELInstance has no __call__ on
+            # the Python side), so native APIs that just check
+            # callable(v) or invoke v() would reject it otherwise.
+            try:
+                v.get_attr('__call__', _type_only=True)
+            except RuntimeErrorEL:
+                return v
+            def _native(*a, **kw):
+                return self._invoke_el_callable_native(v, list(a), kw)
+            _native._el_original_callable = v  # type: ignore[attr-defined]
+            return _native
         if isinstance(v, (Function, BuiltinFunction, GeneratorFunction, AsyncFunction, AsyncGeneratorFunction, ELClass)):
             def _native(*a, **kw):
                 return self._invoke_el_callable_native(v, list(a), kw)

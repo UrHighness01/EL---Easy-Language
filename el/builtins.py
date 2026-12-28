@@ -2531,8 +2531,11 @@ def install_builtins(env):
             if len(args) == 2:
                 # Two-argument form iter(callable, sentinel): Python calls
                 # the callable directly with no args, so an EL callable
-                # must be wrapped into a plain Python callable first.
-                wrapped = interp._as_native_callable(obj) if callable(obj) else obj
+                # must be wrapped into a plain Python callable first. An
+                # ELInstance with __call__ is not natively callable from
+                # Python's perspective, so don't gate the wrap on the
+                # native callable() check.
+                wrapped = interp._as_native_callable(obj)
                 return iter(wrapped, args[1])
             return _make_iterable(obj, interp)
 
