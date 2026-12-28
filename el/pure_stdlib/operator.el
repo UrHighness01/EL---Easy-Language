@@ -108,7 +108,12 @@ def concat(a, b):
     return a + b
 
 def index(a):
-    return a.__index__() if hasattr(a, "__index__") else int(a)
+    # Like Python's operator.index: only objects implementing __index__
+    # are accepted (plain ints/bools and EL classes defining it); other
+    # types raise TypeError rather than being coerced with int().
+    if hasattr(a, "__index__"):
+        return a.__index__()
+    raise TypeError("'" + type(a) + "' object cannot be interpreted as an integer")
 
 def length_hint(obj, default=0):
     if hasattr(obj, "__len__"):
@@ -153,7 +158,9 @@ def ixor(a, b):
     return a.__ixor__(b) if hasattr(a, "__ixor__") else a ^ b
 
 def iconcat(a, b):
-    return a + b
+    # Real operator.iconcat performs a += b, so a mutable sequence (list)
+    # is modified in place and returned, rather than producing a new one.
+    return a.__iadd__(b) if hasattr(a, "__iadd__") else a + b
 
 def itemgetter(*items):
     if len(items) == 1:

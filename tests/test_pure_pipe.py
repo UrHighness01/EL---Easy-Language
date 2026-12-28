@@ -79,3 +79,21 @@ c = len(call_count)
     assert env["r1"] == 25
     assert env["r2"] == 25
     assert env["c"] >= 1
+
+
+def test_once_distinguishes_types_with_same_text(monkeypatch):
+    # once() keyed its cache by str(x), so 1 and "1" collided and the
+    # second call returned the cached result for the first argument.
+    env = run("""import pipe
+calls = []
+def f(x):
+    append(calls, x)
+    return type(x)
+memo = pipe.once(f)
+r1 = memo(1)
+r2 = memo("1")
+n = len(calls)
+""", monkeypatch)
+    assert env["r1"] == "int"
+    assert env["r2"] == "str"
+    assert env["n"] == 2

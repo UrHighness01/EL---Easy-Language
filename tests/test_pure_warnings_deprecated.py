@@ -50,3 +50,26 @@ with warnings.catch_warnings(record=true) as w:
     count = len(w)
 """, monkeypatch)
     assert env["count"] == 1
+
+
+def test_catch_warnings_nested_recording_restored(monkeypatch):
+    # Exiting an inner catch_warnings(record=True) used to clear the
+    # module-level recording state unconditionally, so an enclosing
+    # record=True block stopped collecting warnings afterwards.
+    env = run("""
+import warnings
+
+with warnings.catch_warnings(record=true) as outer:
+    warnings.simplefilter("always")
+    warnings.warn("first")
+    with warnings.catch_warnings(record=true) as inner:
+        warnings.warn("second")
+    warnings.warn("third")
+    with warnings.catch_warnings(record=false):
+        warnings.warn("fourth")
+    warnings.warn("fifth")
+    oc = len(outer)
+    ic = len(inner)
+""", monkeypatch)
+    assert env["oc"] == 4
+    assert env["ic"] == 1

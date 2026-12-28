@@ -69,11 +69,13 @@ class catch_warnings:
     def __init__(record=false):
         self._record = record
         self._prev_filter = null
+        self._prev_recording = null
         self._list = null
 
     def __enter__():
         global _filter_action, _recording
         self._prev_filter = _filter_action
+        self._prev_recording = _recording
         if self._record:
             self._list = []
             _recording = self._list
@@ -83,7 +85,10 @@ class catch_warnings:
     def __exit__(exc_type, exc_val, exc_tb):
         global _filter_action, _recording
         _filter_action = self._prev_filter
-        _recording = null
+        # Restore whatever recording context was active before this
+        # block, so a nested catch_warnings() exiting doesn't clear an
+        # enclosing record=True collector.
+        _recording = self._prev_recording
         return false
 
 def deprecated(message, category=DeprecationWarning, stacklevel=1):

@@ -36,11 +36,12 @@ def curry(fn, arg):
 def once(fn):
     _cache = {}
     def memoized(x):
-        key = str(x)
-        if key in _cache:
-            return _cache[key]
+        # Key the cache by the value itself, not str(x) - stringifying
+        # collapsed distinct values with the same text (1 vs "1").
+        if x in _cache:
+            return _cache[x]
         result = fn(x)
-        _cache[key] = result
+        _cache[x] = result
         return result
     return memoized
 

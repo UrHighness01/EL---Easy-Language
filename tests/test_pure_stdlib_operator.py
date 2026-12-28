@@ -127,3 +127,39 @@ import functools
 r = [sorted([3, 1, 2], key=operator.neg), functools.reduce(operator.add, [1, 2, 3], 0)]
 """, monkeypatch)
     assert env["r"] == [sorted([3, 1, 2], key=_oracle.neg), 6]
+
+
+def test_index_rejects_non_index_objects(monkeypatch):
+    # Real operator.index() only accepts objects with __index__; it
+    # must not coerce floats/strings via int().
+    env = run("""
+import operator
+r1 = null
+r2 = null
+try:
+    r1 = operator.index(1.5)
+except TypeError:
+    r1 = "TypeError"
+try:
+    r2 = operator.index("5")
+except TypeError:
+    r2 = "TypeError"
+ok = operator.index(5)
+""", monkeypatch)
+    assert env["r1"] == "TypeError"
+    assert env["r2"] == "TypeError"
+    assert env["ok"] == 5
+
+
+def test_iconcat_mutates_list_in_place(monkeypatch):
+    # Real operator.iconcat performs a += b, mutating a list rather
+    # than creating a new one.
+    env = run("""
+import operator
+a = [1]
+b = operator.iconcat(a, [2])
+same = a is b
+la = len(a)
+""", monkeypatch)
+    assert env["same"] is True
+    assert env["la"] == 2
