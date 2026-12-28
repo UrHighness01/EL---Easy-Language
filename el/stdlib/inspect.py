@@ -66,8 +66,10 @@ class Signature:
         out_kwargs = {}
         params = list(self.parameters.values())
         i = 0
+        has_var_pos = False
         for p in params:
             if p.kind == Parameter.VAR_POSITIONAL:
+                has_var_pos = True
                 out_args.extend(args[i:])
                 args = args[:i]
                 continue
@@ -76,7 +78,7 @@ class Signature:
                     out_kwargs[k] = v
                 kwargs = {}
                 continue
-            if i < len(args):
+            if i < len(args) and p.kind != Parameter.KEYWORD_ONLY:
                 out_args.append(args[i])
                 i += 1
             elif p.name in kwargs:
@@ -92,7 +94,14 @@ class Signature:
                         out_args.append(p.default)
             elif not partial:
                 raise TypeError(f"missing a required argument: '{p.name}'")
-        if kwargs and not partial:
+        # Excess positional arguments are always an error, even in
+        # bind_partial() (partial only relaxes *missing* required args),
+        # unless the signature has a *args parameter to absorb them.
+        if not has_var_pos and i < len(args):
+            raise TypeError("too many positional arguments")
+        # Unexpected keyword arguments are also an error in bind_partial(),
+        # matching Python's own Signature.bind_partial().
+        if kwargs:
             unexpected = ", ".join(repr(k) for k in kwargs)
             raise TypeError(f"got an unexpected keyword argument {unexpected}")
         return BoundArguments(out_args, out_kwargs)
