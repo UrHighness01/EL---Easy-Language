@@ -21,12 +21,7 @@ def _is_el_callable(f: Any) -> bool:
 
 def _call_callback(callback: Callable[..., Any], args: tuple, kwargs: dict) -> Any:
     if _is_el_callable(callback) and _interp_ref is not None:
-        if kwargs:
-            callback._pending_kw_values = dict(kwargs)
-        try:
-            return callback(_interp_ref, list(args))
-        except TypeError:
-            return callback(_interp_ref, list(args), dict(kwargs))
+        return _interp_ref._invoke_el_callable_native(callback, list(args), dict(kwargs))
     return callback(*args, **kwargs)
 
 

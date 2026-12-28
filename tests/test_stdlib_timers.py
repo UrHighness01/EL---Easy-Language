@@ -72,3 +72,25 @@ async def main():
 asyncio.run(main())
 """)
     assert env["count"][0] > 1
+
+
+def test_set_timeout_forwards_kwargs_to_builtin_callback():
+    # Regression test: _call_callback only stashed kwargs on
+    # _pending_kw_values (which BuiltinFunction ignores - it reads
+    # _pending_kw_capture) and then called callback(interp, args) without
+    # kwargs, so a builtin callback like print silently dropped sep/end/etc.
+    env = run("""
+import timers
+import asyncio
+import contextlib
+import io
+
+buf = io.StringIO()
+async def main():
+    with contextlib.redirect_stdout(buf):
+        timers.set_timeout(print, 0.01, "hi", "there", sep="-", end="!")
+        await asyncio.sleep(0.05)
+asyncio.run(main())
+out = buf.getvalue()
+""")
+    assert env["out"] == "hi-there!"
