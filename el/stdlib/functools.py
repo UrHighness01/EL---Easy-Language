@@ -30,7 +30,13 @@ def _el_call(interp, f, args):
 _interp_ref = None
 
 
-def reduce(interp, function, iterable, initializer=None):
+# Distinguish an omitted initializer= from an explicitly-passed None/null,
+# which is a legitimate initial accumulator value in CPython (e.g.
+# functools.reduce(f, [], None) -> None, not TypeError).
+_REDUCE_MISSING = object()
+
+
+def reduce(interp, function, iterable, initializer=_REDUCE_MISSING):
     """
     Apply a function of two arguments cumulatively to items of an iterable.
 
@@ -44,7 +50,7 @@ def reduce(interp, function, iterable, initializer=None):
     # argument conversion before this function ever runs, which broke
     # any accumulator function relying on that identity.
     it = iter(iterable)
-    if initializer is None:
+    if initializer is _REDUCE_MISSING:
         try:
             acc = next(it)
         except StopIteration:

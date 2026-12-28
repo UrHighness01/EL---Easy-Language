@@ -167,6 +167,32 @@ result = sorted([3, 1, 2], key=functools.cmp_to_key(cmp))
     assert env["result"] == [3, 2, 1]
 
 
+def test_reduce_explicit_null_initializer_is_not_omission(monkeypatch):
+    """Regression: the FFI reduce() used initializer=None as its own
+    "no initializer given" sentinel, so an explicitly-passed null was
+    treated as omitted - reduce(f, [1, 2], null) returned 1 instead of
+    null, and reduce(f, [], null) raised TypeError instead of returning
+    null (the pure_stdlib side and CPython both treat None as a real
+    initial value).
+    """
+    env = _run_ffi_backed("""
+import functools
+
+r1 = functools.reduce(lambda acc, x: acc, [1, 2], null)
+r2 = functools.reduce(lambda acc, x: acc, [], null)
+r3 = functools.reduce(lambda acc, x: x if acc is null else acc + x, [1, 2], null)
+try:
+    r4 = functools.reduce(lambda acc, x: acc, [])
+    r5 = "no error"
+except TypeError:
+    r5 = "TypeError"
+""", monkeypatch)
+    assert env["r1"] is None
+    assert env["r2"] is None
+    assert env["r3"] == 3
+    assert env["r5"] == "TypeError"
+
+
 def test_reduce_preserves_elinstance_identity(monkeypatch):
     """Regression test: functools.reduce()'s generic FFI argument
     conversion flattened every ELInstance in `iterable` into a plain
