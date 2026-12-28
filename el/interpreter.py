@@ -3650,6 +3650,11 @@ class Interpreter:
                 self.env = saved_env
                 raise ReturnSignal(value)
             if isinstance(stmt, TryExcept):
+                # Preserve any enclosing except handler's active exception
+                # across this statement - an inner try/except completing
+                # must not clear the outer handler's exception and break a
+                # following bare `raise`.
+                prev_current_exception = self.current_exception
                 if stmt.except_star_handlers:
                     # except* (exception groups) in async context -
                     # previously not handled here at all, so `except*`
@@ -3847,7 +3852,7 @@ class Interpreter:
                             await self.exec_block_async(stmt.finally_block, self.env)
                             self.env = saved_env
                     finally:
-                        self.current_exception = None
+                        self.current_exception = prev_current_exception
                 return
 
             # Handle async for loops
@@ -5841,6 +5846,11 @@ class Interpreter:
                 raise value
             raise UserExceptionEL(value)
         if isinstance(stmt, TryExcept):
+            # Preserve any enclosing except handler's active exception
+            # across this statement - an inner try/except completing must
+            # not clear the outer handler's exception and break a following
+            # bare `raise`.
+            prev_current_exception = self.current_exception
             # Handle except* (exception group) blocks
             if stmt.except_star_handlers:
                 try:
@@ -6147,7 +6157,7 @@ class Interpreter:
             finally:
                 if stmt.finally_block:
                     self.exec_block(stmt.finally_block, self.env)
-                self.current_exception = None
+                self.current_exception = prev_current_exception
             return
         if isinstance(stmt, ImportStmt):
             full_name = stmt.name
