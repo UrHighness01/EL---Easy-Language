@@ -2197,10 +2197,26 @@ def install_builtins(env):
 
         def _int_impl(interp, args, kwargs):
             from .interpreter import _wrap_native_exc
+            # CPython's int() accepts at most two positional arguments and
+            # also allows the radix to be passed as the keyword `base=`.
+            # The old code ignored keywords entirely, so int("10", base=2)
+            # silently returned 10 instead of parsing base 2, int(x=5)
+            # returned 0, and extra positional arguments were dropped.
+            if len(args) > 2:
+                raise TypeError(f"int() takes at most 2 arguments ({len(args)} given)")
+            unexpected = [k for k in kwargs if k != 'base']
+            if unexpected:
+                raise TypeError(f"int() got an unexpected keyword argument '{unexpected[0]}'")
             if len(args) == 0:
+                if 'base' in kwargs:
+                    raise TypeError("int() missing string argument")
                 return 0
             obj = args[0]
-            if isinstance(obj, _ELInstance):
+            if len(args) > 1 and 'base' in kwargs:
+                raise TypeError("int() got multiple values for argument 'base'")
+            base_given = len(args) > 1 or 'base' in kwargs
+            base = args[1] if len(args) > 1 else kwargs.get('base')
+            if isinstance(obj, _ELInstance) and not base_given:
                 from .interpreter import _display_type_name as _dtn
                 r = interp._try_dunder(obj, '__int__', [])
                 if r is not _INTERP_MISSING:
@@ -2214,8 +2230,8 @@ def install_builtins(env):
                     return r
                 raise RuntimeError(f"int() argument must be a string, a bytes-like object or a real number, not '{obj.cls.name}'")
             try:
-                if len(args) > 1:
-                    return int(obj, args[1])
+                if base_given:
+                    return int(obj, base)
                 return int(obj)
             except (ValueError, TypeError) as e:
                 raise _wrap_native_exc(e)
