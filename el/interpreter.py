@@ -2341,16 +2341,29 @@ class Env:
         is_block_scope: True for for/while blocks, False for function/class/module scopes
     """
 
-    def __init__(self, parent: Optional["Env"] = None, is_block_scope: bool = False):
+    def __init__(self, parent: Optional["Env"] = None, is_block_scope: bool = False,
+                 is_class_scope: bool = False, is_comp_scope: bool = False):
         """Initialize a new environment.
 
         Args:
             parent: Parent environment to chain to, None for global scope
             is_block_scope: True if this is a block scope (for/while), False otherwise
+            is_class_scope: True for a class body namespace. Like CPython, a
+                class body namespace is visible to statements evaluated
+                directly in the class body (including default/decorator/base
+                expressions and the outermost iterable of a comprehension)
+                but is skipped by name lookup from methods, lambdas, nested
+                class bodies, and comprehension bodies defined inside it.
+            is_comp_scope: True for a comprehension's (block-scoped) namespace,
+                which hides any enclosing class body namespace from its body
+                and conditions while still being transparent to ordinary
+                enclosing function/module scopes.
         """
         self.parent = parent
         self.values: Dict[str, Any] = {}
         self.is_block_scope = is_block_scope
+        self.is_class_scope = is_class_scope
+        self.is_comp_scope = is_comp_scope
         self._global_names: set = set()
         self._nonlocal_names: set = set()
         # Names statically determined to be local to this scope (function
@@ -2424,9 +2437,10 @@ class Env:
                 return
             if name in decl_env._nonlocal_names:
                 # Write to the nearest enclosing scope that defines name
+                # (class body namespaces are not closure scopes).
                 p = decl_env.parent
                 while p is not None:
-                    if name in p.values:
+                    if not p.is_class_scope and name in p.values:
                         p.values[name] = value
                         return
                     p = p.parent
@@ -2498,7 +2512,7 @@ class Env:
             if name in decl_env._nonlocal_names:
                 p = decl_env.parent
                 while p is not None:
-                    if name in p.values:
+                    if not p.is_class_scope and name in p.values:
                         del p.values[name]
                         return
                     p = p.parent
@@ -2519,11 +2533,33 @@ class Env:
             )
         raise _name_error(f"name '{name}' is not defined")
 
+    def _visible_class_scope(self) -> Optional["Env"]:
+        """Return the class-body Env whose namespace is visible from here.
+
+        Class body namespaces are visible only to code evaluated directly
+        in the class body: the class Env itself and any plain block-scope
+        children (for/while bodies) it created. A comprehension scope or
+        function call env starts below a class scope and must skip it, so
+        this returns None for those. Returns the nearest class Env when the
+        lookup originates directly in its body, else None.
+        """
+        env: Optional[Env] = self
+        while env is not None and env.is_block_scope and not env.is_comp_scope:
+            env = env.parent
+        if env is not None and env.is_class_scope:
+            return env
+        return None
+
     def get(self, name: str) -> Any:
         """Retrieve a variable's value, searching up the scope chain.
 
         Looks for the variable in the current scope first, then recursively
         searches parent scopes until found or the global scope is reached.
+
+        Class body namespaces are skipped unless this lookup originates
+        directly in that class body (mirroring CPython: methods, lambdas,
+        nested classes, and comprehensions defined in a class body cannot
+        see the class's variables as bare names).
 
         Args:
             name: Variable name to look up
@@ -2535,8 +2571,14 @@ class Env:
             RuntimeErrorEL: If the variable is not defined in any scope
         """
         env: Optional[Env] = self
+        visible_class = self._visible_class_scope()
         crossed_function = False
         while env is not None:
+            if env.is_class_scope and env is not visible_class:
+                # Skip an enclosing class body namespace (not a closure scope).
+                crossed_function = True
+                env = env.parent
+                continue
             if name in env._global_names:
                 e: Optional[Env] = env
                 while e.parent is not None:
@@ -2547,7 +2589,7 @@ class Env:
             if name in env._nonlocal_names:
                 p = env.parent
                 while p is not None:
-                    if name in p.values:
+                    if not p.is_class_scope and name in p.values:
                         return p.values[name]
                     p = p.parent
                 raise _name_error(f"Undefined variable '{name}'")
@@ -4470,7 +4512,7 @@ class Interpreter:
                     # closures/lambdas created in the body late-bind to the
                     # loop variable like Python (instead of freezing each
                     # iteration's value in a fresh block scope).
-                    comp_env = Env(self.env, is_block_scope=True)
+                    comp_env = Env(self.env, is_block_scope=True, is_comp_scope=True)
                     async def run_async_lclauses(idx: int) -> List[Any]:
                         if idx == -1:
                             # Main loop
@@ -4602,7 +4644,7 @@ class Interpreter:
             if isinstance(expr, DictComprehension):
                 if expr.is_async or any(clause.is_async for clause in expr.extra_clauses) or _node_contains_await(expr):
                     # Async dict comprehension
-                    comp_env = Env(self.env, is_block_scope=True)
+                    comp_env = Env(self.env, is_block_scope=True, is_comp_scope=True)
                     async def run_async_dclauses(idx: int) -> Dict[Any, Any]:
                         if idx == -1:
                             # Main loop
@@ -4738,7 +4780,7 @@ class Interpreter:
             if isinstance(expr, SetComprehension):
                 if expr.is_async or any(clause.is_async for clause in expr.extra_clauses) or _node_contains_await(expr):
                     # Async set comprehension
-                    comp_env = Env(self.env, is_block_scope=True)
+                    comp_env = Env(self.env, is_block_scope=True, is_comp_scope=True)
                     async def run_async_sclauses(idx: int) -> set[Any]:
                         if idx == -1:
                             # Main loop
@@ -4980,7 +5022,7 @@ class Interpreter:
                 if gen_expr.is_async or any(clause.is_async for clause in gen_expr.extra_clauses):
                     raise RuntimeErrorEL("Async generator expressions not yet supported")
                 values: List[Any] = []
-                comp_env = Env(self.env, is_block_scope=True)
+                comp_env = Env(self.env, is_block_scope=True, is_comp_scope=True)
 
                 async def run_agclauses(idx: int) -> None:
                     if idx == -1:
@@ -5157,7 +5199,7 @@ class Interpreter:
                     )
                 base_cls = base_val
             # Temporary env to collect methods as Functions and attributes
-            class_env = Env(self.env)
+            class_env = Env(self.env, is_class_scope=True)
             prev_env = self.env
             self._class_body_annotated_names_stack.append([])
             try:
@@ -6567,11 +6609,16 @@ class Interpreter:
         if expr_type == 'Var':
             var_name = expr.name  # type: ignore[attr-defined]
             env = self.env
+            visible_class = env._visible_class_scope()
             crossed_function = False
             while env is not None:
                 # Mirror Env.get(): honor static global/nonlocal declarations
                 # and UnboundLocalError/NameError for a statically-local name
                 # read before it has been assigned.
+                if env.is_class_scope and env is not visible_class:
+                    crossed_function = True
+                    env = env.parent
+                    continue
                 if var_name in env._global_names:
                     root = env
                     while root.parent is not None:
@@ -6582,7 +6629,7 @@ class Interpreter:
                 if var_name in env._nonlocal_names:
                     p = env.parent
                     while p is not None:
-                        if var_name in p.values:
+                        if not p.is_class_scope and var_name in p.values:
                             return p.values[var_name]
                         p = p.parent
                     raise _name_error(f"Undefined variable '{var_name}'")
@@ -7945,7 +7992,7 @@ class Interpreter:
             # Single shared comprehension scope: closures created in the
             # body must late-bind to the loop variable like Python rather
             # than capturing a separate Env per iteration.
-            comp_env = Env(self.env, is_block_scope=True)
+            comp_env = Env(self.env, is_block_scope=True, is_comp_scope=True)
 
             def run_lclauses(idx: int) -> List[Any]:
                 if idx == -1:
@@ -8002,7 +8049,7 @@ class Interpreter:
                 # Must execute in async context
                 raise RuntimeErrorEL("Async comprehensions can only be used in async context (use 'await {...: ... async for ...}')")
 
-            comp_env = Env(self.env, is_block_scope=True)
+            comp_env = Env(self.env, is_block_scope=True, is_comp_scope=True)
 
             def run_dclauses(idx: int) -> Dict[Any, Any]:
                 if idx == -1:
@@ -8063,7 +8110,7 @@ class Interpreter:
                 # Must execute in async context
                 raise RuntimeErrorEL("Async comprehensions can only be used in async context (use 'await {... async for ...}')")
 
-            comp_env = Env(self.env, is_block_scope=True)
+            comp_env = Env(self.env, is_block_scope=True, is_comp_scope=True)
 
             def run_sclauses(idx: int) -> set[Any]:
                 if idx == -1:
@@ -8130,7 +8177,7 @@ class Interpreter:
             def create_genexpr_generator() -> Any:
                 """Create a Generator that yields values from the generator expression"""
                 values: List[Any] = []
-                comp_env = Env(self.env, is_block_scope=True)
+                comp_env = Env(self.env, is_block_scope=True, is_comp_scope=True)
 
                 def run_gclauses(idx: int) -> None:
                     if idx == -1:
