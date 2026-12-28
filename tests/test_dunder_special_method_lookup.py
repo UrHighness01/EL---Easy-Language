@@ -110,3 +110,69 @@ except ValueError:
     caught = "ValueError"
 """)
     assert env["caught"] == "ValueError"
+
+
+def test_with_ignores_instance_level_enter_exit():
+    env = run_code("""
+class CM:
+    def __init__():
+        self.events = []
+    def __enter__():
+        self.events.append("class-enter")
+        return "class-val"
+    def __exit__(exc):
+        self.events.append("class-exit")
+        return false
+c = CM()
+c.__enter__ = lambda: "instance-enter"
+c.__exit__ = lambda e: false
+with c as v:
+    pass
+events = c.events
+val = v
+""")
+    assert env["events"] == ["class-enter", "class-exit"]
+    assert env["val"] == "class-val"
+
+
+def test_async_with_ignores_instance_level_aenter_aexit():
+    env = run_code("""
+class ACM:
+    def __init__():
+        self.events = []
+    async def __aenter__():
+        self.events.append("class-aenter")
+        return "class-val"
+    async def __aexit__(exc_type, exc_val, exc_tb):
+        self.events.append("class-aexit")
+        return false
+c = ACM()
+async def inst_aenter():
+    return "instance-enter"
+async def inst_aexit(exc_type, exc_val, exc_tb):
+    return false
+c.__aenter__ = inst_aenter
+c.__aexit__ = inst_aexit
+async with c as v:
+    pass
+events = c.events
+val = v
+""")
+    assert env["events"] == ["class-aenter", "class-aexit"]
+    assert env["val"] == "class-val"
+
+
+def test_match_args_ignores_instance_level_override():
+    env = run_code("""
+class P:
+    def __init__(x, y):
+        self.x = x
+        self.y = y
+    __match_args__ = ("x",)
+p = P(1, 2)
+p.__match_args__ = ("y",)
+match p:
+    case P(v):
+        res = v
+""")
+    assert env["res"] == 1

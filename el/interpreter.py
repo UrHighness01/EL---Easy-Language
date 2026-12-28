@@ -6200,7 +6200,7 @@ class Interpreter:
                     # Resolve __aenter__ and __aexit__ from the manager
                     def _get_attr(obj, name: str):
                         if isinstance(obj, ELInstance):
-                            return obj.get_attr(name)
+                            return obj.get_attr(name, _type_only=True)
                         if isinstance(obj, ELClass):
                             return obj.get_attr(name)
                         if isinstance(obj, dict):
@@ -6303,7 +6303,7 @@ class Interpreter:
             # Resolve __enter__ and __exit__ from the manager
             def _get_attr(obj, name: str):
                 if isinstance(obj, ELInstance):
-                    return obj.get_attr(name)
+                    return obj.get_attr(name, _type_only=True)
                 if isinstance(obj, ELClass):
                     return obj.get_attr(name)
                 if isinstance(obj, dict):
@@ -9254,7 +9254,7 @@ class Interpreter:
             if pat.args:
                 match_args = None
                 try:
-                    raw = value.get_attr('__match_args__')
+                    raw = value.get_attr('__match_args__', _type_only=True)
                     if isinstance(raw, (list, tuple)):
                         match_args = list(raw)
                 except RuntimeErrorEL:
