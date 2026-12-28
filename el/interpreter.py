@@ -650,6 +650,36 @@ def _setup_function_env(local_env: "Env", body: Block) -> None:
     local_env._nonlocal_names.update(nonlocals_)
 
 
+_CLASS_CELL_UNSET = object()
+
+
+def _bind_class_cell(local_env: "Env", closure: "Env") -> None:
+    """Inject CPython's implicit ``__class__`` closure cell into a call env.
+
+    A function (or lambda / generator) defined in a class body closes over
+    the class being defined, so ``__class__`` resolves to that class inside
+    its body - including nested functions, lambdas, and comprehensions
+    inside methods.  The class body itself does not see ``__class__`` (the
+    cell is only filled once the class object exists), and names declared
+    global/nonlocal or assigned locally in the function body are left
+    alone, matching CPython's scoping.
+    """
+    if closure is None:
+        return
+    if ('__class__' in local_env._local_names
+            or '__class__' in local_env._global_names
+            or '__class__' in local_env._nonlocal_names):
+        return
+    env: Optional["Env"] = closure
+    while env is not None and env.is_block_scope:
+        env = env.parent
+    if env is None or not env.is_class_scope:
+        return
+    cell = getattr(env, '_class_cell', None)
+    if cell is not None and cell[0] is not _CLASS_CELL_UNSET:
+        local_env.define('__class__', cell[0])
+
+
 class _NameOverrideMixin:
     """Gives EL callable objects (Function/AsyncFunction/GeneratorFunction/
     AsyncGeneratorFunction) a real Python __name__ property, aliasing
@@ -749,6 +779,7 @@ class Function(_NameOverrideMixin):
                 delattr(self, '_pending_kw_capture')
         local = Env(parent=self.closure)
         _setup_function_env(local, self.body)
+        _bind_class_cell(local, self.closure)
         # Inject implicit 'cls' for class methods
         if hasattr(self, '_bound_class_only'):
             bound_class = getattr(self, '_bound_class_only')
@@ -833,6 +864,7 @@ class AsyncFunction(_NameOverrideMixin):
 
             local = Env(parent=self.closure)
             _setup_function_env(local, self.body)
+            _bind_class_cell(local, self.closure)
             # Support bound class methods
             if hasattr(self, '_bound_class_only'):
                 bound_class = getattr(self, '_bound_class_only')
@@ -951,6 +983,7 @@ class AsyncGenerator:
 
             local_env = Env(parent=self.closure)
             _setup_function_env(local_env, self.body)
+            _bind_class_cell(local_env, self.closure)
             for k, v in filled.items():
                 local_env.define(k, v)
 
@@ -1082,6 +1115,7 @@ class Generator:
 
         local_env = Env(self.closure)
         _setup_function_env(local_env, self.body)
+        _bind_class_cell(local_env, self.closure)
         defaults = getattr(self, "_default_exprs", {})  # param -> already-evaluated value
         total_params = len(self.params)
         provided = len(self.args)
@@ -5200,6 +5234,10 @@ class Interpreter:
                 base_cls = base_val
             # Temporary env to collect methods as Functions and attributes
             class_env = Env(self.env, is_class_scope=True)
+            # Populated with the ELClass once it is built; functions defined
+            # in this class body close over it for implicit `__class__`.
+            class_cell = [_CLASS_CELL_UNSET]
+            class_env._class_cell = class_cell
             prev_env = self.env
             self._class_body_annotated_names_stack.append([])
             try:
@@ -5225,6 +5263,7 @@ class Interpreter:
             if '__eq__' in attrs and '__hash__' not in attrs:
                 attrs['__hash__'] = None
             elcls = ELClass(stmt.name, base_cls, attrs, extra_bases)
+            class_cell[0] = elcls
 
             # __set_name__ hook: any class-body value that is itself an
             # ELInstance defining __set_name__ (a descriptor, e.g.
