@@ -128,7 +128,11 @@ def blake2s(data, digest_size=32):
 def new(name, data=None):
     """Create a hash object by algorithm name. Returns hexdigest string."""
     h = _hashlib.new(name)
-    if data:
+    # Use `is not None` (not truthiness) so empty data ("" / b"") still
+    # hashes and returns its hexdigest, matching the other hashlib
+    # wrappers (e.g. sha256("")), instead of falling through and
+    # returning the raw hash object.
+    if data is not None:
         if isinstance(data, str):
             data = data.encode()
         h.update(data)
