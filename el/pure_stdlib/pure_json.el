@@ -77,7 +77,7 @@ def parse_string(s, pos):
 
     return [null, pos, "Unterminated string"]
 
-def parse_number(s, pos):
+def parse_number(s, pos, parse_int=null, parse_float=null):
     start = pos
 
     if pos < len(s) and s[pos] == "-":
@@ -119,13 +119,19 @@ def parse_number(s, pos):
     num_str = s[start:pos]
 
     if has_decimal or "e" in num_str or "E" in num_str:
-        num = float(num_str)
+        if parse_float is not null:
+            num = parse_float(num_str)
+        else:
+            num = float(num_str)
     else:
-        num = int(num_str)
+        if parse_int is not null:
+            num = parse_int(num_str)
+        else:
+            num = int(num_str)
 
     return [num, pos, null]
 
-def parse_value(s, pos):
+def parse_value(s, pos, parse_int=null, parse_float=null):
     pos = skip_whitespace(s, pos)
 
     if pos >= len(s):
@@ -136,9 +142,9 @@ def parse_value(s, pos):
     if ch == "\"":
         return parse_string(s, pos)
     elif ch == "{":
-        return parse_object(s, pos)
+        return parse_object(s, pos, parse_int, parse_float)
     elif ch == "[":
-        return parse_array(s, pos)
+        return parse_array(s, pos, parse_int, parse_float)
     elif ch == "t":
         if pos + 4 <= len(s) and s[pos:pos + 4] == "true":
             return [true, pos + 4, null]
@@ -165,11 +171,11 @@ def parse_value(s, pos):
     elif ch == "-" and pos + 9 <= len(s) and s[pos:pos + 9] == "-Infinity":
         return [float("-inf"), pos + 9, null]
     elif ch == "-" or (ch >= "0" and ch <= "9"):
-        return parse_number(s, pos)
+        return parse_number(s, pos, parse_int, parse_float)
     else:
         return [null, pos, "Unexpected character"]
 
-def parse_array(s, pos):
+def parse_array(s, pos, parse_int=null, parse_float=null):
     if pos >= len(s) or s[pos] != "[":
         return [null, pos, "Expected ["]
 
@@ -182,7 +188,7 @@ def parse_array(s, pos):
         return [arr, pos + 1, null]
 
     while pos < len(s):
-        result = parse_value(s, pos)
+        result = parse_value(s, pos, parse_int, parse_float)
         value = result[0]
         pos = result[1]
         err = result[2]
@@ -207,7 +213,7 @@ def parse_array(s, pos):
 
     return [null, pos, "Unterminated array"]
 
-def parse_object(s, pos):
+def parse_object(s, pos, parse_int=null, parse_float=null):
     if pos >= len(s) or s[pos] != "{":
         return [null, pos, "Expected {"]
 
@@ -243,7 +249,7 @@ def parse_object(s, pos):
 
         pos = pos + 1
 
-        result = parse_value(s, pos)
+        result = parse_value(s, pos, parse_int, parse_float)
         value = result[0]
         pos = result[1]
         err = result[2]
@@ -267,8 +273,8 @@ def parse_object(s, pos):
 
     return [null, pos, "Unterminated object"]
 
-def loads(s):
-    result = parse_value(s, 0)
+def loads(s, parse_int=null, parse_float=null):
+    result = parse_value(s, 0, parse_int, parse_float)
     value = result[0]
     pos = result[1]
     err = result[2]
