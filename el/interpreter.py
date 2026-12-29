@@ -1645,6 +1645,17 @@ class Generator:
             self._resume(('close', None))
         except StopIteration:
             pass
+        else:
+            # The generator yielded in response to GeneratorExit instead
+            # of exiting - CPython raises RuntimeError('generator ignored
+            # GeneratorExit') and treats the generator as closed (a
+            # later next() raises StopIteration).
+            self._finished = True
+            try:
+                self._to_gen.put_nowait(('close', None))
+            except Exception:
+                pass
+            raise _runtime_error("generator ignored GeneratorExit")
         self._finished = True
         return None
 
