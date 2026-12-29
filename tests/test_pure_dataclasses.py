@@ -35,14 +35,17 @@ y = p.y
     assert env["y"] == 2
 
 
-def test_missing_args_default_to_null(monkeypatch):
+def test_missing_required_args_raise_type_error(monkeypatch):
+    """CPython's dataclass __init__ raises TypeError for a missing required
+    field; previously EL silently defaulted the field to null."""
     env = run(MAKE_POINT + """
-p = Point(9)
-x = p.x
-y = p.y
+caught = null
+try:
+    Point(9)
+except TypeError as e:
+    caught = str(e)
 """, monkeypatch)
-    assert env["x"] == 9
-    assert env["y"] is None
+    assert "missing 1 required positional argument: 'y'" in env["caught"]
 
 
 def test_str_and_repr(monkeypatch):

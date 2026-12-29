@@ -22,11 +22,17 @@ def _dataclass_init(*args, **kwargs):
     default_factories = getattr(self.__class__, "_default_factories", {})
     kw_only = getattr(self.__class__, "_kw_only_fields", [])
     kw_only_set = set(kw_only) if len(kw_only) > 0 else set()
+    known = set(fields)
+    for k in kwargs:
+        if k not in known:
+            raise TypeError(self.__class__.__name__ + ".__init__() got an unexpected keyword argument '" + k + "'")
     fi = 0
     pos_index = 0
     while fi < len(fields):
         fname = fields[fi]
         if fname not in kw_only_set and pos_index < len(args):
+            if fname in kwargs:
+                raise TypeError(self.__class__.__name__ + ".__init__() got multiple values for argument '" + fname + "'")
             setattr(self, fname, args[pos_index])
             pos_index = pos_index + 1
         elif fname in kwargs:
@@ -36,17 +42,23 @@ def _dataclass_init(*args, **kwargs):
         elif fname in defaults:
             setattr(self, fname, defaults[fname])
         else:
-            setattr(self, fname, null)
+            if fname in kw_only_set:
+                raise TypeError(self.__class__.__name__ + ".__init__() missing 1 required keyword-only argument: '" + fname + "'")
+            raise TypeError(self.__class__.__name__ + ".__init__() missing 1 required positional argument: '" + fname + "'")
         fi = fi + 1
+    if pos_index < len(args):
+        raise TypeError(self.__class__.__name__ + ".__init__() takes " + str(len(fields) - len(kw_only_set)) + " positional argument(s) but " + str(len(args)) + " were given")
 
 def _dataclass_repr():
     parts = []
     fields = self.__class__._fields
+    no_repr = getattr(self.__class__, "_no_repr_fields", [])
     i = 0
     while i < len(fields):
         fname = fields[i]
-        val = getattr(self, fname) if hasattr(self, fname) else null
-        parts = append(parts, fname + "=" + str(val))
+        if fname not in no_repr:
+            val = getattr(self, fname) if hasattr(self, fname) else null
+            parts = append(parts, fname + "=" + str(val))
         i = i + 1
     return self.__class__.__name__ + "(" + join(", ", parts) + ")"
 
@@ -65,17 +77,19 @@ def _dataclass_eq(other):
     if other.__class__ is not self.__class__:
         return NotImplemented
     fields = self.__class__._fields
+    no_compare = getattr(self.__class__, "_no_compare_fields", [])
     i = 0
     while i < len(fields):
         fname = fields[i]
-        sv = getattr(self, fname) if hasattr(self, fname) else null
-        ov = getattr(other, fname) if hasattr(other, fname) else null
-        if sv != ov:
-            return false
+        if fname not in no_compare:
+            sv = getattr(self, fname) if hasattr(self, fname) else null
+            ov = getattr(other, fname) if hasattr(other, fname) else null
+            if sv != ov:
+                return false
         i = i + 1
     return true
 
-def make_dataclass(name, field_names, frozen=false, order=false, eq=true, unsafe_hash=false, **ignored_kwargs):
+def make_dataclass(name, field_names, frozen=false, order=false, eq=true, unsafe_hash=false, kw_only=false, **ignored_kwargs):
     # Each entry in `field_names` is either a plain field-name string,
     # or Python's real make_dataclass tuple form: (name, type) or
     # (name, type, default-or-field()) - only the name (and, for the
@@ -91,6 +105,8 @@ def make_dataclass(name, field_names, frozen=false, order=false, eq=true, unsafe
     defaults = {}
     default_factories = {}
     kw_only_fields = []
+    no_repr_fields = []
+    no_compare_fields = []
     i = 0
     while i < len(field_names):
         f = field_names[i]
@@ -112,13 +128,21 @@ def make_dataclass(name, field_names, frozen=false, order=false, eq=true, unsafe
                         defaults[fname] = spec.default
                     if spec.kw_only == true:
                         kw_only_fields = append(kw_only_fields, fname)
+                    if spec.repr_flag == false:
+                        no_repr_fields = append(no_repr_fields, fname)
+                    if spec.compare_flag == false:
+                        no_compare_fields = append(no_compare_fields, fname)
                 else:
                     defaults[fname] = spec
         cls._fields = append(cls._fields, fname)
         i = i + 1
+    if kw_only:
+        kw_only_fields = list(cls._fields)
     cls._defaults = defaults
     cls._default_factories = default_factories
     cls._kw_only_fields = kw_only_fields
+    cls._no_repr_fields = no_repr_fields
+    cls._no_compare_fields = no_compare_fields
     cls.__match_args__ = tuple([f for f in cls._fields if f not in set(kw_only_fields)])
     cls.__init__ = _dataclass_init
     cls.__repr__ = _dataclass_repr
@@ -275,18 +299,18 @@ class _FieldSpec:
     # Sentinel returned by field(), recognized by @dataclass to build a
     # field whose default comes from calling default_factory() per
     # instance (so mutable defaults like [] aren't shared across instances).
-    def __init__(default=null, default_factory=null, kw_only=false):
+    def __init__(default=null, default_factory=null, kw_only=false, repr_flag=true, compare_flag=true):
         self.default = default
         self.default_factory = default_factory
         self.kw_only = kw_only
+        self.repr_flag = repr_flag
+        self.compare_flag = compare_flag
 
 def field(default=null, default_factory=null, kw_only=false, **kwargs):
-    # Real dataclasses.field() also accepts repr=/compare=/hash=/
-    # metadata=, which EL doesn't enforce (same as it doesn't enforce
-    # annotations) - accepted-and-ignored via **kwargs rather than
-    # crashing with "Unexpected keyword args" on the common
-    # `field(default=..., repr=False)` idiom. kw_only is honored.
-    return _FieldSpec(default, default_factory, kw_only)
+    # Real dataclasses.field() accepts repr=/compare=/hash=/metadata=.
+    # kw_only, repr and compare are honored; hash/metadata stay accepted
+    # via **kwargs.
+    return _FieldSpec(default, default_factory, kw_only, kwargs.get("repr", true), kwargs.get("compare", true))
 
 def _dataclass_setattr_frozen(name, value):
     # Allow the very first assignment per field (made by __init__ itself,
@@ -300,11 +324,13 @@ def _dataclass_setattr_frozen(name, value):
 
 def _dataclass_hash():
     fields = self.__class__._fields
+    no_compare = getattr(self.__class__, "_no_compare_fields", [])
     values = []
     i = 0
     while i < len(fields):
         fname = fields[i]
-        values = append(values, getattr(self, fname) if hasattr(self, fname) else null)
+        if fname not in no_compare:
+            values = append(values, getattr(self, fname) if hasattr(self, fname) else null)
         i = i + 1
     return hash(tuple(values))
 
@@ -314,17 +340,19 @@ def _dataclass_lt(other):
     if other.__class__ is not self.__class__:
         return NotImplemented
     fields = self.__class__._fields
+    no_compare = getattr(self.__class__, "_no_compare_fields", [])
     i = 0
     while i < len(fields):
         fname = fields[i]
-        sv = getattr(self, fname) if hasattr(self, fname) else null
-        ov = getattr(other, fname) if hasattr(other, fname) else null
-        if sv != ov:
-            return sv < ov
+        if fname not in no_compare:
+            sv = getattr(self, fname) if hasattr(self, fname) else null
+            ov = getattr(other, fname) if hasattr(other, fname) else null
+            if sv != ov:
+                return sv < ov
         i = i + 1
     return false
 
-def dataclass(cls=null, frozen=false, order=false, eq=true, unsafe_hash=false, **ignored_kwargs):
+def dataclass(cls=null, frozen=false, order=false, eq=true, unsafe_hash=false, kw_only=false, **ignored_kwargs):
     # Class decorator version of make_dataclass: builds __init__/__repr__/
     # __eq__ from the class's own `name: Type` / `name: Type = value`
     # annotations (in declaration order), honoring field() defaults.
@@ -334,7 +362,7 @@ def dataclass(cls=null, frozen=false, order=false, eq=true, unsafe_hash=false, *
     # (cls is null here; returns a decorator closing over these flags).
     if cls is null:
         def decorator(real_cls):
-            return dataclass(real_cls, frozen=frozen, order=order, eq=eq, unsafe_hash=unsafe_hash)
+            return dataclass(real_cls, frozen=frozen, order=order, eq=eq, unsafe_hash=unsafe_hash, kw_only=kw_only)
         return decorator
     own_field_names = getattr(cls, "__annotations__", [])
     annotations = getattr(cls, "__annotations__", {})
@@ -343,6 +371,8 @@ def dataclass(cls=null, frozen=false, order=false, eq=true, unsafe_hash=false, *
     # 3.10+). field(kw_only=true) marks an individual field keyword-
     # only too.
     own_kw_only = []
+    own_no_repr = []
+    own_no_compare = []
     filtered_own = []
     in_kw_only_section = false
     for f in own_field_names:
@@ -352,10 +382,15 @@ def dataclass(cls=null, frozen=false, order=false, eq=true, unsafe_hash=false, *
         filtered_own = append(filtered_own, f)
         if in_kw_only_section:
             own_kw_only = append(own_kw_only, f)
-        elif hasattr(cls, f):
+        if hasattr(cls, f):
             dv = getattr(cls, f)
-            if isinstance(dv, _FieldSpec) and dv.kw_only == true:
-                own_kw_only = append(own_kw_only, f)
+            if isinstance(dv, _FieldSpec):
+                if (not in_kw_only_section) and dv.kw_only == true:
+                    own_kw_only = append(own_kw_only, f)
+                if dv.repr_flag == false:
+                    own_no_repr = append(own_no_repr, f)
+                if dv.compare_flag == false:
+                    own_no_compare = append(own_no_compare, f)
     own_field_names = filtered_own
     # InitVar[...] (or bare InitVar) fields participate in __init__'s
     # parameter list and are forwarded to __post_init__, but are never
@@ -377,11 +412,19 @@ def dataclass(cls=null, frozen=false, order=false, eq=true, unsafe_hash=false, *
     field_names = inherited_fields + [f for f in own_field_names if f not in inherited_fields]
     inherited_kw_only = list(getattr(cls, "_kw_only_fields")) if hasattr(cls, "_kw_only_fields") else []
     kw_only_names = inherited_kw_only + [f for f in own_kw_only if f not in inherited_kw_only]
+    if kw_only:
+        # @dataclass(kw_only=true): every field (including inherited
+        # ones) becomes keyword-only, per CPython.
+        kw_only_names = list(field_names)
     kw_only_set = set(kw_only_names)
+    inherited_no_repr = list(getattr(cls, "_no_repr_fields")) if hasattr(cls, "_no_repr_fields") else []
+    inherited_no_compare = list(getattr(cls, "_no_compare_fields")) if hasattr(cls, "_no_compare_fields") else []
     cls._is_dataclass = true
     cls._all_fields = field_names
     cls._init_var_fields = init_var_names
     cls._kw_only_fields = kw_only_names
+    cls._no_repr_fields = inherited_no_repr + [f for f in own_no_repr if f not in inherited_no_repr]
+    cls._no_compare_fields = inherited_no_compare + [f for f in own_no_compare if f not in inherited_no_compare]
     cls._fields = [f for f in field_names if f not in init_var_names]
     cls.__match_args__ = tuple([f for f in cls._fields if f not in kw_only_set])
     factories = dict(getattr(cls, "_factories")) if hasattr(cls, "_factories") else {}
@@ -401,10 +444,16 @@ def dataclass(cls=null, frozen=false, order=false, eq=true, unsafe_hash=false, *
     def __init__(*args, **kwargs):
         init_var_values = []
         pos_index = 0
+        known = set(field_names)
+        for k in kwargs:
+            if k not in known:
+                raise TypeError(cls.__name__ + ".__init__() got an unexpected keyword argument '" + k + "'")
         i = 0
         while i < len(field_names):
             fname = field_names[i]
             if fname not in kw_only_set and pos_index < len(args):
+                if fname in kwargs:
+                    raise TypeError(cls.__name__ + ".__init__() got multiple values for argument '" + fname + "'")
                 value = args[pos_index]
                 pos_index = pos_index + 1
             elif fname in kwargs:
@@ -414,12 +463,20 @@ def dataclass(cls=null, frozen=false, order=false, eq=true, unsafe_hash=false, *
             elif hasattr(self.__class__, fname):
                 value = getattr(self.__class__, fname)
             else:
-                value = null
+                # CPython raises TypeError for a missing required field
+                # (previously silently left it null), and for passing too
+                # many positional args or a positional arg to a kw-only
+                # field's position.
+                if fname in kw_only_set:
+                    raise TypeError(cls.__name__ + ".__init__() missing 1 required keyword-only argument: '" + fname + "'")
+                raise TypeError(cls.__name__ + ".__init__() missing 1 required positional argument: '" + fname + "'")
             if fname in init_var_set:
                 init_var_values.append(value)
             else:
                 setattr(self, fname, value)
             i = i + 1
+        if pos_index < len(args):
+            raise TypeError(cls.__name__ + ".__init__() takes " + str(len(field_names) - len(kw_only_set)) + " positional argument(s) but " + str(len(args)) + " were given")
         if hasattr(self, "__post_init__"):
             self.__post_init__(*init_var_values)
 
