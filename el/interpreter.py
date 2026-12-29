@@ -433,6 +433,38 @@ def _exc_type_of(value):
     return type(value)
 
 
+def _split_except_star_children(children, match_fn):
+    """Recursively split exception-group children for `except*` matching.
+
+    Mirrors CPython's BaseExceptionGroup.split: a nested group is split
+    recursively by `match_fn` (a predicate on leaf exception values) and
+    rebuilt with the same message for the matched and/or remaining parts,
+    so `except* ValueError` also matches ValueErrors nested inside inner
+    groups. Returns (matched_children, remaining_children)."""
+    matched = []
+    remaining = []
+    for ex in children:
+        if isinstance(ex, ELExceptionGroup):
+            m, r = _split_except_star_children(list(ex.exceptions), match_fn)
+            if m:
+                matched.append(ELExceptionGroup(ex.message, m))
+            if r:
+                remaining.append(ELExceptionGroup(ex.message, r))
+        elif BaseExceptionGroup and isinstance(ex, BaseExceptionGroup):
+            sub = [ue.value if isinstance(ue, UserExceptionEL) else ue
+                   for ue in ex.exceptions]
+            m, r = _split_except_star_children(sub, match_fn)
+            if m:
+                matched.append(ELExceptionGroup(ex.message, m))
+            if r:
+                remaining.append(ELExceptionGroup(ex.message, r))
+        elif match_fn(ex):
+            matched.append(ex)
+        else:
+            remaining.append(ex)
+    return matched, remaining
+
+
 def _node_contains_await(node) -> bool:
     """True if any Await node appears anywhere inside this expression AST.
     Used to decide whether a plain (non-`async for`) comprehension must
@@ -3853,28 +3885,23 @@ class Interpreter:
                             group = ELExceptionGroup('', [exc_obj])
                         unhandled = list(group.exceptions)
                         for type_name, var_name, block in stmt.except_star_handlers:
-                            matched = []
-                            remaining = []
-                            for ex in unhandled:
-                                try:
-                                    cls = self.env.get(type_name) if type_name else None
-                                except RuntimeErrorEL:
-                                    cls = None
-                                ex_matches = False
+                            try:
+                                cls = self.env.get(type_name) if type_name else None
+                            except RuntimeErrorEL:
+                                cls = None
+                            def _match_ex(ex):
                                 if cls is None:
-                                    ex_matches = True
-                                elif isinstance(cls, type) and issubclass(cls, BaseException):
-                                    ex_matches = isinstance(ex, cls)
-                                elif isinstance(cls, ExceptionClass):
-                                    ex_matches = (isinstance(ex, dict) and
-                                                  isinstance(ex.get('__type__'), ExceptionClass) and
-                                                  ex['__type__'].name == cls.name)
-                                elif isinstance(cls, ELClass):
-                                    ex_matches = _exc_matches_elclass(ex, cls)
-                                if ex_matches:
-                                    matched.append(ex)
-                                else:
-                                    remaining.append(ex)
+                                    return True
+                                if isinstance(cls, type) and issubclass(cls, BaseException):
+                                    return isinstance(ex, cls)
+                                if isinstance(cls, ExceptionClass):
+                                    return (isinstance(ex, dict) and
+                                            isinstance(ex.get('__type__'), ExceptionClass) and
+                                            ex['__type__'].name == cls.name)
+                                if isinstance(cls, ELClass):
+                                    return _exc_matches_elclass(ex, cls)
+                                return False
+                            matched, remaining = _split_except_star_children(unhandled, _match_ex)
                             if matched:
                                 sub_group = ELExceptionGroup(group.message, matched)
                                 if var_name:
@@ -3925,40 +3952,39 @@ class Interpreter:
                         # would bind to `e`.
                         unhandled = [ue.value if isinstance(ue, UserExceptionEL) else ue for ue in raw_unhandled]
                         for type_name, var_name, block in stmt.except_star_handlers:
-                            matched = []
-                            remaining = []
-                            for ex in unhandled:
-                                ex_matches = False
-                                if not type_name:
-                                    ex_matches = True
-                                else:
-                                    try:
-                                        cls = self.env.get(type_name)
-                                    except RuntimeErrorEL:
-                                        cls = None
-                                    ex_type = _exc_type_of(ex)
-                                    if isinstance(cls, type) and issubclass(cls, BaseException):
-                                        if isinstance(ex, cls):
-                                            ex_matches = True
-                                        elif isinstance(ex_type, type) and issubclass(ex_type, cls):
-                                            ex_matches = True
-                                        else:
-                                            tagged = getattr(ex, 'el_pytype', None)
-                                            if tagged is not None and isinstance(tagged, type) and issubclass(tagged, cls):
-                                                ex_matches = True
-                                    elif isinstance(cls, ExceptionClass):
-                                        if isinstance(ex_type, ExceptionClass) and ex_type.name == cls.name:
-                                            ex_matches = True
-                                        else:
-                                            py_builtin = __builtins__.get(cls.name) if isinstance(__builtins__, dict) else getattr(__builtins__, cls.name, None)
-                                            if isinstance(py_builtin, type) and issubclass(py_builtin, BaseException) and isinstance(ex, py_builtin):
-                                                ex_matches = True
-                                    elif isinstance(cls, ELClass):
-                                        ex_matches = _exc_matches_elclass(ex, cls)
-                                if ex_matches:
-                                    matched.append(ex)
-                                else:
-                                    remaining.append(ex)
+                            if not type_name:
+                                cls = None
+                                match_all = True
+                            else:
+                                match_all = False
+                                try:
+                                    cls = self.env.get(type_name)
+                                except RuntimeErrorEL:
+                                    cls = None
+                            def _match_ex(ex):
+                                if match_all:
+                                    return True
+                                ex_type = _exc_type_of(ex)
+                                if isinstance(cls, type) and issubclass(cls, BaseException):
+                                    if isinstance(ex, cls):
+                                        return True
+                                    if isinstance(ex_type, type) and issubclass(ex_type, cls):
+                                        return True
+                                    tagged = getattr(ex, 'el_pytype', None)
+                                    if tagged is not None and isinstance(tagged, type) and issubclass(tagged, cls):
+                                        return True
+                                    return False
+                                if isinstance(cls, ExceptionClass):
+                                    if isinstance(ex_type, ExceptionClass) and ex_type.name == cls.name:
+                                        return True
+                                    py_builtin = __builtins__.get(cls.name) if isinstance(__builtins__, dict) else getattr(__builtins__, cls.name, None)
+                                    if isinstance(py_builtin, type) and issubclass(py_builtin, BaseException) and isinstance(ex, py_builtin):
+                                        return True
+                                    return False
+                                if isinstance(cls, ELClass):
+                                    return _exc_matches_elclass(ex, cls)
+                                return False
+                            matched, remaining = _split_except_star_children(unhandled, _match_ex)
                             if matched:
                                 sub_group = ELExceptionGroup(group_message, matched)
                                 if var_name:
@@ -6189,29 +6215,25 @@ class Interpreter:
                         group = ELExceptionGroup('', [exc_obj])
                     unhandled = list(group.exceptions)
                     for type_name, var_name, block in stmt.except_star_handlers:
-                        # Find matching exceptions
-                        matched = []
-                        remaining = []
-                        for ex in unhandled:
-                            try:
-                                cls = self.env.get(type_name) if type_name else None
-                            except RuntimeErrorEL:
-                                cls = None
-                            ex_matches = False
+                        # Find matching exceptions (recursing into nested
+                        # exception groups like CPython's group split)
+                        try:
+                            cls = self.env.get(type_name) if type_name else None
+                        except RuntimeErrorEL:
+                            cls = None
+                        def _match_ex(ex):
                             if cls is None:
-                                ex_matches = True
-                            elif isinstance(cls, type) and issubclass(cls, BaseException):
-                                ex_matches = isinstance(ex, cls)
-                            elif isinstance(cls, ExceptionClass):
-                                ex_matches = (isinstance(ex, dict) and
-                                              isinstance(ex.get('__type__'), ExceptionClass) and
-                                              ex['__type__'].name == cls.name)
-                            elif isinstance(cls, ELClass):
-                                ex_matches = _exc_matches_elclass(ex, cls)
-                            if ex_matches:
-                                matched.append(ex)
-                            else:
-                                remaining.append(ex)
+                                return True
+                            if isinstance(cls, type) and issubclass(cls, BaseException):
+                                return isinstance(ex, cls)
+                            if isinstance(cls, ExceptionClass):
+                                return (isinstance(ex, dict) and
+                                        isinstance(ex.get('__type__'), ExceptionClass) and
+                                        ex['__type__'].name == cls.name)
+                            if isinstance(cls, ELClass):
+                                return _exc_matches_elclass(ex, cls)
+                            return False
+                        matched, remaining = _split_except_star_children(unhandled, _match_ex)
                         if matched:
                             sub_group = ELExceptionGroup(group.message, matched)
                             if var_name:
@@ -6260,40 +6282,39 @@ class Interpreter:
                     # matching comment in the async except* path above.
                     unhandled = [ue.value if isinstance(ue, UserExceptionEL) else ue for ue in raw_unhandled]
                     for type_name, var_name, block in stmt.except_star_handlers:
-                        matched = []
-                        remaining = []
-                        for ex in unhandled:
-                            ex_matches = False
-                            if not type_name:
-                                ex_matches = True
-                            else:
-                                try:
-                                    cls = self.env.get(type_name)
-                                except RuntimeErrorEL:
-                                    cls = None
-                                ex_type = _exc_type_of(ex)
-                                if isinstance(cls, type) and issubclass(cls, BaseException):
-                                    if isinstance(ex, cls):
-                                        ex_matches = True
-                                    elif isinstance(ex_type, type) and issubclass(ex_type, cls):
-                                        ex_matches = True
-                                    else:
-                                        tagged = getattr(ex, 'el_pytype', None)
-                                        if tagged is not None and isinstance(tagged, type) and issubclass(tagged, cls):
-                                            ex_matches = True
-                                elif isinstance(cls, ExceptionClass):
-                                    if isinstance(ex_type, ExceptionClass) and ex_type.name == cls.name:
-                                        ex_matches = True
-                                    else:
-                                        py_builtin = __builtins__.get(cls.name) if isinstance(__builtins__, dict) else getattr(__builtins__, cls.name, None)
-                                        if isinstance(py_builtin, type) and issubclass(py_builtin, BaseException) and isinstance(ex, py_builtin):
-                                            ex_matches = True
-                                elif isinstance(cls, ELClass):
-                                    ex_matches = _exc_matches_elclass(ex, cls)
-                            if ex_matches:
-                                matched.append(ex)
-                            else:
-                                remaining.append(ex)
+                        if not type_name:
+                            cls = None
+                            match_all = True
+                        else:
+                            match_all = False
+                            try:
+                                cls = self.env.get(type_name)
+                            except RuntimeErrorEL:
+                                cls = None
+                        def _match_ex(ex):
+                            if match_all:
+                                return True
+                            ex_type = _exc_type_of(ex)
+                            if isinstance(cls, type) and issubclass(cls, BaseException):
+                                if isinstance(ex, cls):
+                                    return True
+                                if isinstance(ex_type, type) and issubclass(ex_type, cls):
+                                    return True
+                                tagged = getattr(ex, 'el_pytype', None)
+                                if tagged is not None and isinstance(tagged, type) and issubclass(tagged, cls):
+                                    return True
+                                return False
+                            if isinstance(cls, ExceptionClass):
+                                if isinstance(ex_type, ExceptionClass) and ex_type.name == cls.name:
+                                    return True
+                                py_builtin = __builtins__.get(cls.name) if isinstance(__builtins__, dict) else getattr(__builtins__, cls.name, None)
+                                if isinstance(py_builtin, type) and issubclass(py_builtin, BaseException) and isinstance(ex, py_builtin):
+                                    return True
+                                return False
+                            if isinstance(cls, ELClass):
+                                return _exc_matches_elclass(ex, cls)
+                            return False
+                        matched, remaining = _split_except_star_children(unhandled, _match_ex)
                         if matched:
                             sub_group = ELExceptionGroup(group_message, matched)
                             if var_name:
