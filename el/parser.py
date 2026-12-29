@@ -316,6 +316,17 @@ class Parser:
 
         def _parse_unpack_target_element() -> Expr:
             if self.match(TokenType.STAR):
+                # Starred target may itself be an attribute/subscript
+                # target or a parenthesized tuple pattern, e.g.
+                # `a, *b.x = ...` / `a, *d["k"] = ...` (CPython's
+                # star_target: '*' star_target).
+                if (self.peek().type == TokenType.IDENT
+                        and self.peek_ahead(1).type in (TokenType.DOT, TokenType.LBRACK)):
+                    return StarPattern("", self.call())
+                if self.peek().type == TokenType.LPAREN:
+                    return StarPattern("", self.expression())
+                if self.peek().type == TokenType.LBRACK:
+                    return StarPattern("", _list_target_to_tuple(self.expression()))
                 ident_tok = self.consume(TokenType.IDENT, "Expected variable name after '*'")
                 return StarPattern(ident_tok.lexeme)
             # A nested tuple `(a, b)`, a nested list `[a, b]` (just as
@@ -613,29 +624,66 @@ class Parser:
         Parse extended unpacking at statement level: *rest, a = ...
         This is called when we see a STAR token at the beginning of a statement.
         """
+        from .ast_nodes import Spread as _Spread, ListLiteral as _LL, TupleLiteral as _TL
+
+        def _to_pattern(e: Expr) -> Expr:
+            # Normalize list-literal target forms ([a, b] / [*r, a]) into
+            # the TupleLiteral/StarPattern shape _bind_pattern expects.
+            if isinstance(e, _LL):
+                sub: List[Expr] = []
+                for el in e.elements:
+                    if isinstance(el, _Spread):
+                        if isinstance(el.value, Var):
+                            sub.append(StarPattern(el.value.name))
+                        else:
+                            sub.append(StarPattern("", el.value))
+                    else:
+                        sub.append(_to_pattern(el))
+                return _TL(sub)
+            if isinstance(e, _TL):
+                return _TL([_to_pattern(x) for x in e.elements])
+            return e
+
+        def _parse_ext_target() -> Expr:
+            if self.peek().type == TokenType.LPAREN:
+                return self.expression()
+            if self.peek().type == TokenType.LBRACK:
+                return _to_pattern(self.expression())
+            if (self.peek().type == TokenType.IDENT
+                    and self.peek_ahead(1).type in (TokenType.DOT, TokenType.LBRACK)):
+                return self.call()
+            var_tok = self.consume(TokenType.IDENT, "Expected variable name")
+            return Var(var_tok.lexeme)
+
+        def _parse_star_target() -> Expr:
+            tgt = _parse_ext_target()
+            if isinstance(tgt, Var):
+                return StarPattern(tgt.name)
+            return StarPattern("", tgt)
+
         # Build a tuple pattern with star at the beginning
         self.consume(TokenType.STAR, "Expected '*'")
-        ident_tok = self.consume(TokenType.IDENT, "Expected variable name after '*'")
-        elements: List[Expr] = [StarPattern(ident_tok.lexeme)]
+        elements: List[Expr] = [_parse_star_target()]
 
         # Parse remaining elements
         self.consume(TokenType.COMMA, "Expected ',' after star pattern")
         while True:
+            if self.peek().type == TokenType.EQ:
+                # Trailing comma: `*a, = [1, 2]`
+                break
             if self.match(TokenType.STAR):
-                # Another star pattern
-                next_ident = self.consume(TokenType.IDENT, "Expected variable name after '*'")
-                elements.append(StarPattern(next_ident.lexeme))
+                elements.append(_parse_star_target())
             else:
-                # Regular variable
-                var_tok = self.consume(TokenType.IDENT, "Expected variable name")
-                elements.append(Var(var_tok.lexeme))
+                elements.append(_parse_ext_target())
 
             if not self.match(TokenType.COMMA):
                 break
 
         # Now we must have an = sign
         self.consume(TokenType.EQ, "Expected '=' in extended unpacking assignment")
-        value_expr = self.expression()
+        # Support an implicit tuple RHS (e.g. `*a, b = 1, 2`), like the
+        # normal assignment path does.
+        value_expr = self._parse_assignment_rhs()
 
         # Validate: only one star pattern allowed
         star_count = sum(1 for e in elements if isinstance(e, StarPattern))

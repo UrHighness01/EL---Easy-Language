@@ -152,6 +152,11 @@ class GeneratorExpression(Expr):
 @dataclass
 class StarPattern(Expr):
     name: str
+    # Optional general target expression for starred attribute/subscript
+    # targets (e.g. `*b.x, y = ...` / `*d["k"], y = ...`), matching
+    # CPython's star_target grammar. Simple `*name` targets leave this
+    # None and use `.name`.
+    target: "Expr | None" = None
 
 @dataclass
 class Spread(Expr):

@@ -657,7 +657,13 @@ def _add_target_names(target: Any, out: set) -> None:
         out.add(target.name)
         return
     if isinstance(target, (StarPattern, StarRestPattern)):
-        out.add(target.name)
+        # A starred target may itself be an attribute/subscript/tuple
+        # target (`*b.x, y = ...`): StarPattern.target holds that Expr.
+        star_tgt = getattr(target, 'target', None)
+        if star_tgt is not None:
+            _add_target_names(star_tgt, out)
+        else:
+            out.add(target.name)
         return
     if isinstance(target, (TupleLiteral, ListLiteral)):
         for el in target.elements:
@@ -6048,6 +6054,12 @@ class Interpreter:
         if isinstance(stmt, DelStmt):
             from .ast_nodes import Index as _Index, Binary as _BinDel, Var as _Var, Literal as _Lit
             target = stmt.target
+            if isinstance(target, (TupleLiteral, ListLiteral)):
+                # `del (a, b)` / `del [a, b]` - delete each target in order,
+                # matching CPython's parenthesized/bracketed del targets.
+                for sub_target in target.elements:
+                    self.exec_stmt(DelStmt(sub_target, getattr(stmt, 'line', 0)))
+                return
             if isinstance(target, _Var):
                 self.env.delete(target.name)
             elif isinstance(target, _Index):
@@ -9743,7 +9755,13 @@ class Interpreter:
                 rest_vals = list(value[len(pre):len(pre)+rest_count])
                 # star_pat is a StarPattern; guard for clarity
                 if isinstance(star_pat, StarPattern):
-                    self.env.assign(star_pat.name, rest_vals)
+                    star_tgt = getattr(star_pat, 'target', None)
+                    if star_tgt is not None:
+                        # Starred attribute/subscript/tuple target
+                        # (e.g. `a, *b.x = ...`)
+                        self._bind_pattern(star_tgt, rest_vals)
+                    else:
+                        self.env.assign(star_pat.name, rest_vals)
                 else:
                     raise RuntimeErrorEL("Invalid star pattern")
                 # bind post
