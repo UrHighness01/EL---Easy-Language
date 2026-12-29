@@ -815,9 +815,24 @@ class Parser:
             self.skip_newlines()
             self.consume(TokenType.INDENT, "Expected indented block")
             return self.block()
-        # Single-line suite - one simple statement, which itself consumes
-        # any trailing ';'/newline the same way a block statement would.
-        return Block([self.statement()])
+        # Single-line suite: one or more simple statements on this same
+        # line, separated by ';' (Python's simple_stmts rule, e.g.
+        # `def f(): a = 1; return a`). statement() consumes its own
+        # trailing NEWLINE token(s) via optional_newlines(), so inspect
+        # which ones it consumed: a trailing NEWLINE with lexeme ';'
+        # means another statement follows on this line; a real '\n'
+        # (or EOF) ends the suite.
+        stmts: List[Stmt] = []
+        while True:
+            start_pos = self.pos
+            stmts.append(self.statement())
+            consumed_nl = [t for t in self.tokens[start_pos:self.pos]
+                           if t.type == TokenType.NEWLINE]
+            if not consumed_nl or consumed_nl[-1].lexeme != ";":
+                break
+            if self.peek().type in (TokenType.EOF, TokenType.DEDENT):
+                break
+        return Block(stmts)
 
     def if_stmt(self) -> If:
         self.consume(TokenType.IF, "Expected 'if'")
