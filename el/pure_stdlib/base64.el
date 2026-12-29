@@ -18,6 +18,14 @@ def _as_ascii_str(data):
         return data.decode("ascii")
     return data
 
+def _map_lookup(char_map, ch, message):
+    # Real binascii raises binascii.Error (a ValueError subclass) for a
+    # character outside the alphabet; indexing the dict directly raised
+    # a bare KeyError instead.
+    if ch in char_map:
+        return char_map[ch]
+    raise ValueError(message)
+
 def _get_base64_chars():
     return "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/"
 
@@ -87,17 +95,17 @@ def b64decode(data):
         if data[i] == "=":
             break
 
-        c1 = char_map[data[i]]
+        c1 = _map_lookup(char_map, data[i], "Only base64 data is allowed")
         c2 = 0
         c3 = 0
         c4 = 0
 
         if i + 1 < len(data) and data[i + 1] != "=":
-            c2 = char_map[data[i + 1]]
+            c2 = _map_lookup(char_map, data[i + 1], "Only base64 data is allowed")
         if i + 2 < len(data) and data[i + 2] != "=":
-            c3 = char_map[data[i + 2]]
+            c3 = _map_lookup(char_map, data[i + 2], "Only base64 data is allowed")
         if i + 3 < len(data) and data[i + 3] != "=":
-            c4 = char_map[data[i + 3]]
+            c4 = _map_lookup(char_map, data[i + 3], "Only base64 data is allowed")
 
         b1 = (c1 * 4) + (c2 // 16)
         result = append(result, b1)
@@ -214,14 +222,14 @@ def b32decode(data):
         if data[i] == "=":
             break
 
-        c1 = char_map[data[i]] if i < len(data) and data[i] != "=" else 0
-        c2 = char_map[data[i + 1]] if i + 1 < len(data) and data[i + 1] != "=" else 0
-        c3 = char_map[data[i + 2]] if i + 2 < len(data) and data[i + 2] != "=" else 0
-        c4 = char_map[data[i + 3]] if i + 3 < len(data) and data[i + 3] != "=" else 0
-        c5 = char_map[data[i + 4]] if i + 4 < len(data) and data[i + 4] != "=" else 0
-        c6 = char_map[data[i + 5]] if i + 5 < len(data) and data[i + 5] != "=" else 0
-        c7 = char_map[data[i + 6]] if i + 6 < len(data) and data[i + 6] != "=" else 0
-        c8 = char_map[data[i + 7]] if i + 7 < len(data) and data[i + 7] != "=" else 0
+        c1 = _map_lookup(char_map, data[i], "Non-base32 digit found") if i < len(data) and data[i] != "=" else 0
+        c2 = _map_lookup(char_map, data[i + 1], "Non-base32 digit found") if i + 1 < len(data) and data[i + 1] != "=" else 0
+        c3 = _map_lookup(char_map, data[i + 2], "Non-base32 digit found") if i + 2 < len(data) and data[i + 2] != "=" else 0
+        c4 = _map_lookup(char_map, data[i + 3], "Non-base32 digit found") if i + 3 < len(data) and data[i + 3] != "=" else 0
+        c5 = _map_lookup(char_map, data[i + 4], "Non-base32 digit found") if i + 4 < len(data) and data[i + 4] != "=" else 0
+        c6 = _map_lookup(char_map, data[i + 5], "Non-base32 digit found") if i + 5 < len(data) and data[i + 5] != "=" else 0
+        c7 = _map_lookup(char_map, data[i + 6], "Non-base32 digit found") if i + 6 < len(data) and data[i + 6] != "=" else 0
+        c8 = _map_lookup(char_map, data[i + 7], "Non-base32 digit found") if i + 7 < len(data) and data[i + 7] != "=" else 0
 
         b1 = (c1 * 8) + (c2 // 4)
         result = append(result, b1)
@@ -290,8 +298,8 @@ def b16decode(data):
     i = 0
     while i < len(data):
         if i + 1 < len(data):
-            high = hex_map[data[i]]
-            low = hex_map[data[i + 1]]
+            high = _map_lookup(hex_map, data[i], "Non-base16 digit found")
+            low = _map_lookup(hex_map, data[i + 1], "Non-base16 digit found")
             result = append(result, high * 16 + low)
         i = i + 2
     return result
