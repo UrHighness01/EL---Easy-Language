@@ -167,6 +167,40 @@ def _runtime_error(msg: str) -> RuntimeErrorEL:
     return err
 
 
+def _el_exc_name_matches(value, name):
+    """True if an EL exception value (dict with '__type__' ExceptionClass)
+    matches exception class `name` (through its base chain, the same
+    cross-module-safe name matching the interpreter uses elsewhere)."""
+    if not isinstance(value, dict) or '__type__' not in value:
+        return False
+    cur = value.get('__type__')
+    while cur is not None:
+        if getattr(cur, 'name', None) == name:
+            return True
+        cur = getattr(cur, 'base', None)
+    return False
+
+
+def _pep479_stopiteration_error(orig_value, msg):
+    """Build the RuntimeError for a StopIteration escaping a generator
+    frame (PEP 479), chaining the original StopIteration as cause/context
+    like CPython does."""
+    err = _runtime_error(msg)
+    if isinstance(orig_value, BaseException):
+        py_orig = orig_value
+    else:
+        py_orig = _py_exception_for_cause(orig_value)
+    try:
+        err.__cause__ = py_orig
+    except Exception:
+        pass
+    try:
+        err.__context__ = py_orig
+    except Exception:
+        pass
+    return err
+
+
 def _fixup_unhashable_elinstance_error(e: TypeError, offending: Any) -> TypeError:
     """CPython's own dict/set-literal construction raises a TypeError
     like "cannot use 'el.interpreter.ELInstance' as a set element
@@ -525,6 +559,12 @@ def _el_pytype_binding_value(py_exc):
         if ctx is not None and getattr(result, '__context__', None) is None:
             try:
                 result.__context__ = ctx
+            except Exception:
+                pass
+        cause = getattr(py_exc, '__cause__', None)
+        if cause is not None and getattr(result, '__cause__', None) is None:
+            try:
+                result.__cause__ = cause
             except Exception:
                 pass
     return result
@@ -1309,6 +1349,17 @@ class AsyncGenerator:
                 await self.interp.exec_block_async(self.body, local_env)
             except ReturnSignal:
                 pass
+            except UserExceptionEL as ue:
+                # PEP 479 equivalent for async generators.
+                if _el_exc_name_matches(ue.value, 'StopIteration'):
+                    raise _pep479_stopiteration_error(ue.value, "async generator raised StopIteration")
+                if _el_exc_name_matches(ue.value, 'StopAsyncIteration'):
+                    raise _pep479_stopiteration_error(ue.value, "async generator raised StopAsyncIteration")
+                raise
+            except StopIteration as si:
+                raise _pep479_stopiteration_error(si, "async generator raised StopIteration")
+            except StopAsyncIteration as sai:
+                raise _pep479_stopiteration_error(sai, "async generator raised StopAsyncIteration")
             finally:
                 self.interp.env = saved_env
                 self.interp._generator_yields = old_yields
@@ -1495,6 +1546,17 @@ class Generator:
             except _GeneratorCloseSignal:
                 result = ('return', None)
             except BaseException as e:
+                # PEP 479: a StopIteration escaping a generator frame is
+                # converted into RuntimeError('generator raised
+                # StopIteration') rather than looking like normal
+                # exhaustion to the consumer.
+                si_orig = None
+                if isinstance(e, StopIteration):
+                    si_orig = e
+                elif isinstance(e, UserExceptionEL) and _el_exc_name_matches(e.value, 'StopIteration'):
+                    si_orig = e.value
+                if si_orig is not None:
+                    e = _pep479_stopiteration_error(si_orig, "generator raised StopIteration")
                 result = ('exception', e)
             self._from_gen.put(result)
 
@@ -9503,6 +9565,14 @@ class Interpreter:
         new_err._original_message = getattr(err, '_original_message', msg)
         if hasattr(err, '_original_exception'):
             new_err._original_exception = err._original_exception
+        # Preserve explicit chaining (__cause__, e.g. PEP 479's
+        # RuntimeError -> StopIteration cause) across the re-wrap.
+        err_cause = getattr(err, '__cause__', None)
+        if err_cause is not None:
+            try:
+                new_err.__cause__ = err_cause
+            except Exception:
+                pass
         return new_err
 
     # Pattern binding for nested destructuring
