@@ -431,6 +431,7 @@ def _el_pytype_binding_value(py_exc):
     _orig = getattr(py_exc, '_original_message', None)
     msg = _orig if _orig is not None else str(py_exc)
     el_pytype = getattr(py_exc, 'el_pytype', None)
+    result = None
     if el_pytype is not None and isinstance(el_pytype, type) and issubclass(el_pytype, BaseException):
         # OSError (and its subclasses, e.g. FileNotFoundError) carry
         # extra state beyond the message - errno/strerror/filename/
@@ -441,18 +442,46 @@ def _el_pytype_binding_value(py_exc):
         if issubclass(el_pytype, OSError):
             original = getattr(py_exc, '_original_exception', None)
             if original is not None:
-                return original
-        try:
-            return el_pytype(msg)
-        except Exception:
-            # el_pytype's constructor needs more than a single message
-            # argument (e.g. json.JSONDecodeError(msg, doc, pos)) - fall
-            # back to the real exception object itself when available,
-            # rather than degrading all the way to a bare string.
-            original = getattr(py_exc, '_original_exception', None)
-            if original is not None:
-                return original
-    return msg
+                result = original
+        if result is None:
+            try:
+                result = el_pytype(msg)
+            except Exception:
+                # el_pytype's constructor needs more than a single message
+                # argument (e.g. json.JSONDecodeError(msg, doc, pos)) - fall
+                # back to the real exception object itself when available,
+                # rather than degrading all the way to a bare string.
+                original = getattr(py_exc, '_original_exception', None)
+                if original is not None:
+                    result = original
+    if result is None:
+        result = msg
+    # Carry implicit chaining context (PEP 3134) from the engine's
+    # RuntimeErrorEL onto the reconstructed exception EL code actually
+    # binds to `e` - otherwise `e.__context__` would needlessly be None
+    # even though _attach_implicit_context recorded it on the RuntimeErrorEL.
+    if isinstance(result, BaseException) and result is not py_exc:
+        ctx = getattr(py_exc, '__context__', None)
+        if ctx is not None and getattr(result, '__context__', None) is None:
+            try:
+                result.__context__ = ctx
+            except Exception:
+                pass
+    return result
+
+
+def _el_visible_exception(active):
+    """Map an interpreter-internal active exception to the exception value
+    EL code would see: a RuntimeErrorEL tagged with `el_pytype` (e.g. the
+    engine's 1/0 fault tagged ZeroDivisionError, or int('bad') tagged
+    ValueError) becomes a real instance of that type, so
+    `type(e.__context__).__name__` reads 'ZeroDivisionError'/'ValueError'
+    rather than the internal 'RuntimeErrorEL'."""
+    if isinstance(active, RuntimeErrorEL) and getattr(active, 'el_pytype', None) is not None:
+        converted = _el_pytype_binding_value(active)
+        if isinstance(converted, BaseException):
+            return converted
+    return active
 
 
 def _exc_matches_elclass(exc_obj, cls) -> bool:
@@ -3821,6 +3850,7 @@ class Interpreter:
                                     await self.exec_block_async(block, self.env)
                                 except BaseException as handler_exc:
                                     if not isinstance(handler_exc, (ReturnSignal, BreakSignal, ContinueSignal)):
+                                        self._attach_implicit_context(handler_exc, self.current_exception)
                                         pending_exc = handler_exc
                                     raise
                                 finally:
@@ -3904,6 +3934,7 @@ class Interpreter:
                                     await self.exec_block_async(block, self.env)
                                 except BaseException as handler_exc:
                                     if not isinstance(handler_exc, (ReturnSignal, BreakSignal, ContinueSignal)):
+                                        self._attach_implicit_context(handler_exc, self.current_exception)
                                         pending_exc = handler_exc
                                     raise
                                 finally:
@@ -3936,8 +3967,15 @@ class Interpreter:
                             self._current_raw_exception = prev_raw_exception
                         try:
                             if stmt.finally_block is not None:
-                                await self.exec_block_async(stmt.finally_block, self.env)
-                                self.env = saved_env
+                                try:
+                                    await self.exec_block_async(stmt.finally_block, self.env)
+                                    self.env = saved_env
+                                except BaseException as fin_exc:
+                                    active_fin = self.current_exception
+                                    if active_fin is None:
+                                        active_fin = getattr(self, '_current_raw_exception', None)
+                                    self._attach_implicit_context(fin_exc, active_fin)
+                                    raise
                         finally:
                             self.current_exception = prev_current_exception
                             self._current_raw_exception = prev_raw_exception
@@ -3961,6 +3999,10 @@ class Interpreter:
                     except UserExceptionEL as ue:
                         self.env = saved_env
                         exc_obj = ue.value
+                        prev_active = prev_current_exception
+                        if prev_active is None:
+                            prev_active = prev_raw_exception
+                        self._attach_implicit_context(exc_obj, prev_active)
                         self.current_exception = exc_obj
                         prev_handler_raw = getattr(self, '_current_raw_exception', None)
                         self._current_raw_exception = None
@@ -3976,6 +4018,7 @@ class Interpreter:
                                 await self.exec_block_async(block, self.env)
                             except BaseException as handler_exc:
                                 if not isinstance(handler_exc, (ReturnSignal, BreakSignal, ContinueSignal)):
+                                    self._attach_implicit_context(handler_exc, self.current_exception)
                                     pending_exc = handler_exc
                                 raise
                             finally:
@@ -3994,6 +4037,10 @@ class Interpreter:
                         self.env = saved_env
                         prev_raw_exc = getattr(self, '_current_raw_exception', None)
                         prev_curr_exc = self.current_exception
+                        prev_active = prev_current_exception
+                        if prev_active is None:
+                            prev_active = prev_raw_exception
+                        self._attach_implicit_context(py_exc, prev_active)
                         self.current_exception = None
                         self._current_raw_exception = py_exc
                         try:
@@ -4009,6 +4056,7 @@ class Interpreter:
                                 self.env = saved_env
                             except BaseException as handler_exc:
                                 if not isinstance(handler_exc, (ReturnSignal, BreakSignal, ContinueSignal)):
+                                    self._attach_implicit_context(handler_exc, self._current_raw_exception)
                                     pending_exc = handler_exc
                                 raise
                             finally:
@@ -4044,8 +4092,15 @@ class Interpreter:
                         self._current_raw_exception = prev_raw_exception
                     try:
                         if stmt.finally_block is not None:
-                            await self.exec_block_async(stmt.finally_block, self.env)
-                            self.env = saved_env
+                            try:
+                                await self.exec_block_async(stmt.finally_block, self.env)
+                                self.env = saved_env
+                            except BaseException as fin_exc:
+                                active_fin = self.current_exception
+                                if active_fin is None:
+                                    active_fin = getattr(self, '_current_raw_exception', None)
+                                self._attach_implicit_context(fin_exc, active_fin)
+                                raise
                     finally:
                         self.current_exception = prev_current_exception
                         self._current_raw_exception = prev_raw_exception
@@ -5999,6 +6054,14 @@ class Interpreter:
                 # re-raise currently stored one
                 raise UserExceptionEL(self.current_exception)
             value = self.eval_expr(stmt.expr)
+            # `raise e` where e was bound by `except X as e:` yields the
+            # _ExceptionValue wrapper (not a dict), which previously fell
+            # through to the generic BaseException(value) wrap below - so
+            # the re-raised exception lost its type and `except ValueError:`
+            # stopped matching it (CPython re-raises the same exception
+            # object). Unwrap back to the underlying exception dict first.
+            if isinstance(value, _ExceptionValue):
+                value = value._exc_dict
             # Normalize: if already exception instance dict keep; if ExceptionClass produce instance
             if isinstance(value, ELExceptionGroup):
                 pass  # raise as-is; TryExcept handler will recognize it
@@ -6027,6 +6090,26 @@ class Interpreter:
                 # wrap generic value
                 base = self.globals.get('BaseException')
                 value = base(value)
+            # Implicit exception chaining (PEP 3134): raising a new
+            # exception while another one is being handled (i.e. inside an
+            # `except`/`finally` block) records that active exception as
+            # __context__ on the new one - unless it is the same object
+            # (a bare/identity re-raise), which keeps its old context.
+            active_ctx = self.current_exception
+            if active_ctx is None:
+                active_ctx = getattr(self, '_current_raw_exception', None)
+            active_ctx = _el_visible_exception(active_ctx)
+            if active_ctx is not None and active_ctx is not value:
+                if isinstance(value, dict) and '__type__' in value:
+                    if isinstance(active_ctx, dict) and '__type__' in active_ctx:
+                        value['__context__'] = _ExceptionValue(active_ctx)
+                    else:
+                        value['__context__'] = active_ctx
+                elif isinstance(value, BaseException):
+                    if isinstance(active_ctx, BaseException):
+                        value.__context__ = active_ctx
+                    else:
+                        value.__context__ = _py_exception_for_cause(active_ctx)
             # Handle 'raise X from Y'
             if stmt.cause is not None:
                 cause_val = self.eval_expr(stmt.cause)
@@ -6041,6 +6124,10 @@ class Interpreter:
                     value['__suppress_context__'] = True
                 else:
                     value['__cause__'] = cause_val
+                    # CPython sets __suppress_context__ = True whenever
+                    # __cause__ is set (the cause replaces the implicit
+                    # context in tracebacks).
+                    value['__suppress_context__'] = True
             if isinstance(value, BaseException) and not isinstance(value, ELExceptionGroup):
                 raise value
             raise UserExceptionEL(value)
@@ -6100,6 +6187,7 @@ class Interpreter:
                                 self.exec_block(block, self.env)
                             except BaseException as handler_exc:
                                 if not isinstance(handler_exc, (ReturnSignal, BreakSignal, ContinueSignal)):
+                                    self._attach_implicit_context(handler_exc, self.current_exception)
                                     pending_exc = handler_exc
                                 raise
                             finally:
@@ -6181,6 +6269,7 @@ class Interpreter:
                                 self.exec_block(block, self.env)
                             except BaseException as handler_exc:
                                 if not isinstance(handler_exc, (ReturnSignal, BreakSignal, ContinueSignal)):
+                                    self._attach_implicit_context(handler_exc, self.current_exception)
                                     pending_exc = handler_exc
                                 raise
                             finally:
@@ -6212,7 +6301,14 @@ class Interpreter:
                         self._current_raw_exception = prev_raw_exception
                     try:
                         if stmt.finally_block:
-                            self.exec_block(stmt.finally_block, self.env)
+                            try:
+                                self.exec_block(stmt.finally_block, self.env)
+                            except BaseException as fin_exc:
+                                active_fin = self.current_exception
+                                if active_fin is None:
+                                    active_fin = getattr(self, '_current_raw_exception', None)
+                                self._attach_implicit_context(fin_exc, active_fin)
+                                raise
                     finally:
                         self.current_exception = prev_current_exception
                         self._current_raw_exception = prev_raw_exception
@@ -6223,6 +6319,10 @@ class Interpreter:
             except UserExceptionEL as ue:
                 handled = False
                 exc_obj = ue.value
+                prev_active = prev_current_exception
+                if prev_active is None:
+                    prev_active = prev_raw_exception
+                self._attach_implicit_context(exc_obj, prev_active)
                 self.current_exception = exc_obj
                 self._current_raw_exception = None
                 for type_name, var_name, block in stmt.handlers:
@@ -6289,6 +6389,7 @@ class Interpreter:
                             self.exec_block(block, self.env)
                         except BaseException as handler_exc:
                             if not isinstance(handler_exc, (ReturnSignal, BreakSignal, ContinueSignal)):
+                                self._attach_implicit_context(handler_exc, self.current_exception)
                                 pending_exc = handler_exc
                             raise
                         finally:
@@ -6308,6 +6409,10 @@ class Interpreter:
                 if isinstance(py_exc, (ReturnSignal, BreakSignal, ContinueSignal)):
                     raise
 
+                prev_active = prev_current_exception
+                if prev_active is None:
+                    prev_active = prev_raw_exception
+                self._attach_implicit_context(py_exc, prev_active)
                 handled = False
                 for type_name, var_name, block in stmt.handlers:
                     match = False
@@ -6394,6 +6499,7 @@ class Interpreter:
                             self.exec_block(block, self.env)
                         except BaseException as handler_exc:
                             if not isinstance(handler_exc, (ReturnSignal, BreakSignal, ContinueSignal)):
+                                self._attach_implicit_context(handler_exc, self._current_raw_exception)
                                 pending_exc = handler_exc
                             raise
                         finally:
@@ -6432,7 +6538,14 @@ class Interpreter:
                     self._current_raw_exception = prev_raw_exception
                 try:
                     if stmt.finally_block:
-                        self.exec_block(stmt.finally_block, self.env)
+                        try:
+                            self.exec_block(stmt.finally_block, self.env)
+                        except BaseException as fin_exc:
+                            active_fin = self.current_exception
+                            if active_fin is None:
+                                active_fin = getattr(self, '_current_raw_exception', None)
+                            self._attach_implicit_context(fin_exc, active_fin)
+                            raise
                 finally:
                     self.current_exception = prev_current_exception
                     self._current_raw_exception = prev_raw_exception
@@ -6810,6 +6923,43 @@ class Interpreter:
             env.delete(name)
         except RuntimeErrorEL:
             pass
+
+    def _attach_implicit_context(self, exc, active):
+        """Set `exc`'s implicit __context__ to `active` (PEP 3134),
+        mirroring CPython's automatic chaining for exceptions raised while
+        another exception is being handled (or propagating through a
+        finally block).
+
+        Used at the points where an exception raised implicitly - e.g. by a
+        builtin call such as `int("bad")` or `1 / 0` inside an `except`
+        block, rather than by an explicit `raise` statement (those are
+        annotated in RaiseStmt itself) - surfaces to the interpreter:
+        when a TryExcept catches it while an enclosing handler is active,
+        or when it escapes a handler/finally block body.
+
+        Like CPython, an existing __context__ is overwritten: the engine's
+        own _augment_error() re-wrap sets a Python-level __context__ to
+        the inner RuntimeErrorEL when an error gets its traceback text
+        attached, which is interpreter-implementation noise, not an EL
+        exception the user would ever see."""
+        if isinstance(exc, UserExceptionEL):
+            exc = exc.value
+        active = _el_visible_exception(active)
+        if active is None or exc is active:
+            return
+        if isinstance(exc, dict) and '__type__' in exc:
+            if isinstance(active, dict) and '__type__' in active:
+                exc['__context__'] = _ExceptionValue(active)
+            else:
+                exc['__context__'] = active
+        elif isinstance(exc, BaseException):
+            if isinstance(active, BaseException):
+                exc.__context__ = active
+            else:
+                try:
+                    exc.__context__ = _py_exception_for_cause(active)
+                except Exception:
+                    pass
 
     def _match_el_exception_handler(self, exc_obj, handlers):
         """Find the first handler (type_name, var_name, block) matching a
