@@ -8562,6 +8562,16 @@ class Interpreter:
                 for cur in _c3_mro(seq):
                     if '__class_getitem__' in cur.attrs:
                         fn = cur.attrs['__class_getitem__']
+                        from .builtins import ClassMethodDescriptor as _ClsDesc
+                        if isinstance(fn, _ClsDesc):
+                            # @classmethod-decorated __class_getitem__ is
+                            # stored as a ClassMethodDescriptor - unwrap to
+                            # the underlying function so the implicit-cls
+                            # binding below applies; previously it hit the
+                            # callable(fn) branch with fn(idx), crashing on
+                            # ClassMethodDescriptor.__call__(interp, args)
+                            # with a missing 'args' argument.
+                            fn = fn.func
                         if isinstance(fn, Function):
                             bound = Function(fn.name, fn.params, fn.body, fn.closure)
                             for _attr_name in ("_default_exprs", "vararg", "kwvar", "kwonly_count", "__doc__"):
