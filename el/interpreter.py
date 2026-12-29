@@ -6957,20 +6957,50 @@ class Interpreter:
             if op == '|' and isinstance(right, (set, frozenset)):
                 left.update(right)
                 return left
+            if op == '|' and isinstance(right, ELInstance):
+                right = self._to_iterable(right)
+                if right is not None and hasattr(right, '__iter__'):
+                    left.update(right)
+                    return left
+                return _MISSING
             if op == '&' and isinstance(right, (set, frozenset)):
                 left.intersection_update(right)
                 return left
+            if op == '&' and isinstance(right, ELInstance):
+                right = self._to_iterable(right)
+                if right is not None and hasattr(right, '__iter__'):
+                    left.intersection_update(right)
+                    return left
+                return _MISSING
             if op == '-' and isinstance(right, (set, frozenset)):
                 left.difference_update(right)
                 return left
+            if op == '-' and isinstance(right, ELInstance):
+                right = self._to_iterable(right)
+                if right is not None and hasattr(right, '__iter__'):
+                    left.difference_update(right)
+                    return left
+                return _MISSING
             if op == '^' and isinstance(right, (set, frozenset)):
                 left.symmetric_difference_update(right)
                 return left
+            if op == '^' and isinstance(right, ELInstance):
+                right = self._to_iterable(right)
+                if right is not None and hasattr(right, '__iter__'):
+                    left.symmetric_difference_update(right)
+                    return left
+                return _MISSING
             return _MISSING
         if isinstance(left, dict):
             if op == '|' and isinstance(right, dict):
                 left.update(right)
                 return left
+            if op == '|' and isinstance(right, ELInstance):
+                right = self._to_iterable(right)
+                if right is not None and hasattr(right, '__iter__'):
+                    left.update(right)
+                    return left
+                return _MISSING
             return _MISSING
         if isinstance(left, bytearray):
             if op == '+':
