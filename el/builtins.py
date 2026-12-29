@@ -2517,9 +2517,12 @@ def install_builtins(env):
                 from .interpreter import _display_type_name as _dtn
                 r = interp._try_dunder(obj, '__float__', [])
                 if r is not _INTERP_MISSING:
-                    if not isinstance(r, (int, float)) or isinstance(r, bool):
+                    # CPython requires __float__ to return an actual float
+                    # (int/bool are rejected with this TypeError, matching
+                    # "C.__float__ returned non-float (type int)").
+                    if not isinstance(r, float):
                         raise TypeError(f"{obj.cls.name}.__float__ returned non-float (type {_dtn(r)})")
-                    return float(r)
+                    return r
                 r = interp._try_dunder(obj, '__index__', [])
                 if r is not _INTERP_MISSING:
                     if not isinstance(r, int) or isinstance(r, bool):
