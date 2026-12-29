@@ -1687,7 +1687,17 @@ def _c3_mro(cls: 'ELClass') -> List['ELClass']:
                         s.pop(0)
                 break
         else:
-            raise RuntimeErrorEL("Cannot create a consistent MRO")
+            # CPython raises TypeError with the names of the conflicting
+            # base classes (the blocked merge heads), e.g. "Cannot create
+            # a consistent method resolution order (MRO) for bases A, B".
+            stuck = []
+            for seq in seqs:
+                if seq and seq[0] not in stuck:
+                    stuck.append(seq[0])
+            names = ", ".join(str(getattr(b, 'name', b)) for b in stuck)
+            raise _type_error(
+                "Cannot create a consistent method resolution order (MRO) for bases " + names
+            )
     return result
 
 
