@@ -227,9 +227,16 @@ class StaticMethodDescriptor:
 
     def __call__(self, interp, args):
         """EL calling convention - used when @staticmethod decorates a function."""
-        if len(args) != 1:
-            raise RuntimeError("staticmethod() takes exactly one argument")
-        return StaticMethodDescriptor(func=args[0])
+        if self.func is None:
+            # The shared factory instance: staticmethod(f) builds the
+            # descriptor (used both directly and as the @staticmethod
+            # decorator).
+            if len(args) != 1:
+                raise TypeError(f"staticmethod expected 1 argument, got {len(args)}")
+            return StaticMethodDescriptor(func=args[0])
+        # A constructed staticmethod object is callable (Python 3.10+):
+        # staticmethod(f)(*args) calls f(*args).
+        return interp._invoke_el_callable_native(self.func, list(args))
 
 
 class ClassMethodDescriptor:
@@ -252,9 +259,13 @@ class ClassMethodDescriptor:
 
     def __call__(self, interp, args):
         """EL calling convention - used when @classmethod decorates a function."""
-        if len(args) != 1:
-            raise RuntimeError("classmethod() takes exactly one argument")
-        return ClassMethodDescriptor(func=args[0])
+        if self.func is None:
+            # The shared factory instance: classmethod(f).
+            if len(args) != 1:
+                raise TypeError(f"classmethod expected 1 argument, got {len(args)}")
+            return ClassMethodDescriptor(func=args[0])
+        # Real classmethod objects are not callable.
+        raise TypeError("'classmethod' object is not callable")
 
 
 def install_builtins(env):
