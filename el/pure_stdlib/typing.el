@@ -49,11 +49,48 @@ class NamedTuple:
     # mirroring collections.namedtuple's _NamedTupleBase behavior:
     # attribute access by field name, positional indexing,
     # iteration/unpacking, length, equality, and repr.
+    def __new__(*args, **kwargs):
+        # Functional form: NamedTuple("Point", "x y") or
+        # NamedTuple("Point", [("x", int), ("y", int)], defaults=(0,)) -
+        # creates and returns a new NamedTuple subclass with those fields.
+        if cls is NamedTuple:
+            if len(args) < 2:
+                raise TypeError("NamedTuple() requires typename and fields")
+            typename = args[0]
+            fields_arg = args[1]
+            names = []
+            if type(fields_arg) == "str":
+                names = fields_arg.replace(",", " ").split()
+            else:
+                for item in fields_arg:
+                    if type(item) == "str":
+                        names = append(names, item)
+                    else:
+                        names = append(names, item[0])
+            new_cls = type(typename, (NamedTuple,), {})
+            new_cls._fields = tuple(names)
+            new_cls.__match_args__ = tuple(names)
+            field_defaults = {}
+            defaults = kwargs.get("defaults", null)
+            if defaults is not null:
+                if len(defaults) > len(names):
+                    raise TypeError("got more defaults than fields")
+                start = len(names) - len(defaults)
+                i = 0
+                while i < len(defaults):
+                    field_defaults[names[start + i]] = defaults[i]
+                    i = i + 1
+            new_cls._field_defaults = field_defaults
+            return new_cls
+        return object.__new__(cls)
+
     def __init_subclass__():
         cls._fields = tuple(getattr(cls, "__annotations__", []))
+        cls.__match_args__ = tuple(cls._fields)
 
     def __init__(*args, **kwargs):
         field_names = self.__class__._fields
+        field_defaults = getattr(self.__class__, "_field_defaults", {})
         i = 0
         while i < len(field_names):
             fname = field_names[i]
@@ -61,6 +98,8 @@ class NamedTuple:
                 setattr(self, fname, args[i])
             elif fname in kwargs:
                 setattr(self, fname, kwargs[fname])
+            elif fname in field_defaults:
+                setattr(self, fname, field_defaults[fname])
             elif hasattr(self.__class__, fname):
                 setattr(self, fname, getattr(self.__class__, fname))
             else:
