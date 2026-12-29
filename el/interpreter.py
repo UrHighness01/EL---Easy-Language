@@ -7013,6 +7013,19 @@ class Interpreter:
                     return _MISSING
                 left.extend(right)
                 return left
+            if op == '*':
+                if isinstance(right, ELInstance):
+                    idx = self._try_dunder(right, '__index__', [])
+                    if idx is _MISSING:
+                        return _MISSING
+                    right = _check_index_result(idx)
+                if not isinstance(right, int):
+                    return _MISSING
+                if right <= 0:
+                    del left[:]
+                else:
+                    left[:] = left * int(right)
+                return left
             return _MISSING
         return _MISSING
 
