@@ -313,6 +313,34 @@ class _ExceptionValue:
     def __suppress_context__(self):
         return self._exc_dict.get('__suppress_context__', False)
 
+    @property
+    def value(self):
+        """Real Python's StopIteration exposes its argument as `.value`
+        (None when no args, args[0] when several) - the way a generator's
+        `return <value>` is retrieved via
+        `except StopIteration as e: e.value`. EL raises StopIteration as
+        an exception dict (ExceptionClass), so expose it here. Other
+        exception types have no `.value` in real Python."""
+        exc_type = self._exc_dict.get('__type__')
+        is_stop = False
+        if isinstance(exc_type, type):
+            is_stop = issubclass(exc_type, StopIteration)
+        else:
+            cur = exc_type
+            while cur is not None:
+                if getattr(cur, 'name', None) == 'StopIteration':
+                    is_stop = True
+                    break
+                cur = getattr(cur, 'base', None)
+        if not is_stop:
+            if isinstance(exc_type, type):
+                tname = exc_type.__name__
+            else:
+                tname = getattr(exc_type, 'name', None) or str(exc_type)
+            raise AttributeError(f"'{tname}' object has no attribute 'value'")
+        args = self._exc_dict.get('args', ())
+        return args[0] if args else None
+
     def __str__(self):
         # Real Python: str(e) returns args[0] when there's exactly one arg,
         # or '' when there are no args, or the whole args repr for multi-arg
@@ -507,6 +535,15 @@ class ExceptionClass:
 
     def __repr__(self):
         return f"<class '{self.name}'>"
+
+    def __getattr__(self, name):
+        # ExceptionClass stands in for a real Python exception class;
+        # `type(e).__name__` (a common idiom for an exception's class
+        # name) must yield 'ValueError' etc. like a real exception type
+        # rather than raising "Left side of '.' must be...".
+        if name in ('__name__', '__qualname__'):
+            return self.name
+        raise AttributeError(f"'{type(self).__name__}' object has no attribute '{name}'")
 
     def __call__(self, *args):
         # Real Python exceptions accept any number of positional args
@@ -7799,6 +7836,18 @@ class Interpreter:
                 # Attribute access on Python built-in objects (lists, etc.)
                 if hasattr(left_val, attr_name):
                     return getattr(left_val, attr_name)
+                if isinstance(left_val, _ExceptionValue):
+                    # A missing attribute on a caught EL exception (e.g.
+                    # `e.foobar` or `e.value` on a non-StopIteration)
+                    # must raise a catchable AttributeError like real
+                    # Python's "<Type> object has no attribute", not the
+                    # generic untyped "Left side of '.' must be..." error.
+                    _et = left_val._exc_dict.get('__type__')
+                    if isinstance(_et, type):
+                        _ename = _et.__name__
+                    else:
+                        _ename = getattr(_et, 'name', None) or type(_et).__name__
+                    raise _attribute_error(f"'{_ename}' object has no attribute '{attr_name}'")
                 if isinstance(left_val, (list, dict, tuple, set, frozenset, str, bytes, bytearray, int, float, complex)):
                     raise _attribute_error(f"'{type(left_val).__name__}' object has no attribute '{attr_name}'")
                 raise RuntimeErrorEL("Left side of '.' must be a module, class, or instance")
