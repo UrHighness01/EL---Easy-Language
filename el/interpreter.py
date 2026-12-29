@@ -7289,15 +7289,27 @@ class Interpreter:
                     _OP_DUNDER = {'+': '__add__', '-': '__sub__', '*': '__mul__',
                                   '/': '__truediv__', '//': '__floordiv__',
                                   '%': '__mod__', '**': '__pow__'}
+                    _OP_RDUNDER = {'__add__': '__radd__', '__sub__': '__rsub__',
+                        '__mul__': '__rmul__', '__truediv__': '__rtruediv__',
+                        '__floordiv__': '__rfloordiv__', '__mod__': '__rmod__',
+                        '__pow__': '__rpow__'}
+                    rdunder = _OP_RDUNDER[_OP_DUNDER[op]]
+                    tried_reflected = False
+                    # CPython's subclass rule: a proper-subclass right
+                    # operand that overrides the reflected dunder gets
+                    # priority over left's non-reflected method.
+                    if self._right_has_reflected_priority(left, right, rdunder, require_different=True):
+                        tried_reflected = True
+                        r = self._try_dunder(right, rdunder, [left])
+                        if r is not _MISSING and r is not NotImplemented:
+                            return r
                     r = self._try_dunder(left, _OP_DUNDER[op], [right])
                     if r is not _MISSING and r is not NotImplemented:
                         return r
-                    r = self._try_dunder(right, {'__add__': '__radd__', '__sub__': '__rsub__',
-                        '__mul__': '__rmul__', '__truediv__': '__rtruediv__',
-                        '__floordiv__': '__rfloordiv__', '__mod__': '__rmod__',
-                        '__pow__': '__rpow__'}[_OP_DUNDER[op]], [left])
-                    if r is not _MISSING and r is not NotImplemented:
-                        return r
+                    if not tried_reflected:
+                        r = self._try_dunder(right, rdunder, [left])
+                        if r is not _MISSING and r is not NotImplemented:
+                            return r
                     if isinstance(left, ELInstance) and isinstance(right, ELInstance):
                         raise _type_error(
                             f"unsupported operand type(s) for {op}: '{left.cls.name}' and '{right.cls.name}'"
@@ -7346,11 +7358,17 @@ class Interpreter:
                     r = self._try_dunder(left, aug_op, [right])
                     if r is not _MISSING and r is not NotImplemented:
                         return r
+                tried_reflected = False
+                if self._right_has_reflected_priority(left, right, '__rmatmul__', require_different=True):
+                    tried_reflected = True
+                    r = self._try_dunder(right, '__rmatmul__', [left])
+                    if r is not _MISSING and r is not NotImplemented:
+                        return r
                 if isinstance(left, ELInstance):
                     r = self._try_dunder(left, '__matmul__', [right])
                     if r is not _MISSING and r is not NotImplemented:
                         return r
-                if isinstance(right, ELInstance):
+                if isinstance(right, ELInstance) and not tried_reflected:
                     r = self._try_dunder(right, '__rmatmul__', [left])
                     if r is not _MISSING and r is not NotImplemented:
                         return r
@@ -7364,7 +7382,20 @@ class Interpreter:
                 if isinstance(left, ELInstance) or isinstance(right, ELInstance):
                     _CMP_DUNDER = {'==': '__eq__', '!=': '__ne__', '<': '__lt__',
                                    '>': '__gt__', '<=': '__le__', '>=': '__ge__'}
+                    _REFLECTED = {'==': '__eq__', '!=': '__ne__', '<': '__gt__',
+                                  '>': '__lt__', '<=': '__ge__', '>=': '__le__'}
                     dname = _CMP_DUNDER[op]
+                    tried_reflected = False
+                    # CPython rich-comparison subclass rule: when the
+                    # right operand's type is a proper subclass of the
+                    # left operand's type, the right operand's reflected
+                    # comparison has priority (even when inherited), e.g.
+                    # E() < F() with F(E) calls F.__gt__ first.
+                    if self._right_has_reflected_priority(left, right, _REFLECTED[op]):
+                        tried_reflected = True
+                        r_rev = self._try_dunder(right, _REFLECTED[op], [left])
+                        if r_rev is not _MISSING and r_rev is not NotImplemented:
+                            return r_rev
                     r = self._try_dunder(left, dname, [right])
                     if r is not _MISSING and r is not NotImplemented:
                         return r
@@ -7375,9 +7406,7 @@ class Interpreter:
                     # comparison fallback, e.g. `10 < box` where
                     # int.__lt__(10, box) can't even be attempted, so
                     # Python tries box.__gt__(10) instead.
-                    if (r is NotImplemented or r is _MISSING) and isinstance(right, ELInstance):
-                        _REFLECTED = {'==': '__eq__', '!=': '__ne__', '<': '__gt__',
-                                      '>': '__lt__', '<=': '__ge__', '>=': '__le__'}
+                    if (r is NotImplemented or r is _MISSING) and isinstance(right, ELInstance) and not tried_reflected:
                         r_rev = self._try_dunder(right, _REFLECTED[op], [left])
                         if r_rev is not _MISSING and r_rev is not NotImplemented:
                             return r_rev
@@ -7835,11 +7864,17 @@ class Interpreter:
                     v = self._try_dunder(l, aug_op, [r])
                     if v is not _MISSING and v is not NotImplemented:
                         return v
+                tried_reflected = False
+                if self._right_has_reflected_priority(l, r, _BIT_RDUNDER[op], require_different=True):
+                    tried_reflected = True
+                    v = self._try_dunder(r, _BIT_RDUNDER[op], [l])
+                    if v is not _MISSING and v is not NotImplemented:
+                        return v
                 if isinstance(l, ELInstance):
                     v = self._try_dunder(l, _BIT_DUNDER[op], [r])
                     if v is not _MISSING and v is not NotImplemented:
                         return v
-                if isinstance(r, ELInstance):
+                if isinstance(r, ELInstance) and not tried_reflected:
                     v = self._try_dunder(r, _BIT_RDUNDER[op], [l])
                     if v is not _MISSING and v is not NotImplemented:
                         return v
@@ -9235,6 +9270,37 @@ class Interpreter:
         except RuntimeErrorEL:
             return _MISSING
         return method(self, args)
+
+    def _class_mro_attr(self, cls, name):
+        """Raw attribute value for `name` along an ELClass's C3 MRO (the
+        first class that defines it), or _MISSING if none does."""
+        for c in _c3_mro(cls):
+            if name in c.attrs:
+                return c.attrs[name]
+        return _MISSING
+
+    def _right_has_reflected_priority(self, left, right, rname, require_different=False):
+        """CPython's subclass rule for binary/comparison operator dispatch.
+
+        For arithmetic/bitwise/matmul (require_different=True): if
+        type(right) is a proper subclass of type(left) and provides a
+        *different* implementation of the reflected dunder `rname` than
+        type(left) does, right's reflected method is tried BEFORE left's
+        non-reflected method. E.g. A.__add__ exists and B(A) overrides
+        __radd__ -> A() + B() calls B.__radd__.
+        For rich comparisons (require_different=False): the reflected
+        comparison of ANY proper-subclass right operand has priority
+        (e.g. E.__lt__ exists, F(E) inherits it: E() < F() calls F.__gt__),
+        matching Python's data-model rule for rich comparisons.
+        """
+        if not (isinstance(left, ELInstance) and isinstance(right, ELInstance)):
+            return False
+        lcls, rcls = left.cls, right.cls
+        if lcls is rcls or lcls not in _c3_mro(rcls):
+            return False
+        if not require_different:
+            return True
+        return self._class_mro_attr(rcls, rname) is not self._class_mro_attr(lcls, rname)
 
     def _slice_bound(self, v: Any) -> Any:
         """A slice bound may itself be a custom int-like ELInstance
