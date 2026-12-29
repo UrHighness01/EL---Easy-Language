@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+from dataclasses import replace as _dc_replace
 from typing import List, Tuple, Any, cast
 
 from .ast_nodes import (
@@ -298,22 +299,26 @@ def _fold_binary(e: Binary) -> Expr:
                         break
                     lits.append(ox)
                 if lits:
+                    # Python's and/or return an OPERAND, not a bool: `2 and 3`
+                    # is 3, `0 and 5` is 0, `"a" or "b"` is "a", `0 or ""` is
+                    # "". Returning Literal(True/False) here changed the value
+                    # (e.g. 2 and 3 became True, 0 and 5 became False).
                     if e.op == 'and':
                         for lit in lits:
                             try:
                                 if not bool(cast(Any, lit.value)):
-                                    return Literal(False)
+                                    return lit
                             except Exception:
                                 return Binary(lit, e.op, lits[-1])  # fallback
-                        return Literal(True)
+                        return lits[-1]
                     else:  # 'or'
                         for lit in lits:
                             try:
                                 if bool(cast(Any, lit.value)):
-                                    return Literal(True)
+                                    return lit
                             except Exception:
                                 return Binary(lit, e.op, lits[-1])
-                        return Literal(False)
+                        return lits[-1]
             except Exception:
                 pass
     l = optimize_expr(e.left)
@@ -321,15 +326,17 @@ def _fold_binary(e: Binary) -> Expr:
     # Short-circuit boolean operators when left is a literal
     if _FOLD_SHORT_CIRCUIT and isinstance(l, Literal) and e.op in ('and', 'or'):
         if e.op == 'and':
-            # False and X => False; True and X => X
+            # Falsy and X => the falsy lhs value (`0 and x` is 0, not False);
+            # truthy and X => X
             if bool(l.value) is False:
-                return Literal(False)
+                return l
             else:
                 return r
         else:  # 'or'
-            # True or X => True; False or X => X
+            # Truthy or X => the truthy lhs value (`2 or x` is 2, not True);
+            # falsy or X => X
             if bool(l.value) is True:
-                return Literal(True)
+                return l
             else:
                 return r
     if isinstance(l, Literal) and isinstance(r, Literal):
@@ -539,17 +546,35 @@ def optimize_expr(e: Expr) -> Expr:
             isinstance(cal, Var) and cal.name == 'len' and
             not kwargs and not star_args and not kw_star_args and len(args) == 1
         ):
+            from .ast_nodes import Spread as _Spread
             arg0 = args[0]
             if isinstance(arg0, Literal) and isinstance(arg0.value, str):
                 return Literal(len(cast(Any, arg0.value)))
             if isinstance(arg0, ListLiteral):
-                return Literal(len(arg0.elements))
+                # `[*xs, 1]` contributes the spread's runtime length, not 1.
+                if not any(isinstance(el, _Spread) for el in arg0.elements):
+                    return Literal(len(arg0.elements))
             if isinstance(arg0, TupleLiteral):
-                return Literal(len(arg0.elements))
+                if not any(isinstance(el, _Spread) for el in arg0.elements):
+                    return Literal(len(arg0.elements))
             if isinstance(arg0, SetLiteral):
-                return Literal(len(arg0.elements))
+                # Set literals dedup identical values: len({1, 1, 2}) == 2,
+                # not the 3 elements written. Only fold all-literal,
+                # spread-free displays.
+                if (not any(isinstance(el, _Spread) for el in arg0.elements)
+                        and all(isinstance(el, Literal) for el in arg0.elements)):
+                    try:
+                        return Literal(len({cast(Any, el).value for el in arg0.elements}))
+                    except Exception:
+                        pass
             if isinstance(arg0, DictLiteral):
-                return Literal(len(arg0.entries))
+                # Duplicate literal keys collapse (last wins), and a
+                # `**spread` entry (key None) has a runtime-dependent size.
+                if all(k is not None and isinstance(k, Literal) for (k, _v) in arg0.entries):
+                    try:
+                        return Literal(len({cast(Any, k).value for (k, _v) in arg0.entries}))
+                    except Exception:
+                        pass
         # Safe folding of simple literal method calls, like " ".strip()
         try:
             from .ast_nodes import Binary as _Bin
@@ -569,20 +594,25 @@ def optimize_expr(e: Expr) -> Expr:
                     if attr in {'startswith', 'endswith'} and len(args) == 1 and isinstance(args[0], Literal):
                         prefix = args[0].value
                         try:
-                            if attr == 'startswith':
-                                return Literal(str(recv).startswith(str(prefix)))
-                            else:
-                                return Literal(str(recv).endswith(str(prefix)))
+                            # Only fold real str prefixes: CPython raises
+                            # TypeError for non-str args, and str(prefix)
+                            # coercion would turn that into False.
+                            if isinstance(prefix, str):
+                                if attr == 'startswith':
+                                    return Literal(recv.startswith(prefix))
+                                else:
+                                    return Literal(recv.endswith(prefix))
                         except Exception:
                             pass
                     # One-arg search/counter methods find/count
                     if attr in {'find', 'count'} and len(args) == 1 and isinstance(args[0], Literal):
                         sub = args[0].value
                         try:
-                            if attr == 'find':
-                                return Literal(str(recv).find(str(sub)))
-                            else:
-                                return Literal(str(recv).count(str(sub)))
+                            if isinstance(sub, str):
+                                if attr == 'find':
+                                    return Literal(recv.find(sub))
+                                else:
+                                    return Literal(recv.count(sub))
                         except Exception:
                             pass
                     # Two-arg string method replace(old, new)
@@ -590,10 +620,11 @@ def optimize_expr(e: Expr) -> Expr:
                         old = args[0].value
                         new = args[1].value
                         try:
-                            res = str(recv).replace(str(old), str(new))
-                            # Guard result size to avoid large constants
-                            if len(res) <= _MAX_INTERP_JOIN_LEN:
-                                return Literal(res)
+                            if isinstance(old, str) and isinstance(new, str):
+                                res = recv.replace(old, new)
+                                # Guard result size to avoid large constants
+                                if len(res) <= _MAX_INTERP_JOIN_LEN:
+                                    return Literal(res)
                         except Exception:
                             pass
         except Exception:
@@ -675,12 +706,23 @@ def optimize_expr(e: Expr) -> Expr:
                 ents = d_arg.entries
                 if len(ents) <= _MAX_REDUCE_ELEMS and all(isinstance(k, Literal) for (k, _v) in ents):
                     try:
-                        # If a matching key literal exists and its value is literal, fold to that value
+                        # Duplicate literal keys collapse with last-value-wins
+                        # (dict literal construction order), so scan all
+                        # matching entries and take the final one.
+                        match = None
+                        found = False
                         for (k, v) in ents:
-                            if isinstance(k, Literal) and k.value == k_arg.value and isinstance(v, Literal):
-                                return v
-                        # No matching key: fold to default if provided (literal)
-                        if has_default:
+                            if k.value == k_arg.value:
+                                found = True
+                                match = v
+                        if found:
+                            # If the surviving value is a literal, fold to it;
+                            # if it's an arbitrary expression, leave the whole
+                            # call unfolded (returning the default here was
+                            # wrong: the key exists).
+                            if isinstance(match, Literal):
+                                return match
+                        elif has_default:
                             return Literal(default_val)
                     except Exception:
                         pass
@@ -762,15 +804,23 @@ def optimize_expr(e: Expr) -> Expr:
             from .ast_nodes import ListLiteral as _LL
             try:
                 rvals = [cast(Any, cast(Literal, a).value) for a in args]
-                ints = [int(v) for v in rvals]
-                seq = list(range(*ints))
-                if len(seq) <= _MAX_REDUCE_ELEMS:
-                    return _LL([Literal(v) for v in seq])
+                # range() only accepts integers: int() coercion here turned
+                # invalid args (range(2.5), range("5")) into a folded range
+                # instead of leaving the runtime TypeError intact. Also use
+                # len() before materializing so range(10**9) isn't built.
+                if all(isinstance(v, int) for v in rvals):
+                    rg = range(*rvals)
+                    if len(rg) <= _MAX_REDUCE_ELEMS:
+                        return _LL([Literal(v) for v in rg])
             except Exception:
                 pass
         # Fold sum over small literal sequences
         if (
-            isinstance(cal, Var) and cal.name == 'sum' and not kwargs and not star_args and not kw_star_args and 1 <= len(args) <= 2
+            isinstance(cal, Var) and cal.name == 'sum' and not kwargs and not star_args and not kw_star_args and 1 <= len(args) <= 2 and
+            # A non-literal `start` argument must not be dropped (previously
+            # start_val silently stayed 0 and `sum([..], s)` folded to the
+            # plain sum, ignoring s).
+            (len(args) == 1 or isinstance(args[1], Literal))
         ):
             seq = args[0]
             start_val = 0
@@ -796,16 +846,22 @@ def optimize_expr(e: Expr) -> Expr:
             not kwargs and not star_args and not kw_star_args and len(args) == 1
         ):
             x = args[0]
-            from .ast_nodes import ListLiteral as _LL, TupleLiteral as _TL, SetLiteral as _SL, DictLiteral as _DL
+            from .ast_nodes import ListLiteral as _LL, TupleLiteral as _TL, SetLiteral as _SL, DictLiteral as _DL, Spread as _Spread
             if isinstance(x, Literal):
                 try:
                     return Literal(bool(cast(Any, x.value)))
                 except Exception:
                     pass
             if isinstance(x, (_LL, _TL, _SL)):
-                return Literal(bool(len(x.elements)))
+                # `*spread` elements expand at runtime: bool([*[]]) is False
+                # even though the display has one element.
+                if not any(isinstance(el, _Spread) for el in x.elements):
+                    return Literal(bool(len(x.elements)))
             if isinstance(x, _DL):
-                return Literal(bool(len(x.entries)))
+                # `**spread` entries have key None and an empty spread makes
+                # the dict empty: only fold literal-key displays.
+                if all(k is not None for (k, _v) in x.entries):
+                    return Literal(bool(len(x.entries)))
         # Fold reversed(seq) for literal list/tuple of literals
         if (
             isinstance(cal, Var) and cal.name == 'reversed' and _FOLD_REVERSED and
@@ -957,17 +1013,27 @@ def optimize_expr(e: Expr) -> Expr:
                 ents = seq.entries
                 if len(ents) <= _MAX_REDUCE_ELEMS and all(isinstance(k, Literal) and isinstance(v, Expr) for (k, v) in ents):
                     try:
+                        # Duplicate literal keys collapse (last value wins),
+                        # and the key order is first-insertion order - build
+                        # that from the written entries instead of trusting
+                        # the raw entry list ({"a":1,"a":2}.keys() is one key).
+                        final_vals: dict = {}
+                        key_order: list = []
+                        for (_k, _v) in ents:
+                            kv = cast(Any, _k).value
+                            if kv not in final_vals:
+                                key_order.append(kv)
+                            final_vals[kv] = _v
                         if cal.name == 'keys':
-                            # Keep original Literal nodes for keys
-                            return ListLiteral([k for (k, _v) in ents])
+                            return ListLiteral([Literal(kv) for kv in key_order])
                         if cal.name == 'values':
-                            # Only fold when all values are literals
-                            if all(isinstance(v, Literal) for (_k, v) in ents):
-                                return ListLiteral([v for (_k, v) in ents])
+                            # Only fold when all (surviving) values are literals
+                            if all(isinstance(final_vals[kv], Literal) for kv in key_order):
+                                return ListLiteral([final_vals[kv] for kv in key_order])
                         if cal.name == 'items':
-                            # Only fold when both keys and values are literals
-                            if all(isinstance(k, Literal) and isinstance(v, Literal) for (k, v) in ents):
-                                return ListLiteral([TupleLiteral([k, v]) for (k, v) in ents])
+                            # Only fold when all surviving keys and values are literals
+                            if all(isinstance(final_vals[kv], Literal) for kv in key_order):
+                                return ListLiteral([TupleLiteral([Literal(kv), final_vals[kv]]) for kv in key_order])
                     except Exception:
                         pass
                 # Fold abs on literal numbers
@@ -1099,28 +1165,29 @@ def optimize_expr(e: Expr) -> Expr:
         # Try folding when sequence and indices are literals
         if _FOLD_SLICING:
             try:
-                s_val = None
-                if isinstance(seq, Literal) and isinstance(seq.value, str):
-                    s_val = seq.value
-                from .ast_nodes import ListLiteral as _LL, TupleLiteral as _TL
-                if s_val is not None:
-                    si = cast(Any, start.value) if isinstance(start, Literal) and isinstance(start.value, int) else None
-                    ei = cast(Any, end.value) if isinstance(end, Literal) and isinstance(end.value, int) else None
-                    st = cast(Any, step.value) if isinstance(step, Literal) and isinstance(step.value, int) else None
-                    sliced = s_val[slice(si, ei, st)]
-                    return Literal(sliced)
-                if isinstance(seq, _LL):
-                    si = cast(Any, start.value) if isinstance(start, Literal) and isinstance(start.value, int) else None
-                    ei = cast(Any, end.value) if isinstance(end, Literal) and isinstance(end.value, int) else None
-                    st = cast(Any, step.value) if isinstance(step, Literal) and isinstance(step.value, int) else None
-                    elems = seq.elements[slice(si, ei, st)]
-                    return ListLiteral(elems)
-                if isinstance(seq, _TL):
-                    si = cast(Any, start.value) if isinstance(start, Literal) and isinstance(start.value, int) else None
-                    ei = cast(Any, end.value) if isinstance(end, Literal) and isinstance(end.value, int) else None
-                    st = cast(Any, step.value) if isinstance(step, Literal) and isinstance(step.value, int) else None
-                    elems = seq.elements[slice(si, ei, st)]
-                    return TupleLiteral(elems)
+                from .ast_nodes import ListLiteral as _LL, TupleLiteral as _TL, Spread as _Spread
+                def _bound_ok_val(b):
+                    # A bound must be statically known: omitted, a literal
+                    # None, or a literal int. Previously a non-literal bound
+                    # like `"abcdef"[i:]` or a bad-typed literal silently
+                    # became None and the fold produced the unsliced value.
+                    if b is None:
+                        return True, None
+                    if isinstance(b, Literal) and (b.value is None or isinstance(b.value, int)):
+                        return True, b.value
+                    return False, None
+                ok_s, si = _bound_ok_val(start)
+                ok_e, ei = _bound_ok_val(end)
+                ok_t, st = _bound_ok_val(step)
+                if ok_s and ok_e and ok_t:
+                    if isinstance(seq, Literal) and isinstance(seq.value, str):
+                        return Literal(seq.value[slice(si, ei, st)])
+                    # A list/tuple display with `*spread` expands at runtime
+                    # (e.g. [*[1,2], 3][1:] == [2,3], not [3]), so only
+                    # fold spread-free displays.
+                    if isinstance(seq, (_LL, _TL)) and not any(isinstance(el, _Spread) for el in seq.elements):
+                        elems = seq.elements[slice(si, ei, st)]
+                        return _LL(elems) if isinstance(seq, _LL) else _TL(elems)
             except Exception:
                 pass
         return SliceExpr(seq, start if start else None, end if end else None, step if step else None)
@@ -1196,29 +1263,50 @@ def optimize_block(block: Block) -> Block:
                     else:
                         out_stmts.append(PassStmt(line=getattr(s, 'line', 0)))
             else:
-                out_stmts.append(If(cond_opt, then_b, elifs, else_b, line=getattr(s, 'line', 0)))
+                out_stmts.append(_dc_replace(s, cond=cond_opt, then_branch=then_b, elifs=elifs, else_branch=else_b))
         elif isinstance(s, While):
             cond_opt = optimize_expr(s.cond)
             body_opt = optimize_block(s.body)
+            else_opt = optimize_block(s.else_body) if s.else_body else None
             # If condition is literally False, the loop never runs; replace with Pass
             if isinstance(cond_opt, Literal) and isinstance(cond_opt.value, bool) and cond_opt.value is False:
                 out_stmts.append(PassStmt(line=getattr(s, 'line', 0)))
             else:
-                out_stmts.append(While(cond_opt, body_opt, line=getattr(s, 'line', 0)))
+                out_stmts.append(_dc_replace(s, cond=cond_opt, body=body_opt, else_body=else_opt))
         elif isinstance(s, For):
-            out_stmts.append(For(s.var, optimize_expr(s.iterable), optimize_block(s.body), line=getattr(s, 'line', 0)))
+            # _dc_replace preserves is_async / else_body (the old hand-built
+            # For(...) dropped both: async-for became sync-for and `else:`
+            # was lost).
+            out_stmts.append(_dc_replace(
+                s,
+                iterable=optimize_expr(s.iterable),
+                body=optimize_block(s.body),
+                else_body=optimize_block(s.else_body) if s.else_body else None,
+            ))
         elif isinstance(s, FuncDef):
-            out_stmts.append(FuncDef(s.name, s.params, optimize_block(s.body), line=getattr(s, 'line', 0), vararg=s.vararg, kwvar=s.kwvar))
+            new_fd = _dc_replace(s, body=optimize_block(s.body))
+            if s.decorators:
+                new_fd = _dc_replace(new_fd, decorators=[optimize_expr(d) for d in s.decorators])
+            # Preserve parser-attached dynamic attributes (kwonly_count,
+            # type_params, _annotation_exprs, _default_exprs) - the old
+            # hand-built FuncDef(...) dropped is_async/decorators/
+            # posonly_count and every dynamic attr except defaults.
+            for _attr in ('kwonly_count', 'type_params', '_annotation_exprs'):
+                if hasattr(s, _attr):
+                    setattr(new_fd, _attr, getattr(s, _attr))
             if hasattr(s, '_default_exprs'):
-                # preserve defaults; optimize them too
-                defaults = getattr(s, '_default_exprs')
-                for k in list(defaults.keys()):
-                    defaults[k] = optimize_expr(defaults[k])
-                setattr(out_stmts[-1], '_default_exprs', defaults)
+                defaults = {k: optimize_expr(v) for k, v in getattr(s, '_default_exprs').items()}
+                setattr(new_fd, '_default_exprs', defaults)
+            out_stmts.append(new_fd)
         elif isinstance(s, ClassDef):
-            out_stmts.append(ClassDef(s.name, s.base, optimize_block(s.body), line=getattr(s, 'line', 0)))
+            new_cd = _dc_replace(s, body=optimize_block(s.body))
+            if s.decorators:
+                new_cd = _dc_replace(new_cd, decorators=[optimize_expr(d) for d in s.decorators])
+            if s.class_kwargs:
+                new_cd = _dc_replace(new_cd, class_kwargs={k: optimize_expr(v) for k, v in s.class_kwargs.items()})
+            out_stmts.append(new_cd)
         elif isinstance(s, Return):
-            out_stmts.append(Return(optimize_expr(s.value) if s.value else None, line=getattr(s, 'line', 0)))
+            out_stmts.append(_dc_replace(s, value=optimize_expr(s.value) if s.value else None))
         elif isinstance(s, Break):
             out_stmts.append(s)
         elif isinstance(s, Continue):
@@ -1226,11 +1314,11 @@ def optimize_block(block: Block) -> Block:
         elif isinstance(s, PassStmt):
             out_stmts.append(s)
         elif isinstance(s, AssertStmt):
-            out_stmts.append(AssertStmt(optimize_expr(s.expr), optimize_expr(s.message) if s.message else None, line=getattr(s, 'line', 0)))
+            out_stmts.append(_dc_replace(s, expr=optimize_expr(s.expr), message=optimize_expr(s.message) if s.message else None))
         elif isinstance(s, RaiseStmt):
-            out_stmts.append(RaiseStmt(
-                optimize_expr(s.expr) if s.expr else None,
-                line=getattr(s, 'line', 0),
+            out_stmts.append(_dc_replace(
+                s,
+                expr=optimize_expr(s.expr) if s.expr else None,
                 cause=optimize_expr(s.cause) if s.cause else None,
             ))
         elif isinstance(s, TryExcept):
@@ -1240,16 +1328,32 @@ def optimize_block(block: Block) -> Block:
                 handlers.append((tname, vname, optimize_block(blk)))
             else_b = optimize_block(s.else_block) if s.else_block else None
             finally_b = optimize_block(s.finally_block) if s.finally_block else None
-            out_stmts.append(TryExcept(try_b, handlers, else_b, finally_b, line=getattr(s, 'line', 0)))
+            # Preserve except* handlers (the old hand-built TryExcept(...)
+            # dropped them, so optimizing a file with `except*` lost the
+            # handlers entirely).
+            star_handlers = None
+            if getattr(s, 'except_star_handlers', None):
+                star_handlers = [(tname, vname, optimize_block(blk))
+                                 for (tname, vname, blk) in s.except_star_handlers]
+            out_stmts.append(_dc_replace(
+                s,
+                try_block=try_b,
+                handlers=handlers,
+                else_block=else_b,
+                finally_block=finally_b,
+                except_star_handlers=star_handlers,
+            ))
         elif isinstance(s, ImportStmt) or isinstance(s, FromImportStmt):
             out_stmts.append(s)
         elif isinstance(s, With):
-            out_stmts.append(With(optimize_expr(s.expr), s.var, optimize_block(s.body), line=getattr(s, 'line', 0)))
+            # _dc_replace preserves is_async (the old hand-built With(...)
+            # turned `async with` into a sync `with`).
+            out_stmts.append(_dc_replace(s, expr=optimize_expr(s.expr), body=optimize_block(s.body)))
         elif isinstance(s, Match):
             new_cases: List[Case] = []
             for c in s.cases:
                 new_cases.append(Case(c.pattern, optimize_expr(c.guard) if c.guard else None, optimize_block(c.body)))
-            out_stmts.append(Match(optimize_expr(s.expr), new_cases, line=getattr(s, 'line', 0)))
+            out_stmts.append(_dc_replace(s, expr=optimize_expr(s.expr), cases=new_cases))
         else:
             out_stmts.append(s)
     return Block(out_stmts)
