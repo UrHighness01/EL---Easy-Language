@@ -9795,6 +9795,16 @@ class Interpreter:
             if delattr_r is not _MISSING:
                 return
             self._default_del_attr(obj, attr)
+        elif isinstance(obj, ELClass):
+            # `del C.x` deletes the attribute from the EL class's attrs
+            # table. Previously this fell into the generic Python
+            # delattr() branch below (ELClass is a Python dataclass with
+            # a __dict__), which tried to delete a *Python* attribute
+            # named x on the ELClass object and always failed.
+            if attr in obj.attrs:
+                del obj.attrs[attr]
+            else:
+                raise _attribute_error(f"Attribute '{attr}' not found")
         elif hasattr(obj, '__dict__'):
             try:
                 delattr(obj, attr)
