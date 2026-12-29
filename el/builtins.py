@@ -172,11 +172,11 @@ class PropertyDescriptor:
         any of those as keywords, matching real Python's property()
         constructor signature."""
         kwargs = kwargs or {}
-        if not args and not kwargs:
-            raise RuntimeError("property() takes exactly one argument")
         names = ['fget', 'fset', 'fdel', 'doc']
         if len(args) > len(names):
-            raise RuntimeError("property() takes at most 4 arguments")
+            raise TypeError(
+                f"property() takes at most 4 arguments ({len(args)} given)"
+            )
         values = {'fget': self.fget, 'fset': self.fset, 'fdel': self.fdel, 'doc': self.__doc__}
         for name, val in zip(names, args):
             values[name] = val
@@ -756,7 +756,37 @@ def install_builtins(env):
                 if base_list:
                     base_cls = base_list[0]
                     extra_bases = base_list[1:]
-            return ELClass(name=x, base=base_cls, attrs=dict(namespace or {}), extra_bases=extra_bases)
+            attrs = dict(namespace or {})
+            # Same class-creation post-processing a `class` statement does:
+            # defining __eq__ without __hash__ makes instances unhashable.
+            if '__eq__' in attrs and '__hash__' not in attrs:
+                attrs['__hash__'] = None
+            elcls = ELClass(name=x, base=base_cls, attrs=attrs, extra_bases=extra_bases)
+            interp_ref = getattr(env, '_interp_ref', None)
+            if interp_ref is not None:
+                from .interpreter import ELInstance as _ELInst, Function as _Fn, _c3_mro as _mro
+                # __set_name__ hooks for descriptor instances in the namespace
+                for attr_name, attr_val in list(attrs.items()):
+                    if isinstance(attr_val, _ELInst):
+                        interp_ref._try_dunder(attr_val, '__set_name__', [elcls, attr_name])
+                # __init_subclass__ hook on the nearest ancestor that defines
+                # it, receiving the new class as implicit cls - e.g. Enum's
+                # functional API `Enum("C", [...])` builds members through
+                # this, as subclassing via `class C(Enum):` does.
+                if base_cls is not None or extra_bases:
+                    for ancestor in _mro(elcls)[1:]:
+                        if '__init_subclass__' in ancestor.attrs:
+                            hook = ancestor.attrs['__init_subclass__']
+                            if isinstance(hook, _Fn):
+                                bound_hook = _Fn(hook.name, hook.params, hook.body, hook.closure)
+                                for _a in ("_default_exprs", "vararg", "kwvar", "kwonly_count", "__doc__"):
+                                    if hasattr(hook, _a):
+                                        setattr(bound_hook, _a, getattr(hook, _a))
+                                setattr(bound_hook, '_bound_class_only', elcls)
+                                setattr(bound_hook, '_bound_class', ancestor)
+                                bound_hook(interp_ref, [])
+                            break
+            return elcls
         from .interpreter import ELInstance as _ELInst
         if isinstance(x, _ELInst):
             return x.cls
