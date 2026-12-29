@@ -885,6 +885,13 @@ class Parser:
                     sub_elements.append(self._parse_target_pattern_element())
             self.consume(closing, f"Expected '{')' if closing == TokenType.RPAREN else ']'}'")
             return TupleLiteral(sub_elements)
+        if (self.peek().type == TokenType.IDENT
+                and self.peek_ahead(1).type in (TokenType.DOT, TokenType.LBRACK)):
+            # Attribute / subscript target: `for d["k"] in ...`,
+            # `for b.x in ...` - parse the postfix chain as a target
+            # expression (the interpreter's _bind_pattern already
+            # handles attr/Index targets).
+            return self.call()
         var_tok = self.consume(TokenType.IDENT, "Expected variable name")
         return Var(var_tok.lexeme)
 
