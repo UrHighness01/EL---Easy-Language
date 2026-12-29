@@ -89,10 +89,25 @@ class Lexer:
                         val.append(self.advance())
                     continue
                 if c == '{':
+                    # At the top level, '{{' is an escaped literal brace
+                    # (Python f-string convention), not the start of an
+                    # expression - don't let it bump the nesting depth
+                    # (previously f"{{" was "unterminated" because the
+                    # two braces drove depth to 2 and it never returned
+                    # to 0). Keep both chars so the parser's _istring_parts
+                    # sees the '{{' escape.
+                    if depth == 0 and self.source[self.pos:self.pos + 2] == '{{':
+                        val.append(self.advance())
+                        val.append(self.advance())
+                        continue
                     depth += 1
                     val.append(self.advance())
                     continue
                 if c == '}':
+                    if depth == 0 and self.source[self.pos:self.pos + 2] == '}}':
+                        val.append(self.advance())
+                        val.append(self.advance())
+                        continue
                     if depth > 0:
                         depth -= 1
                     val.append(self.advance())
@@ -336,10 +351,23 @@ class Lexer:
                         continue
                     # Track braces so quotes inside { ... } don't terminate the outer string
                     if c == '{':
+                        # Top-level '{{' is an escaped literal brace (Python
+                        # f-string convention), not an expression start -
+                        # don't bump the depth (f"{{" previously failed with
+                        # "Unterminated interpolated string" because the
+                        # pair drove depth to 2 and it never returned to 0).
+                        if depth == 0 and self.source[self.pos:self.pos + 2] == '{{':
+                            val.append(self.advance())
+                            val.append(self.advance())
+                            continue
                         depth += 1
                         val.append(self.advance())
                         continue
                     if c == '}':
+                        if depth == 0 and self.source[self.pos:self.pos + 2] == '}}':
+                            val.append(self.advance())
+                            val.append(self.advance())
+                            continue
                         if depth > 0:
                             depth -= 1
                         val.append(self.advance())
