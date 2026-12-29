@@ -1190,6 +1190,13 @@ class Parser:
                     # takes the parenthesized form.
                     if self.peek().type in (TokenType.LPAREN, TokenType.LBRACK):
                         var = self._parse_target_pattern_element()
+                    elif (self.peek().type == TokenType.IDENT
+                          and self.peek_ahead(1).type in (TokenType.DOT, TokenType.LBRACK)):
+                        # Attribute/subscript target: `with cm() as b.x:`
+                        # or `as d["k"]:` - matching CPython's star_target
+                        # grammar (previously the parser consumed only the
+                        # leading IDENT and then failed expecting ':').
+                        var = self.call()
                     else:
                         var = self.consume(TokenType.IDENT, "Expected variable name after 'as'").lexeme
                 items.append((expr, var))
