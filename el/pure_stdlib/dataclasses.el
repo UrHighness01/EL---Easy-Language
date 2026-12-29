@@ -75,7 +75,7 @@ def _dataclass_eq(other):
         i = i + 1
     return true
 
-def make_dataclass(name, field_names, frozen=false, order=false, eq=true, **ignored_kwargs):
+def make_dataclass(name, field_names, frozen=false, order=false, eq=true, unsafe_hash=false, **ignored_kwargs):
     # Each entry in `field_names` is either a plain field-name string,
     # or Python's real make_dataclass tuple form: (name, type) or
     # (name, type, default-or-field()) - only the name (and, for the
@@ -129,8 +129,13 @@ def make_dataclass(name, field_names, frozen=false, order=false, eq=true, **igno
         cls.__lt__ = _dataclass_lt
     if frozen:
         cls.__setattr__ = _dataclass_setattr_frozen
-        if eq:
-            cls.__hash__ = _dataclass_hash
+    # Hash rules, matching CPython's dataclass table:
+    # - eq + frozen: generated __hash__
+    # - unsafe_hash=true: generated __hash__ (even with frozen=false, or eq=false)
+    # - eq (only), not frozen, not unsafe_hash: __hash__ = None (unhashable)
+    # - eq=false, not unsafe_hash: leave inherited __hash__ untouched
+    if (eq and frozen) or unsafe_hash:
+        cls.__hash__ = _dataclass_hash
     elif eq:
         # Real Python: eq=True (the default) with frozen=False (the
         # default) makes the dataclass UNHASHABLE - the generated
@@ -319,7 +324,7 @@ def _dataclass_lt(other):
         i = i + 1
     return false
 
-def dataclass(cls=null, frozen=false, order=false, eq=true, **ignored_kwargs):
+def dataclass(cls=null, frozen=false, order=false, eq=true, unsafe_hash=false, **ignored_kwargs):
     # Class decorator version of make_dataclass: builds __init__/__repr__/
     # __eq__ from the class's own `name: Type` / `name: Type = value`
     # annotations (in declaration order), honoring field() defaults.
@@ -329,7 +334,7 @@ def dataclass(cls=null, frozen=false, order=false, eq=true, **ignored_kwargs):
     # (cls is null here; returns a decorator closing over these flags).
     if cls is null:
         def decorator(real_cls):
-            return dataclass(real_cls, frozen=frozen, order=order, eq=eq)
+            return dataclass(real_cls, frozen=frozen, order=order, eq=eq, unsafe_hash=unsafe_hash)
         return decorator
     own_field_names = getattr(cls, "__annotations__", [])
     annotations = getattr(cls, "__annotations__", {})
@@ -427,8 +432,11 @@ def dataclass(cls=null, frozen=false, order=false, eq=true, **ignored_kwargs):
         cls.__lt__ = _dataclass_lt
     if frozen:
         cls.__setattr__ = _dataclass_setattr_frozen
-        if eq:
-            cls.__hash__ = _dataclass_hash
+    # Same hash rules as make_dataclass: eq+frozen or unsafe_hash=true
+    # generate __hash__; eq alone without frozen makes instances
+    # unhashable; eq=false without unsafe_hash leaves __hash__ alone.
+    if (eq and frozen) or unsafe_hash:
+        cls.__hash__ = _dataclass_hash
     elif eq:
         # See make_dataclass's matching comment: eq=True + frozen=False
         # (dataclass()'s defaults) must make instances unhashable in
