@@ -2096,9 +2096,18 @@ class Parser:
             # Merge adjacent plain-Literal parts (e.g. the boundary
             # between two concatenated literals) into one, matching
             # what a single token's own buffering already produces.
+            # Only merge actual string-literal text chunks: a
+            # non-FormattedValue expression part that happens to parse
+            # to a Literal (e.g. `f"a{1}b"`'s `1` -> Literal(1), or
+            # `f"{x}{y}"` with literal ints) is a value to be
+            # stringified at eval time, not text - merging it via
+            # `str + int` crashed the parser (and merging int+int
+            # produced the wrong answer, `f"{1}{2}"` -> "3").
             merged: list[Expr] = []
             for p in all_parts:
-                if isinstance(p, Literal) and merged and isinstance(merged[-1], Literal):
+                if (isinstance(p, Literal) and isinstance(p.value, str)
+                        and merged and isinstance(merged[-1], Literal)
+                        and isinstance(merged[-1].value, str)):
                     merged[-1] = Literal(merged[-1].value + p.value)
                 else:
                     merged.append(p)
