@@ -994,16 +994,33 @@ class _NamedTupleBase:
     # real native tuple subclass.
     def __init__(*args, **kwargs):
         field_names = self.__class__._fields
+        field_set = set(field_names)
+        for k in kwargs:
+            if k not in field_set:
+                raise TypeError(self.__class__.__name__ + ".__new__() got an unexpected keyword argument '" + k + "'")
+        if len(args) > len(field_names):
+            raise TypeError(self.__class__.__name__ + ".__new__() takes " + str(len(field_names)) + " positional argument(s) but " + str(len(args)) + " were given")
+        field_defaults = getattr(self.__class__, "_field_defaults", {})
         i = 0
         while i < len(field_names):
             fname = field_names[i]
             if i < len(args):
-                setattr(self, fname, args[i])
+                if fname in kwargs:
+                    raise TypeError(self.__class__.__name__ + ".__new__() got multiple values for argument '" + fname + "'")
+                self.__dict__[fname] = args[i]
             elif fname in kwargs:
-                setattr(self, fname, kwargs[fname])
+                self.__dict__[fname] = kwargs[fname]
+            elif fname in field_defaults:
+                self.__dict__[fname] = field_defaults[fname]
             else:
-                raise TypeError(self.__class__.__name__ + "() missing required argument: '" + fname + "'")
+                raise TypeError(self.__class__.__name__ + ".__new__() missing required argument: '" + fname + "'")
             i = i + 1
+    def __setattr__(name, value):
+        # Real namedtuple is immutable (tuple subclass).
+        raise AttributeError("can't set attribute")
+    @classmethod
+    def _make(items):
+        return cls(*list(items))
     def _astuple():
         return tuple([getattr(self, f) for f in self.__class__._fields])
     def __iter__():
@@ -1046,9 +1063,21 @@ class _NamedTupleBase:
             values[k] = kwargs[k]
         return self.__class__(**values)
 
-def namedtuple(typename, field_names):
+def namedtuple(typename, field_names, rename=false, defaults=null, module=null):
     if type(field_names) == "str":
         field_names = field_names.replace(",", " ").split()
+    field_names = list(field_names)
     cls = type(typename, (_NamedTupleBase,), {})
     cls._fields = tuple(field_names)
+    cls.__match_args__ = tuple(field_names)
+    field_defaults = {}
+    if defaults is not null:
+        if len(defaults) > len(field_names):
+            raise TypeError("got more defaults than fields")
+        start = len(field_names) - len(defaults)
+        i = 0
+        while i < len(defaults):
+            field_defaults[field_names[start + i]] = defaults[i]
+            i = i + 1
+    cls._field_defaults = field_defaults
     return cls
