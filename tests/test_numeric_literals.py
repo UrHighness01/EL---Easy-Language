@@ -112,6 +112,25 @@ d = 0xFF_FF
     assert env['d'] == 65535  # 0xFFFF
 
 
+def test_underscore_immediately_after_base_prefix():
+    """Regression test: a single underscore immediately following a
+    0b/0o/0x base prefix (e.g. 0x_FF) previously raised "Invalid
+    hexadecimal/binary/octal literal" - the lexer's "is there a digit
+    right after the prefix" check ran before skipping a leading
+    underscore, even though real Python's grammar explicitly allows one
+    underscore there (0x_FF, 0b_1010, 0o_17 are all valid Python).
+    """
+    code = """
+a = 0x_FF
+b = 0b_1010
+c = 0o_17
+"""
+    env = run_code(code)
+    assert env['a'] == 255
+    assert env['b'] == 10
+    assert env['c'] == 15
+
+
 def test_arithmetic_with_different_bases():
     """Test arithmetic operations with different numeric bases."""
     code = """

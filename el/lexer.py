@@ -477,10 +477,14 @@ class Lexer:
                 if ch == "0" and self.pos + 1 < len(self.source):
                     next_ch = self.source[self.pos + 1].lower()
 
-                    # Binary literal: 0b1010
+                    # Binary literal: 0b1010 (a single underscore may
+                    # immediately follow the prefix, e.g. 0b_1010, matching
+                    # real Python's grammar)
                     if next_ch == "b":
                         num.append(self.advance())  # '0'
                         num.append(self.advance())  # 'b'
+                        if self.peek() == "_":
+                            self.advance()
                         if not self.peek() in "01":
                             raise LexError(f"Invalid binary literal at {start_line}:{start_col}")
                         while self.peek() in "01_":
@@ -491,10 +495,13 @@ class Lexer:
                         self.tokens.append(Token(TokenType.NUMBER, "".join(num), start_line, start_col))
                         continue
 
-                    # Octal literal: 0o755
+                    # Octal literal: 0o755 (a single underscore may
+                    # immediately follow the prefix, e.g. 0o_17)
                     elif next_ch == "o":
                         num.append(self.advance())  # '0'
                         num.append(self.advance())  # 'o'
+                        if self.peek() == "_":
+                            self.advance()
                         if not self.peek() in "01234567":
                             raise LexError(f"Invalid octal literal at {start_line}:{start_col}")
                         while self.peek() in "01234567_":
@@ -505,10 +512,13 @@ class Lexer:
                         self.tokens.append(Token(TokenType.NUMBER, "".join(num), start_line, start_col))
                         continue
 
-                    # Hexadecimal literal: 0xFF
+                    # Hexadecimal literal: 0xFF (a single underscore may
+                    # immediately follow the prefix, e.g. 0x_FF)
                     elif next_ch == "x":
                         num.append(self.advance())  # '0'
                         num.append(self.advance())  # 'x'
+                        if self.peek() == "_":
+                            self.advance()
                         if not self.peek().lower() in "0123456789abcdef":
                             raise LexError(f"Invalid hexadecimal literal at {start_line}:{start_col}")
                         while self.peek().lower() in "0123456789abcdef_":
