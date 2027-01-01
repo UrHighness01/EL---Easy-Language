@@ -435,12 +435,42 @@ class Enum:
             return 1
         _build_enum_members(cls, _next)
 
-    def __new__(value):
+    def __new__(value, names=null):
+        # Functional API: Enum("Color", ["RED", "GREEN"]) /
+        # Enum("Color", "RED GREEN") / Enum("Color", {"RED": 1}) /
+        # Enum("Color", [("RED", 1)]) builds a new enum class with those
+        # members (real Python's EnumMeta.__call__ form).
+        if names is not null:
+            ns = {}
+            if isinstance(names, str):
+                n = 1
+                for nm in names.replace(",", " ").split():
+                    ns[nm] = n
+                    n = n + 1
+            elif isinstance(names, dict):
+                for k in names:
+                    ns[k] = names[k]
+            else:
+                n = 1
+                for item in names:
+                    if isinstance(item, tuple) or isinstance(item, list):
+                        ns[item[0]] = item[1]
+                    else:
+                        ns[item] = n
+                        n = n + 1
+            return type(value, (cls,), ns)
+        if not hasattr(cls, "_members_"):
+            raise TypeError("<enum '" + cls.__name__ + "'> has no members; specify names=() if you meant to create a new, empty, enum")
         # Enum(value) -> look up the member with that value, like Python's
         # EnumClass(value) constructor-as-lookup.
         for m in cls._members_:
             if m.value == value:
                 return m
+        # Real Python consults the user's _missing_ hook before raising.
+        if hasattr(cls, "_missing_"):
+            missing = cls._missing_(value)
+            if missing is not null:
+                return missing
         raise ValueError(repr(value) + " is not a valid " + cls.__name__)
 
     def __init__(value):
