@@ -2731,6 +2731,17 @@ class ContinueSignal(Exception):
     pass
 
 
+class _ScopeDict(dict):
+    """Live variable mapping backing an Env (globals()/locals()/__globals__).
+
+    EL merges its helper builtins (get/keys/values/items/...) into the same
+    top-level mapping globals() returns. Unlike plain EL dicts (where a key
+    named like a method deliberately wins for module-namespace emulation),
+    scope mappings must expose Python's real dict methods by attribute so
+    `globals().get("x")` calls dict.get rather than the merged builtin `get`.
+    """
+
+
 class Env:
     """Environment for variable storage with lexical scoping.
 
@@ -2767,7 +2778,7 @@ class Env:
                 enclosing function/module scopes.
         """
         self.parent = parent
-        self.values: Dict[str, Any] = {}
+        self.values: Dict[str, Any] = _ScopeDict()
         self.is_block_scope = is_block_scope
         self.is_class_scope = is_class_scope
         self.is_comp_scope = is_comp_scope
@@ -7708,6 +7719,14 @@ class Interpreter:
                         raise RuntimeErrorEL(str(e))
                 # Attribute access on module dicts
                 if isinstance(left_val, dict):
+                    # Scope mappings (globals()/locals()/__globals__) use
+                    # real dict methods by attribute even when a key shares
+                    # the name - otherwise `globals().get("x")` hits EL's
+                    # merged builtin helper named `get` (dict_get) instead
+                    # of dict.get. Plain dicts keep key-first lookup.
+                    if isinstance(left_val, _ScopeDict) and isinstance(attr_name, str):
+                        if callable(getattr(dict, attr_name, None)):
+                            return getattr(left_val, attr_name)
                     if left_val.get('__is_object_base__') and attr_name not in left_val:
                         # EL's global `object` sentinel - give it the
                         # same class-identity attributes real Python's
