@@ -104,3 +104,69 @@ async def main():
 r = asyncio.run(main())
 """)
     assert env["r"] == "caught"
+
+
+def test_with_statement_exit_runs_for_base_exception():
+    # A raw KeyboardInterrupt bypassed the `with` statement's exception
+    # branch entirely (it only caught Exception), so __exit__ never ran
+    # at all for it - unlike real Python, where __exit__ always gets a
+    # chance to see/suppress any BaseException raised in the block.
+    env = run("""
+log = []
+class CM:
+    def __enter__(): return self
+    def __exit__(t, v, tb):
+        log.append("exit")
+        return false
+try:
+    with CM():
+        raise KeyboardInterrupt()
+except KeyboardInterrupt:
+    log.append("caught")
+r = log
+""")
+    assert env["r"] == ["exit", "caught"]
+
+
+def test_contextlib_suppress_catches_keyboard_interrupt():
+    env = run("""
+import contextlib
+try:
+    with contextlib.suppress(KeyboardInterrupt):
+        raise KeyboardInterrupt()
+    r = "suppressed"
+except KeyboardInterrupt:
+    r = "escaped"
+""")
+    assert env["r"] == "suppressed"
+
+
+def test_except_star_matches_keyboard_interrupt():
+    env = run("""
+try:
+    raise KeyboardInterrupt()
+except* KeyboardInterrupt:
+    r = "caught"
+""")
+    assert env["r"] == "caught"
+
+
+def test_async_with_statement_aexit_runs_for_base_exception():
+    env = run("""
+import asyncio
+log = []
+class ACM:
+    async def __aenter__(): return self
+    async def __aexit__(t, v, tb):
+        log.append("exit")
+        return false
+async def main():
+    async with ACM():
+        raise KeyboardInterrupt()
+try:
+    asyncio.run(main())
+except KeyboardInterrupt:
+    log.append("caught")
+r = log
+""")
+    assert env["r"] == ["exit", "caught"]

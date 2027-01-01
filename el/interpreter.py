@@ -4049,12 +4049,14 @@ class Interpreter:
                             remaining_group = ELExceptionGroup(group.message, unhandled)
                             pending_exc = UserExceptionEL(remaining_group)
                             raise pending_exc
-                    except Exception as py_exc:
+                    except BaseException as py_exc:
                         # Same reasoning as the sync except* path: a raw
                         # Python BaseExceptionGroup (e.g. from a real
                         # asyncio.TaskGroup's __aexit__) bypasses
                         # UserExceptionEL entirely, so except* needs its
-                        # own fallback to match against it here too.
+                        # own fallback to match against it here too. Must
+                        # be BaseException, not Exception, so it also
+                        # matches a raw KeyboardInterrupt/SystemExit.
                         self.env = saved_env
                         if isinstance(py_exc, (ReturnSignal, BreakSignal, ContinueSignal)):
                             raise
@@ -4500,16 +4502,16 @@ class Interpreter:
                     else:
                         raise RuntimeErrorEL("__aexit__ is not callable")
                     raise
-                except (Exception, asyncio.CancelledError) as py_exc:
+                except BaseException as py_exc:
                     # Raw Python exceptions (e.g. 1/0 raising
                     # RuntimeErrorEL, FFI errors) are not UserExceptionEL,
                     # so without this branch __aexit__ was never called at
-                    # all - unlike the sync With, which handles this.
-                    # asyncio.CancelledError is a BaseException (not an
-                    # Exception) since Python 3.8, so it needs its own
-                    # branch alongside Exception - a real
-                    # asyncio.timeout()'s __aexit__ relies on seeing the
-                    # CancelledError here to convert it into a
+                    # all - unlike the sync With, which handles this. Must
+                    # be BaseException, not Exception: asyncio.CancelledError
+                    # and KeyboardInterrupt/SystemExit/GeneratorExit are
+                    # BaseException, not Exception, since Python 3.8 - a
+                    # real asyncio.timeout()'s __aexit__ relies on seeing
+                    # the CancelledError here to convert it into a
                     # TimeoutError when its deadline has passed.
                     exc_info = [type(py_exc), py_exc, None]
                     if isinstance(aexit_fn, AsyncFunction):
@@ -4832,12 +4834,14 @@ class Interpreter:
                     self.env = saved_env
                     _call_cm_fn(exit_fn, [None], is_exit=True)
                     raise
-                except (Exception, asyncio.CancelledError) as py_exc:
-                    # asyncio.CancelledError is a BaseException (not an
-                    # Exception) since Python 3.8, so it needs its own
-                    # branch alongside Exception here too, or a `with`
-                    # block's __exit__ never runs when the task it's in
-                    # is cancelled while awaiting inside the block.
+                except BaseException as py_exc:
+                    # Must be BaseException, not Exception:
+                    # asyncio.CancelledError and KeyboardInterrupt/
+                    # SystemExit/GeneratorExit are BaseException, not
+                    # Exception, since Python 3.8 - without this branch a
+                    # `with` block's __exit__ never runs when the task
+                    # it's in is cancelled while awaiting inside the
+                    # block, or when one of those is raised from EL code.
                     self.env = saved_env
                     res = _call_cm_fn(exit_fn, [py_exc], is_exit=True)
                     if self.truthy(res):
@@ -6392,7 +6396,7 @@ class Interpreter:
                         remaining_group = ELExceptionGroup(group.message, unhandled)
                         pending_exc = UserExceptionEL(remaining_group)
                         raise pending_exc
-                except Exception as py_exc:
+                except BaseException as py_exc:
                     # A raw Python BaseExceptionGroup/ExceptionGroup (e.g.
                     # from a real asyncio.TaskGroup's __aexit__, raised
                     # directly as a Python exception rather than via EL's
@@ -6403,6 +6407,9 @@ class Interpreter:
                     # back to treating a lone non-group exception as a
                     # single-exception group (matching Python's own
                     # behavior for `except*` against a plain exception).
+                    # Must be BaseException, not Exception, so a bare
+                    # `except* BaseException:`/`except* KeyboardInterrupt:`
+                    # can still match a raw KeyboardInterrupt/SystemExit.
                     if isinstance(py_exc, (ReturnSignal, BreakSignal, ContinueSignal)):
                         raise
                     if isinstance(py_exc, BaseExceptionGroup):
@@ -6928,13 +6935,17 @@ class Interpreter:
                         else:
                             raise RuntimeErrorEL("__aexit__ is not callable")
                         raise
-                    except (Exception, asyncio.CancelledError) as py_exc:
+                    except BaseException as py_exc:
                         # Raw Python exceptions (e.g. int("x"), a real
-                        # asyncio.CancelledError from a timeout) are not
-                        # UserExceptionEL, so without this branch
-                        # __aexit__ was never called at all. CancelledError
-                        # is a BaseException (not an Exception) since
-                        # Python 3.8, so it needs its own branch here too.
+                        # asyncio.CancelledError from a timeout, or a
+                        # KeyboardInterrupt/SystemExit raised from EL code)
+                        # are not UserExceptionEL, so without this branch
+                        # __aexit__ was never called at all. Must be
+                        # BaseException, not Exception: CancelledError and
+                        # KeyboardInterrupt/SystemExit/GeneratorExit are
+                        # BaseException, not Exception, and real Python's
+                        # __aexit__ still runs for them (control-flow
+                        # signals are excluded above, not here).
                         exc_info = [type(py_exc), py_exc, None]
                         if isinstance(aexit_fn, AsyncFunction):
                             res = await aexit_fn(self, exc_info)
@@ -7073,10 +7084,15 @@ class Interpreter:
             except ContinueSignal:
                 _call_cm_fn(exit_fn, [None], is_exit=True)
                 raise
-            except Exception as py_exc:
+            except BaseException as py_exc:
                 # Raw Python exceptions (e.g. `raise KeyError(...)`, FFI
                 # errors) bypass UserExceptionEL entirely, so __exit__
-                # must still be given a chance to see/suppress them.
+                # must still be given a chance to see/suppress them. Must
+                # be BaseException, not Exception: a raw KeyboardInterrupt/
+                # SystemExit/GeneratorExit raised from EL code is itself a
+                # BaseException, and real Python's __exit__ still runs for
+                # one of those (only the control-flow signals above are
+                # genuinely not exceptions at all).
                 res = _call_cm_fn(exit_fn, [py_exc], is_exit=True)
                 if self.truthy(res):
                     return
