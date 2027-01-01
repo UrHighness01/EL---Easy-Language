@@ -4211,14 +4211,20 @@ class Interpreter:
                             self.env = saved_env
                         finally:
                             self._current_raw_exception = prev_handler_raw
-                    except (Exception, asyncio.CancelledError) as py_exc:
-                        # asyncio.CancelledError is a BaseException (not
-                        # an Exception) since Python 3.8, so it needs its
-                        # own branch alongside Exception here too -
-                        # matching real Python, where a bare `except:`
-                        # (type_name is None, handled by
-                        # _match_py_exception_handler below) catches it
-                        # but a typed `except Exception:` does not.
+                    except BaseException as py_exc:
+                        # Must be BaseException, not Exception: a raw
+                        # asyncio.CancelledError (BaseException since
+                        # Python 3.8) or a KeyboardInterrupt/SystemExit/
+                        # GeneratorExit raised from EL code is itself a
+                        # BaseException, not an Exception - matching real
+                        # Python, where a bare `except:` (type_name is
+                        # None, handled by _match_py_exception_handler
+                        # below) catches it but a typed `except
+                        # Exception:` does not (that distinction is made
+                        # by the isinstance check inside the matcher, not
+                        # here).
+                        if isinstance(py_exc, (ReturnSignal, BreakSignal, ContinueSignal)):
+                            raise
                         self.env = saved_env
                         prev_raw_exc = getattr(self, '_current_raw_exception', None)
                         prev_curr_exc = self.current_exception
@@ -6586,12 +6592,19 @@ class Interpreter:
                     # rethrow
                     pending_exc = ue
                     raise
-            except Exception as py_exc:
+            except BaseException as py_exc:
                 # Handle Python exceptions (e.g., from asyncio, FFI calls, etc.)
                 # and EL engine-level faults (RuntimeErrorEL, e.g. 1/0 or a bad
                 # int()/float() conversion). A bare `except:`/`except e:` or an
                 # unrecognized type name catches these; control-flow signals
-                # never are.
+                # never are. This must be BaseException, not Exception: a raw
+                # KeyboardInterrupt/SystemExit/GeneratorExit raised from EL
+                # code (`raise KeyboardInterrupt()`) is itself a BaseException,
+                # not an Exception, and real Python's bare `except:` still
+                # catches it (only a typed `except Exception:` wouldn't) -
+                # the matching loop below already only matches a typed
+                # handler against `isinstance(py_exc, cls)`, so narrowing to
+                # Exception here only made the bare/catch-all case miss too.
                 if isinstance(py_exc, (ReturnSignal, BreakSignal, ContinueSignal)):
                     raise
 
