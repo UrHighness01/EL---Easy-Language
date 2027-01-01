@@ -2181,7 +2181,21 @@ class Parser:
             is_non_decimal = tok.lexeme[:2].lower() in ("0b", "0o", "0x")
             if not is_non_decimal and ("." in tok.lexeme or "e" in tok.lexeme.lower()):
                 return Literal(float(tok.lexeme))
-            return Literal(int(tok.lexeme, 0))
+            try:
+                # Base 0 auto-detects the 0b/0o/0x prefix and - exactly
+                # like real Python's own grammar - rejects a plain
+                # decimal literal with a leading zero (e.g. `007`), which
+                # otherwise reads as accidental octal. Without this
+                # try/except, that case raised an unguarded Python
+                # ValueError straight out of the parser instead of a
+                # clean, catchable syntax error.
+                return Literal(int(tok.lexeme, 0))
+            except ValueError:
+                raise ParseError(
+                    f"Invalid decimal literal '{tok.lexeme}' at line {tok.line}: "
+                    f"leading zeros in decimal integer literals are not permitted; "
+                    f"use an 0o prefix for octal integers"
+                )
         if tok.type == TokenType.BYTES:
             self.pos += 1
             # Bytes-literal escapes (e.g. \xff) are already resolved to a

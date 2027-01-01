@@ -131,6 +131,35 @@ c = 0o_17
     assert env['c'] == 15
 
 
+def test_leading_zero_decimal_literal_raises_parse_error():
+    """Regression test: a plain decimal literal with a leading zero
+    followed by another digit (e.g. `007`) previously crashed the parser
+    with an unguarded Python ValueError ("invalid literal for int() with
+    base 0: '007'") instead of a clean, catchable parse error - real
+    Python's own grammar rejects this exact case with a SyntaxError
+    ("leading zeros in decimal integer literals are not permitted").
+    A bare `0`/`00` (all zeros), and a leading-zero float/imaginary
+    literal (`007.5`, `007j`, both floats in real Python too), stay
+    valid - only the plain-decimal-integer case is rejected.
+    """
+    from el.parser import ParseError
+
+    with pytest.raises(ParseError):
+        run_code("x = 007")
+
+    code = """
+a = 0
+b = 00
+c = 007.5
+d = 007j
+"""
+    env = run_code(code)
+    assert env['a'] == 0
+    assert env['b'] == 0
+    assert env['c'] == 7.5
+    assert env['d'] == 7j
+
+
 def test_arithmetic_with_different_bases():
     """Test arithmetic operations with different numeric bases."""
     code = """
