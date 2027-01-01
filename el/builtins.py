@@ -2973,7 +2973,7 @@ def install_builtins(env):
         env.define("__copy_dispatch", _BuiltinFunction('__copy_dispatch', _copy_impl))
 
     def builtin_vars(x: Any = None) -> Any:
-        from .interpreter import ELInstance as _ELInst, ELClass as _ELCls
+        from .interpreter import ELInstance as _ELInst, ELClass as _ELCls, _ModuleDict as _ModDict
         if x is None:
             return env.values
         if isinstance(x, _ELInst):
@@ -2986,6 +2986,11 @@ def install_builtins(env):
             # name/base/attrs/extra_bases fields), not the EL class's
             # actual members at all.
             return x.attrs
+        if isinstance(x, _ModDict):
+            # An EL module's namespace dict is its __dict__, live like
+            # Python's module.__dict__ - not the empty instance __dict__
+            # a dict subclass has.
+            return x
         if hasattr(x, '__dict__'):
             return dict(x.__dict__)
         raise TypeError(f"vars() argument must have __dict__ attribute")
@@ -2996,10 +3001,12 @@ def install_builtins(env):
         _reject_kwargs(kwargs, 'dir')
         if len(args) > 1:
             raise TypeError(f"dir expected at most 1 argument, got {len(args)}")
-        from .interpreter import ELInstance as _ELInst, ELClass as _ELCls, _c3_mro as _mro, _MISSING as _DIR_MISSING
+        from .interpreter import ELInstance as _ELInst, ELClass as _ELCls, _ModuleDict as _ModDict, _c3_mro as _mro, _MISSING as _DIR_MISSING
         if not args:
             return sorted(env.values.keys())
         x = args[0]
+        if isinstance(x, _ModDict):
+            return sorted(x.keys())
         if isinstance(x, _ELInst):
             r = interp._try_dunder(x, '__dir__', [])
             if r is not _DIR_MISSING:

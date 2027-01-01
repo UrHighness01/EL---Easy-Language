@@ -2731,6 +2731,16 @@ class ContinueSignal(Exception):
     pass
 
 
+class _ModuleDict(dict):
+    """Namespace mapping for an imported module.
+
+    Same dict representation as a plain EL dict (so module namespaces keep
+    key-first dot access and `isinstance(m, dict)` stays true), but marks the
+    object so introspection (`vars(m)`, `dir(m)`, `m.__dict__`) can treat it
+    as a module namespace instead of an ordinary dict.
+    """
+
+
 class _ScopeDict(dict):
     """Live variable mapping backing an Env (globals()/locals()/__globals__).
 
@@ -2739,7 +2749,19 @@ class _ScopeDict(dict):
     named like a method deliberately wins for module-namespace emulation),
     scope mappings must expose Python's real dict methods by attribute so
     `globals().get("x")` calls dict.get rather than the merged builtin `get`.
+
+    When `_writes` is set (module loading), every assignment through the
+    mapping records the name, so load_module can tell which names the module
+    body actually defined/shadowed versus builtins merged in at setup.
     """
+
+    _writes: Optional[set] = None
+
+    def __setitem__(self, key, value):
+        writes = self._writes
+        if writes is not None:
+            writes.add(key)
+        super().__setitem__(key, value)
 
 
 class Env:
@@ -7727,6 +7749,9 @@ class Interpreter:
                     if isinstance(left_val, _ScopeDict) and isinstance(attr_name, str):
                         if callable(getattr(dict, attr_name, None)):
                             return getattr(left_val, attr_name)
+                    # module.__dict__ is the module's own live namespace dict
+                    if isinstance(left_val, _ModuleDict) and attr_name == '__dict__':
+                        return left_val
                     if left_val.get('__is_object_base__') and attr_name not in left_val:
                         # EL's global `object` sentinel - give it the
                         # same class-identity attributes real Python's
@@ -9914,7 +9939,7 @@ class Interpreter:
                     self.load_module(pname)
                 except RuntimeErrorEL:
                     # No real module at this path - namespace-only package.
-                    self.module_cache[pname] = {'__name__': pname}
+                    self.module_cache[pname] = _ModuleDict({'__name__': pname})
             if parent_name_prev is not None:
                 parent_obj = self.module_cache[parent_name_prev]
                 parent_obj[parts[i - 1]] = self.module_cache[pname]
@@ -10002,7 +10027,7 @@ class Interpreter:
                 del sys.modules[temp_module_name]
 
             # Convert Python module to EL dict with exported names
-            module_dict: dict[str, Any] = {'__name__': name, '__file__': path_found}
+            module_dict: dict[str, Any] = _ModuleDict({'__name__': name, '__file__': path_found})
 
             # Get __all__ if available, otherwise use public names
             if hasattr(py_module, '__all__'):
@@ -10037,7 +10062,7 @@ class Interpreter:
         if len(parts) > 1 and base_found is not None:
             self._ensure_parent_packages_linked(parts)
         # Pre-register module placeholder so relative imports during init can resolve current module
-        module_dict: dict[str, Any] = {'__name__': name, '__file__': path_found}
+        module_dict: dict[str, Any] = _ModuleDict({'__name__': name, '__file__': path_found})
         if os.path.basename(path_found) == '__init__.el':
             module_dict['__path__'] = os.path.dirname(path_found)
         self.module_cache[name] = module_dict
@@ -10087,9 +10112,17 @@ class Interpreter:
         mod_interp.current_file_name = path_found
         # Inside an imported module, __name__ is the module's dotted name.
         mod_interp.globals.define('__name__', name)
+        # Builtins are merged into the same global mapping, so record which
+        # names the module body actually writes and export only those -
+        # otherwise every helper builtin (get/keys/list/...) leaks into the
+        # module namespace.
+        module_writes: set = set()
+        mod_interp.globals.values._writes = module_writes
         mod_interp.exec(prog)
-        # Collect exports: all names in module global env not starting with '_'
-        exports = {k: v for k, v in mod_interp.env.values.items() if not k.startswith('_')}
+        exports = {
+            k: v for k, v in mod_interp.env.values.items()
+            if not k.startswith('_') and k in module_writes
+        }
         # Update module dict in place to preserve references and metadata
         module_dict.update(exports)
         return module_dict
