@@ -15,6 +15,9 @@ def array(typecode, initializer=None):
     return _array_module.array(typecode, initializer)
 
 
+array._python_type = _array_module.array
+
+
 ArrayType = _array_module.array
 typecodes = _array_module.typecodes
 
