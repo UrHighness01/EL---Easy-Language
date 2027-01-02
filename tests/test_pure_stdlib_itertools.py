@@ -73,6 +73,18 @@ for x in itertools.accumulate([1, 2, 3, 4, 5]):
     assert env["r"] == list(_oracle.accumulate([1, 2, 3, 4, 5])) == [1, 3, 6, 10, 15]
 
 
+def test_accumulate_with_initial_kwarg(monkeypatch):
+    env = run("""
+import itertools
+r = []
+for x in itertools.accumulate([1, 2, 3, 4], initial=100):
+    r = r + [x]
+r2 = list(itertools.accumulate([], initial=5))
+""", monkeypatch)
+    assert env["r"] == list(_oracle.accumulate([1, 2, 3, 4], initial=100)) == [100, 101, 103, 106, 110]
+    assert env["r2"] == list(_oracle.accumulate([], initial=5)) == [5]
+
+
 def test_zip_longest_with_fillvalue_kwarg(monkeypatch):
     env = run("""
 import itertools

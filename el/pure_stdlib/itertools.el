@@ -77,9 +77,13 @@ def islice(iterable, *args):
             yield item
         i = i + 1
 
-def accumulate(iterable, func=null):
+def accumulate(iterable, func=null, initial=null):
     total = null
     first = true
+    if initial is not null:
+        total = initial
+        first = false
+        yield total
     for item in iterable:
         if first:
             total = item
