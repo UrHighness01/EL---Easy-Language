@@ -82,6 +82,37 @@ def sections(config):
 _BOOLEAN_STATES = {"1": true, "yes": true, "true": true, "on": true,
                     "0": false, "no": false, "false": false, "off": false}
 
+class _SectionProxy:
+    # Matches real Python's SectionProxy: indexing a ConfigParser by
+    # section name returns this rather than the raw dict, so that
+    # proxy["key"] goes through get()'s %(...)s interpolation and
+    # [DEFAULT] fallback, instead of exposing the section's own
+    # un-interpolated, DEFAULT-less storage directly.
+    def __init__(parser, section):
+        self._parser = parser
+        self._section = section
+
+    def __getitem__(key):
+        return self._parser.get(self._section, key)
+
+    def __setitem__(key, value):
+        self._parser.set(self._section, key, value)
+
+    def __contains__(key):
+        return self._parser.has_option(self._section, key)
+
+    def get(option, fallback=null):
+        return self._parser.get(self._section, option, fallback)
+
+    def keys():
+        return self._parser.options(self._section)
+
+    def items():
+        return self._parser.items(self._section)
+
+    def __iter__():
+        return iter(self._parser.options(self._section))
+
 class ConfigParser:
     # Minimal OOP wrapper matching real Python's configparser.ConfigParser
     # API, keeping values as plain strings (like real Python) rather
@@ -164,21 +195,55 @@ class ConfigParser:
     def defaults():
         return self._data.get(DEFAULTSECT, {})
 
+    def _raw_get(section, option):
+        sect = self._data.get(section, {})
+        if option in sect:
+            return sect[option]
+        defaults = self._data.get(DEFAULTSECT, {})
+        if option in defaults:
+            return defaults[option]
+        return null
+
+    def _interpolate(section, value, depth=0):
+        # Minimal stand-in for real Python's BasicInterpolation:
+        # %(name)s is substituted with that option's value, looked up
+        # in the same section (falling back to [DEFAULT]), recursively
+        # up to MAX_INTERPOLATION_DEPTH. %% escapes a literal '%'.
+        if type(value) != "str" or "%" not in value:
+            return value
+        if depth >= MAX_INTERPOLATION_DEPTH:
+            raise InterpolationDepthError(value)
+        result = ""
+        i = 0
+        n = len(value)
+        while i < n:
+            ch = value[i]
+            if ch == "%" and i + 1 < n and value[i + 1] == "%":
+                result = result + "%"
+                i = i + 2
+            elif ch == "%" and i + 1 < n and value[i + 1] == "(":
+                close = value.find(")", i + 2)
+                if close < 0 or close + 1 >= n or value[close + 1] != "s":
+                    raise InterpolationSyntaxError(value)
+                ref_name = value[i + 2:close]
+                ref_val = self._raw_get(section, ref_name)
+                if ref_val is null:
+                    raise InterpolationMissingOptionError(ref_name)
+                result = result + self._interpolate(section, ref_val, depth + 1)
+                i = close + 2
+            else:
+                result = result + ch
+                i = i + 1
+        return result
+
     def get(section, option, fallback=null):
         if section != DEFAULTSECT and section not in self._data:
             if fallback is not null:
                 return fallback
             raise NoSectionError(section)
-        sect = self._data.get(section, {})
-        if option in sect:
-            return sect[option]
-        # Real Python's ConfigParser falls back to [DEFAULT] for any
-        # option missing from the requested section before giving up -
-        # this was missing entirely, so a [DEFAULT] value was invisible
-        # to every other section's get()/has_option()/options().
-        defaults = self._data.get(DEFAULTSECT, {})
-        if option in defaults:
-            return defaults[option]
+        raw = self._raw_get(section, option)
+        if raw is not null:
+            return self._interpolate(section, raw)
         if fallback is not null:
             return fallback
         raise NoOptionError(option, section)
@@ -247,7 +312,9 @@ class ConfigParser:
         self._data[section][option] = value
 
     def __getitem__(section):
-        return self._data[section]
+        if section != DEFAULTSECT and section not in self._data:
+            raise NoSectionError(section)
+        return _SectionProxy(self, section)
 
     def __setitem__(section, mapping):
         self._data[section] = dict(mapping)
