@@ -7719,7 +7719,7 @@ class Interpreter:
                         return v
                     raise _type_error(f"bad operand type for unary -: '{r.cls.name}'")
                 if r is None:
-                    raise RuntimeErrorEL("Cannot negate null")
+                    raise _type_error("bad operand type for unary -: 'NoneType'")
                 return -r
             if expr.op == "+":
                 if isinstance(r, ELInstance):
@@ -7728,7 +7728,7 @@ class Interpreter:
                         return v
                     raise _type_error(f"bad operand type for unary +: '{r.cls.name}'")
                 if r is None:
-                    raise RuntimeErrorEL("Cannot apply unary + to null")
+                    raise _type_error("bad operand type for unary +: 'NoneType'")
                 return +r
             if expr.op == "not":
                 return not self.truthy(r)
