@@ -6872,6 +6872,18 @@ class Interpreter:
                 else:
                     target_module = '.'.join(base)
             module_name_resolved = target_module
+            if module_name_resolved == '__future__':
+                # Real Python's __future__ module just holds markers
+                # (e.g. `annotations`) consumed by the compiler itself,
+                # not a real importable module with a filesystem
+                # presence - EL doesn't implement any of the behavior
+                # changes these flags request (annotations are never
+                # stringified either way), but the statement itself
+                # must be a harmless no-op rather than a "module not
+                # found" crash, since real code commonly has
+                # `from __future__ import annotations` as the very
+                # first line for forward-compatibility.
+                return
             module_obj = self.load_module(module_name_resolved)
             # star import
             if len(stmt.names) == 1 and stmt.names[0][0] == '*':
