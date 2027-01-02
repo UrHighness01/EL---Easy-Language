@@ -8143,30 +8143,30 @@ class Interpreter:
                 try:
                     return l | r
                 except TypeError:
-                    raise RuntimeErrorEL(f"unsupported operand type(s) for |: '{_display_type_name(l)}' and '{_display_type_name(r)}'")
+                    raise _type_error(f"unsupported operand type(s) for |: '{_display_type_name(l)}' and '{_display_type_name(r)}'")
             if op == "&":
                 if isinstance(l, int) and isinstance(r, int):
                     return l & r
                 try:
                     return l & r
                 except TypeError:
-                    raise RuntimeErrorEL(f"unsupported operand type(s) for &: '{_display_type_name(l)}' and '{_display_type_name(r)}'")
+                    raise _type_error(f"unsupported operand type(s) for &: '{_display_type_name(l)}' and '{_display_type_name(r)}'")
             if op == "^":
                 if isinstance(l, int) and isinstance(r, int):
                     return l ^ r
                 try:
                     return l ^ r
                 except TypeError:
-                    raise RuntimeErrorEL(f"unsupported operand type(s) for ^: '{_display_type_name(l)}' and '{_display_type_name(r)}'")
+                    raise _type_error(f"unsupported operand type(s) for ^: '{_display_type_name(l)}' and '{_display_type_name(r)}'")
             if op == "<<":
                 if not isinstance(l, int) or not isinstance(r, int):
-                    raise RuntimeErrorEL(f"unsupported operand type(s) for <<: '{_display_type_name(l)}' and '{_display_type_name(r)}'")
+                    raise _type_error(f"unsupported operand type(s) for <<: '{_display_type_name(l)}' and '{_display_type_name(r)}'")
                 if r < 0:
                     raise _value_error("negative shift count")
                 return l << r
             if op == ">>":
                 if not isinstance(l, int) or not isinstance(r, int):
-                    raise RuntimeErrorEL(f"unsupported operand type(s) for >>: '{_display_type_name(l)}' and '{_display_type_name(r)}'")
+                    raise _type_error(f"unsupported operand type(s) for >>: '{_display_type_name(l)}' and '{_display_type_name(r)}'")
                 if r < 0:
                     raise _value_error("negative shift count")
                 return l >> r
