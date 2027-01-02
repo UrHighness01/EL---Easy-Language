@@ -9,6 +9,29 @@ Provides operating system interface functions for file and directory operations.
 import os as _os_module
 
 
+class _OsTuple(tuple):
+    """A plain-tuple subclass used only to make splitext()/pipe() keep
+    their real tuple type through the FFI boundary.
+
+    python_to_el()'s generic rule flattens an ordinary `tuple` into an
+    EL list (losing type()/isinstance(x, tuple) and printing as
+    "[...]" instead of "(...)"), but treats any tuple *subclass* as a
+    PythonObject wrapper that delegates straight back to the real
+    tuple's own repr/indexing/unpacking - exactly what real Python's
+    os.splitext()/os.pipe() need, since they return genuine 2-tuples.
+    Mirrors el/stdlib/os/path.py's _PathTuple.
+    """
+    __slots__ = ()
+
+
+# Masquerade as the real `tuple` type itself (name/qualname/module), so
+# type(os.splitext(...)) reports exactly what real Python does
+# ("<class 'tuple'>"), not this internal subclass's own name.
+_OsTuple.__name__ = 'tuple'
+_OsTuple.__qualname__ = 'tuple'
+_OsTuple.__module__ = 'builtins'
+
+
 # File and directory operations
 def listdir(path: str = '.') -> list:
     """
@@ -252,7 +275,7 @@ def splitext(path: str) -> tuple:
     Returns:
         Tuple of (root, extension)
     """
-    return _os_module.path.splitext(path)
+    return _OsTuple(_os_module.path.splitext(path))
 
 
 # Environment variables
@@ -302,7 +325,7 @@ def kill(pid: int, sig: int) -> None:
 
 def pipe():
     """Create a pipe, returning (read_fd, write_fd)."""
-    return _os_module.pipe()
+    return _OsTuple(_os_module.pipe())
 
 
 # Module exports
