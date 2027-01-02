@@ -260,7 +260,16 @@ class defaultdict:
         return len(self.data)
 
     def __eq__(other):
-        return self.data == other.data
+        # Real Python: defaultdict IS a dict subclass, so defaultdict ==
+        # a plain dict (or another defaultdict, regardless of
+        # default_factory) compares by content - accessing `other.data`
+        # unconditionally raised AttributeError whenever `other` wasn't
+        # also a defaultdict.
+        if isinstance(other, defaultdict):
+            return self.data == other.data
+        if isinstance(other, dict):
+            return self.data == other
+        return NotImplemented
 
     def keys():
         return list(self.data)
