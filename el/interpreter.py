@@ -4783,7 +4783,7 @@ class Interpreter:
                         return obj.get_attr(name)
                     if hasattr(obj, name):
                         return getattr(obj, name)
-                    raise RuntimeErrorEL("Object used in 'with' must define __enter__ and __exit__")
+                    raise _context_manager_type_error(obj)
 
                 def _needs_three_arg_exit(raw_py_callable):
                     try:
@@ -7013,7 +7013,7 @@ class Interpreter:
                     return obj.get_attr(name)
                 if hasattr(obj, name):
                     return getattr(obj, name)
-                raise RuntimeErrorEL("Object used in 'with' must define __enter__ and __exit__")
+                raise _context_manager_type_error(obj)
 
             def _needs_three_arg_exit(raw_py_callable):
                 # A genuine external Python object's __exit__ - e.g.
