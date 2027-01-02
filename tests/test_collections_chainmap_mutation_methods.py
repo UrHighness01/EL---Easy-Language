@@ -104,3 +104,21 @@ cm.update({"x": 10}, y=20)
 r_first = first
 """, monkeypatch)
     assert env["r_first"] == {"x": 10, "y": 20}
+
+
+def test_chainmap_del_missing_from_first_map_message(monkeypatch):
+    # Real Python's ChainMap.__delitem__ raises a KeyError with a
+    # specific message ("Key not found in the first mapping: 'y'") when
+    # the key exists in a later map but not the first - a plain
+    # KeyError(key) (CPython's generic default) is the wrong message for
+    # this case, even though both are KeyErrors.
+    env = run("""
+import collections
+cm = collections.ChainMap({"x": 1}, {"y": 2})
+caught = null
+try:
+    del cm["y"]
+except KeyError as e:
+    caught = str(e)
+""", monkeypatch)
+    assert env["caught"] == "\"Key not found in the first mapping: 'y'\""

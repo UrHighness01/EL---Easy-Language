@@ -504,7 +504,7 @@ class ChainMap:
         if key in self.maps[0]:
             del self.maps[0][key]
         else:
-            raise KeyError(key)
+            raise KeyError(f"Key not found in the first mapping: {key!r}")
 
     def __contains__(key):
         for m in self.maps:
