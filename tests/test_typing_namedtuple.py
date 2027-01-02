@@ -82,6 +82,29 @@ r2 = (Point(1, 2) == (1, 3))
     assert env["r2"] is False
 
 
+def test_namedtuple_type_does_not_crash(monkeypatch):
+    # Regression test: `type(p)` (which returns the ELClass Point itself,
+    # matching real Python's `type(p) is Point`) crashed with "Undefined
+    # variable 'self'" whenever printed/str()'d. _try_class_dunder(), used
+    # to support metaclass-level dunders like Enum's `__repr__` on the
+    # class object, incorrectly grabbed *any* __repr__ found while walking
+    # the MRO - including an ordinary instance method such as NamedTuple's
+    # own `__repr__` (which references `self`) - and called it bound only
+    # to `cls` with no `self` in scope at all.
+    env = run("""
+from typing import NamedTuple
+class Point(NamedTuple):
+    x: int
+    y: int
+p = Point(1, 2)
+t = type(p)
+r_str = str(t)
+r_name = t.__name__
+""", monkeypatch)
+    assert env["r_str"] == "<class 'Point'>"
+    assert env["r_name"] == "Point"
+
+
 def test_namedtuple_replace(monkeypatch):
     # Regression test: _replace() was missing entirely
     # ("Attribute '_replace' not found") - only _asdict/_astuple

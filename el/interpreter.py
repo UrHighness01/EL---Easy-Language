@@ -9611,8 +9611,19 @@ class Interpreter:
         for cur in _c3_mro(cls):
             if name in cur.attrs:
                 fn = cur.attrs[name]
-                if isinstance(fn, _ClsDesc):
+                is_classmethod = isinstance(fn, _ClsDesc)
+                if is_classmethod:
                     fn = fn.func
+                if not is_classmethod:
+                    # A plain instance method (the overwhelmingly common
+                    # case, e.g. NamedTuple's `def __repr__(): ... self...`)
+                    # is not a metaclass-level dunder - binding it with just
+                    # `cls` (no `self`) would crash on any `self` reference
+                    # in its body. Only an explicit @classmethod dunder
+                    # declared directly on the class (e.g. Enum.__repr__)
+                    # qualifies as the EnumMeta-style hook this helper
+                    # exists for.
+                    return _MISSING
                 if isinstance(fn, Function):
                     bound = Function(fn.name, fn.params, fn.body, fn.closure)
                     for attr_name in ("_default_exprs", "vararg", "kwvar", "kwonly_count", "__doc__"):

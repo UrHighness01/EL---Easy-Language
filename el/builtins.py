@@ -2214,6 +2214,16 @@ def install_builtins(env):
                             return True
                         if cls is int and any(a.name in ('IntEnum', 'IntFlag') for a in _mro(owner)):
                             return True
+                    # typing.NamedTuple instances are real tuple
+                    # subclass instances in Python (unlike
+                    # collections.namedtuple here, which is FFI-backed
+                    # and already wraps a genuine Python tuple via
+                    # PythonObject below) - pure-EL typing.el's
+                    # NamedTuple is a plain ELInstance with no such
+                    # wrapping, so isinstance(p, tuple) fell through to
+                    # a bare (always-False) Python isinstance check.
+                    if cls is tuple and any(a.name == 'NamedTuple' for a in _mro(obj.cls)):
+                        return True
                 # An FFI-wrapped real Python object (e.g. ast.parse()'s
                 # return value) carries its real object on .py_obj -
                 # isinstance(obj, cls) against the wrapper itself always
@@ -2266,6 +2276,10 @@ def install_builtins(env):
                     for ancestor in _mro(cls):
                         mro_attrs.update(ancestor.attrs.keys())
                     return all(name in mro_attrs for name in required)
+                # Matches the isinstance() case above: typing.NamedTuple
+                # subclasses are real tuple subclasses in Python.
+                if parent is tuple and any(a.name == 'NamedTuple' for a in _mro(cls)):
+                    return True
             raise _type_err(f"issubclass() arg 1 must be a class")
 
         def _callable_impl(interp, args, kwargs):
