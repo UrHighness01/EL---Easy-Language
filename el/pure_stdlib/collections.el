@@ -303,7 +303,16 @@ class OrderedDict:
         return len(self.data)
 
     def __eq__(other):
-        return self.data == other.data
+        # Real Python: OrderedDict == OrderedDict is order-sensitive,
+        # but OrderedDict == a plain dict (or anything else) falls back
+        # to dict's own order-insensitive equality - comparing against
+        # `other.data` unconditionally crashed (AttributeError) whenever
+        # `other` wasn't an OrderedDict.
+        if isinstance(other, OrderedDict):
+            return list(self.data.items()) == list(other.data.items())
+        if isinstance(other, dict):
+            return self.data == other
+        return NotImplemented
 
     def keys():
         return list(self.data)
