@@ -9,6 +9,29 @@ os module already exposes), matching Python's real `os.path`.
 import os.path as _path_module
 
 
+class _PathTuple(tuple):
+    """A plain-tuple subclass used only to make split()/splitext()/
+    splitdrive() keep their real tuple type through the FFI boundary.
+
+    python_to_el()'s generic rule flattens an ordinary `tuple` into an
+    EL list (losing type()/isinstance(x, tuple) and printing as
+    "[...]" instead of "(...)"), but treats any tuple *subclass*
+    (namedtuples, os.stat_result, etc.) as a PythonObject wrapper that
+    delegates straight back to the real tuple's own repr/indexing/
+    unpacking - exactly what real Python's os.path.split()/splitext()/
+    splitdrive() need, since they return a genuine 2-tuple.
+    """
+    __slots__ = ()
+
+
+# Masquerade as the real `tuple` type itself (name/qualname/module),
+# so type(os.path.split(...)) reports exactly what real Python does
+# ("<class 'tuple'>"), not this internal subclass's own name.
+_PathTuple.__name__ = 'tuple'
+_PathTuple.__qualname__ = 'tuple'
+_PathTuple.__module__ = 'builtins'
+
+
 sep = _path_module.sep
 pardir = _path_module.pardir
 curdir = _path_module.curdir
@@ -60,11 +83,11 @@ def relpath(path: str, start: str = '.') -> str:
 
 
 def split(path: str):
-    return _path_module.split(path)
+    return _PathTuple(_path_module.split(path))
 
 
 def splitext(path: str):
-    return _path_module.splitext(path)
+    return _PathTuple(_path_module.splitext(path))
 
 
 def expanduser(path: str) -> str:
@@ -105,7 +128,7 @@ def commonprefix(paths) -> str:
     return _path_module.commonprefix(list(paths))
 
 def splitdrive(path: str):
-    return _path_module.splitdrive(path)
+    return _PathTuple(_path_module.splitdrive(path))
 
 
 __all__ = [

@@ -24,7 +24,4 @@ print(op.splitdrive("/a/b"))
 """
     run_code(code)
     out = capsys.readouterr().out.splitlines()
-    # splitdrive() returns a tuple in real Python, but crossing the FFI
-    # boundary flattens it to a list here (an established, documented
-    # EL/FFI limitation - see other os.path-returning-a-tuple tests).
-    assert out == ["/a/b", "/a/b/", "['', '/a/b']"]
+    assert out == ["/a/b", "/a/b/", "('', '/a/b')"]
