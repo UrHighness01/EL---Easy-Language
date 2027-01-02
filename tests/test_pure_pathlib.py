@@ -445,3 +445,18 @@ ordered_strs = [str(p) for p in ordered]
     assert env["not_gt"] is True
     assert env["set_len"] == 2
     assert env["ordered_strs"] == ["a.txt", "b.txt"]
+
+
+def test_parts_is_a_tuple_not_a_list(monkeypatch):
+    # Real Python's PurePath.parts is a tuple - pathlib.el's parts
+    # property returned _splitall()'s result directly, which is a list.
+    env = run("""
+import pathlib
+p = pathlib.Path("/a/b/c.txt")
+parts = p.parts
+is_tuple = isinstance(parts, tuple)
+is_list = isinstance(parts, list)
+""", monkeypatch)
+    assert env["parts"] == ("/", "a", "b", "c.txt")
+    assert env["is_tuple"] is True
+    assert env["is_list"] is False

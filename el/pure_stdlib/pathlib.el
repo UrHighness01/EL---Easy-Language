@@ -155,7 +155,9 @@ class _Path:
 
     @property
     def parts():
-        return _splitall(self._path)
+        # Real Python's PurePath.parts is a tuple, not a list - _splitall()
+        # returns a list (used internally for indexing/slicing elsewhere).
+        return tuple(_splitall(self._path))
 
     @property
     def parents():
