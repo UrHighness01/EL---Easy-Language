@@ -8191,6 +8191,13 @@ class Interpreter:
                         return any(l == v for v in iterable)
                 try:
                     return l in r
+                except TypeError as e:
+                    # Real Python's own message (e.g. "argument of type
+                    # 'int' is not a container or iterable") is already
+                    # exactly right - re-raise as a catchable TypeError
+                    # instead of wrapping it in a generic, uncatchable
+                    # RuntimeErrorEL with an added "Membership error: " prefix.
+                    raise _type_error(str(e))
                 except Exception as e:
                     raise RuntimeErrorEL(f"Membership error: {e}")
             if op == "is":
@@ -9884,7 +9891,9 @@ class Interpreter:
             except AttributeError:
                 raise _attribute_error(f"Attribute '{attr}' not found")
         else:
-            raise RuntimeErrorEL(f"Cannot delete attribute '{attr}' on {type(obj).__name__}")
+            raise _attribute_error(
+                f"'{type(obj).__name__}' object has no attribute '{attr}' and no __dict__ for setting new attributes"
+            )
 
     def _bind_pattern(self, pattern, value):
         from .ast_nodes import TupleLiteral, Var, StarPattern
