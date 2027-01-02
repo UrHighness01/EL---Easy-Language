@@ -6336,6 +6336,13 @@ class Interpreter:
             # Handle 'raise X from Y'
             if stmt.cause is not None:
                 cause_val = self.eval_expr(stmt.cause)
+                # `raise X from e` where e was bound by `except Y as e:`
+                # yields the _ExceptionValue wrapper, not the underlying
+                # dict - unwrap it the same way `value` is unwrapped above,
+                # so type(exc.__cause__) reports the real exception type
+                # instead of the generic _ExceptionValue/Exception.
+                if isinstance(cause_val, _ExceptionValue):
+                    cause_val = cause_val._exc_dict
                 if isinstance(cause_val, ExceptionClass):
                     cause_val = cause_val()
                 if isinstance(value, BaseException):
