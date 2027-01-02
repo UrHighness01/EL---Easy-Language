@@ -33,8 +33,14 @@ def compressobj(*args, **kwargs):
     return _zlib_module.compressobj(*args, **kwargs)
 
 
+compressobj._python_type = type(_zlib_module.compressobj())
+
+
 def decompressobj(*args, **kwargs):
     return _zlib_module.decompressobj(*args, **kwargs)
+
+
+decompressobj._python_type = type(_zlib_module.decompressobj())
 
 
 error = _zlib_module.error
