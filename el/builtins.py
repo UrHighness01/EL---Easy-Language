@@ -1707,7 +1707,12 @@ def install_builtins(env):
             # of being silently ignored.
             unexpected = [k for k in kwargs if k not in ('key', 'reverse')]
             if unexpected:
-                raise TypeError(f"sorted() got an unexpected keyword argument '{unexpected[0]}'")
+                # Real CPython's sorted() delegates its keyword-argument
+                # validation to list.sort() internally, so the message
+                # says "sort()", not "sorted()" (verified stable across
+                # Python 3.13 and 3.14 - a quirk of CPython's own
+                # implementation, not a version difference).
+                raise TypeError(f"sort() got an unexpected keyword argument '{unexpected[0]}'")
             if not args:
                 raise TypeError("sorted() missing 1 required positional argument: 'iterable'")
             if len(args) > 1:
