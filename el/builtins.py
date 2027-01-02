@@ -999,7 +999,10 @@ def install_builtins(env):
         # returns 'A'.
         cp = _el_index(codepoint)
         if cp < 0 or cp > 0x10FFFF:
-            raise ValueError(f"chr() arg not in valid Unicode range (0x0 to 0x10FFFF)")
+            # Real CPython's message (stable across 3.13/3.14):
+            # "chr() arg not in range(0x110000)" - not the hand-written
+            # "valid Unicode range (0x0 to 0x10FFFF)" wording.
+            raise ValueError("chr() arg not in range(0x110000)")
         return chr(cp)
 
     def _check_bytes_text_args(x: Any, encoding: Any, errors: Any, fname: str) -> None:

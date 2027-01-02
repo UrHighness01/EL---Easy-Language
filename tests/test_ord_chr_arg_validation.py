@@ -178,3 +178,22 @@ bb = bin(true)
     assert interp.env.get("h") == "0xff"
     assert interp.env.get("o") == "0o10"
     assert interp.env.get("bb") == "0b1"
+
+
+def test_chr_out_of_range_uses_cpython_wording_not_handwritten_range():
+    # Real CPython's message is "chr() arg not in range(0x110000)" -
+    # not a hand-written "valid Unicode range (0x0 to 0x10FFFF)" phrasing.
+    interp = run("""
+caught_negative = ""
+try:
+    x = chr(-1)
+except ValueError as e:
+    caught_negative = str(e)
+caught_too_big = ""
+try:
+    x = chr(1114112)
+except ValueError as e:
+    caught_too_big = str(e)
+""")
+    assert interp.env.get("caught_negative") == "chr() arg not in range(0x110000)"
+    assert interp.env.get("caught_too_big") == "chr() arg not in range(0x110000)"
