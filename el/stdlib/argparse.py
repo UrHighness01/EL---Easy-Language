@@ -22,6 +22,13 @@ def ArgumentParser(prog=None, description=None, add_help=True):
     return _argparse.ArgumentParser(prog=prog, description=description, add_help=add_help)
 
 
+# Tagged with the real type it constructs, matching el/stdlib/
+# datetime.py's date/datetime convention - lets isinstance()/
+# issubclass() see the real type through this wrapper instead of
+# raising "arg 2 must be a class or tuple of classes".
+ArgumentParser._python_type = _argparse.ArgumentParser  # type: ignore[attr-defined]
+
+
 def add_argument(parser, name, type=None, default=None, help=None,
                  positional=False, nargs=None, action=None, choices=None,
                  required=False, metavar=None):

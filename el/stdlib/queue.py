@@ -38,4 +38,14 @@ def SimpleQueue():
     return _queue_module.SimpleQueue()
 
 
+# Tagged with the real Python type each factory constructs, matching
+# el/stdlib/datetime.py's date/datetime convention - lets isinstance()/
+# issubclass() see the real type through the wrapper instead of raising
+# "arg 2 must be a class or tuple of classes".
+Queue._python_type = _queue_module.Queue  # type: ignore[attr-defined]
+LifoQueue._python_type = _queue_module.LifoQueue  # type: ignore[attr-defined]
+PriorityQueue._python_type = _queue_module.PriorityQueue  # type: ignore[attr-defined]
+SimpleQueue._python_type = _queue_module.SimpleQueue  # type: ignore[attr-defined]
+
+
 __all__ = ['Queue', 'LifoQueue', 'PriorityQueue', 'SimpleQueue', 'Empty', 'Full']
