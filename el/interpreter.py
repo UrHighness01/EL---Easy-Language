@@ -8405,7 +8405,9 @@ class Interpreter:
                     if isinstance(seq_val, ELInstance):
                         seq_val = self._to_iterable(seq_val)
                     if seq_val is None or not hasattr(seq_val, '__iter__'):
-                        raise RuntimeErrorEL("Object after * is not iterable")
+                        raise _type_error(
+                            f"argument after * must be an iterable, not {_display_type_name(seq_val)}"
+                        )
                     star_items_lists.append(list(cast(Iterable[Any], seq_val)))
                 star_iter = iter(star_items_lists)
                 from .ast_nodes import Var as _Var
@@ -8425,7 +8427,9 @@ class Interpreter:
                 for ksa in getattr(expr, 'kw_star_args', []) or []:
                     mapping = self.eval_expr(ksa)
                     if not isinstance(mapping, dict):
-                        raise RuntimeErrorEL("Object after ** is not a dict")
+                        raise _type_error(
+                            f"argument after ** must be a mapping, not {_display_type_name(mapping)}"
+                        )
                     for k, v in mapping.items():
                         if k in kw_evaluated:
                             raise _type_error(f"Duplicate keyword '{k}' in ** unpacking")
