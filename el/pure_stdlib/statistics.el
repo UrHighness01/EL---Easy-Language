@@ -88,7 +88,11 @@ def variance(data, sample=true):
 
     if sample:
         if len(data) <= 1:
-            return null
+            # Real Python's statistics.variance() raises StatisticsError
+            # ("variance requires at least two data points") for sample
+            # variance on a single point, rather than silently returning
+            # a sentinel - dividing by (n - 1) = 0 is genuinely undefined.
+            raise ValueError("variance requires at least two data points")
         return sum_sq_diff / (len(data) - 1)
     else:
         return sum_sq_diff / len(data)

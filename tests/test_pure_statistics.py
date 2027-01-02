@@ -322,3 +322,47 @@ print(caught)
         )
         assert result.returncode == 0, result.stderr
         assert result.stdout.strip() == "no mode for empty data"
+
+
+def test_variance_single_point_raises_statistics_error(tmp_path, monkeypatch):
+    """Real Python's statistics.variance([x]) raises StatisticsError
+    ("variance requires at least two data points") - sample variance
+    divides by (n - 1), which is 0 for a single point, so CPython
+    treats this as genuinely undefined rather than returning a
+    sentinel. stdev() delegates to variance() and must raise too."""
+    code = """
+import statistics
+caught_variance = null
+try:
+    statistics.variance([1])
+except ValueError as e:
+    caught_variance = str(e)
+caught_stdev = null
+try:
+    statistics.stdev([1])
+except ValueError as e:
+    caught_stdev = str(e)
+print(caught_variance)
+print(caught_stdev)
+"""
+    script = tmp_path / "probe.el"
+    script.write_text(code)
+    for pure in (None, "1"):
+        if pure is None:
+            monkeypatch.delenv("EL_PURE_STDLIB", raising=False)
+        else:
+            monkeypatch.setenv("EL_PURE_STDLIB", pure)
+        import os
+        import subprocess
+        import sys
+        result = subprocess.run(
+            [sys.executable, "-m", "el.cli", "run", str(script)],
+            capture_output=True, text=True,
+            cwd=os.path.dirname(os.path.dirname(__file__)), env=dict(os.environ),
+        )
+        assert result.returncode == 0, result.stderr
+        lines = result.stdout.strip().splitlines()
+        assert lines == [
+            "variance requires at least two data points",
+            "variance requires at least two data points",
+        ]
