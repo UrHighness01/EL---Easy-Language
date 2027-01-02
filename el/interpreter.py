@@ -430,14 +430,17 @@ class _ExceptionValue:
 
     def __eq__(self, other):
         if isinstance(other, _ExceptionValue):
-            return self._exc_dict.get('value') == other._exc_dict.get('value')
+            # Real Python exception objects (BaseException subclasses)
+            # don't override __eq__, so two separately-raised exceptions
+            # with equal args are NOT equal - only identity matches.
+            # Comparing against a bare scalar (the `raise 5`/`raise
+            # "string"` idiom) still falls through to value comparison
+            # below, preserving that established behavior.
+            return self is other
         return self._exc_dict.get('value') == other
 
     def __hash__(self):
-        value = self._exc_dict.get('value')
-        if value is None:
-            return hash(None)
-        return hash(value)
+        return object.__hash__(self)
 
     def __contains__(self, item):
         # Delegate `item in e` to the underlying value (e.g. substring
