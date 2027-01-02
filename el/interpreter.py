@@ -8054,6 +8054,14 @@ class Interpreter:
                 # already being the name rather than erroring.
                 if isinstance(left_val, str) and attr_name == '__name__':
                     return left_val
+                # `e.__class__` on a caught EL exception must match
+                # `type(e)` (both resolve to the EL ExceptionClass) -
+                # the generic `hasattr`/`getattr` fallback just below
+                # would otherwise return the real Python _ExceptionValue
+                # wrapper class itself, since every object has a real
+                # `__class__` attribute that bypasses __getattr__.
+                if isinstance(left_val, _ExceptionValue) and attr_name == '__class__':
+                    return left_val._exc_dict.get('__type__')
                 # Attribute access on Python built-in objects (lists, etc.)
                 if hasattr(left_val, attr_name):
                     return getattr(left_val, attr_name)
