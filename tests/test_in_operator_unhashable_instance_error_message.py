@@ -30,8 +30,15 @@ def test_in_operator_unhashable_instance_uses_real_class_name_in_dict():
     caught = interp.env.get("caught")
     assert caught is not None
     assert "el.interpreter.ELInstance" not in caught
-    assert "'Bad'" in caught
+    # CPython 3.14+ wraps a hash()-raised TypeError from a dict membership
+    # test into "cannot use 'X' as a dict key (...)", naming the real
+    # class - earlier versions (<=3.13) propagate it unwrapped. Either way
+    # the original message must survive, and the class name (when CPython
+    # does name it) must be the real EL class, not the internal ELInstance
+    # wrapper type.
     assert "unhashable-ish" in caught
+    if "dict key" in caught:
+        assert "'Bad'" in caught
 
 
 def test_in_operator_unhashable_instance_against_set():
