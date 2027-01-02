@@ -57,14 +57,20 @@ class Lexer:
                     break
             if c == "\\" and not (interpolated and depth > 0):
                 if raw:
+                    # A backslash in a raw string always pairs with the
+                    # character right after it as one literal unit - both
+                    # are kept, and that next character never terminates
+                    # the string even if it's the quote (CPython: r"\""
+                    # is valid, two chars). Only treating backslash+quote
+                    # or backslash+newline this way (the prior behavior)
+                    # breaks on an even run of backslashes before the
+                    # closing quote, e.g. r"\\" - the first backslash
+                    # consumed just itself, leaving the second backslash
+                    # to independently "protect" the quote right after it,
+                    # so the string never saw its terminator.
                     val.append(self.advance())
-                    if self.peek() == quote:
-                        val.append(self.advance())
-                    elif self.peek() == "\n":
-                        # Raw strings keep the backslash-newline literally
-                        # (unlike a non-raw string, where it's removed as a
-                        # line continuation), and per Python's tokenizer
-                        # rule the newline doesn't terminate the literal.
+                    nxt = self.peek()
+                    if nxt not in ("\0",):
                         val.append(self.advance())
                     continue
                 self.advance()
