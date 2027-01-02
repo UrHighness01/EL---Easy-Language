@@ -119,6 +119,9 @@ def _iteration_type_error(obj) -> "RuntimeErrorEL":
 def _await_type_error(obj) -> "RuntimeErrorEL":
     return _type_error(f"'{_display_type_name(obj)}' object can't be awaited")
 
+def _not_callable_type_error(fn) -> "RuntimeErrorEL":
+    return _type_error(f"'{_display_type_name(fn)}' object is not callable")
+
 def _display_type_name(v: Any) -> str:
     """Name to show in a "'<name>' and '<name>'" operand-type error - an
     EL instance's own class name (e.g. 'Celsius'), not the interpreter's
@@ -4466,7 +4469,7 @@ class Interpreter:
                     # Restore environment after await
                     self.env = saved_env
                 else:
-                    raise RuntimeErrorEL("__aenter__ is not callable")
+                    raise _not_callable_type_error(aenter_fn)
 
                 # Bind the variable in current environment
                 if stmt.var is not None:
@@ -4500,7 +4503,7 @@ class Interpreter:
                         # Restore environment after await
                         self.env = saved_env
                     else:
-                        raise RuntimeErrorEL("__aexit__ is not callable")
+                        raise _not_callable_type_error(aexit_fn)
 
                     if self.truthy(res):
                         return
@@ -4520,7 +4523,7 @@ class Interpreter:
                         # Restore environment after await
                         self.env = saved_env
                     else:
-                        raise RuntimeErrorEL("__aexit__ is not callable")
+                        raise _not_callable_type_error(aexit_fn)
                     raise
                 except BaseException as py_exc:
                     # Raw Python exceptions (e.g. 1/0 raising
@@ -4547,7 +4550,7 @@ class Interpreter:
                         res = await cast(Any, exit_coro)
                         self.env = saved_env
                     else:
-                        raise RuntimeErrorEL("__aexit__ is not callable")
+                        raise _not_callable_type_error(aexit_fn)
 
                     if self.truthy(res):
                         return
@@ -4567,7 +4570,7 @@ class Interpreter:
                         # Restore environment after await
                         self.env = saved_env
                     else:
-                        raise RuntimeErrorEL("__aexit__ is not callable")
+                        raise _not_callable_type_error(aexit_fn)
                 return
 
             # Handle if/elif/else in async context - without this,
@@ -4828,7 +4831,7 @@ class Interpreter:
                             exc_type = _exc_type_of(exc_value) if exc_value is not None else None
                             return fn(exc_type, exc_value, None)
                         return fn(*args)
-                    raise RuntimeErrorEL(f"Context manager method is not callable: {type(fn).__name__}")
+                    raise _not_callable_type_error(fn)
 
                 try:
                     enter_fn = _get_attr(mgr, '__enter__')
@@ -6917,7 +6920,7 @@ class Interpreter:
                         enter_coro = cast(Any, aenter_fn)()
                         enter_val = await cast(Any, enter_coro)
                     else:
-                        raise RuntimeErrorEL("__aenter__ is not callable")
+                        raise _not_callable_type_error(aenter_fn)
 
                     # Bind the variable in current environment
                     if stmt.var is not None:
@@ -6938,7 +6941,7 @@ class Interpreter:
                             exit_coro = cast(Any, aexit_fn)(exc_type, ue.value, None)
                             res = await cast(Any, exit_coro)
                         else:
-                            raise RuntimeErrorEL("__aexit__ is not callable")
+                            raise _not_callable_type_error(aexit_fn)
 
                         if self.truthy(res):
                             return
@@ -6950,7 +6953,7 @@ class Interpreter:
                         elif callable(aexit_fn):
                             await cast(Any, aexit_fn)(None, None, None)
                         else:
-                            raise RuntimeErrorEL("__aexit__ is not callable")
+                            raise _not_callable_type_error(aexit_fn)
                         raise
                     except BaseException as py_exc:
                         # Raw Python exceptions (e.g. int("x"), a real
@@ -6969,7 +6972,7 @@ class Interpreter:
                         elif callable(aexit_fn):
                             res = await cast(Any, aexit_fn)(*exc_info)
                         else:
-                            raise RuntimeErrorEL("__aexit__ is not callable")
+                            raise _not_callable_type_error(aexit_fn)
 
                         if self.truthy(res):
                             return
@@ -6981,7 +6984,7 @@ class Interpreter:
                         elif callable(aexit_fn):
                             await cast(Any, aexit_fn)(None, None, None)
                         else:
-                            raise RuntimeErrorEL("__aexit__ is not callable")
+                            raise _not_callable_type_error(aexit_fn)
 
                 # Run the async with block
                 import asyncio
@@ -7068,7 +7071,7 @@ class Interpreter:
                         exc_type = _exc_type_of(exc_value) if exc_value is not None else None
                         return fn(exc_type, exc_value, None)
                     return fn(*args)
-                raise RuntimeErrorEL(f"Context manager method is not callable: {type(fn).__name__}")
+                raise _not_callable_type_error(fn)
 
             try:
                 enter_fn = _get_attr(mgr, '__enter__')
