@@ -373,6 +373,11 @@ def install_builtins(env):
             # leaking its internal dunder-keys-to-functions dict repr.
             if isinstance(v, dict) and v.get('__is_object_base__'):
                 return "<class 'object'>"
+            from .interpreter import _ModuleDict as _ModDict4
+            if isinstance(v, _ModDict4):
+                name = v.get('__name__', '?')
+                path = v.get('__file__')
+                return f"<module '{name}' from '{path}'>" if path else f"<module '{name}' (built-in)>"
             return str(v)
         out_args = [_el_str(a) for a in args]
         if isinstance(file, _ELInst):
@@ -2300,6 +2305,11 @@ def install_builtins(env):
                 return f"<class '{obj.name}'>"
             if isinstance(obj, dict) and obj.get('__is_object_base__'):
                 return "<class 'object'>"
+            from .interpreter import _ModuleDict as _ModDict2
+            if isinstance(obj, _ModDict2):
+                name = obj.get('__name__', '?')
+                path = obj.get('__file__')
+                return f"<module '{name}' from '{path}'>" if path else f"<module '{name}' (built-in)>"
             # A builtin EL exception instance (e.g. `repr(ValueError("a"))`,
             # before it's ever raised/caught) is a plain {'__type__':
             # ExceptionClass, 'value': ..., 'args': ...} dict - repr it
@@ -2505,6 +2515,11 @@ def install_builtins(env):
                 return '' if value is None else str(value)
             if isinstance(obj, dict) and obj.get('__is_object_base__'):
                 return "<class 'object'>"
+            from .interpreter import _ModuleDict as _ModDict3
+            if isinstance(obj, _ModDict3):
+                name = obj.get('__name__', '?')
+                path = obj.get('__file__')
+                return f"<module '{name}' from '{path}'>" if path else f"<module '{name}' (built-in)>"
             return str(obj)
 
         _str_bf = _BuiltinFunction('str', _str_impl)
