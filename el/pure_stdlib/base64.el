@@ -218,6 +218,8 @@ def b32decode(data):
     data = _as_ascii_str(data)
     if not data:
         return []
+    if len(data) % 8 != 0:
+        raise ValueError("Incorrect padding")
 
     char_map = _get_base32_map()
     result = []
@@ -275,6 +277,8 @@ def b16encode(data):
 
 def b16decode(data):
     data = _as_ascii_str(data)
+    if len(data) % 2 != 0:
+        raise ValueError("Odd-length string")
     hex_map = {}
     hex_map["0"] = 0
     hex_map["1"] = 1
