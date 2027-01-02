@@ -37,6 +37,13 @@ def NamedTemporaryFile(suffix=None, prefix=None, dir=None, mode="w+b", delete=Tr
     return _tempfile.NamedTemporaryFile(**kwargs)
 
 
+# Tagged with the real type it constructs, matching el/stdlib/
+# datetime.py's date/datetime convention - lets isinstance()/
+# issubclass() see the real type through this wrapper instead of
+# raising "arg 2 must be a class or tuple of classes".
+NamedTemporaryFile._python_type = _tempfile._TemporaryFileWrapper  # type: ignore[attr-defined]
+
+
 # A context manager that creates a temporary directory and removes it
 # (and everything in it) on exit - usable directly in an EL `with` block.
 TemporaryDirectory = _tempfile.TemporaryDirectory
