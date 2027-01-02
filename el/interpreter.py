@@ -8274,7 +8274,7 @@ class Interpreter:
                     # exactly right - re-raise as a catchable TypeError
                     # instead of wrapping it in a generic, uncatchable
                     # RuntimeErrorEL with an added "Membership error: " prefix.
-                    raise _type_error(str(e))
+                    raise _type_error(str(_fixup_unhashable_elinstance_error(e, l)))
                 except Exception as e:
                     raise RuntimeErrorEL(f"Membership error: {e}")
             if op == "is":
