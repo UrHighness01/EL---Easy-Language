@@ -114,13 +114,65 @@ class Template:
         except ValueError:
             return false
 
+    def _scan_safe():
+        # Like _scan(), but never raises: malformed placeholders (an
+        # unterminated ${ or a bare delimiter not followed by '$', '{',
+        # or an identifier start) are kept as literal text instead,
+        # matching real Python's Template.safe_substitute - which is
+        # documented to tolerate invalid placeholders/delimiters that
+        # would otherwise raise from substitute()/_scan().
+        parts = []
+        buf = []
+        s = self.template
+        d = self.delimiter
+        dlen = len(d)
+        i = 0
+        n = len(s)
+        while i < n:
+            if s[i:i + dlen] == d:
+                rest_start = i + dlen
+                if rest_start < n and s[rest_start:rest_start + dlen] == d:
+                    buf.append(d)
+                    i = rest_start + dlen
+                    continue
+                if rest_start < n and s[rest_start] == "{":
+                    end = s.find("}", rest_start + 1)
+                    if end == -1:
+                        buf.append(s[i:n])
+                        i = n
+                        continue
+                    if buf:
+                        parts.append(("literal", "".join(buf)))
+                        buf = []
+                    parts.append(("ident", s[rest_start + 1:end]))
+                    i = end + 1
+                    continue
+                if rest_start < n and _is_ident_char(s[rest_start], true):
+                    if buf:
+                        parts.append(("literal", "".join(buf)))
+                        buf = []
+                    j = rest_start + 1
+                    while j < n and _is_ident_char(s[j], false):
+                        j += 1
+                    parts.append(("ident", s[rest_start:j]))
+                    i = j
+                    continue
+                buf.append(d)
+                i = rest_start
+                continue
+            buf.append(s[i])
+            i += 1
+        if buf:
+            parts.append(("literal", "".join(buf)))
+        return parts
+
     def safe_substitute(*args, **kwargs):
         mapping = args[0] if args else kwargs
         if args and kwargs:
             for k in kwargs:
                 mapping[k] = kwargs[k]
         out = []
-        for kind, text in self._scan():
+        for kind, text in self._scan_safe():
             if kind == "literal":
                 out.append(text)
             elif text in mapping:
