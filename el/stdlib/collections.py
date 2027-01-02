@@ -103,6 +103,9 @@ def defaultdict(default_factory=None, **kwargs):
     return _collections_module.defaultdict(**kwargs)
 
 
+defaultdict._python_type = _collections_module.defaultdict  # type: ignore[attr-defined]
+
+
 def OrderedDict(interp, *args, **kwds):
     """
     Dict subclass that remembers the order entries were added.
@@ -147,6 +150,7 @@ def deque(interp, iterable=None, maxlen=None):
     return _collections_module.deque()
 
 
+deque._python_type = _collections_module.deque  # type: ignore[attr-defined]
 deque._el_raw_args = True
 
 
