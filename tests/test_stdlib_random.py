@@ -160,3 +160,20 @@ picks = random.choices(["a", "b", "c"], cum_weights=[1, 2, 3], k=5)
     real_random.seed(1)
     expected = real_random.choices(["a", "b", "c"], cum_weights=[1, 2, 3], k=5)
     assert env["picks"] == expected
+
+
+def test_ffi_random_sample_counts_matches_cpython(monkeypatch):
+    """el/stdlib/random.py's sample() never accepted counts at all,
+    raising "sample() got an unexpected keyword argument 'counts'" -
+    real Python's random.sample() accepts it as a per-element repeat
+    count. With the same seed and Mersenne Twister PRNG this is now
+    bit-exact with real CPython."""
+    env = _run_ffi_backed("""
+import random
+random.seed(1)
+picks = random.sample(["a", "b", "c"], counts=[3, 1, 1], k=3)
+""", monkeypatch)
+    import random as real_random
+    real_random.seed(1)
+    expected = real_random.sample(["a", "b", "c"], counts=[3, 1, 1], k=3)
+    assert env["picks"] == expected

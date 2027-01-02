@@ -123,11 +123,24 @@ def shuffle(seq):
         seq[j] = tmp
         i = i - 1
 
-def sample(population, k):
-    n = len(population)
+def sample(population, k, counts=null):
+    pool = list(population)
+    if counts is not null:
+        # Expand each element by its repeat count first, matching real
+        # Python's random.sample(counts=...) semantics (the exact draw
+        # sequence still differs, like the rest of this PRNG).
+        expanded = []
+        i = 0
+        while i < len(pool):
+            c = 0
+            while c < counts[i]:
+                expanded.append(pool[i])
+                c = c + 1
+            i = i + 1
+        pool = expanded
+    n = len(pool)
     if k < 0 or k > n:
         raise ValueError("Sample larger than population or is negative")
-    pool = list(population)
     shuffle(pool)
     return pool[0:k]
 
@@ -317,11 +330,21 @@ class Random:
             seq[j] = tmp
             i = i - 1
 
-    def sample(population, k):
-        n = len(population)
+    def sample(population, k, counts=null):
+        pool = list(population)
+        if counts is not null:
+            expanded = []
+            i = 0
+            while i < len(pool):
+                c = 0
+                while c < counts[i]:
+                    expanded.append(pool[i])
+                    c = c + 1
+                i = i + 1
+            pool = expanded
+        n = len(pool)
         if k < 0 or k > n:
             raise ValueError("Sample larger than population or is negative")
-        pool = list(population)
         self.shuffle(pool)
         return pool[0:k]
 

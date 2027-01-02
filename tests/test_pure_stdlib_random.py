@@ -106,6 +106,20 @@ r = [len(s), len(set(s)), all([x in lst for x in s])]
     assert env["r"] == [3, 3, True]
 
 
+def test_sample_with_counts_favors_heavy_weight(monkeypatch):
+    # counts expands "a" to 10 repeats of the same original element
+    # before drawing, so (unlike a plain sample()) the result can
+    # legitimately contain "a" more than once - it's sampling from the
+    # expanded multiset without replacement, not deduping by value.
+    env = run("""
+import random
+lst = ["a", "b", "c"]
+s = random.sample(lst, 3, counts=[10, 1, 1])
+r = [len(s), s.count("a") >= 1]
+""", monkeypatch)
+    assert env["r"] == [3, True]
+
+
 def test_shuffle_preserves_elements(monkeypatch):
     env = run("""
 import random

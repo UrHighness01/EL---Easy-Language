@@ -99,12 +99,13 @@ def shuffle(seq: list) -> None:
     _random_module.shuffle(seq)
 
 
-def sample(interp, population: list | tuple | str, k: int) -> list:
+def sample(interp, population: list | tuple | str, k: int, counts: list | None = None) -> list:
     """
     Return a k-length list of unique elements from population.
-    Used for random sampling without replacement.
+    Used for random sampling without replacement. counts (optional)
+    gives per-element repeat counts, like real Python's random.sample().
     """
-    return _random_module.sample(_as_sequence(interp, population), k)
+    return _random_module.sample(_as_sequence(interp, population), k, counts=counts)
 
 
 sample._el_raw_args = True
