@@ -39,6 +39,14 @@ class Lexer:
     def add(self, t: TokenType, lexeme: str):
         self.tokens.append(Token(t, lexeme, self.line, self.col))
 
+    def _check_number_not_followed_by_identifier(self, kind: str, start_line: int, start_col: int):
+        # A numeric literal immediately followed by an identifier-start
+        # character (no space) is ambiguous/invalid, e.g. `1or2`, `5if x`,
+        # `0x1for` - matches CPython's "invalid {kind} literal" rule.
+        nxt = self.peek()
+        if nxt.isalpha() or nxt == "_":
+            raise LexError(f"invalid {kind} literal at {start_line}:{start_col}")
+
     _SIMPLE_ESCAPES = {"n": "\n", "t": "\t", "r": "\r", "b": "\b", "f": "\f",
                        "0": "\0", '"': '"', "'": "'", "\\": "\\"}
 
@@ -504,6 +512,7 @@ class Lexer:
                                 num.append(self.advance())
                             else:
                                 self.advance()
+                        self._check_number_not_followed_by_identifier("binary", start_line, start_col)
                         self.tokens.append(Token(TokenType.NUMBER, "".join(num), start_line, start_col))
                         continue
 
@@ -521,6 +530,7 @@ class Lexer:
                                 num.append(self.advance())
                             else:
                                 self.advance()
+                        self._check_number_not_followed_by_identifier("octal", start_line, start_col)
                         self.tokens.append(Token(TokenType.NUMBER, "".join(num), start_line, start_col))
                         continue
 
@@ -538,6 +548,7 @@ class Lexer:
                                 num.append(self.advance())
                             else:
                                 self.advance()
+                        self._check_number_not_followed_by_identifier("hexadecimal", start_line, start_col)
                         self.tokens.append(Token(TokenType.NUMBER, "".join(num), start_line, start_col))
                         continue
 
@@ -574,6 +585,7 @@ class Lexer:
                 # Imaginary literal suffix: 4j, 3.14j, 1e10j
                 if self.peek().lower() == "j":
                     num.append(self.advance())
+                self._check_number_not_followed_by_identifier("decimal", start_line, start_col)
                 self.tokens.append(Token(TokenType.NUMBER, "".join(num), start_line, start_col))
                 continue
 
@@ -602,6 +614,7 @@ class Lexer:
                                 self.advance()
                 if self.peek().lower() == "j":
                     num.append(self.advance())
+                self._check_number_not_followed_by_identifier("decimal", start_line, start_col)
                 self.tokens.append(Token(TokenType.NUMBER, "".join(num), start_line, start_col))
                 continue
 
