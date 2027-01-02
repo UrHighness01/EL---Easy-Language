@@ -2011,7 +2011,16 @@ def install_builtins(env):
                 from .ffi import PythonFunction as _PyFuncForType
                 if isinstance(python_type, _PyFuncForType):
                     python_type = python_type.py_func
-                return python_type
+                # A _python_type tag is only useful if it's an actual
+                # type - some real stdlib "classes" (e.g. threading.Lock
+                # before Python 3.13) are plain factory functions on
+                # older Python versions, not real types, so tagging them
+                # can't make isinstance() work there either. Falling
+                # back to `cls` keeps behavior identical to having no
+                # tag at all in that case, rather than feeding a
+                # non-type into the isinstance(cls, type) check below.
+                if isinstance(python_type, type):
+                    return python_type
             return cls
 
         def _call_subclasshook(interp, parent, candidate):

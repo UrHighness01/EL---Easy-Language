@@ -55,10 +55,15 @@ r = isinstance(secrets.SystemRandom(), secrets.SystemRandom)
 
 
 def test_isinstance_matches_threading_primitives(monkeypatch):
+    # threading.Lock is excluded here: on Python < 3.13 it's a plain
+    # factory function (builtin_function_or_method), not a real type,
+    # even in real CPython - isinstance(threading.Lock(), threading.Lock)
+    # only succeeds there from 3.13 on, so it's not something EL's
+    # _python_type tagging can paper over on older interpreters. The
+    # other primitives are real types on every version EL supports.
     env = run("""
 import threading
 r = [
-    isinstance(threading.Lock(), threading.Lock),
     isinstance(threading.Event(), threading.Event),
     isinstance(threading.Condition(), threading.Condition),
     isinstance(threading.Semaphore(), threading.Semaphore),
@@ -66,4 +71,4 @@ r = [
     isinstance(threading.Barrier(2), threading.Barrier),
 ]
 """, monkeypatch)
-    assert env["r"] == [True, True, True, True, True, True]
+    assert env["r"] == [True, True, True, True, True]
