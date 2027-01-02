@@ -157,7 +157,7 @@ class Lexer:
                 raise LexError(f"Invalid \\x escape at {start_line}:{start_col}")
             self.advance(); self.advance()
             return chr(code)
-        if esc == "u":
+        if esc == "u" and not is_bytes:
             hex_digits = self.source[self.pos:self.pos + 4]
             if len(hex_digits) < 4:
                 raise LexError(f"Invalid \\u escape at {start_line}:{start_col}")
@@ -168,7 +168,7 @@ class Lexer:
             for _ in range(4):
                 self.advance()
             return chr(code)
-        if esc == "U":
+        if esc == "U" and not is_bytes:
             hex_digits = self.source[self.pos:self.pos + 8]
             if len(hex_digits) < 8:
                 raise LexError(f"Invalid \\U escape at {start_line}:{start_col}")
@@ -194,7 +194,7 @@ class Lexer:
                 # escape produces the full Unicode codepoint.
                 code &= 0xFF
             return chr(code)
-        if esc == "N" and self.peek() == "{":
+        if esc == "N" and self.peek() == "{" and not is_bytes:
             self.advance()  # consume '{'
             name_start = self.pos
             while self.peek() not in ("}", "\0", "\n"):
