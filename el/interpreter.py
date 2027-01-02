@@ -8195,8 +8195,14 @@ class Interpreter:
                         return v
                 raise _type_error(f"unsupported operand type(s) for {op}: '{_display_type_name(l)}' and '{_display_type_name(r)}'")
             if op == "|":
-                # Dict union operator (Python 3.9+)
-                if isinstance(l, dict) and isinstance(r, dict):
+                # Dict union operator (Python 3.9+). Plain `dict` only -
+                # a dict *subclass* (e.g. collections.Counter) may define
+                # its own `|`/`update` semantics (Counter.update() adds
+                # counts instead of replacing them, so reusing this path
+                # for it would silently give the same result as `+`
+                # instead of Counter's real element-wise max) - let it
+                # fall through to the native `l | r` call below instead.
+                if type(l) is dict and type(r) is dict:
                     result = l.copy()
                     result.update(r)
                     return result
