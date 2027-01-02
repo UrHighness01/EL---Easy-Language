@@ -2769,7 +2769,7 @@ def install_builtins(env):
             try:
                 if hasattr(target, '__anext__'):
                     return await target.__anext__()
-                raise _RTE(f"'{type(target).__name__}' object is not an async iterator")
+                raise _type_err(f"'{type(target).__name__}' object is not an async iterator")
             except StopAsyncIteration:
                 if has_default:
                     return default
@@ -2792,7 +2792,7 @@ def install_builtins(env):
             from .interpreter import _resolve_aiter
             resolved = _resolve_aiter(interp, args[0])
             if resolved is None:
-                raise _RTE(f"'{type(args[0]).__name__}' object is not an async iterable")
+                raise _type_err(f"'{type(args[0]).__name__}' object is not an async iterable")
             return resolved
 
         env.define("aiter", _BuiltinFunction('aiter', _aiter_impl))
