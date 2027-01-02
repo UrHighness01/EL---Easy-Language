@@ -29,6 +29,10 @@ except AttributeError as e:
 
 
 def test_in_operator_on_noncontainer_raises_type_error_with_message():
+    # CPython's exact wording for this TypeError varies across versions
+    # ("...is not iterable" on some, "...is not a container or
+    # iterable" on others) - assert the catchable TypeError and the
+    # stable substrings rather than the full exact message.
     env = run("""
 try:
     r = 5 in 10
@@ -36,7 +40,8 @@ try:
 except TypeError as e:
     r = str(e)
 """)
-    assert env["r"] == "argument of type 'int' is not a container or iterable"
+    assert "int" in env["r"]
+    assert "iterable" in env["r"]
 
 
 def test_del_attr_and_in_operator_still_work_normally():
