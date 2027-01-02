@@ -265,8 +265,35 @@ def concat(a, b):
     return _operator_module.concat(a, b)
 
 
+class _ELItemGetter:
+    """itemgetter() that keeps the real tuple type for multiple items
+    and supports ELInstance objects with a custom __getitem__ (via
+    _raw_to_python, like getitem() above). Delegating straight to
+    Python's own operator.itemgetter and letting the generic FFI
+    call boundary convert its result meant python_to_el() flattened
+    the real tuple itemgetter(1, 3)(seq) returns into an EL list,
+    losing tuple identity (unlike real Python)."""
+    _el_raw_args = True
+
+    def __init__(self, *items):
+        self.items = items
+
+    def __call__(self, interp, obj):
+        from el.ffi import python_to_el
+        raw_obj = _raw_to_python(obj)
+        if len(self.items) == 1:
+            return python_to_el(_operator_module.getitem(raw_obj, _raw_to_python(self.items[0])))
+        return tuple(
+            python_to_el(_operator_module.getitem(raw_obj, _raw_to_python(i)))
+            for i in self.items
+        )
+
+    def __repr__(self):
+        return f"operator.itemgetter({', '.join(repr(i) for i in self.items)})"
+
+
 def itemgetter(*items):
-    return _operator_module.itemgetter(*items)
+    return _ELItemGetter(*items)
 
 
 def _el_getattr_one(obj, dotted_name):
