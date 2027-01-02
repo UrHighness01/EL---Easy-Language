@@ -7,12 +7,23 @@
 # `width`, use it as-is; otherwise fall back to one item per line with
 # simple indentation for dict/list/tuple/set containers.
 
+def _sorted_keys(value):
+    # Real pprint tries to sort dict keys but silently falls back to
+    # insertion order if the keys aren't mutually comparable (e.g. a
+    # mix of str and int keys, which raises TypeError on sort()) -
+    # it never lets that TypeError propagate out of pformat/pprint.
+    keys = list(value.keys())
+    try:
+        return sorted(keys)
+    except TypeError:
+        return keys
+
 def _sorted_repr(value):
     # Like repr(), but with dict keys sorted - pprint's default
     # (sort_dicts=True) differs from plain repr()'s insertion order.
     vtype = type(value)
     if vtype == "dict":
-        keys = sorted(list(value.keys()))
+        keys = _sorted_keys(value)
         parts = [repr(k) + ": " + _sorted_repr(value[k]) for k in keys]
         return "{" + ", ".join(parts) + "}"
     if vtype == "list":
@@ -34,7 +45,7 @@ def _multiline(value, indent, cur_indent):
     if vtype == "dict":
         if len(value) == 0:
             return "{}"
-        keys = sorted(list(value.keys()))
+        keys = _sorted_keys(value)
         lines = [pad + repr(k) + ": " + _sorted_repr(value[k]) + "," for k in keys]
         return "{" + "\n" + "\n".join(lines) + "\n" + closing_pad + "}"
     if vtype == "list":
