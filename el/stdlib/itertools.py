@@ -187,6 +187,7 @@ def product(interp, *iterables, repeat=1):
 
 
 product._el_raw_args = True
+product._python_type = _itertools_module.product
 
 
 def permutations(interp, iterable, r=None):
@@ -208,6 +209,7 @@ def permutations(interp, iterable, r=None):
 
 
 permutations._el_raw_args = True
+permutations._python_type = _itertools_module.permutations
 
 
 def combinations(interp, iterable, r):
@@ -229,6 +231,7 @@ def combinations(interp, iterable, r):
 
 
 combinations._el_raw_args = True
+combinations._python_type = _itertools_module.combinations
 
 
 def combinations_with_replacement(interp, iterable, r):
@@ -250,6 +253,7 @@ def combinations_with_replacement(interp, iterable, r):
 
 
 combinations_with_replacement._el_raw_args = True
+combinations_with_replacement._python_type = _itertools_module.combinations_with_replacement
 
 
 # Terminating iterators
@@ -280,6 +284,7 @@ def accumulate(interp, iterable, func=None, initial=None):
 
 
 accumulate._el_raw_args = True
+accumulate._python_type = _itertools_module.accumulate
 
 
 def pairwise(interp, iterable):
@@ -303,6 +308,8 @@ def pairwise(interp, iterable):
 
 
 pairwise._el_raw_args = True
+if hasattr(_itertools_module, 'pairwise'):
+    pairwise._python_type = _itertools_module.pairwise
 
 
 def _pairwise_fallback(iterable):
@@ -423,6 +430,7 @@ def compress(interp, data, selectors):
 
 
 compress._el_raw_args = True
+compress._python_type = _itertools_module.compress
 
 
 def dropwhile(interp, predicate, iterable):
@@ -444,6 +452,7 @@ def dropwhile(interp, predicate, iterable):
 
 
 dropwhile._el_raw_args = True
+dropwhile._python_type = _itertools_module.dropwhile
 
 
 def filterfalse(interp, predicate, iterable):
@@ -465,6 +474,7 @@ def filterfalse(interp, predicate, iterable):
 
 
 filterfalse._el_raw_args = True
+filterfalse._python_type = _itertools_module.filterfalse
 
 
 def groupby(interp, iterable, key=None):
@@ -487,6 +497,7 @@ def groupby(interp, iterable, key=None):
 
 
 groupby._el_raw_args = True
+groupby._python_type = _itertools_module.groupby
 
 
 def islice(interp, iterable, *args):
@@ -551,6 +562,7 @@ def takewhile(interp, predicate, iterable):
 
 
 takewhile._el_raw_args = True
+takewhile._python_type = _itertools_module.takewhile
 
 
 def tee(interp, iterable, n=2):
@@ -594,6 +606,7 @@ def zip_longest(interp, *iterables, fillvalue=None):
 
 
 zip_longest._el_raw_args = True
+zip_longest._python_type = _itertools_module.zip_longest
 
 __all__ = [
     # Infinite iterators
