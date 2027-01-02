@@ -9261,7 +9261,7 @@ class Interpreter:
                 if k is None:
                     spread = self.eval_expr(v)
                     if not isinstance(spread, dict):
-                        raise _type_error(f"Cannot unpack non-dict with ** in dict literal (got {type(spread).__name__})")
+                        raise _type_error(f"'{_display_type_name(spread)}' object is not a mapping")
                     result.update(spread)
                 else:
                     key = self.eval_expr(k)
