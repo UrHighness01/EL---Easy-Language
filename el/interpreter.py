@@ -8431,6 +8431,8 @@ class Interpreter:
                             f"argument after ** must be a mapping, not {_display_type_name(mapping)}"
                         )
                     for k, v in mapping.items():
+                        if not isinstance(k, str):
+                            raise _type_error("keywords must be strings")
                         if k in kw_evaluated:
                             raise _type_error(f"Duplicate keyword '{k}' in ** unpacking")
                         kw_evaluated[k] = v
