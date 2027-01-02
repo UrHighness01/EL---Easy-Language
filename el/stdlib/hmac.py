@@ -30,6 +30,9 @@ def new(key, msg=None, digestmod=""):
     return _hmac_module.new(key, msg, _unwrap_digestmod(digestmod))
 
 
+new._python_type = _hmac_module.HMAC
+
+
 def compare_digest(a, b):
     return _hmac_module.compare_digest(a, b)
 
