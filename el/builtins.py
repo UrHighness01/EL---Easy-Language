@@ -2136,6 +2136,15 @@ def install_builtins(env):
                             return True
                         if cls is int and any(a.name in ('IntEnum', 'IntFlag') for a in _mro(owner)):
                             return True
+                # An FFI-wrapped real Python object (e.g. ast.parse()'s
+                # return value) carries its real object on .py_obj -
+                # isinstance(obj, cls) against the wrapper itself always
+                # returned False (PythonObject is never a subclass of
+                # whatever real type it wraps), even for an exact-type
+                # match like `isinstance(ast.parse(...), ast.Module)`.
+                from .ffi import PythonObject as _PyObjForIsinstance
+                if isinstance(obj, _PyObjForIsinstance):
+                    return isinstance(obj.py_obj, cls)
                 return isinstance(obj, cls)
             raise _RTE(f"isinstance() arg 2 must be a class or tuple of classes")
 
