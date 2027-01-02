@@ -1070,6 +1070,11 @@ class Function(_NameOverrideMixin):
             cls_name = cls_name or (type(bound_self).__name__)
             return (f"<bound method {cls_name}.{self.name or '<lambda>'} "
                     f"of {bound_self!r}>")
+        bound_class_only = getattr(self, '_bound_class_only', None)
+        if bound_class_only is not None:
+            cls_name = getattr(bound_class_only, 'name', None) or getattr(bound_class_only, '__name__', None)
+            return (f"<bound method {cls_name}.{self.name or '<lambda>'} "
+                    f"of {bound_class_only!r}>")
         return f"<function {self.name or '<lambda>'} at 0x{id(self):012x}>"
 
     def __call__(self, interp: "Interpreter", args: List[Any]):
@@ -1173,6 +1178,11 @@ class AsyncFunction(_NameOverrideMixin):
             cls_name = cls_name or (type(bound_self).__name__)
             return (f"<bound method {cls_name}.{self.name or '<lambda>'} "
                     f"of {bound_self!r}>")
+        bound_class_only = getattr(self, '_bound_class_only', None)
+        if bound_class_only is not None:
+            cls_name = getattr(bound_class_only, 'name', None) or getattr(bound_class_only, '__name__', None)
+            return (f"<bound method {cls_name}.{self.name or '<lambda>'} "
+                    f"of {bound_class_only!r}>")
         return f"<function {self.name or '<lambda>'} at 0x{id(self):012x}>"
 
     def __call__(self, interp: "Interpreter", args: List[Any]):
