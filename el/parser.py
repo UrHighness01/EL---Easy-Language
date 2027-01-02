@@ -1171,10 +1171,19 @@ class Parser:
 
     def from_import_stmt(self) -> FromImportStmt:
         self.consume(TokenType.FROM, "Expected 'from'")
-        # Support relative imports: leading dots indicate level
+        # Support relative imports: leading dots indicate level. The
+        # lexer tokenizes a run of 3 dots as a single ELLIPSIS token
+        # (used elsewhere for the `...` literal), so `from ...pkg import
+        # x` (3+ levels up) must count that as 3 dots, not fail to match
+        # any DOT at all.
         rel_level = 0
-        while self.match(TokenType.DOT):
-            rel_level += 1
+        while True:
+            if self.match(TokenType.DOT):
+                rel_level += 1
+            elif self.match(TokenType.ELLIPSIS):
+                rel_level += 3
+            else:
+                break
         parts: list[str] = []
         first_tok = None
         if self.peek().type == TokenType.IDENT:
