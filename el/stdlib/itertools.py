@@ -125,6 +125,8 @@ def count(start=0, step=1):
     """
     return _itertools_module.count(start, step)
 
+count._python_type = _itertools_module.count
+
 def cycle(interp, iterable):
     """
     Return iterator that cycles through iterable indefinitely.
@@ -143,6 +145,7 @@ def cycle(interp, iterable):
 
 
 cycle._el_raw_args = True
+cycle._python_type = _itertools_module.cycle
 
 def repeat(obj, times=None):
     """
@@ -161,6 +164,8 @@ def repeat(obj, times=None):
     if times is None:
         return _itertools_module.repeat(obj)
     return _itertools_module.repeat(obj, times)
+
+repeat._python_type = _itertools_module.repeat
 
 # Combinatoric iterators
 def product(interp, *iterables, repeat=1):
@@ -364,6 +369,7 @@ def chain(interp, *iterables):
 
 
 chain._el_raw_args = True
+chain._python_type = _itertools_module.chain
 
 
 def chain_from_iterable(interp, iterable):
