@@ -87,6 +87,11 @@ def b64decode(data):
     if not data:
         return []
 
+    if len(data) % 4 == 1:
+        raise ValueError("Invalid base64-encoded string: number of data characters (" + str(len(data)) + ") cannot be 1 more than a multiple of 4")
+    if len(data) % 4 != 0:
+        raise ValueError("Incorrect padding")
+
     char_map = _get_base64_map()
     result = []
     i = 0
