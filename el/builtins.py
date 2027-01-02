@@ -1735,10 +1735,14 @@ def install_builtins(env):
         env.define("reduce", _BuiltinFunction('reduce', _reduce_impl))
 
         def _dict_pair_items(interp, arg):
-            from .interpreter import ELInstance as _DictELInst
-            for item in interp._to_iterable(arg):
+            from .interpreter import ELInstance as _DictELInst, _value_error as _dict_value_error
+            for index, item in enumerate(interp._to_iterable(arg)):
                 if isinstance(item, _DictELInst):
                     item = list(interp._to_iterable(item))
+                if len(item) != 2:
+                    raise _dict_value_error(
+                        f"dictionary update sequence element #{index} has length {len(item)}; 2 is required"
+                    )
                 yield item[0], item[1]
 
         import collections.abc as _collections_abc
