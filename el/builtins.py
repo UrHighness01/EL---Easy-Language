@@ -2730,7 +2730,7 @@ def install_builtins(env):
                 try:
                     next_method = it.get_attr('__next__', _type_only=True)
                 except _RTE:
-                    raise _RTE(f"'{it.cls.name}' object is not an iterator")
+                    raise _type_err(f"'{it.cls.name}' object is not an iterator")
                 try:
                     return next_method(interp, [])
                 except _UExc as ue:
