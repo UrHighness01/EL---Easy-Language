@@ -21,6 +21,8 @@ OperationalError = _sqlite3_module.OperationalError
 ProgrammingError = _sqlite3_module.ProgrammingError
 DatabaseError = _sqlite3_module.DatabaseError
 Row = _sqlite3_module.Row
+Connection = _sqlite3_module.Connection
+Cursor = _sqlite3_module.Cursor
 sqlite_version = _sqlite3_module.sqlite_version
 sqlite_version_info = _sqlite3_module.sqlite_version_info
 
@@ -34,6 +36,8 @@ __all__ = [
     'ProgrammingError',
     'DatabaseError',
     'Row',
+    'Connection',
+    'Cursor',
     'sqlite_version',
     'sqlite_version_info',
 ]
