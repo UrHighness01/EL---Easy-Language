@@ -2174,7 +2174,7 @@ def install_builtins(env):
                 if isinstance(obj, _PyObjForIsinstance):
                     return isinstance(obj.py_obj, cls)
                 return isinstance(obj, cls)
-            raise _RTE(f"isinstance() arg 2 must be a class or tuple of classes")
+            raise _type_err(f"isinstance() arg 2 must be a class or tuple of classes")
 
         def _el_issubclass_check(cls, parent, interp=None):
             from .interpreter import _c3_mro as _mro, ExceptionClass as _ExcClass
@@ -2216,7 +2216,7 @@ def install_builtins(env):
                     for ancestor in _mro(cls):
                         mro_attrs.update(ancestor.attrs.keys())
                     return all(name in mro_attrs for name in required)
-            raise _RTE(f"issubclass() arg 1 must be a class")
+            raise _type_err(f"issubclass() arg 1 must be a class")
 
         def _callable_impl(interp, args, kwargs):
             _reject_kwargs(kwargs, 'callable')
@@ -2230,7 +2230,7 @@ def install_builtins(env):
                 raise RuntimeError("isinstance() takes exactly 2 arguments")
             obj, cls = args[0], args[1]
             if isinstance(cls, _ELInstance):
-                raise _RTE("isinstance() arg 2 must be a class or tuple of classes, not an instance")
+                raise _type_err("isinstance() arg 2 must be a class or tuple of classes, not an instance")
             return _el_isinstance_check(obj, cls, interp)
 
         def _issubclass_impl(interp, args, kwargs):
@@ -2242,7 +2242,7 @@ def install_builtins(env):
             cls_unwrapped = _unwrap_type(cls)
             is_object_dict = isinstance(cls_unwrapped, dict) and cls_unwrapped.get('__is_object_base__')
             if not is_object_dict and not isinstance(cls_unwrapped, (_ELClass, type, _ExcClass)):
-                raise _RTE(f"issubclass() arg 1 must be a class, not {type(cls).__name__}")
+                raise _type_err(f"issubclass() arg 1 must be a class, not {type(cls).__name__}")
             return _el_issubclass_check(cls, parent, interp)
 
         env.define("callable", _BuiltinFunction('callable', _callable_impl))
