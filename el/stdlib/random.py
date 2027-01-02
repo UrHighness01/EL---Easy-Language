@@ -79,15 +79,16 @@ def choice(interp, seq: list | tuple | str):
 choice._el_raw_args = True
 
 
-def choices(interp, population: list | tuple | str, weights: list | None = None, k: int = 1) -> list:
+def choices(interp, population: list | tuple | str, weights: list | None = None,
+            cum_weights: list | None = None, k: int = 1) -> list:
     """
     Return a k-length list of elements chosen from population with replacement.
     If weights is given, selections are made according to relative weights.
+    cum_weights (mutually exclusive with weights) gives pre-computed
+    cumulative weights directly, like real Python's random.choices().
     """
     population = _as_sequence(interp, population)
-    if weights is None:
-        return _random_module.choices(population, k=k)
-    return _random_module.choices(population, weights=weights, k=k)
+    return _random_module.choices(population, weights=weights, cum_weights=cum_weights, k=k)
 
 
 choices._el_raw_args = True

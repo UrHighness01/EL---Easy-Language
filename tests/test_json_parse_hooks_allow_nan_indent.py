@@ -76,10 +76,11 @@ c = json.dumps(float("nan"))
 r = [a, c]
 """).lex()).parse())
     env = interp.env.values
-    assert env["r"] == [
-        "Out of range float values are not JSON compliant: nan",
-        "NaN",
-    ]
+    # CPython's exact wording varies by version: older versions (<=3.11)
+    # say just "...not JSON compliant", newer ones append ": nan" -
+    # assert the version-stable substring rather than the full message.
+    assert env["r"][0].startswith("Out of range float values are not JSON compliant")
+    assert env["r"][1] == "NaN"
 
 
 def test_dumps_indent_str_and_zero(monkeypatch):

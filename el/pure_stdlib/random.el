@@ -83,21 +83,27 @@ def choice(seq):
         raise IndexError("Cannot choose from an empty sequence")
     return seq[randint(0, len(seq) - 1)]
 
-def choices(population, weights=null, k=1):
+def choices(population, weights=null, cum_weights=null, k=1):
     n = len(population)
     result = []
-    if weights is null:
+    if weights is null and cum_weights is null:
         i = 0
         while i < k:
             result.append(population[randint(0, n - 1)])
             i = i + 1
         return result
-    total = sum(weights)
-    cumulative = []
-    running = 0
-    for w in weights:
-        running = running + w
-        cumulative.append(running)
+    if cum_weights is not null:
+        # Pre-computed cumulative weights, used directly (mutually
+        # exclusive with weights, like real Python's random.choices()).
+        cumulative = cum_weights
+        total = cumulative[len(cumulative) - 1]
+    else:
+        total = sum(weights)
+        cumulative = []
+        running = 0
+        for w in weights:
+            running = running + w
+            cumulative.append(running)
     i = 0
     while i < k:
         r = random() * total

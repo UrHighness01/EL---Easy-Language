@@ -143,3 +143,20 @@ lnv = random.lognormvariate(0, 1)
     assert env["pv"] >= 1
     assert env["wv"] >= 0
     assert env["lnv"] > 0
+
+
+def test_ffi_random_choices_cum_weights_matches_cpython(monkeypatch):
+    """el/stdlib/random.py's choices() never accepted cum_weights at
+    all, raising "choices() got an unexpected keyword argument
+    'cum_weights'" - real Python's random.choices() accepts it as a
+    pre-computed-cumulative alternative to weights. With the same seed
+    and Mersenne Twister PRNG this is now bit-exact with real CPython."""
+    env = _run_ffi_backed("""
+import random
+random.seed(1)
+picks = random.choices(["a", "b", "c"], cum_weights=[1, 2, 3], k=5)
+""", monkeypatch)
+    import random as real_random
+    real_random.seed(1)
+    expected = real_random.choices(["a", "b", "c"], cum_weights=[1, 2, 3], k=5)
+    assert env["picks"] == expected

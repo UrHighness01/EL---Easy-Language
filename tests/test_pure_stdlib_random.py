@@ -131,6 +131,19 @@ r = picks.count(3) > 150
     assert env["r"] is True
 
 
+def test_choices_with_cum_weights_favors_heavy_weight(monkeypatch):
+    """Pre-computed cumulative weights (mutually exclusive with
+    weights) must behave like the equivalent weights= call, not raise
+    "Unexpected keyword args: cum_weights"."""
+    env = run("""
+import random
+random.seed(1)
+picks = random.choices([1, 2, 3], cum_weights=[1, 2, 1002], k=200)
+r = picks.count(3) > 150
+""", monkeypatch)
+    assert env["r"] is True
+
+
 def test_getrandbits_range(monkeypatch):
     env = run("""
 import random
