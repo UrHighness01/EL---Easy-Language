@@ -96,6 +96,16 @@ def _type_error(msg: str) -> RuntimeErrorEL:
     err.el_pytype = TypeError
     return err
 
+def _posonly_kwarg_error(fn, offending_names) -> str:
+    """CPython's exact message for passing positional-only parameter(s) by
+    keyword: "f() got some positional-only arguments passed as keyword
+    arguments: 'a, b'" - names all offenders together (in signature order),
+    not just the first one found."""
+    fn_name = getattr(fn, 'name', None) or '<lambda>'
+    joined = ", ".join(offending_names)
+    return f"{fn_name}() got some positional-only arguments passed as keyword arguments: '{joined}'"
+
+
 def _context_manager_type_error(mgr) -> "RuntimeErrorEL":
     return _type_error(
         f"'{_display_type_name(mgr)}' object does not support the context "
@@ -8505,9 +8515,9 @@ class Interpreter:
                         posonly_count = getattr(cal, 'posonly_count', 0)
                         if posonly_count > 0:
                             posonly_params = cal.params[:posonly_count]
-                            for param_name in posonly_params:
-                                if param_name in kw_evaluated:
-                                    raise _type_error(f"parameter '{param_name}' is positional-only but was passed as keyword argument")
+                            offending = [p for p in posonly_params if p in kw_evaluated]
+                            if offending:
+                                raise _type_error(_posonly_kwarg_error(cal, offending))
                         # Check for conflicts between positional and keyword arguments
                         # (params after a vararg/keyword-only marker are never
                         # filled positionally, so exclude them here too)
@@ -8558,9 +8568,9 @@ class Interpreter:
                         posonly_count = getattr(cal, 'posonly_count', 0)
                         if posonly_count > 0:
                             posonly_params = cal.params[:posonly_count]
-                            for param_name in posonly_params:
-                                if param_name in kw_evaluated:
-                                    raise _type_error(f"parameter '{param_name}' is positional-only but was passed as keyword argument")
+                            offending = [p for p in posonly_params if p in kw_evaluated]
+                            if offending:
+                                raise _type_error(_posonly_kwarg_error(cal, offending))
                         # Check for conflicts between positional and keyword arguments
                         num_positional = len(positional)
                         for i in range(min(num_positional, len(cal.params))):
@@ -8611,11 +8621,9 @@ class Interpreter:
                         # extra keywords.
                         posonly_count = getattr(cal, 'posonly_count', 0)
                         if posonly_count > 0:
-                            for param_name in cal.params[:posonly_count]:
-                                if param_name in kw_evaluated:
-                                    raise _type_error(
-                                        f"parameter '{param_name}' is positional-only but was passed as keyword argument"
-                                    )
+                            offending = [p for p in cal.params[:posonly_count] if p in kw_evaluated]
+                            if offending:
+                                raise _type_error(_posonly_kwarg_error(cal, offending))
                         kwonly_count = getattr(cal, 'kwonly_count', 0)
                         max_positional = len(cal.params) - kwonly_count
                         for i in range(min(len(positional), max_positional)):
@@ -8663,11 +8671,9 @@ class Interpreter:
                         # don't correspond to positional slots at all).
                         posonly_count = getattr(cal, 'posonly_count', 0)
                         if posonly_count > 0:
-                            for param_name in cal.params[:posonly_count]:
-                                if param_name in kw_evaluated:
-                                    raise _type_error(
-                                        f"parameter '{param_name}' is positional-only but was passed as keyword argument"
-                                    )
+                            offending = [p for p in cal.params[:posonly_count] if p in kw_evaluated]
+                            if offending:
+                                raise _type_error(_posonly_kwarg_error(cal, offending))
                         kwonly_count = getattr(cal, 'kwonly_count', 0)
                         max_positional = len(cal.params) - kwonly_count
                         for i in range(min(len(positional), max_positional)):
@@ -9410,10 +9416,9 @@ class Interpreter:
                     if params[i] in kw:
                         raise TypeError(
                             f"{getattr(fn, 'name', None) or 'function'}() got multiple values for argument '{params[i]}'")
-                for name in params[:posonly_count]:
-                    if name in kw:
-                        raise TypeError(
-                            f"parameter '{name}' is positional-only but was passed as keyword argument")
+                offending = [name for name in params[:posonly_count] if name in kw]
+                if offending:
+                    raise TypeError(_posonly_kwarg_error(fn, offending))
                 remaining = dict(kw)
                 kwvar_name = getattr(fn, 'kwvar', None)
                 if kwvar_name:
