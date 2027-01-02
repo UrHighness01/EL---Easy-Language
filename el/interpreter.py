@@ -5900,7 +5900,7 @@ class Interpreter:
                 val = list(self._to_iterable(val))
             # Allow strings as iterables (they unpack to characters)
             elif not isinstance(val, (list, tuple, str)):
-                raise RuntimeErrorEL("Right side of destructuring must be list, tuple, or string")
+                raise _type_error(f"cannot unpack non-iterable {_display_type_name(val)} object")
             # Convert string to list of characters for unpacking
             if isinstance(val, str):
                 val = list(val)
