@@ -505,7 +505,7 @@ def install_builtins(env):
                     # A plain Python ValueError (matching real Python's
                     # min([])/max([]) exactly) - not RuntimeError, which
                     # `except ValueError:` around it could never catch.
-                    raise ValueError(f"{name}() arg is an empty sequence")
+                    raise ValueError(f"{name}() iterable argument is empty")
             else:
                 if default_given:
                     raise TypeError(

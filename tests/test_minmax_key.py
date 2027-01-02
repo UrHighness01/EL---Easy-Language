@@ -82,8 +82,10 @@ try:
 except ValueError as e:
     caught_max = str(e)
 """)
-    assert interp.env.get('caught_min') == "min() arg is an empty sequence"
-    assert interp.env.get('caught_max') == "max() arg is an empty sequence"
+    # Real Python's exact wording: "min()/max() iterable argument is
+    # empty" (not the older "arg is an empty sequence").
+    assert interp.env.get('caught_min') == "min() iterable argument is empty"
+    assert interp.env.get('caught_max') == "max() iterable argument is empty"
 
 
 def test_min_with_key_and_lambda_like_function():
