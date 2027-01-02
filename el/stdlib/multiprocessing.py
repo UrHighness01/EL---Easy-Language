@@ -55,8 +55,15 @@ def current_process():
     return _mp_module.current_process()
 
 
+current_process._python_type = type(_mp_module.current_process())  # type: ignore[attr-defined]
+
+
 def parent_process():
     return _mp_module.parent_process()
+
+
+import multiprocessing.process as _mp_process_module
+parent_process._python_type = _mp_process_module.BaseProcess  # type: ignore[attr-defined]
 
 
 def get_context(method=None):
