@@ -6841,9 +6841,22 @@ class Interpreter:
             module_obj = self.load_module(module_name_resolved)
             # star import
             if len(stmt.names) == 1 and stmt.names[0][0] == '*':
-                for k, v in module_obj.items():
-                    if not k.startswith('_') and k != '__name__':
-                        self.env.assign(k, v)
+                # Real Python's `from module import *` only imports the
+                # names listed in module.__all__ when it's defined,
+                # instead of every public (non-underscore) name - this
+                # was previously ignored for EL-authored modules (whose
+                # module_obj is a plain dict), unlike the FFI-module
+                # import-star path (see get __all__ comment above),
+                # which silently over-imported every public name.
+                all_list = module_obj.get('__all__') if isinstance(module_obj, dict) else None
+                if all_list is not None:
+                    for k in all_list:
+                        if k in module_obj:
+                            self.env.assign(k, module_obj[k])
+                else:
+                    for k, v in module_obj.items():
+                        if not k.startswith('_') and k != '__name__':
+                            self.env.assign(k, v)
                 # If star-import from a package, also bring immediate submodules
                 pkg_dir = module_obj.get('__path__') if isinstance(module_obj, dict) else None
                 if isinstance(pkg_dir, str):
@@ -10211,7 +10224,7 @@ class Interpreter:
         mod_interp.exec(prog)
         exports = {
             k: v for k, v in mod_interp.env.values.items()
-            if not k.startswith('_') and k in module_writes
+            if k in module_writes and (not k.startswith('_') or k == '__all__')
         }
         # Update module dict in place to preserve references and metadata
         module_dict.update(exports)
