@@ -697,16 +697,29 @@ def install_builtins(env):
                         break
                 if exhausted_at is not None:
                     if strict and exhausted_at != 0:
-                        raise ValueError("zip() argument lengths are not equal")
+                        # Real Python names exactly how many leading
+                        # arguments (1-based) were already pulled
+                        # successfully this round before the shorter one
+                        # at `exhausted_at` ran out.
+                        if exhausted_at == 1:
+                            raise ValueError("zip() argument 2 is shorter than argument 1")
+                        raise ValueError(
+                            f"zip() argument {exhausted_at + 1} is shorter than "
+                            f"arguments 1-{exhausted_at}"
+                        )
                     if strict and exhausted_at == 0:
-                        # Confirm the other iterators are also exhausted,
-                        # matching real Python's own strict=True check.
-                        for it in iters[1:]:
+                        # The first argument ran out - confirm the others
+                        # are also exhausted, matching real Python's own
+                        # strict=True check; the first one that still has
+                        # an item is reported as the longer one.
+                        for idx, it in enumerate(iters[1:], start=1):
                             try:
                                 next(it)
                             except StopIteration:
                                 continue
-                            raise ValueError("zip() argument lengths are not equal")
+                            raise ValueError(
+                                f"zip() argument {idx + 1} is longer than argument 1"
+                            )
                     return
                 yield tuple(values)
         return _gen()

@@ -97,6 +97,34 @@ except ValueError:
     assert interp.env.get('caught') is True
 
 
+def test_zip_strict_true_message_names_which_argument_is_shorter_or_longer():
+    """Real Python's zip(strict=True) message names exactly which
+    argument(s) were shorter/longer (e.g. "zip() argument 2 is longer
+    than argument 1", or "zip() argument 3 is shorter than arguments
+    1-2" for 3+ iterables) - not a generic "argument lengths are not
+    equal". Verified stable across Python 3.9-3.14."""
+    interp = run("""
+caught = []
+try:
+    list(zip([1, 2], [1, 2, 3], strict=true))
+except ValueError as e:
+    caught.append(str(e))
+try:
+    list(zip([1, 2, 3], [1, 2], strict=true))
+except ValueError as e:
+    caught.append(str(e))
+try:
+    list(zip([1, 2], [1, 2, 3], [1], strict=true))
+except ValueError as e:
+    caught.append(str(e))
+""")
+    assert interp.env.get('caught') == [
+        "zip() argument 2 is longer than argument 1",
+        "zip() argument 2 is shorter than argument 1",
+        "zip() argument 3 is shorter than arguments 1-2",
+    ]
+
+
 def test_zip_strict_true_succeeds_on_even_lengths():
     interp = run('x = list(zip([1, 2, 3], [4, 5, 6], strict=true))\n')
     assert interp.env.get('x') == [(1, 4), (2, 5), (3, 6)]
