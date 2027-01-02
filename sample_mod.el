@@ -1,8 +1,9 @@
-# Sample module for testing imports# Sample module for import tests
+# Sample module for testing imports
 
-VALUE = 42VALUE = 41
+VALUE = 41
+VALUE = VALUE + 1
 
-OTHER = "test"VALUE = VALUE + 1
+OTHER = "test"
 
 
 def helper():
