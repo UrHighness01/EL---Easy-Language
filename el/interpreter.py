@@ -9708,7 +9708,7 @@ class Interpreter:
             # long as their type defines __setitem__ - matching Python's
             # own rule, instead of rejecting everything outside the
             # hard-coded list/dict/bytearray/memoryview/PythonObject set.
-            raise RuntimeErrorEL(f"Cannot assign to index on type {type(target).__name__}")
+            raise _type_error(f"'{type(target).__name__}' object does not support item assignment")
         try:
             target[index] = value  # type: ignore[index]
         except TypeError as e:

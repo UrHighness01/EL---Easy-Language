@@ -218,7 +218,7 @@ lst[10] = 99
 x = 42
 x[0] = 1
 """
-        with pytest.raises(RuntimeErrorEL, match="Cannot assign to index"):
+        with pytest.raises(RuntimeErrorEL, match="does not support item assignment"):
             run(code)
 
     def test_multiple_assignments_same_index(self):
