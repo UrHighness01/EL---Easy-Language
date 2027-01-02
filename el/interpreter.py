@@ -113,6 +113,9 @@ def _async_iteration_type_error(obj) -> "RuntimeErrorEL":
         f"'async for' requires an object with __aiter__ method, got {_display_type_name(obj)}"
     )
 
+def _iteration_type_error(obj) -> "RuntimeErrorEL":
+    return _type_error(f"'{_display_type_name(obj)}' object is not iterable")
+
 def _await_type_error(obj) -> "RuntimeErrorEL":
     return _type_error(f"'{_display_type_name(obj)}' object can't be awaited")
 
@@ -5124,7 +5127,7 @@ class Interpreter:
 
                                 if not hasattr(iter_expr_val, '__iter__'):
 
-                                    raise RuntimeErrorEL("Object is not iterable")
+                                    raise _iteration_type_error(iter_expr_val)
                                 out: List[Any] = []
                                 for val in cast(Iterable[Any], iter_expr_val):
                                     loop_env = comp_env
@@ -5186,7 +5189,7 @@ class Interpreter:
 
                                 if not hasattr(iter_expr_val, '__iter__'):
 
-                                    raise RuntimeErrorEL("Object is not iterable")
+                                    raise _iteration_type_error(iter_expr_val)
                                 out: List[Any] = []
                                 for val in cast(Iterable[Any], iter_expr_val):
                                     loop_env = comp_env
@@ -5257,7 +5260,7 @@ class Interpreter:
 
                                 if not hasattr(iter_expr_val, '__iter__'):
 
-                                    raise RuntimeErrorEL("Object is not iterable")
+                                    raise _iteration_type_error(iter_expr_val)
                                 out: Dict[Any, Any] = {}
                                 for val in cast(Iterable[Any], iter_expr_val):
                                     loop_env = comp_env
@@ -5321,7 +5324,7 @@ class Interpreter:
 
                                 if not hasattr(iter_expr_val, '__iter__'):
 
-                                    raise RuntimeErrorEL("Object is not iterable")
+                                    raise _iteration_type_error(iter_expr_val)
                                 out: Dict[Any, Any] = {}
                                 for val in cast(Iterable[Any], iter_expr_val):
                                     loop_env = comp_env
@@ -5392,7 +5395,7 @@ class Interpreter:
 
                                 if not hasattr(iter_expr_val, '__iter__'):
 
-                                    raise RuntimeErrorEL("Object is not iterable")
+                                    raise _iteration_type_error(iter_expr_val)
                                 out: set[Any] = set()
                                 for val in cast(Iterable[Any], iter_expr_val):
                                     loop_env = comp_env
@@ -5454,7 +5457,7 @@ class Interpreter:
 
                                 if not hasattr(iter_expr_val, '__iter__'):
 
-                                    raise RuntimeErrorEL("Object is not iterable")
+                                    raise _iteration_type_error(iter_expr_val)
                                 out: set[Any] = set()
                                 for val in cast(Iterable[Any], iter_expr_val):
                                     loop_env = comp_env
@@ -5601,7 +5604,7 @@ class Interpreter:
                         if isinstance(iterable_val, (ELInstance, ELClass)):
                             iterable_val = self._to_iterable(iterable_val)
                         if iterable_val is None or not hasattr(iterable_val, '__iter__'):
-                            raise RuntimeErrorEL("Object is not iterable")
+                            raise _iteration_type_error(iterable_val)
                         for v in cast(Iterable[Any], iterable_val):
                             loop_env = comp_env
                             self._define_comp_var(loop_env, gen_expr.var, v)
@@ -5623,7 +5626,7 @@ class Interpreter:
                         if isinstance(iterable_val, (ELInstance, ELClass)):
                             iterable_val = self._to_iterable(iterable_val)
                         if iterable_val is None or not hasattr(iterable_val, '__iter__'):
-                            raise RuntimeErrorEL("Object is not iterable")
+                            raise _iteration_type_error(iterable_val)
                         for v in cast(Iterable[Any], iterable_val):
                             loop_env = comp_env
                             self._define_comp_var(loop_env, clause.var, v)
@@ -8971,7 +8974,7 @@ class Interpreter:
                     if isinstance(iterable_val, (ELInstance, ELClass)):
                         iterable_val = self._to_iterable(iterable_val)
                     if iterable_val is None or not hasattr(iterable_val, '__iter__'):
-                        raise RuntimeErrorEL("Object is not iterable")
+                        raise _iteration_type_error(iterable_val)
                     out: List[Any] = []
                     for v in cast(Iterable[Any], iterable_val):
                         loop_env = comp_env
@@ -8994,7 +8997,7 @@ class Interpreter:
                     if isinstance(iterable_val, (ELInstance, ELClass)):
                         iterable_val = self._to_iterable(iterable_val)
                     if iterable_val is None or not hasattr(iterable_val, '__iter__'):
-                        raise RuntimeErrorEL("Object is not iterable")
+                        raise _iteration_type_error(iterable_val)
                     out: List[Any] = []
                     for v in cast(Iterable[Any], iterable_val):
                         loop_env = comp_env
@@ -9028,7 +9031,7 @@ class Interpreter:
                     if isinstance(iterable_val, (ELInstance, ELClass)):
                         iterable_val = self._to_iterable(iterable_val)
                     if iterable_val is None or not hasattr(iterable_val, '__iter__'):
-                        raise RuntimeErrorEL("Object is not iterable")
+                        raise _iteration_type_error(iterable_val)
                     out: Dict[Any, Any] = {}
                     for v in cast(Iterable[Any], iterable_val):
                         loop_env = comp_env
@@ -9053,7 +9056,7 @@ class Interpreter:
                     if isinstance(iterable_val, (ELInstance, ELClass)):
                         iterable_val = self._to_iterable(iterable_val)
                     if iterable_val is None or not hasattr(iterable_val, '__iter__'):
-                        raise RuntimeErrorEL("Object is not iterable")
+                        raise _iteration_type_error(iterable_val)
                     out: Dict[Any, Any] = {}
                     for v in cast(Iterable[Any], iterable_val):
                         loop_env = comp_env
@@ -9089,7 +9092,7 @@ class Interpreter:
                     if isinstance(iterable_val, (ELInstance, ELClass)):
                         iterable_val = self._to_iterable(iterable_val)
                     if iterable_val is None or not hasattr(iterable_val, '__iter__'):
-                        raise RuntimeErrorEL("Object is not iterable")
+                        raise _iteration_type_error(iterable_val)
                     out: set[Any] = set()
                     for v in cast(Iterable[Any], iterable_val):
                         loop_env = comp_env
@@ -9112,7 +9115,7 @@ class Interpreter:
                     if isinstance(iterable_val, (ELInstance, ELClass)):
                         iterable_val = self._to_iterable(iterable_val)
                     if iterable_val is None or not hasattr(iterable_val, '__iter__'):
-                        raise RuntimeErrorEL("Object is not iterable")
+                        raise _iteration_type_error(iterable_val)
                     out: set[Any] = set()
                     for v in cast(Iterable[Any], iterable_val):
                         loop_env = comp_env
@@ -9156,7 +9159,7 @@ class Interpreter:
                         if isinstance(iterable_val, (ELInstance, ELClass)):
                             iterable_val = self._to_iterable(iterable_val)
                         if iterable_val is None or not hasattr(iterable_val, '__iter__'):
-                            raise RuntimeErrorEL("Object is not iterable")
+                            raise _iteration_type_error(iterable_val)
                         for v in cast(Iterable[Any], iterable_val):
                             loop_env = comp_env
                             self._define_comp_var(loop_env, gen_expr.var, v)
@@ -9177,7 +9180,7 @@ class Interpreter:
                         if isinstance(iterable_val, (ELInstance, ELClass)):
                             iterable_val = self._to_iterable(iterable_val)
                         if iterable_val is None or not hasattr(iterable_val, '__iter__'):
-                            raise RuntimeErrorEL("Object is not iterable")
+                            raise _iteration_type_error(iterable_val)
                         for v in cast(Iterable[Any], iterable_val):
                             loop_env = comp_env
                             self._define_comp_var(loop_env, clause.var, v)
