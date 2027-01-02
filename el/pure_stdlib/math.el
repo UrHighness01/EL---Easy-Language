@@ -607,12 +607,17 @@ def sqrt(x):
         return inf
     if x == 0:
         return 0.0
-    # Newton-Raphson: y_new = (y_old + x/y_old) / 2
+    # Newton-Raphson: y_new = (y_old + x/y_old) / 2. Converge until the
+    # guess stops changing at all (double precision's own limit) rather
+    # than a fixed absolute tolerance (1e-11) - a fixed tolerance quits
+    # several ULPs short of math.sqrt()'s true nearest-representable
+    # result for most inputs, e.g. sqrt(2) came out as
+    # 1.4142135623746899 instead of CPython's 1.4142135623730951.
     guess = x
     i = 0
-    while i < 50:
+    while i < 100:
         new_guess = (guess + x / guess) / 2.0
-        if _abs(new_guess - guess) < 0.00000000001:
+        if new_guess == guess:
             break
         guess = new_guess
         i = i + 1

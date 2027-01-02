@@ -94,7 +94,12 @@ def stdev(data, sample=true):
     if var == null:
         return null
 
-    return sqrt_newton(var)
+    # Real Python's statistics.stdev()/pstdev() take math.sqrt() of the
+    # variance - sqrt_newton()'s fixed 0.000001 convergence tolerance
+    # loses precision in the last several decimal digits compared to
+    # math.sqrt's full double precision (e.g. stdev([1,2,3,4,5]) came
+    # out as 1.5811388300841935 instead of CPython's 1.5811388300841898).
+    return math.sqrt(var)
 
 def sqrt_newton(x):
     if x < 0:

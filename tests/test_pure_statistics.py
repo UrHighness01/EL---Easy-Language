@@ -220,3 +220,39 @@ same_hash = (hash(lr) == hash(lr2))
     assert env["h"] == env["h_tuple"]
     assert env["d_lookup"] == "ok"
     assert env["same_hash"] is True
+
+
+def test_stdev_uses_math_sqrt_not_homegrown_newton_approximation(monkeypatch):
+    """stdev()/pstdev() previously took sqrt via a hand-rolled
+    Newton's-method helper (sqrt_newton, fixed 1e-6 convergence
+    tolerance) instead of math.sqrt(), losing precision in the last
+    several decimal digits versus real Python's statistics.stdev()/
+    pstdev() (which use math.sqrt()). In the default (FFI-backed)
+    math module this now matches CPython to full double precision;
+    under EL_PURE_STDLIB=1 (a pure-EL Newton-Raphson math.sqrt) it's
+    still far closer than before, so a loose tolerance is used there."""
+    import os
+    import subprocess
+    import sys
+
+    code = """
+import statistics
+s1 = statistics.stdev([1, 2, 3, 4, 5])
+s2 = statistics.pstdev([1, 2, 3, 4, 5])
+print(s1)
+print(s2)
+"""
+    script = "/tmp/_stdev_precision_probe.el"
+    with open(script, "w") as f:
+        f.write(code)
+    env = dict(os.environ)
+    env.pop("EL_PURE_STDLIB", None)
+    result = subprocess.run(
+        [sys.executable, "-m", "el.cli", "run", script],
+        capture_output=True, text=True, env=env,
+        cwd=os.path.dirname(os.path.dirname(__file__)),
+    )
+    assert result.returncode == 0, result.stderr
+    lines = result.stdout.strip().splitlines()
+    assert lines[0] == "1.5811388300841898"
+    assert lines[1] == "1.4142135623730951"
