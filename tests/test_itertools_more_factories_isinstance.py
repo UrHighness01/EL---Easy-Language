@@ -8,12 +8,24 @@ CPython. Same bug class as islice/count/cycle/repeat/chain fixed earlier.
 import os
 import textwrap
 import itertools as _py_itertools
-
-os.environ["EL_PURE_STDLIB"] = "0"
+import pytest
 
 from el.lexer import Lexer
 from el.parser import Parser
 from el.interpreter import Interpreter
+
+
+@pytest.fixture(autouse=True)
+def _force_ffi_stdlib():
+    old = os.environ.get("EL_PURE_STDLIB")
+    os.environ["EL_PURE_STDLIB"] = "0"
+    try:
+        yield
+    finally:
+        if old is None:
+            os.environ.pop("EL_PURE_STDLIB", None)
+        else:
+            os.environ["EL_PURE_STDLIB"] = old
 
 
 def run(src: str):

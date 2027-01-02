@@ -273,8 +273,7 @@ def test_exception_class_matches_across_module_boundaries(monkeypatch):
     # raised inside an imported module's code is a *different*
     # ExceptionClass object than the caller's own `except ValueError:`
     # resolves - identity comparison falsely failed to match them.
-    import os
-    os.environ['EL_PURE_STDLIB'] = '1'
+    monkeypatch.setenv('EL_PURE_STDLIB', '1')
     code = """
 from enum import Enum
 class Status(Enum):
