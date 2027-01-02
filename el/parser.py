@@ -262,7 +262,7 @@ class Parser:
             return self._parse_extended_unpacking_statement()
         # assignment or expr
         start_line = self.peek().line
-        expr = self.expression()
+        expr = self.expression(allow_bare_walrus=False)
 
         def _list_target_to_tuple(e: Expr) -> Expr:
             # `[a, b] = ...` (a list-literal assignment target) is just
@@ -1533,7 +1533,7 @@ class Parser:
         return first
 
     # Expressions with precedence
-    def expression(self) -> Expr:
+    def expression(self, allow_bare_walrus: bool = True) -> Expr:
         if self.peek().type == TokenType.LAMBDA:
             return self.lambda_expr()
         # Check for walrus operator (assignment expression)
@@ -1544,6 +1544,17 @@ class Parser:
             name = self.peek().lexeme
             self.pos += 1  # consume identifier
             if self.match(TokenType.WALRUS):
+                if not allow_bare_walrus:
+                    # Matches CPython: `x := True` as a standalone
+                    # statement is a SyntaxError (named expressions
+                    # can't rebind an unparenthesized target at the
+                    # top level of an expression statement); wrapping
+                    # it in parens - `(x := True)` - is fine, since
+                    # that recurses back into expression() with the
+                    # default allow_bare_walrus=True.
+                    raise ParseError(
+                        "Named expression must be parenthesized when used as a statement"
+                    )
                 # This is an assignment expression
                 value = self.expression()
                 from .ast_nodes import AssignExpr
