@@ -56,6 +56,32 @@ r = [a, b, c]
     ]
 
 
+def test_dumps_allow_nan_false_raises_default_stdlib(monkeypatch):
+    # Same as test_dumps_allow_nan_false_raises above, but against the
+    # default FFI-backed json module (EL_PURE_STDLIB unset) - its
+    # dumps() wrapper in el/stdlib/json.py never accepted an allow_nan
+    # parameter at all, so `json.dumps(x, allow_nan=false)` raised
+    # "dumps() got an unexpected keyword argument 'allow_nan'" instead
+    # of validating NaN/Infinity.
+    monkeypatch.delenv("EL_PURE_STDLIB", raising=False)
+    interp = Interpreter()
+    interp.exec(Parser(Lexer("""
+import json
+a = "none"
+try:
+    json.dumps(float("nan"), allow_nan=false)
+except ValueError as e:
+    a = str(e)
+c = json.dumps(float("nan"))
+r = [a, c]
+""").lex()).parse())
+    env = interp.env.values
+    assert env["r"] == [
+        "Out of range float values are not JSON compliant: nan",
+        "NaN",
+    ]
+
+
 def test_dumps_indent_str_and_zero(monkeypatch):
     env = run("""
 import json

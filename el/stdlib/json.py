@@ -33,7 +33,8 @@ def _wrap_default(default):
 
 
 def dumps(interp, obj: Any, indent: int | None = None, sort_keys: bool = False,
-          separators=None, ensure_ascii: bool = True, default=None) -> str:
+          separators=None, ensure_ascii: bool = True, default=None,
+          allow_nan: bool = True) -> str:
     """
     Serialize Python object to JSON string.
 
@@ -44,6 +45,8 @@ def dumps(interp, obj: Any, indent: int | None = None, sort_keys: bool = False,
         separators: (item_separator, key_separator) tuple
         ensure_ascii: Escape non-ASCII characters if True
         default: Called for objects that aren't otherwise serializable
+        allow_nan: Allow NaN/Infinity/-Infinity (non-JSON-compliant) through
+            as their JavaScript-ish literals; False raises ValueError instead
 
     Returns:
         JSON string representation
@@ -68,7 +71,8 @@ def dumps(interp, obj: Any, indent: int | None = None, sort_keys: bool = False,
             _interp_ref = interp
         kwargs['default'] = _wrap_default(default)
     return _json_module.dumps(obj, indent=indent, sort_keys=sort_keys,
-                               ensure_ascii=ensure_ascii, **kwargs)
+                               ensure_ascii=ensure_ascii, allow_nan=allow_nan,
+                               **kwargs)
 
 
 dumps._el_raw_args = True
