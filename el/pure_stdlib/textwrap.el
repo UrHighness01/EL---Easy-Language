@@ -73,18 +73,31 @@ def shorten(text, width=70, placeholder=" [...]"):
     return result + placeholder
 
 def indent(text, prefix="  ", predicate=null):
-    lines = splitlines(str(text))
+    # Matches real Python's textwrap.indent(): splits with line endings
+    # kept (via split("\n") + re-appending "\n" to all but the final
+    # piece) so a trailing newline round-trips, and the default
+    # predicate skips lines that are only whitespace.
+    pieces = str(text).split("\n")
     result = []
     i = 0
-    while i < len(lines):
-        if predicate == null:
-            result = append(result, prefix + lines[i])
-        elif predicate(lines[i]):
-            result = append(result, prefix + lines[i])
+    n = len(pieces)
+    while i < n:
+        line = pieces[i]
+        if i < n - 1:
+            line = line + "\n"
+        if line != "":
+            if predicate == null:
+                should_prefix = strip(line) != ""
+            else:
+                should_prefix = predicate(line)
+            if should_prefix:
+                result = append(result, prefix + line)
+            else:
+                result = append(result, line)
         else:
-            result = append(result, lines[i])
+            result = append(result, line)
         i = i + 1
-    return join("\n", result)
+    return join("", result)
 
 def dedent(text):
     # split("\n") (not splitlines()) keeps a trailing empty entry for a
