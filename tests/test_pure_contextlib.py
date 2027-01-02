@@ -344,3 +344,32 @@ after = events
 """, monkeypatch)
     assert env["after"] == ["cb", "exit c"]
     assert env["log"] == ["pushed fn"]
+
+
+def test_exit_stack_interleaves_enter_context_and_callback_in_lifo_order(monkeypatch):
+    """Real Python's ExitStack unwinds enter_context()/push()/callback()
+    registrations together in ONE combined LIFO order, not enter_context()
+    entries first followed by all callbacks - e.g. a callback() registered
+    after two enter_context() calls runs FIRST on close(), before either
+    context manager's __exit__. Verified against real contextlib.ExitStack
+    (CPython, both 3.13 and 3.14: order is ['cb', 2, 1])."""
+    env = run("""
+import contextlib
+
+order = []
+
+class CM:
+    def __init__(n):
+        self.n = n
+    def __enter__():
+        return self.n
+    def __exit__(exc_type, exc_val, exc_tb):
+        order.append(self.n)
+
+with contextlib.ExitStack() as stack:
+    stack.enter_context(CM(1))
+    stack.enter_context(CM(2))
+    stack.callback(lambda: order.append("cb"))
+after = order
+""", monkeypatch)
+    assert env["after"] == ["cb", 2, 1]

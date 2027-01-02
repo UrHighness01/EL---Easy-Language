@@ -107,7 +107,6 @@ class _RedirectStderr:
 def ExitStack():
     es = _ExitStack()
     es._callbacks = []
-    es._close_on_exit = []
     return es
 
 class _ExitStack:
@@ -154,32 +153,25 @@ class _ExitStack:
         return cb
 
     def enter_context(cm):
+        # Registered into the SAME single callback stack as
+        # push()/callback() (not a separate list) - real Python's
+        # ExitStack unwinds every registration, whether it came from
+        # enter_context(), push() or callback(), in one combined LIFO
+        # order. Keeping entered context managers in a second list
+        # unwound entirely before the callbacks list meant a callback()
+        # registered after an enter_context() call still ran last
+        # instead of first.
         val = cm.__enter__()
-        self._close_on_exit = append(self._close_on_exit, cm)
+        def wrapper():
+            exit_fn = cm.__exit__
+            if hasattr(exit_fn, "params") and len(exit_fn.params) >= 3:
+                exit_fn(null, null, null)
+            else:
+                exit_fn(null)
+        self._callbacks = append(self._callbacks, wrapper)
         return val
 
     def close():
-        i = len(self._close_on_exit) - 1
-        while i >= 0:
-            try:
-                exit_fn = self._close_on_exit[i].__exit__
-                # A user class's __exit__ may declare Python's usual
-                # 3-param (exc_type, exc, tb) signature instead of EL's
-                # single-exception-value shortcut - detect via the
-                # bound method's own .params the same way the
-                # with-statement itself does, so either form works
-                # here too (previously only the 1-arg form was ever
-                # called, and the bare `except e:` below silently
-                # swallowed the resulting "Missing required argument"
-                # error for any 3-param __exit__).
-                if hasattr(exit_fn, "params") and len(exit_fn.params) >= 3:
-                    exit_fn(null, null, null)
-                else:
-                    exit_fn(null)
-            except e:
-                pass
-            i = i - 1
-
         i = len(self._callbacks) - 1
         while i >= 0:
             try:
@@ -188,14 +180,11 @@ class _ExitStack:
                 pass
             i = i - 1
         self._callbacks = []
-        self._close_on_exit = []
 
     def pop_all():
         result = ExitStack()
         result._callbacks = self._callbacks
-        result._close_on_exit = self._close_on_exit
         self._callbacks = []
-        self._close_on_exit = []
         return result
 
 def contextmanager(genfunc):
