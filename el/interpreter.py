@@ -5739,7 +5739,7 @@ class Interpreter:
                     if _is_typing_generic_placeholder(bv):
                         continue
                     if not isinstance(bv, ELClass):
-                        raise RuntimeErrorEL(f"Base class '{base_var.name}' must be a class")
+                        raise _type_error(f"Base class '{base_var.name}' must be a class")
                     resolved_bases.append(bv)
                 if resolved_bases:
                     base_cls = resolved_bases[0]
@@ -5753,7 +5753,7 @@ class Interpreter:
                     # (list, dict, str, ...) isn't supported - those are
                     # plain Python types, never ELClass instances, so
                     # there's nothing to attach a derived ELClass to.
-                    raise RuntimeErrorEL(
+                    raise _type_error(
                         f"Base class must be a class (subclassing the builtin '{stmt.base.name}' is not supported)"
                     )
                 base_cls = base_val
@@ -9467,7 +9467,7 @@ class Interpreter:
             r = self._try_dunder(decorator, '__call__', [target])
             if r is not _MISSING:
                 return r
-            raise RuntimeErrorEL(f"Decorator must be callable, got {decorator.cls.name}")
+            raise _type_error(f"'{decorator.cls.name}' object is not callable")
         if callable(decorator):
             from .ffi import PythonFunction, PythonMethod, PythonClass
             if isinstance(decorator, (Function, AsyncFunction, GeneratorFunction, AsyncGeneratorFunction, BuiltinFunction, ELClass, PythonFunction, PythonMethod, PythonClass)) or getattr(decorator, '_el_decorator_convention', False):
@@ -9477,7 +9477,7 @@ class Interpreter:
             # as `@registry.append`) doesn't follow EL's own
             # (interp, args) calling convention - call it plainly.
             return decorator(target)
-        raise RuntimeErrorEL(f"Decorator must be callable, got {type(decorator).__name__}")
+        raise _type_error(f"'{_display_type_name(decorator)}' object is not callable")
 
     def _try_class_dunder(self, cls: Any, name: str, args: List[Any]) -> Any:
         """Call a classmethod dunder (e.g. `__len__`) declared directly on an
