@@ -502,6 +502,7 @@ def islice(interp, iterable, *args):
 
 
 islice._el_raw_args = True
+islice._python_type = _itertools_module.islice
 
 
 def starmap(interp, func, iterable):
