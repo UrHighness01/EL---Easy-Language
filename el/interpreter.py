@@ -138,6 +138,12 @@ def _check_index_result(r: Any) -> int:
         raise _type_error(f"__index__ returned non-int (type {_display_type_name(r)})")
     return r
 
+def _set_attr_type_error(obj, name: str) -> "RuntimeErrorEL":
+    return _attribute_error(
+        f"'{_display_type_name(obj)}' object has no attribute '{name}' "
+        "and no __dict__ for setting new attributes"
+    )
+
 def _attribute_error(msg: str) -> RuntimeErrorEL:
     """RuntimeErrorEL tagged so an EL `except AttributeError:` can match it."""
     err = RuntimeErrorEL(msg)
@@ -3972,7 +3978,7 @@ class Interpreter:
                         elif isinstance(target, ELClass):
                             target = target.get_attr(p)
                         else:
-                            raise RuntimeErrorEL("Cannot assign attribute on non-object")
+                            raise _set_attr_type_error(target, p)
                     final_attr = parts[-1]
                     value = await self.eval_expr_async(stmt.value)
                     # Restore environment after await
@@ -3986,7 +3992,7 @@ class Interpreter:
                     elif isinstance(target, (Function, AsyncFunction, GeneratorFunction, AsyncGeneratorFunction, BuiltinFunction)):
                         setattr(target, final_attr, value)
                     else:
-                        raise RuntimeErrorEL("Cannot assign attribute on non-object")
+                        raise _set_attr_type_error(target, final_attr)
                 else:
                     val = await self.eval_expr_async(stmt.value)
                     # Restore environment after await
@@ -5872,7 +5878,7 @@ class Interpreter:
                     elif isinstance(target, ELClass):
                         target = target.get_attr(p)
                     else:
-                        raise RuntimeErrorEL("Cannot assign attribute on non-object")
+                        raise _set_attr_type_error(target, p)
                 final_attr = parts[-1]
                 value = self.eval_expr(stmt.value)
                 if isinstance(target, dict):
@@ -5887,7 +5893,7 @@ class Interpreter:
                     # __name__/__doc__ on a wrapper function.
                     setattr(target, final_attr, value)
                 else:
-                    raise RuntimeErrorEL("Cannot assign attribute on non-object")
+                    raise _set_attr_type_error(target, final_attr)
             else:
                 val = self.eval_expr(stmt.value)
                 self.env.assign(stmt.name, val)
