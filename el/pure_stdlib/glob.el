@@ -51,6 +51,8 @@ def _double_star_entries(base, rest):
         for sub in _iglob(d, rest, true):
             yield sub
         for entry in _listdir_safe(d):
+            if entry[0] == ".":
+                continue
             full = _join(d, entry)
             if _builtin_is_dir(full):
                 stack.append(full)
