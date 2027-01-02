@@ -128,7 +128,11 @@ def apply(func, args):
 def memoize_simple(cache_dict):
     return cache_dict
 
-def _make_cache_key(args, kwargs):
+def _make_cache_key(args, kwargs, typed=false):
+    if typed:
+        args = tuple([(a, type(a)) for a in args])
+        if kwargs:
+            kwargs = {k: (v, type(v)) for k, v in kwargs.items()}
     if kwargs:
         return (args, tuple(sorted(kwargs.items())))
     return args
@@ -148,7 +152,7 @@ def lru_cache(maxsize=128, typed=false):
         misses = [0]
 
         def wrapper(*args, **kwargs):
-            key = _make_cache_key(args, kwargs)
+            key = _make_cache_key(args, kwargs, typed)
             if key in cache:
                 hits[0] += 1
                 # Real lru_cache evicts the *least-recently-used* entry,
