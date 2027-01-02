@@ -5763,6 +5763,8 @@ class Interpreter:
                         continue
                     if not isinstance(bv, ELClass):
                         raise _type_error(f"Base class '{base_var.name}' must be a class")
+                    if bv in resolved_bases:
+                        raise _type_error(f"duplicate base class {bv.name}")
                     resolved_bases.append(bv)
                 if resolved_bases:
                     base_cls = resolved_bases[0]
