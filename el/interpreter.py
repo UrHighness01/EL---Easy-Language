@@ -9397,7 +9397,13 @@ class Interpreter:
         if isinstance(var, tuple):
             values = list(value)
             if len(values) != len(var):
-                raise RuntimeErrorEL(f"Cannot unpack {len(values)} values into {len(var)} loop variables")
+                if len(values) > len(var):
+                    raise _value_error(
+                        f"too many values to unpack (expected {len(var)}, got {len(values)})"
+                    )
+                raise _value_error(
+                    f"not enough values to unpack (expected {len(var)}, got {len(values)})"
+                )
             for name, v in zip(var, values):
                 # Each element may itself be a nested sub-pattern (e.g.
                 # "a, (b, c) for a, (b, c) in ...") rather than a plain
