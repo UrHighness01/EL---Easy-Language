@@ -102,6 +102,20 @@ def _context_manager_type_error(mgr) -> "RuntimeErrorEL":
         "manager protocol (missed __exit__ method)"
     )
 
+def _async_context_manager_type_error(mgr) -> "RuntimeErrorEL":
+    return _type_error(
+        f"'{_display_type_name(mgr)}' object does not support the "
+        "asynchronous context manager protocol (missed __aexit__ method)"
+    )
+
+def _async_iteration_type_error(obj) -> "RuntimeErrorEL":
+    return _type_error(
+        f"'async for' requires an object with __aiter__ method, got {_display_type_name(obj)}"
+    )
+
+def _await_type_error(obj) -> "RuntimeErrorEL":
+    return _type_error(f"'{_display_type_name(obj)}' object can't be awaited")
+
 def _display_type_name(v: Any) -> str:
     """Name to show in a "'<name>' and '<name>'" operand-type error - an
     EL instance's own class name (e.g. 'Celsius'), not the interpreter's
@@ -4308,10 +4322,7 @@ class Interpreter:
                 # Check if object has __aiter__ method
                 async_iter = _resolve_aiter(self, aiter_obj)
                 if async_iter is None:
-                    raise RuntimeErrorEL(
-                        f"Object does not support async iteration (no __aiter__ method)",
-                        getattr(stmt, 'line', None)
-                    )
+                    raise _async_iteration_type_error(aiter_obj)
 
                 # Iterate using __anext__
                 broke = False
@@ -4417,7 +4428,7 @@ class Interpreter:
                     elif hasattr(obj, name):
                         return getattr(obj, name)
                     else:
-                        raise RuntimeErrorEL(f"Object used in 'async with' must define __aenter__ and __aexit__")
+                        raise _async_context_manager_type_error(obj)
 
                 try:
                     aenter_fn = _get_attr(mgr, '__aenter__')
@@ -4943,7 +4954,7 @@ class Interpreter:
                 self.env = saved_env
                 # Check if it's awaitable (coroutine, Future, or other awaitable)
                 if not (iscoroutine(coro) or hasattr(coro, '__await__')):
-                    raise RuntimeErrorEL(f"await expects a coroutine or awaitable, got {type(coro).__name__}")
+                    raise _await_type_error(coro)
                 # We're in async context, so just await it
                 result = await coro
                 # Restore environment after await
@@ -5960,10 +5971,7 @@ class Interpreter:
                     # Check if object has __aiter__ method
                     async_iter = _resolve_aiter(self, aiter_obj)
                     if async_iter is None:
-                        raise RuntimeErrorEL(
-                            f"Object does not support async iteration (no __aiter__ method)",
-                            getattr(stmt, 'line', None)
-                        )
+                        raise _async_iteration_type_error(aiter_obj)
 
                     # Iterate using __anext__
                     while True:
@@ -6884,7 +6892,7 @@ class Interpreter:
                         # Also check Python objects (for FFI)
                         if hasattr(obj, name):
                             return getattr(obj, name)
-                        raise RuntimeErrorEL(f"Object used in 'async with' must define __aenter__ and __aexit__")
+                        raise _async_context_manager_type_error(obj)
 
                     try:
                         aenter_fn = _get_attr(mgr, '__aenter__')
@@ -8364,7 +8372,7 @@ class Interpreter:
             # Evaluate the expression to get a coroutine or awaitable
             coro = self.eval_expr(expr.expr)
             if not (iscoroutine(coro) or hasattr(coro, '__await__')):
-                raise RuntimeErrorEL(f"await expects a coroutine or awaitable, got {type(coro).__name__}")
+                raise _await_type_error(coro)
             # Run the coroutine and return its result
             # This requires an event loop
             try:
