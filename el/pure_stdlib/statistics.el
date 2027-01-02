@@ -391,10 +391,13 @@ def pstdev(data):
     return stdev(data, false)
 
 def fmean(data):
-    # Float mean (E's `/` always yields float, so mean() already does this).
+    # Unlike mean() (which keeps an exact int result for all-int data
+    # whose sum divides evenly, e.g. mean([1,2,3]) == 2, not 2.0),
+    # fmean() always returns a float - delegating to mean() silently
+    # lost that conversion.
     if len(data) == 0:
         return null
-    return mean(data)
+    return float(mean(data))
 
 def median_low(data):
     # Low median: for even lengths, the lower of the two middle values.

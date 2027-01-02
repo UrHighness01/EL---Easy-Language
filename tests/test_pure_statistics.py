@@ -256,3 +256,36 @@ print(s2)
     lines = result.stdout.strip().splitlines()
     assert lines[0] == "1.5811388300841898"
     assert lines[1] == "1.4142135623730951"
+
+
+def test_fmean_always_returns_float_even_for_exact_int_result(tmp_path, monkeypatch):
+    """Unlike mean() (which keeps an exact int for all-int data whose
+    sum divides evenly, e.g. mean([1,2,3]) == 2, not 2.0 - matching
+    real Python's statistics.mean()), fmean() always returns a float,
+    even when the result is numerically a whole number."""
+    code = """
+import statistics
+print(statistics.fmean([1, 2, 3]))
+print(statistics.fmean([2, 4, 6, 8]))
+print(isinstance(statistics.fmean([1, 2, 3]), float))
+"""
+    script = tmp_path / "probe.el"
+    script.write_text(code)
+    for pure in (None, "1"):
+        if pure is None:
+            monkeypatch.delenv("EL_PURE_STDLIB", raising=False)
+        else:
+            monkeypatch.setenv("EL_PURE_STDLIB", pure)
+        import os
+        import subprocess
+        import sys
+        result = subprocess.run(
+            [sys.executable, "-m", "el.cli", "run", str(script)],
+            capture_output=True, text=True,
+            cwd=os.path.dirname(os.path.dirname(__file__)), env=dict(os.environ),
+        )
+        assert result.returncode == 0, result.stderr
+        lines = result.stdout.strip().splitlines()
+        assert lines[0] == "2.0"
+        assert lines[1] == "5.0"
+        assert lines[2] == "True"
