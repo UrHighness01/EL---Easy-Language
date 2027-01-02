@@ -42,7 +42,7 @@ class Lexer:
     _SIMPLE_ESCAPES = {"n": "\n", "t": "\t", "r": "\r", "b": "\b", "f": "\f",
                        "0": "\0", '"': '"', "'": "'", "\\": "\\"}
 
-    def _scan_prefixed_body(self, quote, triple, raw, interpolated, label, start_line, start_col):
+    def _scan_prefixed_body(self, quote, triple, raw, interpolated, label, start_line, start_col, is_bytes=False):
         val = []
         depth = 0
         closed = False
@@ -75,7 +75,7 @@ class Lexer:
                     continue
                 self.advance()
                 esc = self.advance()
-                val.append(self._read_escape(esc, start_line, start_col))
+                val.append(self._read_escape(esc, start_line, start_col, is_bytes))
                 continue
             if interpolated:
                 if c == '\\' and depth > 0:
@@ -133,7 +133,7 @@ class Lexer:
             raise LexError(f"Unterminated {label} at {start_line}:{start_col}")
         return "".join(val)
 
-    def _read_escape(self, esc: str, start_line: int, start_col: int) -> str:
+    def _read_escape(self, esc: str, start_line: int, start_col: int, is_bytes: bool = False) -> str:
         """Resolve a single escape sequence, already past the backslash and
         its first character (`esc`). Handles \\xHH, \\uHHHH, \\UHHHHHHHH
         hex escapes and \\N{NAME} Unicode-name escapes (consuming further
@@ -187,7 +187,13 @@ class Lexer:
             while len(digits) < 3 and self.peek() in "01234567":
                 digits += self.peek()
                 self.advance()
-            return chr(int(digits, 8))
+            code = int(digits, 8)
+            if is_bytes:
+                # Byte-string octal escapes wrap mod 256 (CPython:
+                # b"\400" == b"\x00"), unlike str literals where the same
+                # escape produces the full Unicode codepoint.
+                code &= 0xFF
+            return chr(code)
         if esc == "N" and self.peek() == "{":
             self.advance()  # consume '{'
             name_start = self.pos
@@ -294,7 +300,7 @@ class Lexer:
                     if triple:
                         self.advance(); self.advance()
                     start_line, start_col = self.line, self.col
-                    body = self._scan_prefixed_body(quote, triple, True, False, "byte string", start_line, start_col)
+                    body = self._scan_prefixed_body(quote, triple, True, False, "byte string", start_line, start_col, is_bytes=True)
                     self.tokens.append(Token(TokenType.BYTES, body, start_line, start_col))
                     continue
                 if _two in ('rf', 'fr') and self.source[self.pos + 2:self.pos + 3] in ('"', "'"):
@@ -412,7 +418,7 @@ class Lexer:
                 if triple:
                     self.advance(); self.advance()
                 start_line, start_col = self.line, self.col
-                body = self._scan_prefixed_body(quote, triple, False, False, "byte string", start_line, start_col)
+                body = self._scan_prefixed_body(quote, triple, False, False, "byte string", start_line, start_col, is_bytes=True)
                 self.tokens.append(Token(TokenType.BYTES, body, start_line, start_col))
                 continue
 
