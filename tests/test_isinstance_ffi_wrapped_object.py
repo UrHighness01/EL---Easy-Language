@@ -45,3 +45,15 @@ tree = ast.parse("x = 1 + 2")
 r = isinstance(tree, (ast.Expr, ast.Module))
 """, monkeypatch)
     assert env["r"] is True
+
+
+def test_type_of_ffi_wrapped_object_returns_real_type_not_wrapper_name(monkeypatch):
+    # type(x) on an FFI-wrapped real Python object previously returned
+    # the literal string 'PythonObject' (leaking the internal wrapper
+    # class name) instead of the real type (e.g. ast.Module).
+    env = run("""
+import ast
+tree = ast.parse("x = 1 + 2")
+r = [type(tree) is ast.Module, type(tree).__name__, type(tree) is ast.Expr]
+""", monkeypatch)
+    assert env["r"] == [True, "Module", False]

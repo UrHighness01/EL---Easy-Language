@@ -810,6 +810,13 @@ def install_builtins(env):
             return x._exc_dict.get('__type__', type(x).__name__)
         if isinstance(x, dict) and '__type__' in x:
             return x['__type__']
+        # An FFI-wrapped real Python object (e.g. ast.parse()'s return
+        # value) carries its real object on .py_obj - type(x) on the
+        # wrapper itself leaked the internal 'PythonObject' wrapper
+        # class name instead of the real type (e.g. 'Module').
+        from .ffi import PythonObject as _PyObjForType
+        if isinstance(x, _PyObjForType):
+            return type(x.py_obj)
         return type(x).__name__
 
     def _el_iter_for_builtin(x: Any) -> Any:
