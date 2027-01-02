@@ -3,7 +3,12 @@
 def wrap(text, width=70):
     s = str(text)
     w = int(width)
-    words = split(s, " ")
+    # Use whitespace-collapsing split() (not split(s, " ")) so runs of
+    # multiple spaces/tabs/newlines between words collapse to a single
+    # separator, matching real Python's default whitespace normalization -
+    # split(s, " ") instead produced empty "words" for each extra space,
+    # which accumulated as ragged trailing spaces on wrapped lines.
+    words = s.split()
     lines = []
     current = ""
     i = 0
