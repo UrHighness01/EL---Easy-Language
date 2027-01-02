@@ -58,6 +58,10 @@ def parse_qsl(qs, keep_blank_values=False):
     return [list(pair) for pair in _parse_module.parse_qsl(qs, keep_blank_values=keep_blank_values)]
 
 
+ParseResult = _parse_module.ParseResult
+SplitResult = _parse_module.SplitResult
+
+
 __all__ = [
     'urlparse',
     'urlsplit',
@@ -71,4 +75,6 @@ __all__ = [
     'urlencode',
     'parse_qs',
     'parse_qsl',
+    'ParseResult',
+    'SplitResult',
 ]
