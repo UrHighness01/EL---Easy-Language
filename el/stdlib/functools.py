@@ -97,6 +97,14 @@ class _ELPartial:
                 return self.func(_interp_ref, all_args, all_kwargs)
         return self.func(*all_args, **all_kwargs)
 
+    def __repr__(self):
+        # Matches real functools.partial's repr format:
+        # functools.partial(<func>, arg1, arg2, kw=val, ...)
+        parts = [repr(self.func)]
+        parts.extend(repr(a) for a in self.frozen_args)
+        parts.extend(f"{k}={v!r}" for k, v in self.frozen_kwargs.items())
+        return f"functools.partial({', '.join(parts)})"
+
 
 def partial(func, *args, **kwargs):
     """
