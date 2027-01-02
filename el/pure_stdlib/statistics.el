@@ -40,7 +40,11 @@ def median(data):
 
 def mode(data):
     if len(data) == 0:
-        return null
+        # Real Python's statistics.mode() raises StatisticsError (a
+        # ValueError subclass) rather than returning a sentinel - an
+        # empty mode is meaningless, unlike mean()/median()'s existing
+        # null-for-empty convention elsewhere in this module.
+        raise ValueError("no mode for empty data")
 
     counts = {}
     i = 0

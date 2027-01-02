@@ -289,3 +289,36 @@ print(isinstance(statistics.fmean([1, 2, 3]), float))
         assert lines[0] == "2.0"
         assert lines[1] == "5.0"
         assert lines[2] == "True"
+
+
+def test_mode_of_empty_data_raises_statistics_error(tmp_path, monkeypatch):
+    """Real Python's statistics.mode([]) raises StatisticsError ("no
+    mode for empty data"), a ValueError subclass - not a silently
+    returned sentinel, unlike mean()/median()'s null-for-empty
+    convention elsewhere in this module."""
+    code = """
+import statistics
+caught = null
+try:
+    statistics.mode([])
+except ValueError as e:
+    caught = str(e)
+print(caught)
+"""
+    script = tmp_path / "probe.el"
+    script.write_text(code)
+    for pure in (None, "1"):
+        if pure is None:
+            monkeypatch.delenv("EL_PURE_STDLIB", raising=False)
+        else:
+            monkeypatch.setenv("EL_PURE_STDLIB", pure)
+        import os
+        import subprocess
+        import sys
+        result = subprocess.run(
+            [sys.executable, "-m", "el.cli", "run", str(script)],
+            capture_output=True, text=True,
+            cwd=os.path.dirname(os.path.dirname(__file__)), env=dict(os.environ),
+        )
+        assert result.returncode == 0, result.stderr
+        assert result.stdout.strip() == "no mode for empty data"
