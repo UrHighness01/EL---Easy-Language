@@ -142,12 +142,30 @@ def BoundedSemaphore(value=1):
     return _threading.BoundedSemaphore(value)
 
 
+# Tagged with the real type each constructs, matching el/stdlib/
+# datetime.py's date/datetime convention - lets isinstance()/
+# issubclass() see the real type through the wrapper instead of
+# raising "arg 2 must be a class or tuple of classes".
+Lock._python_type = _threading.Lock  # type: ignore[attr-defined]
+# RLock is deliberately not tagged: real CPython's threading.RLock is
+# itself a plain factory function (not a type), so even real Python's
+# own isinstance(x, threading.RLock) raises the same TypeError - this
+# isn't a gap to fix.
+Event._python_type = _threading.Event  # type: ignore[attr-defined]
+Condition._python_type = _threading.Condition  # type: ignore[attr-defined]
+Semaphore._python_type = _threading.Semaphore  # type: ignore[attr-defined]
+BoundedSemaphore._python_type = _threading.BoundedSemaphore  # type: ignore[attr-defined]
+
+
 def local():
     return _threading.local()
 
 
 def Barrier(parties, action=None, timeout=None):
     return _threading.Barrier(parties, action=action, timeout=timeout)
+
+
+Barrier._python_type = _threading.Barrier  # type: ignore[attr-defined]
 
 
 def get_ident():

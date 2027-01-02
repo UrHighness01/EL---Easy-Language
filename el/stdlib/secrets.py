@@ -40,6 +40,13 @@ def SystemRandom():
     return _secrets_module.SystemRandom()
 
 
+# Tagged with the real type it constructs, matching el/stdlib/
+# datetime.py's date/datetime convention - lets isinstance()/
+# issubclass() see the real type through this wrapper instead of
+# raising "arg 2 must be a class or tuple of classes".
+SystemRandom._python_type = _secrets_module.SystemRandom  # type: ignore[attr-defined]
+
+
 DEFAULT_ENTROPY = _secrets_module.DEFAULT_ENTROPY
 
 

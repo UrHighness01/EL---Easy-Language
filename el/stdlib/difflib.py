@@ -42,6 +42,13 @@ def SequenceMatcher(isjunk=None, a='', b='', autojunk=True):
     return _difflib_module.SequenceMatcher(isjunk, a, b, autojunk)
 
 
+# Tagged with the real type each constructs, matching el/stdlib/
+# datetime.py's date/datetime convention - lets isinstance()/
+# issubclass() see the real type through the wrapper instead of
+# raising "arg 2 must be a class or tuple of classes".
+SequenceMatcher._python_type = _difflib_module.SequenceMatcher  # type: ignore[attr-defined]
+
+
 def ratio(a, b):
     """Return a similarity ratio (0.0-1.0) between two sequences."""
     return _difflib_module.SequenceMatcher(None, a, b).ratio()
@@ -50,6 +57,9 @@ def ratio(a, b):
 def Differ(linejunk=None, charjunk=None):
     """Return a difflib.Differ for human-readable line-by-line diffs."""
     return _difflib_module.Differ(linejunk, charjunk)
+
+
+Differ._python_type = _difflib_module.Differ  # type: ignore[attr-defined]
 
 
 def IS_LINE_JUNK(line, pat=None):

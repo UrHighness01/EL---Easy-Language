@@ -76,6 +76,11 @@ def Counter(interp, iterable=None, **kwds):
 
 
 Counter._el_raw_args = True
+# Tagged with the real type it constructs, matching el/stdlib/
+# datetime.py's date/datetime convention - lets isinstance()/
+# issubclass() see the real type through this wrapper instead of
+# raising "arg 2 must be a class or tuple of classes".
+Counter._python_type = _collections_module.Counter  # type: ignore[attr-defined]
 
 
 def defaultdict(default_factory=None, **kwargs):
@@ -108,6 +113,9 @@ def OrderedDict(interp, *args, **kwds):
     raw_args = [_raw_to_python(a) for a in args]
     raw_kwds = {k: _raw_to_python(v) for k, v in kwds.items()}
     return _collections_module.OrderedDict(*raw_args, **raw_kwds)
+
+
+OrderedDict._python_type = _collections_module.OrderedDict  # type: ignore[attr-defined]
 
 
 OrderedDict._el_raw_args = True
@@ -173,6 +181,9 @@ def ChainMap(*maps):
         ChainMap object
     """
     return _collections_module.ChainMap(*maps)
+
+
+ChainMap._python_type = _collections_module.ChainMap  # type: ignore[attr-defined]
 
 
 UserDict = _collections_module.UserDict
