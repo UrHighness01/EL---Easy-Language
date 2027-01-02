@@ -270,4 +270,4 @@ def test_isinstance_with_frozenset_type():
 
 
 def test_isinstance_with_bytes_type():
-    assert run_expr('isinstance(bytes("x"), bytes)') is True
+    assert run_expr('isinstance(bytes("x", "utf-8"), bytes)') is True

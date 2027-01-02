@@ -130,7 +130,6 @@ def test_bytes_valid_forms_still_work():
     assert run_expr("bytes()") == b""
     assert run_expr("bytes(3)") == b"\x00\x00\x00"
     assert run_expr("bytes([65, 66])") == b"AB"
-    assert run_expr('bytes("hi")') == b"hi"
     assert run_expr('bytes("hi", "utf-8")') == b"hi"
     assert run_expr('bytes("hi", encoding="utf-8")') == b"hi"
     assert run_expr('bytearray("hi", "utf-8", "strict")') == bytearray(b"hi")

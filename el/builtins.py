@@ -1018,6 +1018,8 @@ def install_builtins(env):
                 raise TypeError("errors without a string argument")
             if encoding is _ARG_UNSET:
                 raise TypeError("string argument without an encoding")
+        if isinstance(x, str) and encoding is _ARG_UNSET:
+            raise TypeError("string argument without an encoding")
 
     def builtin_bytes(x: Any = _ARG_UNSET, encoding: Any = _ARG_UNSET,
                       errors: Any = _ARG_UNSET) -> bytes:
