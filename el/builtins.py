@@ -2122,6 +2122,12 @@ def install_builtins(env):
                 # Python exception of the same name (e.g. a real ValueError
                 # raised by a builtin), the same duality TryExcept already
                 # handles when matching a caught exception's type.
+                # `except ValueError as e:` binds e as a _ExceptionValue
+                # wrapper (not the bare dict), so unwrap it here too -
+                # otherwise isinstance(e, ValueError) always returned False
+                # for every caught exception.
+                from .interpreter import _ExceptionValue as _EV
+                obj = obj._exc_dict if isinstance(obj, _EV) else obj
                 if cls.is_instance(obj):
                     return True
                 py_builtin = __builtins__.get(cls.name) if isinstance(__builtins__, dict) else getattr(__builtins__, cls.name, None)
