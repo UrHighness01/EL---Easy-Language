@@ -1809,7 +1809,7 @@ def install_builtins(env):
         setattr(_dict_bf, 'fromkeys', _BuiltinFunction('fromkeys', _dict_fromkeys_impl))
         env.define("dict", _dict_bf)
 
-        from .interpreter import ELInstance as _ELInstance, ELClass as _ELClass, RuntimeErrorEL as _RTE, UserExceptionEL as _UExc, _type_error as _type_err
+        from .interpreter import ELInstance as _ELInstance, ELClass as _ELClass, RuntimeErrorEL as _RTE, UserExceptionEL as _UExc, _type_error as _type_err, _attribute_error as _attr_err
 
         def _el_get_attr(obj, name, interp=None):
             if isinstance(obj, _ELInstance):
@@ -1899,7 +1899,10 @@ def install_builtins(env):
             elif hasattr(obj, '__dict__'):
                 setattr(obj, name, value)
             else:
-                raise _RTE(f"Cannot set attribute '{name}' on {type(obj).__name__}")
+                raise _attr_err(
+                    f"'{type(obj).__name__}' object has no attribute '{name}' "
+                    "and no __dict__ for setting new attributes"
+                )
 
         from .interpreter import _MISSING as _INTERP_MISSING_DEL
 
@@ -1918,16 +1921,16 @@ def install_builtins(env):
                     return
                 fields = obj.fields if obj.fields is not None else {}
                 if name not in fields:
-                    raise _RTE(f"Attribute '{name}' not found")
+                    raise _attr_err(f"'{obj.cls.name}' object has no attribute '{name}'")
                 del fields[name]
             elif isinstance(obj, _ELClass):
                 if name not in obj.attrs:
-                    raise _RTE(f"Attribute '{name}' not found on class '{obj.name}'")
+                    raise _attr_err(f"type object '{obj.name}' has no attribute '{name}'")
                 del obj.attrs[name]
             elif hasattr(obj, name):
                 delattr(obj, name)
             else:
-                raise _RTE(f"Attribute '{name}' not found on {type(obj).__name__}")
+                raise _attr_err(f"'{type(obj).__name__}' object has no attribute '{name}'")
 
         def _hasattr_impl(interp, args, kwargs):
             if kwargs:
