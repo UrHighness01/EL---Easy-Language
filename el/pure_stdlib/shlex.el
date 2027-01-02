@@ -48,7 +48,7 @@ def split(s, comments=false, posix=true):
                     break
                 j = j + 1
             if not closed:
-                raise "ValueError: No closing quotation"
+                raise ValueError("No closing quotation")
             cur = cur + text[i:j]
             i = j + 1
         elif ch == "\"":
@@ -68,11 +68,11 @@ def split(s, comments=false, posix=true):
                     cur = cur + c2
                     i = i + 1
             if not closed:
-                raise "ValueError: No closing quotation"
+                raise ValueError("No closing quotation")
         elif ch == "\\":
             have_token = true
             if i + 1 >= n:
-                raise "ValueError: No escaped character"
+                raise ValueError("No escaped character")
             cur = cur + text[i + 1]
             i = i + 2
         else:
