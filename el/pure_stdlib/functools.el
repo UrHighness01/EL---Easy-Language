@@ -24,6 +24,16 @@ class partial:
             all_kwargs[k] = kwargs[k]
         return self.func(*all_args, **all_kwargs)
 
+    def __repr__():
+        # Matches real functools.partial's repr format:
+        # functools.partial(<func>, arg1, arg2, kw=val, ...)
+        parts = [repr(self.func)]
+        for a in self.args:
+            parts.append(repr(a))
+        for k in self.keywords:
+            parts.append(k + "=" + repr(self.keywords[k]))
+        return "functools.partial(" + ", ".join(parts) + ")"
+
 class partialmethod:
     # functools.partialmethod(func, *args, **kwargs) stored as a class
     # attribute (e.g. `double = functools.partialmethod(multiply, 2)`)

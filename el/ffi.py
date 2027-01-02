@@ -300,6 +300,12 @@ class PythonFunction:
             raise _wrap_ffi_call_error(self.func_name, e)
 
     def __repr__(self) -> str:
+        # A wrapped callable object with its own custom __repr__ (e.g.
+        # functools.partial, a class instance overriding __call__) should
+        # show that repr rather than this generic wrapper's, matching
+        # CPython's behavior for the underlying object.
+        if type(self.py_func).__repr__ is not object.__repr__:
+            return repr(self.py_func)
         return f"<PythonFunction '{self.func_name}'>"
 
     def __getattr__(self, name: str) -> Any:
