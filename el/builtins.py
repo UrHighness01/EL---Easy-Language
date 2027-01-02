@@ -1118,10 +1118,13 @@ def install_builtins(env):
         return builtin_round(x, ndigits)
 
     def builtin_divmod(a: Any, b: Any):
-        try:
-            return divmod(a, b)
-        except ZeroDivisionError:
-            raise ZeroDivisionError("divmod() integer division or modulo by zero")
+        # Real Python's own ZeroDivisionError already has the right
+        # message - and it differs by operand type ("integer division
+        # or modulo by zero" for int, "float divmod()" for float) - a
+        # single hardcoded "divmod() integer division or modulo by
+        # zero" override was wrong for floats and added a non-existent
+        # "divmod() " prefix for ints.
+        return divmod(a, b)
 
     def _divmod_impl(interp, args, kwargs):
         if kwargs:
