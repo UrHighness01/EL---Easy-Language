@@ -485,7 +485,13 @@ class deque:
         return value in self.items
 
     def __eq__(other):
-        return self.items == other.items
+        # Real Python: deque == deque compares contents, but deque ==
+        # a plain list (or anything else) is always False - never a
+        # crash. Accessing `other.items` unconditionally raised
+        # AttributeError whenever `other` wasn't also a deque.
+        if isinstance(other, deque):
+            return self.items == other.items
+        return NotImplemented
 
     def __repr__():
         if self.maxlen is not null:
