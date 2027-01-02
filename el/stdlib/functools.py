@@ -111,6 +111,9 @@ def partial(func, *args, **kwargs):
     return _functools_module.partial(func, *args, **kwargs)
 
 
+partial._python_type = _functools_module.partial
+
+
 class _ELLruCacheWrapper:
     """Memoizing wrapper around an EL callable (mirrors _ELPartial's EL
     calling convention). Python's own functools.lru_cache can't be used
