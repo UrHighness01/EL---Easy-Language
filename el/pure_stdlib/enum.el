@@ -21,6 +21,11 @@ class _EnumMember:
         # "<Owner.NAME: value>" formatting.
         if "__repr__" in self._owner.__dict__:
             return _bind_method_to_instance(self._owner.__dict__["__repr__"], self)()
+        # A Flag combination with no set bits (e.g. `Flags.A & Flags.B`
+        # when disjoint) has no name at all - real Python shows
+        # "<Owner: 0>", not "<Owner.0: 0>" (there is no "0" member).
+        if getattr(self, '_is_unnamed_combo', false):
+            return "<" + self._owner.__name__ + ": " + repr(self.value) + ">"
         return "<" + self._owner.__name__ + "." + self.name + ": " + repr(self.value) + ">"
     def __str__():
         if "__str__" in self._owner.__dict__:
@@ -35,6 +40,10 @@ class _EnumMember:
         # (which only repr() still shows for these).
         if getattr(self._owner, '_is_int_enum', false):
             return str(self.value)
+        # Same no-bits-set case as __repr__ above - real Python shows
+        # "Owner(0)", not "Owner.0".
+        if getattr(self, '_is_unnamed_combo', false):
+            return self._owner.__name__ + "(" + str(self.value) + ")"
         return self._owner.__name__ + "." + self.name
     def __format__(spec):
         # Real Python's Enum.__format__ falls back to str() only for an
@@ -530,7 +539,10 @@ class Enum:
             if m.value != 0 and (m.value & value) == m.value:
                 parts = parts + [m.name]
         name = "|".join(parts) if parts else str(value)
-        return _EnumMember(cls, name, value)
+        member = _EnumMember(cls, name, value)
+        if not parts:
+            member._is_unnamed_combo = true
+        return member
 
 class IntEnum(Enum):
     _is_int_enum = true
