@@ -196,6 +196,12 @@ load._el_raw_args = True
 # Export JSONDecodeError for exception handling
 JSONDecodeError = _json_module.JSONDecodeError
 
+# Export JSONEncoder/JSONDecoder classes so references like
+# isinstance(x, json.JSONEncoder) resolve instead of raising an
+# uncatchable "attribute not found" error.
+JSONEncoder = _json_module.JSONEncoder
+JSONDecoder = _json_module.JSONDecoder
+
 
 # Module exports
 __all__ = [
@@ -204,4 +210,6 @@ __all__ = [
     'dump',
     'load',
     'JSONDecodeError',
+    'JSONEncoder',
+    'JSONDecoder',
 ]
