@@ -29,6 +29,12 @@ class _EnumMember:
         # subclass), unlike plain Enum's "Owner.NAME".
         if getattr(self._owner, '_is_str_enum', false) and isinstance(self.value, str):
             return self.value
+        # IntEnum/IntFlag's str() (since Python 3.11) is likewise just
+        # the underlying int - int.__str__, inherited via the real
+        # int-subclass mixin - not the "Owner.NAME" name-based format
+        # (which only repr() still shows for these).
+        if getattr(self._owner, '_is_int_enum', false):
+            return str(self.value)
         return self._owner.__name__ + "." + self.name
     def __format__(spec):
         # Real Python's Enum.__format__ falls back to str() only for an

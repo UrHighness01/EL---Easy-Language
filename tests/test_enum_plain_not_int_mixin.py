@@ -83,7 +83,10 @@ print(IF.A | IF.B)
 """
     run_code(code)
     out = capsys.readouterr().out.splitlines()
-    assert out == ["True", "1", "True", "2", "IF.A|B"]
+    # Since Python 3.11, IntFlag is a real int subclass: str()/print()
+    # show the bare int (inherited int.__str__), not the name-based
+    # "IF.A|B" format - only repr() still shows names.
+    assert out == ["True", "1", "True", "2", "3"]
 
 
 def test_intenum_still_works(capsys):
