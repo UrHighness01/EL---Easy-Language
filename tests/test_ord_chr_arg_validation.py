@@ -72,6 +72,27 @@ e = ord(bytearray(b"B"))
     assert interp.env.get("e") == 66
 
 
+def test_ord_wrong_length_bytes_uses_string_wording_not_bytes():
+    # Real CPython's message for a wrong-length bytes/bytearray argument
+    # uses the same "character"/"string" wording as for str - it never
+    # says "bytes"/"bytearray" here (verified identical on CPython 3.13
+    # and 3.14), even though the rejected argument was bytes-like.
+    interp = run("""
+caught_bytes = ""
+try:
+    x = ord(b"ab")
+except TypeError as e:
+    caught_bytes = str(e)
+caught_bytearray = ""
+try:
+    x = ord(bytearray(b"ab"))
+except TypeError as e:
+    caught_bytearray = str(e)
+""")
+    assert interp.env.get("caught_bytes") == "ord() expected a character, but string of length 2 found"
+    assert interp.env.get("caught_bytearray") == "ord() expected a character, but string of length 2 found"
+
+
 def test_chr_rejects_non_index_types_with_type_error():
     interp = run("""
 t_float = ""

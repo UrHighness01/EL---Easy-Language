@@ -982,9 +982,11 @@ def install_builtins(env):
             return ord(char)
         if isinstance(char, (bytes, bytearray)):
             if len(char) != 1:
-                raise TypeError(
-                    f"ord() expected string of length 1, but {type(char).__name__} of length {len(char)} found"
-                )
+                # Real CPython uses the same "character"/"string" wording
+                # for a wrong-length bytes/bytearray as it does for str -
+                # it never names "bytes"/"bytearray" here, even though
+                # the argument itself was bytes-like.
+                raise TypeError(f"ord() expected a character, but string of length {len(char)} found")
             return ord(char)
         from .interpreter import _display_type_name as _dtn
         raise TypeError(f"ord() expected string of length 1, but {_dtn(char)} found")
