@@ -3063,11 +3063,58 @@ def install_builtins(env):
         l_env.values = l
         return l_env
 
+    class _CompiledCode:
+        """Minimal stand-in for a real Python code object - EL's eval()/
+        exec() already just re-lex/parse their string `source` argument
+        each time rather than working with real bytecode, so compile()
+        just remembers the source/filename/mode for eval()/exec() to
+        unwrap later, instead of doing any actual compilation work."""
+        def __init__(self, source, filename, mode):
+            self.source = source
+            self.co_filename = filename
+            self.mode = mode
+
+        def __repr__(self):
+            return f"<code object <module> at compile, file \"{self.co_filename}\">"
+
+    def _compile_impl(interp, args, kwargs):
+        kw = dict(kwargs)
+        # flags/dont_inherit/optimize are accepted (matching real
+        # compile()'s signature) but meaningless here, since there's no
+        # real bytecode compilation step to apply them to.
+        for _extra in ('flags', 'dont_inherit', 'optimize'):
+            kw.pop(_extra, None)
+        if kw:
+            bad = next(iter(kw))
+            raise TypeError(f"compile() got an unexpected keyword argument '{bad}'")
+        if len(args) < 3:
+            raise TypeError(f"compile() missing required argument (given {len(args)})")
+        if len(args) > 3:
+            raise TypeError(f"compile() takes at most 3 positional arguments ({len(args)} given)")
+        source, filename, mode = args[0], args[1], args[2]
+        if not isinstance(source, str):
+            raise TypeError("compile() arg 1 must be a string")
+        if mode not in ('exec', 'eval', 'single'):
+            raise ValueError("compile() mode must be 'exec', 'eval' or 'single'")
+        return _CompiledCode(source, filename, mode)
+
+    if _BuiltinFunction is not None:
+        env.define("compile", _BuiltinFunction('compile', _compile_impl))
+
     def _parse_eval_exec_args(fname, args, kwargs):
         if len(args) > 3:
             raise TypeError(f"{fname}() takes at most 3 arguments ({len(args)} given)")
         kw = dict(kwargs)
         source = args[0] if len(args) >= 1 else _ARG_UNSET
+        # A compile()d code object is accepted in place of a source
+        # string, the same way real eval()/exec() do - but (matching
+        # CPython) only with a matching mode: a code object compiled
+        # with mode='exec' can't be eval()'d and vice versa.
+        if isinstance(source, _CompiledCode):
+            wrong_mode = ('eval' if fname == 'exec' else 'exec')
+            if source.mode == wrong_mode:
+                raise TypeError(f"{fname}() cannot {fname} a code object compiled with mode='{source.mode}'")
+            source = source.source
         if 'globals' in kw:
             if len(args) >= 2:
                 raise TypeError(f"{fname}() got multiple values for argument 'globals'")
