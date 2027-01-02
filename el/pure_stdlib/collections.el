@@ -35,7 +35,16 @@ class Counter:
         return len(self.data)
 
     def __eq__(other):
-        return self.data == other.data
+        # Real Python: Counter IS a dict subclass, so Counter == Counter
+        # and Counter == a plain dict both compare by content (unlike
+        # deque/OrderedDict's crash-or-False behavior against a
+        # different type) - accessing `other.data` unconditionally
+        # raised AttributeError whenever `other` wasn't also a Counter.
+        if isinstance(other, Counter):
+            return self.data == other.data
+        if isinstance(other, dict):
+            return self.data == other
+        return NotImplemented
 
     def keys():
         # list(dict) yields its keys, like Python - avoids calling the
