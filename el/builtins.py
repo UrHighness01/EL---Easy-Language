@@ -1999,7 +1999,19 @@ def install_builtins(env):
             wraps a Python type (e.g. str, tuple, list, set) so
             isinstance()/issubclass() see the real type, not the wrapper."""
             if hasattr(cls, '_python_type'):
-                return cls._python_type
+                python_type = cls._python_type
+                # When cls is itself a PythonFunction wrapper (e.g.
+                # el/stdlib/datetime.py's date/el/stdlib/ipaddress.py's
+                # IPv4Address, bare functions tagged with _python_type),
+                # `cls._python_type` goes through PythonFunction.__getattr__,
+                # which re-wraps the real type in another PythonFunction
+                # (since a type is callable) instead of returning it raw -
+                # unwrap that one extra level, mirroring the identical fix
+                # in the interpreter's builtin-type attribute-access path.
+                from .ffi import PythonFunction as _PyFuncForType
+                if isinstance(python_type, _PyFuncForType):
+                    python_type = python_type.py_func
+                return python_type
             return cls
 
         def _call_subclasshook(interp, parent, candidate):
