@@ -1063,7 +1063,14 @@ class Function(_NameOverrideMixin):
     closure: "Env"
 
     def __repr__(self):
-        return f"<function {self.name or '<lambda>'}>"
+        bound_self = getattr(self, '_bound_self', None)
+        if bound_self is not None:
+            bound_class = getattr(self, '_bound_class', None)
+            cls_name = getattr(bound_class, 'name', None) if bound_class is not None else None
+            cls_name = cls_name or (type(bound_self).__name__)
+            return (f"<bound method {cls_name}.{self.name or '<lambda>'} "
+                    f"of {bound_self!r}>")
+        return f"<function {self.name or '<lambda>'} at 0x{id(self):012x}>"
 
     def __call__(self, interp: "Interpreter", args: List[Any]):
         # If this is a bound method, we'll inject 'self' into the local env,
@@ -1159,7 +1166,14 @@ class AsyncFunction(_NameOverrideMixin):
     closure: "Env"
 
     def __repr__(self):
-        return f"<function {self.name or '<lambda>'}>"
+        bound_self = getattr(self, '_bound_self', None)
+        if bound_self is not None:
+            bound_class = getattr(self, '_bound_class', None)
+            cls_name = getattr(bound_class, 'name', None) if bound_class is not None else None
+            cls_name = cls_name or (type(bound_self).__name__)
+            return (f"<bound method {cls_name}.{self.name or '<lambda>'} "
+                    f"of {bound_self!r}>")
+        return f"<function {self.name or '<lambda>'} at 0x{id(self):012x}>"
 
     def __call__(self, interp: "Interpreter", args: List[Any]):
         """Returns a coroutine object that can be awaited"""

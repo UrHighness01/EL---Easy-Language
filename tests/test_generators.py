@@ -337,4 +337,4 @@ r = repr(af)
 """)
     interp = run_code(code)
     r = interp.env.get("r")
-    assert r == "<function af>"
+    assert r.startswith("<function af at 0x")
